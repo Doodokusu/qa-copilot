@@ -7,12 +7,61 @@ export interface InputFieldMeta {
   id?: string | undefined;
   placeholder?: string | undefined;
   ariaLabel?: string | undefined;
+  /** İlişkili <label> metni (alanın değeri DEĞİL, yalnızca etiketi). */
+  labelText?: string | undefined;
+  title?: string | undefined;
   dataSensitive?: boolean | undefined;
 }
 
 const SENSITIVE_AUTOCOMPLETE_RE = /(?:password|cc-|one-time-code)/i;
-const SENSITIVE_ATTR_RE =
-  /(?:password|passwd|pwd|sifre|şifre|cvv|cvc|pin|otp|secret|tckn|tc_?kimlik|iban|card.?num|kart.?no)/i;
+
+/** Kelime içinde geçse bile hassas sayılan uzun, belirsizliği düşük parçalar (ör. cardcvv, userpassword). */
+const SENSITIVE_SUBSTRINGS = [
+  'password',
+  'passwd',
+  'passcode',
+  'passphrase',
+  'sifre',
+  'şifre',
+  'parola',
+  'secret',
+  'tckn',
+  'iban',
+  'cvv',
+  'cvc',
+  'cardnumber',
+  'cardno',
+  'creditcard',
+];
+
+/** Yalnızca TAM kelime olarak eşleşen kısa/belirsiz parçalar (pin ≠ shipping, otp ≠ hotpink). */
+const SENSITIVE_WORDS = new Set(['pin', 'otp', 'ssn', 'ccv', 'pwd', 'token', 'apikey', 'tcno', 'tckimlik']);
+
+/** Birlikte geçince hassas olan kelime çiftleri (sıra önemsiz). */
+const SENSITIVE_WORD_PAIRS: ReadonlyArray<readonly [ReadonlySet<string>, ReadonlySet<string>]> = [
+  [new Set(['api']), new Set(['key', 'anahtar'])],
+  [new Set(['security', 'verification', 'auth', 'sms', 'güvenlik', 'guvenlik', 'doğrulama', 'dogrulama']), new Set(['code', 'kod', 'kodu'])],
+  [new Set(['cc', 'card', 'kart', 'credit', 'kredi']), new Set(['number', 'num', 'no', 'numarası', 'numarasi', 'numara'])],
+  [new Set(['tc']), new Set(['no', 'kimlik'])],
+];
+
+/** camelCase ve ayraçları kelimelere böler; Türkçe İ/ı karakterlerini i'ye normalize ederek küçültür. */
+function tokenize(text: string): string[] {
+  return text
+    .replace(/([a-zçğıöşü0-9])([A-ZÇĞİÖŞÜ])/g, '$1 $2')
+    .toLowerCase()
+    .replace(/\u0307/g, '') // İ → i̇ birleşik nokta
+    .replace(/ı/g, 'i') // PIN → pın olmasın
+    .match(/[\p{L}\p{N}]+/gu) ?? [];
+}
+
+function hasSensitiveWords(text: string): boolean {
+  const tokens = tokenize(text);
+  if (tokens.length === 0) return false;
+  const set = new Set(tokens);
+  if (tokens.some((t) => SENSITIVE_WORDS.has(t) || SENSITIVE_SUBSTRINGS.some((sub) => t.includes(sub)))) return true;
+  return SENSITIVE_WORD_PAIRS.some(([a, b]) => [...a].some((w) => set.has(w)) && [...b].some((w) => set.has(w)));
+}
 
 /**
  * Kayıt Anı Blokajı (Zero-Tolerance Security Guard)
@@ -20,16 +69,58 @@ const SENSITIVE_ATTR_RE =
  * AGENTS.md Bölüm 3 kuralı:
  * Content Script, <input type="password">, autocomplete="cc-*", one-time-code,
  * pin/cvv/otp/secret/tckn/iban alanlarının değerlerini ASLA okuyamaz.
+ *
+ * Eşleşme KELİME tabanlıdır (alt dizge değil): `shipping_address` / `mapping` hassas sayılmaz,
+ * `passcode`, `security_code`, `api_key`, `cc_number`, `tc_no` ve `<label>` metinleri yakalanır.
  */
 export function isSensitiveInput(meta: InputFieldMeta): boolean {
   if (meta.dataSensitive) return true;
   if ((meta.type ?? '').toLowerCase() === 'password') return true;
   if (meta.autocomplete && SENSITIVE_AUTOCOMPLETE_RE.test(meta.autocomplete)) return true;
 
-  const combined = [meta.name, meta.id, meta.placeholder, meta.ariaLabel]
-    .filter(Boolean)
-    .join(' ');
-  return SENSITIVE_ATTR_RE.test(combined);
+  // Her kaynağı AYRI tara: iki alanın kelimeleri birleşip sahte çift oluşturmasın
+  return [meta.name, meta.id, meta.placeholder, meta.ariaLabel, meta.labelText, meta.title]
+    .filter((v): v is string => Boolean(v))
+    .some(hasSensitiveWords);
+}
+
+export interface ClickTargetInfo {
+  tag: string;
+  /** button, a[href], [role=button] … gibi gerçekten etkileşimli bir öğe mi? */
+  interactive: boolean;
+  /** input/textarea/select/contenteditable: metni kullanıcı yazmış olabilir. */
+  editable: boolean;
+  ariaLabel?: string | undefined;
+  title?: string | undefined;
+  text?: string | undefined;
+  placeholder?: string | undefined;
+  name?: string | undefined;
+  id?: string | undefined;
+}
+
+const LABEL_MAX = 60;
+
+/**
+ * Tıklama adımı etiketini üretir. Kayıt anı okuma yasağı gereği:
+ * - düzenlenebilir öğelerin (contenteditable, textarea, input) metni ASLA okunmaz,
+ * - etkileşimli olmayan öğelerin (td/div/span) ekrandaki metni (kart no, IBAN, OTP…) ASLA okunmaz,
+ * - yalnızca buton/bağlantı metni, aria-label, title, name/id kullanılır; 6+ haneli sayılar maskelenir.
+ */
+export function describeClickTarget(info: ClickTargetInfo): string {
+  const clean = (s: string) => s.replace(/\s+/g, ' ').trim().slice(0, LABEL_MAX).replace(/\d{6,}/g, '***');
+  const aria = info.ariaLabel?.trim();
+  if (aria) return clean(aria);
+  if (info.editable) {
+    const ph = info.placeholder?.trim();
+    if (ph) return clean(ph);
+  } else if (info.interactive) {
+    const text = info.text?.replace(/\s+/g, ' ').trim();
+    if (text) return clean(text);
+  }
+  const title = info.title?.trim();
+  if (title) return clean(title);
+  const ident = info.name || info.id;
+  return ident ? `${info.tag}#${ident}` : info.tag;
 }
 
 /**

@@ -1,4 +1,4 @@
-import { isSensitiveInput } from './capture-guard.js';
+import { describeClickTarget, isSensitiveInput } from './capture-guard.js';
 import type { ExtensionRequestMessage, PageBridgeEvent } from './messages.js';
 
 /**
@@ -27,25 +27,54 @@ import type { ExtensionRequestMessage, PageBridgeEvent } from './messages.js';
     }
   }
 
-  function describeElement(el: HTMLElement): string {
-    const aria = el.getAttribute('aria-label')?.trim();
-    if (aria) return aria.slice(0, 60);
-    const text = (el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim();
-    if (text) return text.slice(0, 60);
-    const placeholder = el.getAttribute('placeholder')?.trim();
-    if (placeholder) return placeholder.slice(0, 60);
-    const name = el.getAttribute('name') || el.id;
-    return name ? `${el.tagName.toLowerCase()}#${name}` : el.tagName.toLowerCase();
+  const INTERACTIVE_SELECTOR =
+    'button, a[href], summary, label, [role="button"], [role="link"], [role="tab"], [role="menuitem"], input[type="submit"], input[type="button"], input[type="checkbox"], input[type="radio"]';
+
+  function isEditable(el: HTMLElement): boolean {
+    return (
+      el.isContentEditable ||
+      el instanceof HTMLInputElement ||
+      el instanceof HTMLTextAreaElement ||
+      el instanceof HTMLSelectElement
+    );
   }
 
-  function extractInputMeta(el: HTMLInputElement | HTMLTextAreaElement) {
+  /** Kayıt anı okuma yasağı: düzenlenebilir ve etkileşimli olmayan öğelerin metni okunmaz (bkz. describeClickTarget). */
+  function describeElement(el: HTMLElement, interactive: boolean): string {
+    const editable = isEditable(el);
+    return describeClickTarget({
+      tag: el.tagName.toLowerCase(),
+      interactive,
+      editable,
+      ariaLabel: el.getAttribute('aria-label') ?? undefined,
+      title: el.getAttribute('title') ?? undefined,
+      // innerText yalnızca etkileşimli, düzenlenemez öğe için toplanır
+      text: interactive && !editable ? el.innerText || el.textContent || undefined : undefined,
+      placeholder: el.getAttribute('placeholder') ?? undefined,
+      name: el.getAttribute('name') ?? undefined,
+      id: el.id || undefined,
+    });
+  }
+
+  /** Shadow DOM içinde ev.target host'a retarget edilir; gerçek hedef composedPath()[0]'dır. */
+  function realTarget(ev: Event): EventTarget | null {
+    return ev.composedPath?.()[0] ?? ev.target;
+  }
+
+  function extractInputMeta(el: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement) {
+    const labelText = Array.from(el.labels ?? [])
+      .map((l) => l.textContent ?? '')
+      .join(' ')
+      .slice(0, 120);
     return {
-      type: el instanceof HTMLInputElement ? el.type : 'textarea',
+      type: el instanceof HTMLInputElement ? el.type : el instanceof HTMLSelectElement ? 'select' : 'textarea',
       autocomplete: el.getAttribute('autocomplete') ?? undefined,
       name: el.name || undefined,
       id: el.id || undefined,
-      placeholder: el.placeholder || undefined,
+      placeholder: 'placeholder' in el ? el.placeholder || undefined : undefined,
       ariaLabel: el.getAttribute('aria-label') ?? undefined,
+      labelText: labelText || undefined,
+      title: el.getAttribute('title') ?? undefined,
       dataSensitive: el.hasAttribute('data-sensitive') || el.getAttribute('data-private') === 'true',
     };
   }
@@ -54,11 +83,11 @@ import type { ExtensionRequestMessage, PageBridgeEvent } from './messages.js';
   document.addEventListener(
     'click',
     (ev) => {
-      const rawTarget = ev.target;
+      const rawTarget = realTarget(ev);
       if (!(rawTarget instanceof HTMLElement)) return;
-      const interactive = rawTarget.closest('button, a, [role="button"], input[type="submit"], input[type="checkbox"]') as HTMLElement | null;
+      const interactive = rawTarget.closest(INTERACTIVE_SELECTOR) as HTMLElement | null;
       const target = interactive ?? rawTarget;
-      const label = describeElement(target);
+      const label = describeElement(target, interactive !== null);
       if (!label) return;
 
       sendToBackground({
@@ -80,10 +109,17 @@ import type { ExtensionRequestMessage, PageBridgeEvent } from './messages.js';
   document.addEventListener(
     'change',
     (ev) => {
-      const target = ev.target;
-      if (!(target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement)) return;
+      const target = realTarget(ev);
+      if (
+        !(
+          target instanceof HTMLInputElement ||
+          target instanceof HTMLTextAreaElement ||
+          target instanceof HTMLSelectElement
+        )
+      )
+        return;
       const meta = extractInputMeta(target);
-      const fieldName = meta.ariaLabel || meta.placeholder || meta.name || meta.id || 'alan';
+      const fieldName = meta.ariaLabel || meta.labelText || meta.placeholder || meta.name || meta.id || 'alan';
 
       if (isSensitiveInput(meta)) {
         // SIFIR TOLERANS: target.value kesinlikle OKUNMAZ!
