@@ -114,7 +114,38 @@ const TR_IBAN_RE = /\bTR\d{2}(?:\s?[0-9A-Za-z]{4}){5}\s?[0-9A-Za-z]{2}\b/gi;
 const CARD_CANDIDATE_RE = /\b(?:\d[\s-]?){13,19}\b/g;
 const TCKN_CANDIDATE_RE = /\b[1-9]\d{10}\b/g;
 const EMAIL_RE = /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g;
-const PHONE_TR_RE = /(?<!\d)(?:\+90|0090|0)[\s-]?5\d{2}[\s-]?\d{3}[\s-]?\d{2}[\s-]?\d{2}(?!\d)/g;
+/**
+ * TR cep telefonu. Prefix'li (+90/0090/0) yazım ayraçlı ya da ayraçsız yakalanır.
+ * Prefix'siz yazım YALNIZCA ayraçlıysa (532 123 45 67) yakalanır; ayraçsız 10 hane
+ * sipariş/takip numarası olabileceği için bilinçli olarak maskelenmez.
+ */
+const PHONE_TR_RE =
+  /(?<!\d)(?:(?:\+90|0090|0)[\s-]?5\d{2}[\s-]?\d{3}[\s-]?\d{2}[\s-]?\d{2}|5\d{2}[\s-]\d{3}[\s-]\d{2}[\s-]\d{2})(?!\d)/g;
+
+const MAX_CUSTOM_PATTERN_LENGTH = 200;
+const QUANTIFIER_RE = /[+*]|\{\d*,?\d*\}/;
+const QUANTIFIED_MARK = '\u0001';
+
+/**
+ * Özel regex kuralı için ReDoS (katastrofik backtracking) ön kontrolü.
+ * Niceleyici içeren bir grubun kendisi de nicelenmişse ((a+)+, (.*)*, (\w+\s?)*) reddeder.
+ * İç içe gruplar içten dışa katlanarak kontrol edilir. Sınırlama: örtüşen alternasyonlar
+ * ((a|a)*) yakalanmaz; bu bir ön filtredir, tam bir ispat değildir.
+ */
+export function isSafeCustomPattern(pattern: string): boolean {
+  if (pattern.length > MAX_CUSTOM_PATTERN_LENGTH) return false;
+  let p = pattern.replace(/\\./g, 'x');
+  for (let i = 0; i < 50; i++) {
+    const m = /\(([^()]*)\)([+*]|\{\d*,?\d*\})?/.exec(p);
+    if (!m) break;
+    const inner = m[1] ?? '';
+    const innerQuantified = QUANTIFIER_RE.test(inner) || inner.includes(QUANTIFIED_MARK);
+    if (innerQuantified && m[2]) return false;
+    const replacement = innerQuantified || m[2] ? QUANTIFIED_MARK : 'x';
+    p = p.slice(0, m.index) + replacement + p.slice(m.index + m[0].length);
+  }
+  return true;
+}
 
 function safePreview(raw: string): string {
   const trimmed = raw.trim();
@@ -171,27 +202,48 @@ class PlaceholderVault {
   }
 }
 
-function redactUrlQueryInternal(url: string, vault: PlaceholderVault, location: string): string {
+function safeDecode(value: string): string {
   try {
-    const parsed = new URL(url);
-    let mutated = false;
-    for (const [key, val] of parsed.searchParams.entries()) {
-      if (SENSITIVE_QUERY_KEYS.has(key.toLowerCase()) && val.trim().length > 0) {
-        const placeholder = vault.redact(
-          val,
-          'JSON_SECRET',
-          'QUERY_SECRET',
-          `${location}?${key}`,
-          `Query parametresi (${key})`,
-        );
-        parsed.searchParams.set(key, placeholder);
-        mutated = true;
-      }
-    }
-    return mutated ? decodeURIComponent(parsed.toString()) : url;
+    return decodeURIComponent(value);
   } catch {
-    return url;
+    return value;
   }
+}
+
+/**
+ * Yalnızca hassas sorgu parametresinin DEĞERİNİ değiştirir; diğer parametrelerin ham
+ * kodlaması (%26, %C3%A7 …) ve #fragment aynen korunur.
+ */
+function redactUrlQueryInternal(url: string, vault: PlaceholderVault, location: string): string {
+  const hashIdx = url.indexOf('#');
+  const beforeHash = hashIdx < 0 ? url : url.slice(0, hashIdx);
+  const hash = hashIdx < 0 ? '' : url.slice(hashIdx);
+  const qIdx = beforeHash.indexOf('?');
+  if (qIdx < 0) return url;
+
+  let mutated = false;
+  const pairs = beforeHash
+    .slice(qIdx + 1)
+    .split('&')
+    .map((pair) => {
+      const eq = pair.indexOf('=');
+      if (eq < 0) return pair;
+      const rawKey = pair.slice(0, eq);
+      const key = safeDecode(rawKey);
+      const val = safeDecode(pair.slice(eq + 1));
+      if (!SENSITIVE_QUERY_KEYS.has(key.toLowerCase()) || val.trim().length === 0) return pair;
+      mutated = true;
+      const placeholder = vault.redact(
+        val,
+        'JSON_SECRET',
+        'QUERY_SECRET',
+        `${location}?${key}`,
+        `Query parametresi (${key})`,
+      );
+      return `${rawKey}=${placeholder}`;
+    });
+
+  return mutated ? `${beforeHash.slice(0, qIdx + 1)}${pairs.join('&')}${hash}` : url;
 }
 
 function redactTextInternal(
@@ -277,6 +329,7 @@ function redactTextInternal(
   // 9. Ekip Özel Regex Kuralları (geçersiz regex motoru çökertmez)
   if (options.customRules && options.customRules.length > 0) {
     for (const rule of options.customRules) {
+      if (!isSafeCustomPattern(rule.pattern)) continue; // ReDoS riski: kural atlanır
       try {
         const re = new RegExp(rule.pattern, 'g');
         out = out.replace(re, (m) =>
