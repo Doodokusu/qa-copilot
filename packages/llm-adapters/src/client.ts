@@ -3,7 +3,7 @@ import type { DraftTone } from '@qa-copilot/jira-kit';
 import { buildBugDraftPrompt, type BuildBugPromptOptions } from '@qa-copilot/prompts';
 import { redactEvidenceBundle, redactText, type RedactionOptions } from '@qa-copilot/redaction';
 import { MockLlmProvider } from './providers/mock.js';
-import type { BugDraftGenerationResult, LlmProvider } from './types.js';
+import type { BugDraftGenerationResult, LlmProvider, SessionSummaryResult } from './types.js';
 
 export interface GenerateDraftPipelineOptions extends BuildBugPromptOptions {
   redactionOptions?: RedactionOptions;
@@ -70,6 +70,42 @@ export class ResilientLlmClient {
         fallbackReason: err instanceof Error ? err.message : String(err),
         latencyMs: Date.now() - started,
         estimatedTokens: safePrompt.estimatedTokens,
+      };
+    }
+  }
+
+  /**
+   * Oturum özeti: bundle'lar, notlar ve charter başlığı sağlayıcıya gitmeden ÖNCE yerelde maskelenir.
+   * Sağlayıcı hata verirse Mock özetine düşer (generateFromRawBundle ile aynı davranış).
+   */
+  async summarizeSessionFromRaw(
+    charterTitle: string,
+    rawBundles: EvidenceBundle[],
+    rawNotes: string[],
+    options: Pick<GenerateDraftPipelineOptions, 'redactionOptions' | 'enableFallbackToMock'> = {},
+  ): Promise<SessionSummaryResult> {
+    const started = Date.now();
+    const req = {
+      sanitized: true as const,
+      charterTitle: redactText(charterTitle, options.redactionOptions).sanitized,
+      bundles: rawBundles.map((b) => redactEvidenceBundle(b, options.redactionOptions).sanitized),
+      notes: rawNotes.map((n) => redactText(n, options.redactionOptions).sanitized),
+    };
+
+    try {
+      const report = await this.provider.summarizeSession(req);
+      return { report, providerId: this.provider.id, usedFallback: false, latencyMs: Date.now() - started };
+    } catch (err) {
+      if (options.enableFallbackToMock === false || this.provider.id === 'mock') {
+        throw err;
+      }
+      const report = await this.fallback.summarizeSession(req);
+      return {
+        report,
+        providerId: 'mock',
+        usedFallback: true,
+        fallbackReason: err instanceof Error ? err.message : String(err),
+        latencyMs: Date.now() - started,
       };
     }
   }

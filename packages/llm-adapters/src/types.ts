@@ -166,10 +166,24 @@ export interface BugDraftGenerationResult {
   estimatedTokens: number;
 }
 
+/**
+ * Oturum özeti isteği. `sanitized: true` işareti, bundle/not/başlık içeriğinin
+ * ResilientLlmClient.summarizeSessionFromRaw içinde yerelde maskelendiğini belgeler;
+ * sağlayıcılar ham veriyle doğrudan çağrılmamalıdır.
+ */
 export interface SummarizeSessionRequest {
+  readonly sanitized: true;
   charterTitle: string;
   bundles: EvidenceBundle[];
   notes: string[];
+}
+
+export interface SessionSummaryResult {
+  report: SessionReport;
+  providerId: LlmProviderId;
+  usedFallback: boolean;
+  fallbackReason?: string;
+  latencyMs: number;
 }
 
 export interface ProviderHealth {

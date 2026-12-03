@@ -208,6 +208,7 @@ describe('@qa-copilot/llm-adapters — Kurumsal + Genel + Yerel + BYO-Chat Sağl
 
   it('MockLlmProvider keşifsel test oturum özeti üretir', async () => {
     const report = await new MockLlmProvider().summarizeSession({
+      sanitized: true,
       charterTitle: 'Ödeme Akışı Smoke',
       bundles: [sampleBundle()],
       notes: ['Kupon indirimi kenar durumu kontrol edilmeli'],

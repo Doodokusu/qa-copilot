@@ -1,0 +1,67 @@
+# 06 — İyileştirme Planı (Tasarım + İşlevsellik Denetimi)
+
+Kaynak: 3 paralel salt-okunur denetim (tasarım/UX, çekirdek akış, Jira/LLM/gateway). Bulguların çoğu çalıştırılarak doğrulandı; "kod okuma" işaretlileri çalıştırılmadı. Üçü bağımsız olarak yeniden doğrulandı (✔): gateway allowlist, `summarizeSession` maskeleme, gateway `dev` scripti.
+
+Efor: S = birkaç saat, M = yarım-bir gün, L = birkaç gün. Her madde spec-first ilerler (önce test, sonra gerçekleme) ve `typecheck`, `test`, gerekirse `eval`/`license:check`/`secrets:check` yeşil olmadan kapanmaz.
+
+## Dalga 1 — Güvenlik ve sıfır tolerans ihlalleri (önce bunlar)
+| # | Madde | Paket | Efor |
+|---|---|---|---|
+| 1.1 | ✔ `summarizeSession` ham veriyi maskelemeden LLM'e gönderiyor → `ResilientLlmClient.summarizeSession` içinde `redactEvidenceBundle` + `redactText` | llm-adapters, prompts | S |
+| 1.2 | ✔ Gateway allowlist boşken açık proxy → fail-closed; userinfo/query/fragment reddi; `redirect:'manual'`; `http` yalnızca açık dev bayrağıyla; IPv6/ondalık/hex IP engeli; CORS varsayılanı kapalı; `bodyLimit`; upstream timeout; `127.0.0.1` dinleme | gateway, jira-kit | M |
+| 1.3 | ✔ Gateway çalışmıyor (`dev` ve Docker `CMD` çöküyor) → build adımı, çok aşamalı Dockerfile, `.dockerignore`, `/health` HEALTHCHECK, CI smoke testi | gateway | S |
+| 1.4 | Wiki Markup / Markdown enjeksiyonu (`{code}`, `!img!`, `[~user]`, `h1.`, tablo `\|`) ve başlıkta satır sonu / 255+ karakter → `escapeWiki`, `{noformat}` içinde kaçış, Markdown'da uzun fence, başlık temizleme | jira-kit | M |
+| 1.5 | Zip son kapı: tüm metinlere `redactText`, dosya adı benzersizleştirme, `..` reddi, MIME'a göre uzantı; ekran görüntüsünü her dışa aktarmada canvas'tan yeniden kodla (EXIF temizliği) | jira-kit, ui | M |
+| 1.6 | Çift issue riski: oluşturmaya `qacp-<bundleId>` etiketi, hata/timeout'ta JQL ile kurtarma, `retryArtifacts` mevcut ek/linkleri atlasın, gateway `try/catch` + `status:'unknown'` | jira-kit, gateway | M |
+| 1.7 | Hassas alan: tıklama etiketinde ham `innerText` okuma yasağı (contenteditable, textarea, ekrandaki değerler); `pin/otp` alt dizge yanlış pozitifleri; `passcode/ccv/token/ssn/...` eksikleri | extension | S |
+| 1.8 | Şema doğrulaması çalışma zamanında yok (AGENTS.md §2): mesaj sınırlarında `safeParse`, `sender.id` kontrolü, `setBundle` öncesi parse, tercihler için Zod | extension, ui, core | M |
+
+## Dalga 2 — Yakalama doğruluğu (çekirdek değer)
+| # | Madde | Efor |
+|---|---|---|
+| 2.1 | Logcat: `threadtime`/`brief` biçimleri, seviye `E/F` harfinden, stack satırları, iOS crash frame'leri; gerçek fixture'lar | M |
+| 2.2 | cURL: `$'...'`, `-b`, `-u`, `--json`, `--data-urlencode`, birleşik `-XPOST`, çoğul header; parse hatasında kullanıcıya mesaj | M |
+| 2.3 | HAR: `null` girdi, base64 gövde, `_error`, `postData.params`, string status, gövde/hata sayısı kırpma, `crypto.randomUUID()` | M |
+| 2.4 | Interceptor: `AbortError` atla, XHR `responseType` güvenli okuma, göreli URL'yi mutlaklaştır, içerik tabanlı GraphQL (batch dahil) | S |
+| 2.5 | `team-config` yakalama ayarları (ring buffer, ignored domains) gerçekten uygulansın | S |
+| 2.6 | `navigate` ve `submit` adımları, checkbox çifte kaydı, `tabUrl` güncelleme | S |
+
+## Dalga 3 — Eklenti güvenilirliği
+| # | Madde | Efor |
+|---|---|---|
+| 3.1 | `registerContentScripts` (`document_start`, `MAIN`) ile sayfa yüklenirken oluşan hataları da yakala | M |
+| 3.2 | Host izni isteği + izin yokken `captureLimited` uyarısı (sessiz arıza yok) | M |
+| 3.3 | Kalıcılık: yakalanan bulgu IndexedDB'ye, kısayolda `sidePanel.open`, açılışta son bulguyu geri yükle, kayıt başlatırken veri varsa onay | M |
+| 3.4 | `storage.session` yazma yarışı: mesajları sıraya al, `PUSH_*` için `return false` | S |
+
+## Dalga 4 — Tasarım ve UX
+| # | Madde | Efor |
+|---|---|---|
+| 4.1 | "Kopyalandı" toast'ı `copyText` sonucuna bakmıyor → sonuca göre mesaj + butonda kalıcı geri bildirim | S |
+| 4.2 | BlurModal: Escape, odak hapsi/geri verme, Pointer Events, canvas `aria-label`, `max-height`, hex renkleri token'a bağla (AGENTS.md §4.2 ihlali) | M |
+| 4.3 | Ayarlar'daki team-config içe aktarma gerçek `<button>` olsun (klavye) | S |
+| 4.4 | Sessiz hata yolları (kayıt başlamadı, yakalama null, dosya okunamadı/boş) için kısa Türkçe satır içi mesaj; toast için kalıcı `aria-live` kabı ve `role="alert"` hata alanı | M |
+| 4.5 | Jira aktarım ekranı PAT yokken yalnızca "kopyala" göstersin; çift "Bulguya Dön" ve yinelenen "Blur Aç" kontrollerini kaldır | M |
+| 4.6 | Üst çubukta "Kayıt açık" göstergesi + durdurma | S |
+| 4.7 | Tek sözlük ("Bulgu"), "Zod/BugDraft/PII/JWT" jargonunu sadeleştir, `Ctrl+V / ⌘V` platforma göre | S |
+| 4.8 | Erişilebilirlik: `aria-expanded` + açıklayıcı `aria-label` ("İncele"), stepper `<ol>`, kapalı Switch kontrastı ve 24px hedef, `fieldset/legend`, e2e'de işaretsiz durum | M |
+| 4.9 | Maskeleme Switch'lerini kapatırken satır içi uyarı; Jira anahtarı team-config yoksa varsayılan kapalı; tema `prefers-color-scheme`, `prefers-reduced-motion`; boş ekranda tek satır 3 adım ipucu | S |
+
+## Dalga 5 — LLM ve Jira derinliği
+| # | Madde | Efor |
+|---|---|---|
+| 5.1 | LLM çıktı doğrulama: `evidenceRefs` ∩ gerçek ID, `redactionsApplied` rapordan ez, alanlara `redactText` ve `.max()`, özet için `json-guard` | M |
+| 5.2 | Sağlayıcı başına `AbortSignal.timeout`, kullanıcı iptali, 429/5xx için 1-2 deneme, kesilmiş çıktıyı açık hata yap, görsel bayt sınırı, yapısal kırpma | M |
+| 5.3 | createmeta: issuetype sayfalama, eşleşmezse sessiz `values[0]` yerine hata/seçim, `hasDefaultValue`, bilinmeyen şema tipi "desteklenmiyor" | M |
+| 5.4 | Jira Cloud: e-posta zorunlu (Basic), ADF/uygun description biçimi, en az bir sahte-fetch testi | M |
+| 5.5 | Eval: "kötü LLM" fixture'ları, gate'leri zip/Jira payload/özet çıktısına genişlet, promptfoo'yu üretim prompt'una bağla | M |
+| 5.6 | Prompt delimiter regex (`/<\s*\/?\s*UNTRUSTED_EVIDENCE[^>]*>/gi`, sıfır genişlikli karakter), BYO-Chat'e `redactText` ve ilk dengeli JSON'u çıkarma | S |
+
+## Karar bekleyenler
+1. **Vertex AI / Bedrock "gateway modu":** Rotalar gateway'de yok. Rotaları mı ekleyelim (L), yoksa arayüzde "yakında" diye mi gizleyelim (S)?
+2. **Gateway kimlik doğrulama:** Paylaşımlı token mı, yoksa yalnızca `127.0.0.1` dinleme mi yeterli?
+3. **Stepper:** Adım 2 ("Kontrol Et") zorunlu bir kapı mı olsun, yoksa atlanabilir mi kalsın?
+4. **Jira anahtarı:** İlk açılışta varsayılan kapalı mı olsun?
+
+## Önerilen sıra ve iş bölümü
+Dalga 1 → 2 → 3 → 4 → 5. Paket bazlı ayrım (çakışma yok): Claude Code: Dalga 1 (llm-adapters, gateway, jira-kit) ve Dalga 2 (core). Antigravity: Dalga 4 (packages/ui). Eklenti işleri (1.7, 1.8, 3.x) sırayla, tek ajan.
