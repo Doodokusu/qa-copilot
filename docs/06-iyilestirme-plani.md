@@ -4,7 +4,7 @@ Kaynak: 3 paralel salt-okunur denetim (tasarım/UX, çekirdek akış, Jira/LLM/g
 
 Efor: S = birkaç saat, M = yarım-bir gün, L = birkaç gün. Her madde spec-first ilerler (önce test, sonra gerçekleme) ve `typecheck`, `test`, gerekirse `eval`/`license:check`/`secrets:check` yeşil olmadan kapanmaz.
 
-## Dalga 1 — Güvenlik ve sıfır tolerans ihlalleri (önce bunlar)
+## Dalga 1 — Güvenlik ve sıfır tolerans ihlalleri ✅ TAMAMLANDI (8/8, commit'ler `c7c117f` … `9b7f96a`)
 | # | Madde | Paket | Efor |
 |---|---|---|---|
 | 1.1 | ✔ `summarizeSession` ham veriyi maskelemeden LLM'e gönderiyor → `ResilientLlmClient.summarizeSession` içinde `redactEvidenceBundle` + `redactText` | llm-adapters, prompts | S |
@@ -57,11 +57,18 @@ Efor: S = birkaç saat, M = yarım-bir gün, L = birkaç gün. Her madde spec-fi
 | 5.5 | Eval: "kötü LLM" fixture'ları, gate'leri zip/Jira payload/özet çıktısına genişlet, promptfoo'yu üretim prompt'una bağla | M |
 | 5.6 | Prompt delimiter regex (`/<\s*\/?\s*UNTRUSTED_EVIDENCE[^>]*>/gi`, sıfır genişlikli karakter), BYO-Chat'e `redactText` ve ilk dengeli JSON'u çıkarma | S |
 
-## Karar bekleyenler
-1. **Vertex AI / Bedrock "gateway modu":** Rotalar gateway'de yok. Rotaları mı ekleyelim (L), yoksa arayüzde "yakında" diye mi gizleyelim (S)?
-2. **Gateway kimlik doğrulama:** Paylaşımlı token mı, yoksa yalnızca `127.0.0.1` dinleme mi yeterli?
-3. **Stepper:** Adım 2 ("Kontrol Et") zorunlu bir kapı mı olsun, yoksa atlanabilir mi kalsın?
-4. **Jira anahtarı:** İlk açılışta varsayılan kapalı mı olsun?
+### Dalga 1 sonrası bilinen sınırlar
+- 1.2: DNS rebinding korunmuyor (allowlist'teki host güvenilir sayılır); gateway kimlik doğrulaması yok, yalnızca `127.0.0.1` dinleme.
+- 1.3: Dockerfile yerelde derlenemedi (Docker kurulu değil); CI'daki `docker build` adımı ilk doğrulama olacak.
+- 1.6: Jira indeks gecikmesi nedeniyle JQL kurtarması hemen sonra oluşmuş kaydı kaçırabilir; o durumda `failed` yerine `unknown` dönmesi için ek bekleme eklenebilir.
+- 1.7: Shadow DOM içindeki `change` olayı `composed` olmadığı için hâlâ yakalanmıyor; iframe içi etkileşim kapsam dışı.
+- 1.8: Gateway yanıtları (`JIRA_TEST_CONNECTION` vb.) ve `GET_SESSION_STATE` yanıtları hâlâ Zod'suz; ayrıca `redaction`'da kapanmamış tırnaklı değer sızıntısı açık.
+
+## Alınan kararlar
+1. **Vertex AI / Bedrock:** arayüzde gizlenecek (Dalga 5, 5.x).
+2. **Gateway kimlik doğrulama:** yalnızca `127.0.0.1` dinleme; paylaşımlı token yok.
+3. **Stepper:** "Kontrol Et" atlanabilir kalır; yalnızca erişilebilirlik düzeltilir (4.8).
+4. **Jira anahtarı:** ilk açılışta varsayılan kapalı (4.9).
 
 ## Önerilen sıra ve iş bölümü
 Dalga 1 → 2 → 3 → 4 → 5. Paket bazlı ayrım (çakışma yok): Claude Code: Dalga 1 (llm-adapters, gateway, jira-kit) ve Dalga 2 (core). Antigravity: Dalga 4 (packages/ui). Eklenti işleri (1.7, 1.8, 3.x) sırayla, tek ajan.
