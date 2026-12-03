@@ -47,13 +47,15 @@ test('Chrome MV3 eklentisi yüklenir, Service Worker canlı kayıt başlatır/du
 
     // 4. Gerçek Background Service Worker üzerinden kaydı başlat (chrome.storage.session gidiş-gelişi!)
     await startBtn.click();
-    await expect(panel.getByRole('button', { name: /Bug Yakala/i })).toBeVisible();
+    await expect(panel.getByRole('button', { name: /Bulgu Yakala/i })).toBeVisible();
+    // Üst çubukta "Kayıt açık" göstergesi ve durdurma kontrolü görünür (Dalga 4.6)
+    await expect(panel.getByText('Kayıt açık')).toBeVisible();
 
     const axeRecording = await new AxeBuilder({ page: panel }).withTags(['wcag2a', 'wcag2aa']).analyze();
     expect(axeRecording.violations).toEqual([]);
 
-    // 5. Kaydı durdur -> başlangıç durumuna dön
-    await panel.getByRole('button', { name: /Kaydı Durdur/i }).click();
+    // 5. Üst çubuktan kaydı durdur -> başlangıç durumuna dön
+    await panel.getByRole('button', { name: 'Canlı kaydı durdur' }).click();
     await expect(startBtn).toBeVisible();
   } finally {
     await context.close();

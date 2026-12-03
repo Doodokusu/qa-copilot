@@ -2,10 +2,20 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_UI_PREFERENCES, sanitizePreferences } from '../host-bridge.js';
 
 describe('sanitizePreferences — saklanan tercihler çalışma zamanında doğrulanır', () => {
+  it('varsayılanlar: ilk açılışta Jira aktarımı kapalıdır (araç-bağımsız başlangıç)', () => {
+    expect(DEFAULT_UI_PREFERENCES.showJiraExport).toBe(false);
+  });
+
   it('pozitif: geçerli alanlar korunur, eksikler varsayılanla tamamlanır', () => {
-    const out = sanitizePreferences({ theme: 'dark', enableTckn: false, jiraBaseUrl: 'https://jira.corp' });
+    const out = sanitizePreferences({
+      theme: 'dark',
+      enableTckn: false,
+      showJiraExport: true,
+      jiraBaseUrl: 'https://jira.corp',
+    });
     expect(out.theme).toBe('dark');
     expect(out.enableTckn).toBe(false);
+    expect(out.showJiraExport).toBe(true);
     expect(out.jiraBaseUrl).toBe('https://jira.corp');
     expect(out.outputFormat).toBe(DEFAULT_UI_PREFERENCES.outputFormat);
   });
@@ -17,14 +27,14 @@ describe('sanitizePreferences — saklanan tercihler çalışma zamanında doğr
       jiraTarget: 'mainframe',
       llmProvider: 'bilinmeyen-saglayici',
       enableIban: 'false',
-      showJiraExport: false, // geçerli: korunmalı
+      showJiraExport: true, // geçerli (varsayılan dışı): korunmalı
     });
     expect(out.theme).toBe(DEFAULT_UI_PREFERENCES.theme);
     expect(out.outputFormat).toBe(DEFAULT_UI_PREFERENCES.outputFormat);
     expect(out.jiraTarget).toBe(DEFAULT_UI_PREFERENCES.jiraTarget);
     expect(out.llmProvider).toBe(DEFAULT_UI_PREFERENCES.llmProvider);
     expect(out.enableIban).toBe(DEFAULT_UI_PREFERENCES.enableIban);
-    expect(out.showJiraExport).toBe(false);
+    expect(out.showJiraExport).toBe(true);
   });
 
   it('negatif: bilinmeyen anahtarlar atılır, aşırı uzun metin reddedilir', () => {

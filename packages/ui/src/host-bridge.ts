@@ -96,7 +96,8 @@ export interface UiPreferences {
 
 export const DEFAULT_UI_PREFERENCES: UiPreferences = {
   theme: 'light',
-  showJiraExport: true,
+  // Alınan karar (docs/06 §4.9): Ekip Jira konfigürasyonu içe aktarılmadıkça Jira aktarımı varsayılan kapalıdır.
+  showJiraExport: false,
   outputFormat: 'wiki-markup',
   jiraTarget: 'data-center',
   jiraBaseUrl: 'https://jira.kurum.internal',
@@ -111,6 +112,14 @@ export const DEFAULT_UI_PREFERENCES: UiPreferences = {
   enableJwt: true,
 };
 
+/** Sistem tema tercihini algılar (Node/SSR/test ortamında deterministik olarak 'light' döner). */
+export function detectSystemTheme(): 'light' | 'dark' {
+  if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+    return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  }
+  return 'light';
+}
+
 const PREFERENCE_ENUMS: Partial<Record<keyof UiPreferences, readonly string[]>> = {
   theme: ['light', 'dark'],
   outputFormat: ['wiki-markup', 'markdown'],
@@ -122,9 +131,13 @@ const PREFERENCE_MAX_TEXT = 2000;
 /**
  * Saklanan (localStorage / chrome.storage) tercihleri çalışma zamanında doğrular: AGENTS.md §2.
  * Alan bazında çalışır; geçersiz bir alan yalnızca kendi değerini kaybeder, diğerleri korunur.
+ * İlk açılışta (raw null/undefined) tema tercihi işletim sisteminin prefers-color-scheme ayarını izler.
  */
 export function sanitizePreferences(raw: unknown): UiPreferences {
-  const out: Record<string, unknown> = { ...DEFAULT_UI_PREFERENCES };
+  const out: Record<string, unknown> = {
+    ...DEFAULT_UI_PREFERENCES,
+    ...(raw === null || raw === undefined ? { theme: detectSystemTheme() } : {}),
+  };
   if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) return out as unknown as UiPreferences;
 
   const source = raw as Record<string, unknown>;

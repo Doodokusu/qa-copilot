@@ -171,6 +171,7 @@ export function DynamicFieldInput({ field, value, error, onChange }: DynamicFiel
             <select
               id={inputId}
               className="qc-select"
+              aria-label={`${field.label} ana seçenek`}
               aria-required={field.required}
               aria-invalid={hasErr}
               aria-describedby={hasErr ? errId : undefined}
@@ -253,21 +254,49 @@ export function DynamicFieldInput({ field, value, error, onChange }: DynamicFiel
     }
   }
 
+  const isGroupField =
+    ((field.type === 'checkbox' || field.type === 'multi-select') &&
+      Boolean(field.options && field.options.length > 0)) ||
+    field.type === 'cascading-select';
+
+  const labelContent = (
+    <>
+      <span>{field.label}</span>
+      {field.required && (
+        <span className="qc-req-mark" aria-hidden="true">
+          {' '}
+          *
+        </span>
+      )}
+      {field.autoFilled && (
+        <span style={{ fontWeight: 400, fontSize: 11.5, color: 'var(--text-secondary)', marginLeft: 6 }}>
+          (Otomatik)
+        </span>
+      )}
+    </>
+  );
+
+  if (isGroupField) {
+    return (
+      <fieldset className="qc-fieldset" aria-describedby={hasErr ? errId : undefined}>
+        <legend id={`${inputId}-lbl`} className="qc-label">
+          {labelContent}
+        </legend>
+        {renderControl()}
+        {field.helpText && !hasErr && <div className="qc-row-meta">{field.helpText}</div>}
+        {hasErr && (
+          <div id={errId} className="qc-field-error" role="alert">
+            {error}
+          </div>
+        )}
+      </fieldset>
+    );
+  }
+
   return (
     <div>
       <label id={`${inputId}-lbl`} className="qc-label" htmlFor={inputId}>
-        <span>{field.label}</span>
-        {field.required && (
-          <span className="qc-req-mark" aria-hidden="true">
-            {' '}
-            *
-          </span>
-        )}
-        {field.autoFilled && (
-          <span style={{ fontWeight: 400, fontSize: 11.5, color: 'var(--text-secondary)', marginLeft: 6 }}>
-            (Otomatik)
-          </span>
-        )}
+        {labelContent}
       </label>
       {renderControl()}
       {field.helpText && !hasErr && <div className="qc-row-meta">{field.helpText}</div>}

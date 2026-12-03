@@ -2,12 +2,14 @@ import { expect, test } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 
 /**
- * Otomatik UI/UX, Erişilebilirlik (WCAG 2.1 AA), Yatay Taşma ve PII Sıfır-Sızıntı Testleri.
+ * Otomatik UI/UX, Erişilebilirlik (WCAG 2.1 AA), Yatay Taşma ve Hassas Veri Sıfır-Sızıntı Testleri.
  * Hem 420px (Chrome Side Panel genişliği) hem 1280px (Tam Sayfa Web) görünümünde koşar.
  *
- * Doğrulanan iki kritik senaryo:
- * 1) Araç-agnostik (Jira'sız) tam bulgu akışı: Yakala -> Kontrol Et -> Bulgu Kaydı (Markdown/Düz Metin/JSON) + Ayarlar
- * 2) Opsiyonel Dinamik Kurumsal Jira Aktarımı: Proje (PAY/MOB), Bulgu Türü (Fonksiyonel/Regresyon) ve koşullu Prod kuralı
+ * Doğrulanan senaryolar:
+ * 1) Varsayılan araç-agnostik (Jira kapalı) akış + işaretsiz (unchecked) durum + BlurModal klavye (Escape)
+ * 2) Ayarlar klavye erişilebilirliği, maskeleme kapatma uyarısı, Koyu Tema & Jira açma Switch'i
+ * 3) Opsiyonel Dinamik Kurumsal Jira Aktarımı (PAY/MOB, Fonksiyonel/Regresyon, koşullu Prod, fieldset/legend)
+ * 4) İlk açılışta sistem prefers-color-scheme: dark uyumu
  */
 
 async function assertNoHorizontalOverflow(page: import('@playwright/test').Page) {
@@ -34,25 +36,50 @@ for (const vp of [
   test.describe(`UI/UX & Erişilebilirlik Denetimi — ${vp.name}`, () => {
     test.use({ viewport: { width: vp.width, height: vp.height } });
 
-    test('Araç-agnostik 3 Adımlı Akış (Yakala -> Kontrol Et -> Bulgu Kaydı) + Opsiyonel Dinamik Jira Aktarımı (Light & Dark) 0 ihlal', async ({
+    test('Araç-agnostik akış (Jira varsayılan kapalı) + BlurModal Escape + İşaretsiz durum + Dinamik Jira (Light & Dark) 0 ihlal', async ({
       page,
     }) => {
       await page.goto('/');
 
-      // 1. İlk açılış (Zero-Confusion): Tek odak ve yatay taşma yok
-      await expect(page.getByRole('heading', { name: 'Yeni bug kaydı oluştur' })).toBeVisible();
+      // 1. İlk açılış (Zero-Confusion): Tek sözlük ("bulgu"), 3 adım ipucu, yatay taşma yok
+      await expect(page.getByRole('heading', { name: 'Yeni bulgu kaydı oluştur' })).toBeVisible();
+      await expect(page.getByText('1. Yakala · 2. Gizliliği kontrol et · 3. Paylaş')).toBeVisible();
       await assertNoHorizontalOverflow(page);
       await assertWcagAA(page, `${vp.name} / İlk Açılış (Light)`);
 
       // Örnek vakayla başla
       await page.getByRole('button', { name: 'Örnek vakayla dene' }).click();
 
-      // 2. Adım 1 (Yakala): Checkbox seçimi, teknik yapılandırma jargonu yok
+      // 2. Adım 1 (Yakala): Semantik <ol> stepper, aria-expanded inceleme, işaretsiz (unchecked) durum ve BlurModal
       await expect(page.getByRole('heading', { name: 'Pakete dahil edilecek kanıtları seç' })).toBeVisible();
+      await expect(page.locator('nav[aria-label="Bulgu kaydı adımları"] ol > li')).toHaveCount(3);
       await expect(page.locator('body')).not.toContainText('Azure OpenAI');
       await expect(page.locator('body')).not.toContainText('REST API v2');
+
+      // Tek bir Blur Aç kontrolü (yinelenen kontrol yok) -> aç, WCAG kontrol et, Escape ile kapat
+      const blurBtn = page.getByRole('button', { name: 'Blur Aç' });
+      await expect(blurBtn).toHaveCount(1);
+      await blurBtn.click();
+      await expect(page.getByRole('dialog')).toBeVisible();
+      await expect(page.getByRole('img', { name: /maskeleme alanı/i })).toBeVisible();
+      await assertWcagAA(page, `${vp.name} / BlurModal (Light)`);
+      await page.keyboard.press('Escape');
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+
+      // Genişletilebilir satırda aria-expanded ve açıklayıcı aria-label
+      const inspectErrBtn = page.getByRole('button', { name: 'Ağ ve konsol hatalarını incele' });
+      await expect(inspectErrBtn).toHaveAttribute('aria-expanded', 'false');
+      await inspectErrBtn.click();
+      await expect(
+        page.getByRole('button', { name: 'Ağ ve konsol hatalarını gizle' }),
+      ).toHaveAttribute('aria-expanded', 'true');
+
+      // İşaretsiz (unchecked) Checkbox durumunun da WCAG AA'dan geçtiğini doğrula (Dalga 4.8)
+      const stepsChk = page.locator('#chk-steps');
+      await stepsChk.uncheck();
+      await assertWcagAA(page, `${vp.name} / Adım 1 İşaretsiz & Açık Detay (Light)`);
+      await stepsChk.check();
       await assertNoHorizontalOverflow(page);
-      await assertWcagAA(page, `${vp.name} / Adım 1 Yakala (Light)`);
 
       // 3. Adım 2 (Kontrol Et — Privacy Gate): Gerçek @qa-copilot/redaction çalıştı mı?
       await page.getByRole('contentinfo').getByRole('button', { name: /Kontrol Et/i }).click();
@@ -60,19 +87,20 @@ for (const vp of [
       await expect(page.locator('body')).toContainText('[REDACTED:HEADER_SECRET_1]');
       await expect(page.locator('body')).toContainText('[REDACTED:EMAIL_1]');
       await expect(page.locator('body')).toContainText('[REDACTED:JSON_SECRET_1]');
-      // Ham PII ekranda görünmemeli!
+      // Ham hassas veri ekranda görünmemeli!
       await expect(page.locator('body')).not.toContainText('10000000146');
       await expect(page.locator('body')).not.toContainText('ahmet.ornek@test.internal');
       await assertNoHorizontalOverflow(page);
       await assertWcagAA(page, `${vp.name} / Adım 2 Kontrol Et (Light)`);
 
-      // 4. Adım 3 (Bulgu Kaydı — Araç-Agnostik Bitiş): Jira olmadan bağımsız rapor ve 0 PII sızıntısı
+      // 4. Adım 3 (Bulgu Kaydı — Araç-Agnostik Varsayılan Bitiş): Jira başlangıçta kapalı olmalı!
       await page.getByRole('button', { name: /Bulgu Kaydını Hazırla/i }).click();
       await expect(page.getByRole('heading', { name: 'Bulgu kaydın hazır' })).toBeVisible();
+      await expect(page.getByRole('button', { name: /Jira'ya Aktar/i })).toHaveCount(0);
       await assertNoHorizontalOverflow(page);
-      await assertWcagAA(page, `${vp.name} / Adım 3 Bulgu Kaydı Önizleme (Light)`);
+      await assertWcagAA(page, `${vp.name} / Adım 3 Araç-Agnostik (Light)`);
 
-      // Standart Markdown çıktısında PII sızıntısı yok
+      // Standart Markdown çıktısında sızıntı yok
       await page.getByRole('button', { name: 'Markdown', exact: true }).click();
       const mdText = await page.locator('pre.qc-code').innerText();
       expect(mdText).toContain('# [WEB] POST /api/cart/coupon HTTP 500 hatası');
@@ -80,66 +108,86 @@ for (const vp of [
       expect(mdText).not.toContain('10000000146');
       expect(mdText).not.toContain('ahmet.ornek@test.internal');
 
-      // JSON çıktısı geçerli ve PII içermez
+      // JSON çıktısı geçerli ve hassas veri içermez
       await page.getByRole('button', { name: 'JSON', exact: true }).click();
       const jsonText = await page.locator('pre.qc-code').innerText();
       const parsedReport = JSON.parse(jsonText) as { title: string; findingCategory: string };
       expect(parsedReport.title).toContain('/api/cart/coupon');
       expect(parsedReport.findingCategory).toBeTruthy();
 
-      // 5. Opsiyonel Dinamik Kurumsal Jira Aktarımı (Proje + Bulgu Türü + Koşullu Alan Motoru)
+      // 5. Ayarlar: Gerçek <button> içe aktarma, maskeleme kapatma uyarısı, Jira aktarımını açma
+      await page.getByRole('button', { name: 'Ayarlar' }).click();
+      await expect(page.getByRole('heading', { name: 'Ayarlar' })).toBeVisible();
+      await expect(page.getByRole('button', { name: /Ekip Ayarını İçe Aktar/i })).toBeVisible();
+
+      // Maskeleme Switch'ini kapatınca satır içi uyarı çıkmalı (Dalga 4.9)
+      const tcknSwitch = page.getByRole('switch', { name: 'TCKN Maskeleme' });
+      await tcknSwitch.click();
+      await expect(page.getByText(/maskelenmeden kalabilir/i)).toBeVisible();
+      await assertWcagAA(page, `${vp.name} / Ayarlar Maske Uyarısı (Light)`);
+      await tcknSwitch.click(); // Tekrar aç
+
+      // Jira aktarımını aç -> Teste dön -> Adım 3'te Jira geçişi görünmeli
+      await page.getByRole('switch', { name: 'Bulgu ekranında Jira aktarımını göster' }).click();
+      await assertNoHorizontalOverflow(page);
+      await assertWcagAA(page, `${vp.name} / Ayarlar Jira Açık (Light)`);
+
+      await page.getByRole('button', { name: /Teste Dön/i }).click();
+      await expect(page.getByRole('heading', { name: 'Bulgu kaydın hazır' })).toBeVisible();
+
+      // 6. Opsiyonel Dinamik Kurumsal Jira Aktarımı (Tek Bulguya Dön, PAY/MOB, Regresyon, Prod kuralı)
       await page.getByRole('button', { name: /Jira'ya Aktar/i }).click();
       await expect(page.getByRole('heading', { name: "Jira'ya aktar" })).toBeVisible();
+      await expect(page.getByRole('button', { name: /Bulguya Dön/i })).toHaveCount(1);
       await assertNoHorizontalOverflow(page);
       await assertWcagAA(page, `${vp.name} / Jira Aktarımı Fonksiyonel (Light)`);
 
-      // PAY + Fonksiyonel Bulgu -> Regresyon Bulgusu geçişi: regresyon zorunlu customfield'ları görünmeli
+      // PAY -> Regresyon Bulgusu + Prod koşullu kuralı
       await page.locator('#jira-rule-select').selectOption('pay-regression');
       await expect(page.getByLabel(/Etkilenen Sürüm/i)).toBeVisible();
       await expect(page.getByLabel(/Regresyon Döngüsü/i)).toBeVisible();
       await expect(page.getByLabel(/Önceki Çalışan Sürüm/i)).toBeVisible();
 
-      // Koşullu kural: Test Ortamı = Prod seçilince Prod Olay / Değişiklik No zorunlu alan olarak belirir
       await page.getByLabel(/Test Ortamı/i).selectOption('Prod');
       await expect(page.getByLabel(/Prod Olay \/ Değişiklik No/i)).toBeVisible();
 
-      // Proje değiştirme: MOB seçilince mobil özel alanlar gelir
+      // MOB projesi: <fieldset>/<legend> grubu + WCAG AA
       await page.locator('#jira-project-select').selectOption('MOB');
       await expect(page.getByLabel(/Cihaz & İşletim Sistemi/i)).toBeVisible();
-      await expect(page.getByLabel(/Ekran \/ Modül/i)).toBeVisible();
+      await expect(page.locator('fieldset > legend', { hasText: 'Etkilenen Platformlar' })).toBeVisible();
       await assertNoHorizontalOverflow(page);
       await assertWcagAA(page, `${vp.name} / Jira Aktarımı MOB Projesi (Light)`);
 
-      // Jira Wiki önizlemesi 0 PII sızıntısı verir
+      // Jira Wiki önizlemesi 0 sızıntı verir
       await page.getByRole('button', { name: /Jira Wiki \/ Markdown önizle/i }).click();
       const wikiText = await page.locator('pre.qc-code').innerText();
-      // Wiki'de [WEB] sayfa bağlantısı sayılır; kaçışlanmış olması doğru davranıştır
       expect(wikiText).toContain('h2. \\[WEB\\] POST /api/cart/coupon HTTP 500 hatası');
       expect(wikiText).not.toContain('10000000146');
       expect(wikiText).not.toContain('ahmet.ornek@test.internal');
 
-      // Bulguya geri dön
-      await page.getByRole('button', { name: /Bulguya Dön/i }).first().click();
-      await expect(page.getByRole('heading', { name: 'Bulgu kaydın hazır' })).toBeVisible();
-
-      // 6. Ayarlar (Akıştan ayrı), Jira gizleme Switch'i & Koyu Tema (Dark Mode) WCAG AA Denetimi
+      // Bulguya geri dön -> Ayarlar'dan Koyu Tema aç -> Dark Mode WCAG AA doğrula
+      await page.getByRole('button', { name: /Bulguya Dön/i }).click();
       await page.getByRole('button', { name: 'Ayarlar' }).click();
-      await expect(page.getByRole('heading', { name: 'Ayarlar' })).toBeVisible();
-      await assertNoHorizontalOverflow(page);
-      await assertWcagAA(page, `${vp.name} / Ayarlar (Light)`);
-
-      // Koyu temaya geç (Switch ile)
       await page.getByRole('switch', { name: 'Koyu Tema' }).click();
       await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
       await assertWcagAA(page, `${vp.name} / Ayarlar (Dark)`);
 
-      // Jira aktarımını kapat -> Bulgu ekranında Jira kartı gizlenmeli (tam araç-bağımsız deneyim!)
-      await page.getByRole('switch', { name: 'Bulgu ekranında Jira aktarımını göster' }).click();
       await page.getByRole('button', { name: /Teste Dön/i }).click();
-      await expect(page.getByRole('heading', { name: 'Bulgu kaydın hazır' })).toBeVisible();
-      await expect(page.getByRole('button', { name: /Jira'ya Aktar/i })).toHaveCount(0);
       await assertNoHorizontalOverflow(page);
-      await assertWcagAA(page, `${vp.name} / Adım 3 Jira Kapalı (Dark)`);
+      await assertWcagAA(page, `${vp.name} / Adım 3 (Dark)`);
     });
   });
 }
+
+test.describe('Sistem Tema Tercihi (prefers-color-scheme: dark)', () => {
+  test.use({ colorScheme: 'dark', viewport: { width: 420, height: 780 } });
+
+  test('İlk açılışta kayıtlı tercih yoksa koyu tema otomatik etkinleşir ve 0 WCAG ihlali verir', async ({
+    page,
+  }) => {
+    await page.goto('/');
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+    await assertNoHorizontalOverflow(page);
+    await assertWcagAA(page, 'prefers-color-scheme dark / İlk Açılış');
+  });
+});

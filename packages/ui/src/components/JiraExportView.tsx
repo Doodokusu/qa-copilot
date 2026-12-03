@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   ArrowLeft,
+  Check,
   CheckCircle2,
   Copy,
   ExternalLink,
@@ -116,6 +117,8 @@ export function JiraExportView({
 
   const [submitting, setSubmitting] = useState(false);
   const [result, setResult] = useState<JiraSubmissionResult | null>(null);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [copiedJira, setCopiedJira] = useState(false);
   const [lastAttachments, setLastAttachments] = useState<JiraAttachmentInput[]>([]);
   const [lastLinks, setLastLinks] = useState<JiraIssueLinkInput[]>([]);
 
@@ -189,10 +192,20 @@ export function JiraExportView({
   }
 
   async function handleCopyJiraMarkup() {
+    setSubmitError(null);
     const txt =
       prefs.jiraTarget === 'cloud' ? formatJiraCloudMarkdown(draft) : formatJiraWikiMarkup(draft);
-    await bridge.copyText(txt);
-    onNotify(prefs.jiraTarget === 'cloud' ? 'Jira Cloud Markdown kopyalandı' : 'Jira Wiki Markup kopyalandı');
+    const ok = await bridge.copyText(txt);
+    if (ok) {
+      setCopiedJira(true);
+      window.setTimeout(() => setCopiedJira(false), 2000);
+      onNotify(prefs.jiraTarget === 'cloud' ? 'Jira Cloud Markdown kopyalandı' : 'Jira Wiki Markup kopyalandı');
+    } else {
+      const msg = 'Panoya kopyalanamadı; aşağıdaki önizlemeden metni elle kopyalayabilirsin.';
+      setSubmitError(msg);
+      setShowWikiPreview(true);
+      onNotify(msg);
+    }
   }
 
   async function handleSubmitToJira() {
@@ -261,6 +274,7 @@ export function JiraExportView({
 
     setLastAttachments(attachments);
     setLastLinks(issueLinks);
+    setSubmitError(null);
     setSubmitting(true);
     try {
       const res = await bridge.jira.submitIssue(conn, payload);
@@ -275,10 +289,14 @@ export function JiraExportView({
       } else if (res.status === 'unknown') {
         onNotify('Jira yanıtı belirsiz — mükerrer kayıt açmamak için önce Jira’yı kontrol et');
       } else {
-        onNotify(res.errorMessage ?? 'Jira aktarımı başarısız');
+        const msg = res.errorMessage ?? 'Jira aktarımı başarısız oldu.';
+        setSubmitError(msg);
+        onNotify(msg);
       }
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : 'Jira bağlantı hatası');
+      const msg = err instanceof Error ? err.message : 'Jira bağlantı hatası.';
+      setSubmitError(msg);
+      onNotify(msg);
     } finally {
       setSubmitting(false);
     }
@@ -479,15 +497,28 @@ export function JiraExportView({
     <>
       <div className="qc-grid has-aside">
         <div className="qc-stack">
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-            <div>
-              <h1 className="qc-page-title">Jira&apos;ya aktar</h1>
-              <p className="qc-page-sub">Proje ve bulgu türüne göre gereken alanları tamamla.</p>
-            </div>
-            <button type="button" className="qc-btn qc-btn-sm qc-btn-ghost" onClick={onBack}>
-              <ArrowLeft size={14} /> Bulguya Dön
-            </button>
+          <div>
+            <h1 className="qc-page-title">Jira&apos;ya aktar</h1>
+            <p className="qc-page-sub">
+              {hasPat
+                ? 'Proje ve bulgu türüne göre gereken alanları tamamla.'
+                : 'Proje ve bulgu türünü seçip Jira biçiminde kopyala veya Ayarlar’dan bağlan.'}
+            </p>
           </div>
+
+          {submitError && (
+            <div className="qc-inline-alert is-danger" role="alert">
+              <span>{submitError}</span>
+              <button
+                type="button"
+                className="qc-link-btn"
+                onClick={() => setSubmitError(null)}
+                aria-label="Uyarıyı kapat"
+              >
+                Kapat
+              </button>
+            </div>
+          )}
 
           {/* 1. Proje & Bulgu Türü Seçimi */}
           <div className="qc-card qc-card-pad qc-stack" style={{ gap: 12 }}>
@@ -739,7 +770,8 @@ export function JiraExportView({
             {hasPat && bridge.jira ? (
               <>
                 <button type="button" className="qc-btn" onClick={handleCopyJiraMarkup}>
-                  <Copy size={14} /> Wiki Kopyala
+                  {copiedJira ? <Check size={14} /> : <Copy size={14} />}{' '}
+                  {copiedJira ? 'Kopyalandı' : 'Wiki Kopyala'}
                 </button>
                 <button
                   type="button"
@@ -756,8 +788,12 @@ export function JiraExportView({
                   Doğrudan aktarım için bağlan
                 </button>
                 <button type="button" className="qc-btn qc-btn-primary" onClick={handleCopyJiraMarkup}>
-                  <Copy size={14} />{' '}
-                  {prefs.jiraTarget === 'cloud' ? 'Jira Markdown Kopyala' : 'Jira Wiki Kopyala'}
+                  {copiedJira ? <Check size={14} /> : <Copy size={14} />}{' '}
+                  {copiedJira
+                    ? 'Kopyalandı'
+                    : prefs.jiraTarget === 'cloud'
+                      ? 'Jira Markdown Kopyala'
+                      : 'Jira Wiki Kopyala'}
                 </button>
               </>
             )}

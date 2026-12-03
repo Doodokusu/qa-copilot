@@ -1,7 +1,7 @@
 /* ============================================================================
    QA Exploratory Co-Pilot — Design Tokens (Zero-Confusion / Calm Workbench)
    Kural: Bileşenlerde sabit hex renk yasaktır; yalnızca bu değişkenler kullanılır.
-   WCAG 2.1 AA (≥ 4.5:1 metin kontrastı) doğrulamalı Light & Dark paleti.
+   WCAG 2.1 AA (≥ 4.5:1 metin, ≥ 3:1 kontrol kontrastı) doğrulamalı Light & Dark paleti.
    ============================================================================ */
 
 :root {
@@ -22,6 +22,15 @@
   --action-primary-bg: #111827;
   --action-primary-hover: #1f2937;
   --action-primary-fg: #ffffff;
+
+  /* Switch kapalı durumu (WCAG 1.4.11 ≥ 3:1 bileşen kontrastı) */
+  --switch-off-bg: #e5e7eb;
+  --switch-off-border: #6b7280;
+  --switch-off-thumb: #374151;
+
+  /* Canvas seçim katmanı (BlurModal sabit renk yasağı uyumu) */
+  --canvas-overlay: rgba(17, 24, 39, 0.25);
+  --canvas-stroke: #111827;
 
   /* Anlamlı renkler: yalnızca gerçek hata ve gizlilik onayında kullanılır */
   --status-safe: #047857;
@@ -69,6 +78,15 @@ html[data-theme='dark'],
   --action-primary-bg: #f3f4f6;
   --action-primary-hover: #e5e7eb;
   --action-primary-fg: #111827;
+
+  /* Switch kapalı durumu (koyu yüzeyde ≥ 3:1 bileşen kontrastı) */
+  --switch-off-bg: #1f2430;
+  --switch-off-border: #8b95a5;
+  --switch-off-thumb: #d1d5db;
+
+  /* Canvas seçim katmanı */
+  --canvas-overlay: rgba(243, 244, 246, 0.22);
+  --canvas-stroke: #f3f4f6;
 
   --status-safe: #34d399;
   --status-safe-soft: rgba(16, 185, 129, 0.12);

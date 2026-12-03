@@ -34,7 +34,7 @@ Efor: S = birkaç saat, M = yarım-bir gün, L = birkaç gün. Her madde spec-fi
 | 3.3 | Kalıcılık: yakalanan bulgu IndexedDB'ye, kısayolda `sidePanel.open`, açılışta son bulguyu geri yükle, kayıt başlatırken veri varsa onay | M |
 | 3.4 | `storage.session` yazma yarışı: mesajları sıraya al, `PUSH_*` için `return false` | S |
 
-## Dalga 4 — Tasarım ve UX
+## Dalga 4 — Tasarım ve UX ✅ TAMAMLANDI (9/9)
 | # | Madde | Efor |
 |---|---|---|
 | 4.1 | "Kopyalandı" toast'ı `copyText` sonucuna bakmıyor → sonuca göre mesaj + butonda kalıcı geri bildirim | S |

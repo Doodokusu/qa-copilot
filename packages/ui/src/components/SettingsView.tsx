@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, Download, Upload } from 'lucide-react';
 import { TeamConfigSchema, type TeamConfig } from '@qa-copilot/core';
 import { PROVIDER_PRESETS, type LlmProviderId } from '@qa-copilot/llm-adapters';
@@ -17,7 +17,7 @@ export interface SettingsViewProps {
 /**
  * Teknik yapılandırma görünümü — günlük test akışından %100 ayrıdır.
  * - Switch yalnızca burada (anında değişen tercihler) kullanılır.
- * - Jira PAT yalnızca oturum belleğinde tutulur; asla team-config.json'a yazılmaz.
+ * - Jira PAT yalnızca oturum belleğinde tutulur; asla ekip ayar dosyasına yazılmaz.
  */
 export function SettingsView({
   bridge,
@@ -31,6 +31,8 @@ export function SettingsView({
   const [patInput, setPatInput] = useState('');
   const [hasPat, setHasPat] = useState(false);
   const [testingConn, setTestingConn] = useState(false);
+  const [settingsError, setSettingsError] = useState<string | null>(null);
+  const configFileInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     bridge.jira?.hasSessionPat().then(setHasPat).catch(() => setHasPat(false));
@@ -42,19 +44,28 @@ export function SettingsView({
 
   function handleConfigFile(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
+    setSettingsError(null);
+    if (file.size === 0) {
+      setSettingsError('Seçilen ayar dosyası boş.');
+      return;
+    }
     const reader = new FileReader();
+    reader.onerror = () => {
+      setSettingsError('Ayar dosyası okunamadı; tekrar seçmeyi dene.');
+    };
     reader.onload = () => {
       try {
         const parsed = TeamConfigSchema.safeParse(JSON.parse(String(reader.result)));
         if (!parsed.success) {
-          onNotify('Geçersiz veya gizli anahtar içeren team-config.json reddedildi');
+          setSettingsError('Geçersiz veya gizli anahtar içeren ekip ayar dosyası reddedildi.');
           return;
         }
         onImportConfig(parsed.data);
         onNotify(`${parsed.data.teamName} ayarları içe aktarıldı`);
       } catch {
-        onNotify('JSON dosyası okunamadı');
+        setSettingsError('Ayar dosyası geçerli bir JSON değil.');
       }
     };
     reader.readAsText(file);
@@ -62,21 +73,28 @@ export function SettingsView({
 
   async function handleSavePat() {
     if (!bridge.jira || !patInput.trim()) return;
-    await bridge.jira.setSessionPat(patInput.trim());
-    setHasPat(true);
-    setPatInput('');
-    onNotify('PAT yalnızca bu oturum için belleğe kaydedildi');
+    setSettingsError(null);
+    try {
+      await bridge.jira.setSessionPat(patInput.trim());
+      setHasPat(true);
+      setPatInput('');
+      onNotify('Erişim anahtarı yalnızca bu oturum için belleğe kaydedildi');
+    } catch (err) {
+      setSettingsError(err instanceof Error ? err.message : 'Erişim anahtarı kaydedilemedi.');
+    }
   }
 
   async function handleClearPat() {
     if (!bridge.jira) return;
+    setSettingsError(null);
     await bridge.jira.clearSessionPat();
     setHasPat(false);
-    onNotify('Oturum PAT anahtarı temizlendi');
+    onNotify('Oturum erişim anahtarı temizlendi');
   }
 
   async function handleTestJira() {
     if (!bridge.jira) return;
+    setSettingsError(null);
     setTestingConn(true);
     try {
       const user = await bridge.jira.testConnection({
@@ -87,7 +105,9 @@ export function SettingsView({
       });
       onNotify(`Jira bağlantısı başarılı: ${user.displayName}`);
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : 'Jira bağlantısı kurulamadı');
+      const msg = err instanceof Error ? err.message : 'Jira bağlantısı kurulamadı.';
+      setSettingsError(msg);
+      onNotify(msg);
     } finally {
       setTestingConn(false);
     }
@@ -104,6 +124,20 @@ export function SettingsView({
           <ArrowLeft size={14} /> Teste Dön
         </button>
       </div>
+
+      {settingsError && (
+        <div className="qc-inline-alert is-danger" role="alert">
+          <span>{settingsError}</span>
+          <button
+            type="button"
+            className="qc-link-btn"
+            onClick={() => setSettingsError(null)}
+            aria-label="Uyarıyı kapat"
+          >
+            Kapat
+          </button>
+        </div>
+      )}
 
       {/* Görünüm & Genel Akış Tercihleri */}
       <div className="qc-card">
@@ -125,7 +159,9 @@ export function SettingsView({
         <div className="qc-list-row" style={{ alignItems: 'center' }}>
           <div className="qc-row-main">
             <div className="qc-row-title">Bulgu ekranında Jira aktarımını göster</div>
-            <div className="qc-row-meta">Jira kullanmıyorsan kapat; yalnızca genel rapor ve .zip görünür.</div>
+            <div className="qc-row-meta">
+              Kapalıyken yalnızca genel bulgu raporu ve .zip görünür; açtığında Jira&apos;ya aktarabilirsin.
+            </div>
           </div>
           <button
             type="button"
@@ -138,26 +174,35 @@ export function SettingsView({
         </div>
       </div>
 
-      {/* Yerel Maskeleme Kuralları */}
+      {/* Yerel Hassas Veri Maskeleme Kuralları */}
       <div className="qc-card">
         <div className="qc-list-row" style={{ background: 'var(--bg-subtle)' }}>
           <span className="qc-section-kicker" style={{ margin: 0 }}>
-            Yerel PII Maskeleme Kuralları
+            Yerel Hassas Veri Maskeleme
           </span>
         </div>
 
         {(
           [
-            ['enableTckn', 'TCKN Maskeleme', '11 haneli checksum doğrulamalı kimlik numaralarını temizler.'],
-            ['enableIban', 'TR IBAN Maskeleme', 'Mod-97 doğrulamalı IBAN numaralarını temizler.'],
-            ['enableCreditCard', 'Kredi Kartı Maskeleme', 'Luhn doğrulamalı kart numaralarını temizler.'],
-            ['enableJwt', 'JWT & Token Maskeleme', 'Authorization başlıkları ve JWT dizgelerini temizler.'],
+            ['enableTckn', 'TCKN Maskeleme', '11 haneli doğrulamalı kimlik numaralarını temizler.'],
+            ['enableIban', 'TR IBAN Maskeleme', 'Doğrulamalı banka hesap numaralarını temizler.'],
+            ['enableCreditCard', 'Kredi Kartı Maskeleme', 'Doğrulamalı kart numaralarını temizler.'],
+            [
+              'enableJwt',
+              'Oturum & Erişim Anahtarı Maskeleme',
+              'Yetkilendirme başlıkları ve oturum belirteçlerini temizler.',
+            ],
           ] as const
         ).map(([key, title, desc]) => (
           <div className="qc-list-row" style={{ alignItems: 'center' }} key={key}>
             <div className="qc-row-main">
               <div className="qc-row-title">{title}</div>
               <div className="qc-row-meta">{desc}</div>
+              {!prefs[key] && (
+                <div className="qc-mask-warn" role="status">
+                  Kapalıyken bu türdeki hassas veriler maskelenmeden kalabilir.
+                </div>
+              )}
             </div>
             <button
               type="button"
@@ -220,7 +265,7 @@ export function SettingsView({
           <div className="qc-two-col">
             <div>
               <label className="qc-label" htmlFor="pref-llm-endpoint">
-                Endpoint / Gateway URL
+                Sunucu / Gateway Adresi
               </label>
               <input
                 id="pref-llm-endpoint"
@@ -232,7 +277,7 @@ export function SettingsView({
             </div>
             <div>
               <label className="qc-label" htmlFor="pref-llm-model">
-                Model / Deployment Adı
+                Model / Dağıtım Adı
               </label>
               <input
                 id="pref-llm-model"
@@ -246,7 +291,7 @@ export function SettingsView({
         )}
       </div>
 
-      {/* Opsiyonel Jira Bağlantısı (Oturumluk PAT — asla config'e yazılmaz) */}
+      {/* Opsiyonel Jira Bağlantısı (Oturumluk PAT — asla ekip ayar dosyasına yazılmaz) */}
       {prefs.showJiraExport && (
         <div className="qc-card qc-card-pad qc-stack" style={{ gap: 12 }}>
           <h2 className="qc-section-kicker" style={{ margin: 0 }}>
@@ -278,7 +323,7 @@ export function SettingsView({
 
             <div>
               <label className="qc-label" htmlFor="pref-jira-url">
-                Jira Adresi (Base URL)
+                Jira Adresi
               </label>
               <input
                 id="pref-jira-url"
@@ -293,7 +338,7 @@ export function SettingsView({
           <div className="qc-two-col">
             <div>
               <label className="qc-label" htmlFor="pref-jira-gw">
-                Kurumsal Gateway URL (isteğe bağlı)
+                Kurumsal Gateway Adresi (isteğe bağlı)
               </label>
               <input
                 id="pref-jira-gw"
@@ -345,7 +390,7 @@ export function SettingsView({
                 </button>
               </div>
               <div className="qc-row-meta" style={{ marginTop: 4 }}>
-                Yalnızca bu oturum belleğinde tutulur; team-config.json içine asla yazılmaz.
+                Yalnızca bu oturum belleğinde tutulur; ekip ayar dosyasına asla yazılmaz.
               </div>
               {hasPat && (
                 <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
@@ -367,14 +412,24 @@ export function SettingsView({
         </div>
       )}
 
-      {/* Ekip Konfigürasyonu */}
+      {/* Ekip Konfigürasyonu — Klavye erişilebilir gerçek button (Dalga 4.3) */}
       <div className="qc-card qc-card-pad" style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-        <label className="qc-btn qc-btn-sm" style={{ cursor: 'pointer' }}>
-          <Upload size={14} /> team-config.json İçe Aktar
-          <input type="file" accept=".json" style={{ display: 'none' }} onChange={handleConfigFile} />
-        </label>
+        <input
+          ref={configFileInputRef}
+          type="file"
+          accept=".json"
+          style={{ display: 'none' }}
+          onChange={handleConfigFile}
+        />
+        <button
+          type="button"
+          className="qc-btn qc-btn-sm"
+          onClick={() => configFileInputRef.current?.click()}
+        >
+          <Upload size={14} /> Ekip Ayarını İçe Aktar (.json)
+        </button>
         <button type="button" className="qc-btn qc-btn-sm" onClick={onDownloadConfig}>
-          <Download size={14} /> Örnek Config İndir
+          <Download size={14} /> Örnek Ayar Dosyasını İndir
         </button>
       </div>
     </div>

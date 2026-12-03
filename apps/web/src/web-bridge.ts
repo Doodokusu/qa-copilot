@@ -11,7 +11,6 @@ import {
   type JiraUserIdentity,
 } from '@qa-copilot/jira-kit';
 import {
-  DEFAULT_UI_PREFERENCES,
   sanitizePreferences,
   type HostBridge,
   type JiraConnectionSettings,
@@ -247,10 +246,10 @@ export function createWebHostBridge(): HostBridge {
     loadPreferences(): UiPreferences {
       try {
         const raw = window.localStorage.getItem(PREFS_STORAGE_KEY);
-        if (!raw) return DEFAULT_UI_PREFERENCES;
+        if (!raw) return sanitizePreferences(null);
         return sanitizePreferences(JSON.parse(raw));
       } catch {
-        return DEFAULT_UI_PREFERENCES;
+        return sanitizePreferences(null);
       }
     },
 

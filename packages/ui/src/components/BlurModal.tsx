@@ -14,17 +14,64 @@ export interface BlurModalProps {
   onSave: (redactedDataUrl: string, blurredAreasCount: number) => void;
 }
 
+const FOCUSABLE_SELECTOR =
+  'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+function readThemeToken(name: string): string {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return '';
+  return window.getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+}
+
 /**
  * Odaklı Görsel Maskeleme (Blur) Modalı.
- * Seçilen pikseller HTML5 Canvas üzerinde geri alınamaz blok pikselizasyonuyla ezilir
- * ve yeni PNG olarak dışa aktarılır (EXIF metadata otomatik silinir).
+ * - Seçilen pikseller HTML5 Canvas üzerinde geri alınamaz blok pikselizasyonuyla ezilir
+ *   ve yeni PNG olarak dışa aktarılır (EXIF metadata otomatik silinir).
+ * - Pointer Events (fare + dokunmatik + kalem), Escape ile kapatma, odak hapsi ve odak geri verme destekli.
+ * - Sıfır sabit hex renk: seçim katmanı renkleri tokens.css değişkenlerinden okunur.
  */
 export function BlurModal({ imageDataUrl, onClose, onSave }: BlurModalProps) {
+  const modalRef = useRef<HTMLDivElement | null>(null);
+  const closeBtnRef = useRef<HTMLButtonElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const imgRef = useRef<HTMLImageElement | null>(null);
   const [rects, setRects] = useState<BlurRect[]>([]);
   const [draftRect, setDraftRect] = useState<BlurRect | null>(null);
   const dragStart = useRef<{ x: number; y: number } | null>(null);
+
+  // Odak yönetimi: açılışta modal içine odaklan, Escape ile kapat, Tab ile odak hapsi kur, kapanışta eski odağı geri ver
+  useEffect(() => {
+    const previouslyFocused = document.activeElement as HTMLElement | null;
+    closeBtnRef.current?.focus();
+
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onClose();
+        return;
+      }
+      if (e.key === 'Tab' && modalRef.current) {
+        const focusables = Array.from(
+          modalRef.current.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR),
+        );
+        if (focusables.length === 0) return;
+        const first = focusables[0]!;
+        const last = focusables[focusables.length - 1]!;
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
+    }
+
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('keydown', onKeyDown);
+      previouslyFocused?.focus?.();
+    };
+  }, [onClose]);
 
   useEffect(() => {
     const img = new Image();
@@ -60,11 +107,17 @@ export function BlurModal({ imageDataUrl, onClose, onSave }: BlurModalProps) {
     }
 
     if (preview) {
-      ctx.fillStyle = 'rgba(17, 24, 39, 0.25)';
-      ctx.strokeStyle = '#111827';
-      ctx.lineWidth = 2;
-      ctx.fillRect(preview.x, preview.y, preview.w, preview.h);
-      ctx.strokeRect(preview.x, preview.y, preview.w, preview.h);
+      const overlay = readThemeToken('--canvas-overlay');
+      const stroke = readThemeToken('--canvas-stroke');
+      if (overlay) {
+        ctx.fillStyle = overlay;
+        ctx.fillRect(preview.x, preview.y, preview.w, preview.h);
+      }
+      if (stroke) {
+        ctx.strokeStyle = stroke;
+        ctx.lineWidth = 2;
+        ctx.strokeRect(preview.x, preview.y, preview.w, preview.h);
+      }
     }
   }
 
@@ -105,23 +158,25 @@ export function BlurModal({ imageDataUrl, onClose, onSave }: BlurModalProps) {
     ctx.putImageData(imgData, x, y);
   }
 
-  function getPoint(e: React.MouseEvent<HTMLCanvasElement>) {
+  function getPoint(e: React.PointerEvent<HTMLCanvasElement>) {
     const canvas = canvasRef.current;
     if (!canvas) return { x: 0, y: 0 };
     const box = canvas.getBoundingClientRect();
+    if (box.width === 0 || box.height === 0) return { x: 0, y: 0 };
     return {
       x: (e.clientX - box.left) * (canvas.width / box.width),
       y: (e.clientY - box.top) * (canvas.height / box.height),
     };
   }
 
-  function handleMouseDown(e: React.MouseEvent<HTMLCanvasElement>) {
+  function handlePointerDown(e: React.PointerEvent<HTMLCanvasElement>) {
+    e.currentTarget.setPointerCapture?.(e.pointerId);
     const pt = getPoint(e);
     dragStart.current = pt;
     setDraftRect({ x: pt.x, y: pt.y, w: 0, h: 0 });
   }
 
-  function handleMouseMove(e: React.MouseEvent<HTMLCanvasElement>) {
+  function handlePointerMove(e: React.PointerEvent<HTMLCanvasElement>) {
     if (!dragStart.current) return;
     const pt = getPoint(e);
     setDraftRect({
@@ -132,8 +187,13 @@ export function BlurModal({ imageDataUrl, onClose, onSave }: BlurModalProps) {
     });
   }
 
-  function handleMouseUp() {
+  function finishPointerDrag(e: React.PointerEvent<HTMLCanvasElement>) {
     if (!dragStart.current) return;
+    try {
+      e.currentTarget.releasePointerCapture?.(e.pointerId);
+    } catch {
+      // Zaten bırakılmışsa yoksay
+    }
     dragStart.current = null;
     if (draftRect && draftRect.w > 10 && draftRect.h > 8) {
       setRects((prev) => [...prev, draftRect]);
@@ -158,17 +218,23 @@ export function BlurModal({ imageDataUrl, onClose, onSave }: BlurModalProps) {
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="qc-modal">
+      <div className="qc-modal" ref={modalRef}>
         <div className="qc-modal-head">
           <div>
             <h2 id="blur-modal-title" style={{ margin: 0, fontSize: 15, fontWeight: 650 }}>
               Görselde hassas alan gizle
             </h2>
             <p style={{ margin: '2px 0 0', fontSize: 12, color: 'var(--text-secondary)' }}>
-              Gizlemek istediğin bölgeyi fareyle seç. Seçilen pikseller kalıcı olarak kapatılır.
+              Gizlemek istediğin bölgeyi sürükleyerek seç. Seçilen pikseller kalıcı olarak kapatılır.
             </p>
           </div>
-          <button type="button" className="qc-btn qc-btn-sm qc-btn-ghost" onClick={onClose} aria-label="Kapat">
+          <button
+            ref={closeBtnRef}
+            type="button"
+            className="qc-btn qc-btn-sm qc-btn-ghost"
+            onClick={onClose}
+            aria-label="Kapat"
+          >
             <X size={16} />
           </button>
         </div>
@@ -178,9 +244,12 @@ export function BlurModal({ imageDataUrl, onClose, onSave }: BlurModalProps) {
             <canvas
               ref={canvasRef}
               className="qc-canvas"
-              onMouseDown={handleMouseDown}
-              onMouseMove={handleMouseMove}
-              onMouseUp={handleMouseUp}
+              role="img"
+              aria-label="Ekran görüntüsü maskeleme alanı; gizlemek istediğin bölgeleri sürükleyerek seç"
+              onPointerDown={handlePointerDown}
+              onPointerMove={handlePointerMove}
+              onPointerUp={finishPointerDrag}
+              onPointerCancel={finishPointerDrag}
             />
           </div>
 

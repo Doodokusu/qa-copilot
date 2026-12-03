@@ -104,7 +104,16 @@ select:focus-visible {
 .qc-stepper-inner {
   max-width: 1020px;
   margin: 0 auto;
+  padding: 0;
+  list-style: none;
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.qc-stepper-li {
+  display: inline-flex;
   align-items: center;
   gap: 8px;
 }
@@ -233,7 +242,7 @@ select:focus-visible {
   flex-direction: column;
   align-items: center;
   gap: 10px;
-  transition: border-color 0.15s ease, background 0.15s ease;
+  transition: border-color 0.15s ease;
 }
 
 .qc-dropzone:hover,
@@ -301,7 +310,13 @@ select:focus-visible {
 }
 
 .qc-list-row.is-unchecked {
-  opacity: 0.52;
+  background: var(--bg-subtle);
+}
+
+.qc-list-row.is-unchecked .qc-row-title {
+  color: var(--text-secondary);
+  text-decoration: line-through;
+  text-decoration-color: var(--border-strong);
 }
 
 .qc-checkbox {
@@ -518,13 +533,13 @@ select:focus-visible {
   box-shadow: var(--shadow-sm);
 }
 
-/* Switch — Yalnızca Ayarlar ekranında anında değişen tercihler için */
+/* Switch — Yalnızca Ayarlar ekranında anında değişen tercihler için (WCAG ≥ 24px hedef, ≥ 3:1 kontrast) */
 .qc-switch {
-  width: 38px;
-  height: 22px;
+  width: 44px;
+  height: 24px;
   border-radius: var(--radius-pill);
-  border: 1px solid var(--border-strong);
-  background: var(--bg-subtle);
+  border: 1.5px solid var(--switch-off-border);
+  background: var(--switch-off-bg);
   position: relative;
   cursor: pointer;
   padding: 0;
@@ -537,10 +552,10 @@ select:focus-visible {
   position: absolute;
   top: 2px;
   left: 2px;
-  width: 16px;
-  height: 16px;
+  width: 17px;
+  height: 17px;
   border-radius: 50%;
-  background: var(--text-secondary);
+  background: var(--switch-off-thumb);
   transition: transform 0.15s ease, background 0.15s ease;
 }
 
@@ -550,8 +565,19 @@ select:focus-visible {
 }
 
 .qc-switch[aria-checked='true']::after {
-  transform: translateX(16px);
+  transform: translateX(20px);
   background: var(--action-primary-fg);
+}
+
+.qc-fieldset {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+
+.qc-fieldset > legend.qc-label {
+  padding: 0;
 }
 
 /* Form Girdileri */
@@ -728,6 +754,9 @@ select:focus-visible {
 .qc-modal {
   width: 720px;
   max-width: 100%;
+  max-height: calc(100vh - 32px);
+  display: flex;
+  flex-direction: column;
   background: var(--bg-surface);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-lg);
@@ -742,6 +771,7 @@ select:focus-visible {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
+  flex-shrink: 0;
 }
 
 .qc-modal-body {
@@ -749,6 +779,7 @@ select:focus-visible {
   display: flex;
   flex-direction: column;
   gap: 12px;
+  overflow-y: auto;
 }
 
 .qc-canvas-frame {
@@ -757,19 +788,29 @@ select:focus-visible {
   overflow: hidden;
   background: var(--bg-subtle);
   user-select: none;
+  display: flex;
+  justify-content: center;
 }
 
 .qc-canvas {
-  width: 100%;
+  max-width: 100%;
+  max-height: 55vh;
+  width: auto;
   height: auto;
   display: block;
   cursor: crosshair;
+  touch-action: none;
 }
 
-.qc-toast {
+.qc-toast-region {
   position: fixed;
   bottom: 72px;
   right: 16px;
+  z-index: 80;
+  pointer-events: none;
+}
+
+.qc-toast {
   background: var(--action-primary-bg);
   color: var(--action-primary-fg);
   padding: 10px 14px;
@@ -777,7 +818,51 @@ select:focus-visible {
   font-size: 13px;
   font-weight: 500;
   box-shadow: var(--shadow-modal);
-  z-index: 80;
+  pointer-events: auto;
+}
+
+.qc-inline-alert {
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--status-warn-border);
+  background: var(--status-warn-soft);
+  color: var(--status-warn);
+  font-size: 12.5px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.qc-inline-alert.is-danger {
+  border-color: var(--status-danger-border);
+  background: var(--status-danger-soft);
+  color: var(--status-danger);
+}
+
+.qc-steps-hint {
+  text-align: center;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.qc-rec-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 8px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--status-danger-border);
+  background: var(--status-danger-soft);
+  color: var(--status-danger);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.qc-mask-warn {
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--status-warn);
 }
 
 /* Dinamik Jira Alanları & Opsiyonel Aktarım Stilleri (Yalnızca tokens.css) */
@@ -816,4 +901,14 @@ select:focus-visible {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
