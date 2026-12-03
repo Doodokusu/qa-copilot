@@ -1,0 +1,181 @@
+import type { EvidenceBundle } from '@qa-copilot/core';
+import type { RedactionReport } from '@qa-copilot/redaction';
+import { BugDraftSchema, type BugDraft, type BugSeverity, type DraftTone, type SuspectedLayer } from './schemas.js';
+
+function formatEnvironment(bundle: EvidenceBundle): string {
+  const env = bundle.environment;
+  const parts = [
+    env.browser,
+    env.device,
+    env.os,
+    env.appVersion ? `App ${env.appVersion}` : undefined,
+    env.viewport,
+    env.url,
+  ].filter(Boolean);
+  return parts.length > 0 ? parts.join(' · ') : `Platform: ${bundle.channel}`;
+}
+
+function inferLayerAndSeverity(bundle: EvidenceBundle): {
+  layer: SuspectedLayer;
+  severity: BugSeverity;
+  reasoning: string;
+} {
+  const serverErr = bundle.networkErrors.find((e) => e.status >= 500 || e.status === 0);
+  if (serverErr) {
+    return {
+      layer: 'backend',
+      severity: 'high',
+      reasoning: `${serverErr.method} ${serverErr.url} isteği HTTP ${serverErr.status} döndü (${serverErr.id}).`,
+    };
+  }
+
+  const clientErr = bundle.networkErrors.find((e) => e.status >= 400);
+  if (clientErr) {
+    return {
+      layer: 'backend',
+      severity: 'medium',
+      reasoning: `${clientErr.method} ${clientErr.url} isteği HTTP ${clientErr.status} döndü (${clientErr.id}).`,
+    };
+  }
+
+  if (bundle.consoleErrors.length > 0) {
+    const first = bundle.consoleErrors[0]!;
+    return {
+      layer: bundle.channel === 'mobile' ? 'mobile' : 'frontend',
+      severity: /fatal|crash|sigabrt/i.test(first.message) ? 'critical' : 'high',
+      reasoning: `İstemci / cihaz logunda hata yakalandı: ${first.message.slice(0, 100)} (${first.id}).`,
+    };
+  }
+
+  return {
+    layer: 'unknown',
+    severity: 'medium',
+    reasoning: 'Ağ veya console hatası bulunmadı; kanıtlar görsel/not bazlı inceleme gerektirir.',
+  };
+}
+
+/**
+ * Maskelenmiş EvidenceBundle paketinden LLM çağrısı gerektirmeden (deterministik / Mock mod)
+ * kanıta dayalı bir BugDraft üretir. LLM kesintilerinde Graceful Degradation yedeğidir.
+ */
+export function buildDraftFromBundle(
+  sanitizedBundle: EvidenceBundle,
+  report: RedactionReport,
+  tone: DraftTone = 'standard',
+): BugDraft {
+  const { layer, severity, reasoning } = inferLayerAndSeverity(sanitizedBundle);
+  const firstNet = sanitizedBundle.networkErrors[0];
+  const firstCon = sanitizedBundle.consoleErrors[0];
+  const evidenceRefs: string[] = [
+    ...sanitizedBundle.networkErrors.map((n) => n.id),
+    ...sanitizedBundle.consoleErrors.map((c) => c.id),
+    ...sanitizedBundle.files.map((f) => f.id),
+  ];
+
+  const baseTitle = firstNet
+    ? `[${sanitizedBundle.channel.toUpperCase()}] ${firstNet.method} ${safePath(firstNet.url)} HTTP ${firstNet.status} hatası`
+    : firstCon
+      ? `[${sanitizedBundle.channel.toUpperCase()}] ${firstCon.message.slice(0, 72)}`
+      : sanitizedBundle.userNote?.trim()
+        ? `[${sanitizedBundle.channel.toUpperCase()}] ${sanitizedBundle.userNote.trim().slice(0, 72)}`
+        : `[${sanitizedBundle.channel.toUpperCase()}] Keşifsel test sırasında gözlemlenen hata`;
+
+  const rawSteps =
+    sanitizedBundle.steps.length > 0
+      ? sanitizedBundle.steps.map((s) => s.label)
+      : firstNet
+        ? [`${firstNet.method} ${firstNet.url} isteğini tetikle ve yanıtı gözlemle.`]
+        : ['İlgili ekranda test akışını tekrarla ve ekli kanıtları incele.'];
+
+  const stepsToReproduce = tone === 'short' ? rawSteps.slice(0, 2) : rawSteps;
+
+  const actualParts: string[] = [];
+  if (firstNet) {
+    actualParts.push(
+      `${firstNet.method} ${safePath(firstNet.url)} isteği HTTP ${firstNet.status} döndü${firstNet.durationMs ? ` (${firstNet.durationMs}ms)` : ''}.`,
+    );
+  }
+  if (firstCon) {
+    actualParts.push(`Log hatası: ${firstCon.message}`);
+  }
+  if (sanitizedBundle.userNote?.trim()) {
+    actualParts.push(
+      tone === 'technical'
+        ? `Gözlem: ${sanitizedBundle.userNote.trim()}`
+        : `Testçi notu: "${sanitizedBundle.userNote.trim()}"`,
+    );
+  }
+
+  const actualResult =
+    actualParts.length > 0
+      ? actualParts.join(' ')
+      : 'Ekli kanıtlarda beklenmeyen hata gözlemlendi.';
+
+  const expectedResult = firstNet
+    ? 'İstek başarılı (2xx) dönmeli veya kullanıcıya kontrollü doğrulama mesajı gösterilmelidir.'
+    : 'İşlem hata/çökme olmadan beklenen sonucu üretmelidir.';
+
+  const missingInformation: string[] = [];
+  if (!sanitizedBundle.userNote?.trim()) {
+    missingInformation.push('Beklenen davranışa dair testçi gözlemi eklenmedi; kısa doğrulama önerilir.');
+  }
+  if (sanitizedBundle.steps.length === 0) {
+    missingInformation.push('Otomatik tıklama adımı yok; yeniden üretme adımlarını gözden geçir.');
+  }
+
+  const technicalSummary =
+    firstNet || firstCon
+      ? JSON.stringify(
+          {
+            networkError: firstNet
+              ? {
+                  method: firstNet.method,
+                  url: firstNet.url,
+                  status: firstNet.status,
+                  durationMs: firstNet.durationMs,
+                  headers: firstNet.requestHeaders,
+                  responsePreview: firstNet.responseBody?.slice(0, 400),
+                }
+              : undefined,
+            consoleError: firstCon
+              ? {
+                  level: firstCon.level,
+                  message: firstCon.message,
+                  source: firstCon.source,
+                }
+              : undefined,
+          },
+          null,
+          2,
+        )
+      : undefined;
+
+  const candidate: BugDraft = {
+    title: baseTitle,
+    severity,
+    suspectedLayer: layer,
+    triageReasoning: reasoning,
+    environmentSummary: formatEnvironment(sanitizedBundle),
+    preconditions: sanitizedBundle.environment.url
+      ? [`Kullanıcı ${sanitizedBundle.environment.url} sayfasındadır.`]
+      : [],
+    stepsToReproduce,
+    expectedResult,
+    actualResult,
+    missingInformation,
+    evidenceRefs,
+    redactionsApplied: report.totalRedactions,
+  };
+
+  if (technicalSummary) candidate.technicalEvidenceJson = technicalSummary;
+
+  return BugDraftSchema.parse(candidate);
+}
+
+function safePath(url: string): string {
+  try {
+    return new URL(url).pathname || url;
+  } catch {
+    return url;
+  }
+}

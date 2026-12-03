@@ -28,8 +28,10 @@ const ALLOWED_RUNTIME_LICENSES = new Set([
   'Zlib',
 ]);
 
-// Yalnızca geliştirme/test aracında izin verilen dosya-bazlı weak-copyleft (ör. axe-core)
-const ALLOWED_DEV_ONLY_LICENSES = new Set(['MPL-2.0']);
+// Yalnızca geliştirme/test/build aracında izin verilen açık lisanslar (dağıtılan runtime bundle'a girmez):
+// - MPL-2.0: @axe-core/playwright (erişilebilirlik test aracı)
+// - CC-BY-4.0: caniuse-lite (Vite/browserslist build-time veri tablosu, atıf lisansı)
+const ALLOWED_DEV_ONLY_LICENSES = new Set(['MPL-2.0', 'CC-BY-4.0']);
 
 function parseLicenseTokens(expression) {
   if (!expression || typeof expression !== 'string') return [];

@@ -22,3 +22,15 @@ Bu dosya, **QA Exploratory Co-Pilot** projesini geliştirirken edindiğimiz tekn
   1. **`pnpm` Phantom Dependency Koruması:** `packages/redaction` içinde `zod` kullandığımızda `pnpm` hemen *"bunu kendi `package.json`'ına açıkça ekle"* diyerek uyardı. Klasik `npm`'de gözden kaçabilecek gizli bağımlılık hatasını daha ilk dakikada engelledik.
   2. **Çevrimdışı Deterministik Lisans Denetimi:** `pnpm licenses list` dış store erişimine bağımlıydı; `scripts/check-licenses.mjs` doğrudan `node_modules/.pnpm` taraması yapacak şekilde geliştirilince hem internetsiz hem 20ms'de çalışır hale geldi.
   3. **`gitleaks` İlk Günden İşini Yaptı:** Test dosyasına yazdığımız örnek `curl -H 'Authorization: Bearer ...'` satırını (`curl-auth-header`) anında yakaladı. İstisna (allowlist) açmak yerine sentetik test değerini runtime'da birleştirerek sıfır istisnalı güvenlik standardını koruduk.
+
+---
+
+## Giriş 3 — Dilim 2: `packages/jira-kit`, Zero-Confusion `packages/ui`, `apps/web` & Otomatik UI/UX Testi
+
+* **Ne Kurduk?**
+  * `packages/jira-kit`: Deterministik Jira Data Center Wiki Markup & Cloud Markdown dönüştürücü + `fflate` tabanlı maskelenmiş `.zip` kanıt paketleyici.
+  * `packages/ui` & `apps/web`: 5 Zero-Confusion kuralına bağlı, günlük akış (`Yakala → Kontrol Et → Aktar`) ile `Ayarlar`ı %100 ayıran gerçek çalışan React + Vite Web Paneli (`HostBridge` soyutlamasıyla).
+  * Otomatik UI/UX Test Hattı: `Playwright` + `@axe-core/playwright` ile 420px ve 1280px genişliklerinde Light/Dark WCAG 2.1 AA kontrast, yatay taşma ve 0 PII sızıntı denetimi.
+* **Canlı Yaşadığımız 2 Öğretici Yakalama:**
+  1. **Lisans Kapısı `caniuse-lite` (`CC-BY-4.0`) Yakaladı:** `@vitejs/plugin-react` alt bağımlılığından gelen build-time tarayıcı veri tablosu otomatik raporlandı; yalnızca dev/build kapsamına notuyla izin verilerek `GPL/AGPL/BSL/SSPL/ELv2` yasağı korundu (114 paket, 0 ihlal).
+  2. **`@axe-core/playwright` Gerçek Dark Mode Flash Bug'ını Yakaladı:** `.qc-btn` üzerindeki `transition: background 0.12s ease` kuralı, koyu temaya geçerken metin anında beyaz olduğu halde arka planı 120ms boyunca beyaz bırakıp `1.1:1` kontrast parlaması yaratıyordu. Otomatik test bu gözden kaçabilecek görsel hatayı anında buldu ve düzelttik.
