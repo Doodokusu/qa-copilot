@@ -411,7 +411,7 @@ export function JiraExportView({
             <AlertTriangle size={18} aria-hidden="true" />
             <span>Jira yanıtı alınamadı — kayıt oluşmuş olabilir.</span>
           </div>
-          <p className="qc-row-meta" style={{ margin: 0, fontSize: 13 }}>
+          <p className="qc-row-meta" style={{ margin: 0, fontSize: 'var(--fs-sm)' }}>
             {result.errorMessage ??
               'Bağlantı koptu veya zaman aşımına uğradı. Mükerrer kayıt açmamak için önce Jira projesini kontrol et.'}
           </p>
@@ -531,9 +531,17 @@ export function JiraExportView({
           <div>
             <h1 className="qc-page-title">Jira&apos;ya aktar</h1>
             <p className="qc-page-sub">
-              {hasPat
-                ? 'Proje ve bulgu türüne göre gereken alanları tamamla.'
-                : 'Proje ve bulgu türünü seçip Jira biçiminde kopyala veya Ayarlar’dan bağlan.'}
+              {hasPat ? (
+                'Proje ve bulgu türüne göre gereken alanları tamamla.'
+              ) : (
+                <>
+                  Proje ve bulgu türünü seçip Jira biçiminde kopyala veya{' '}
+                  <button type="button" className="qc-text-link" onClick={onOpenSettings}>
+                    Ayarlar’dan bağlan
+                  </button>
+                  .
+                </>
+              )}
             </p>
           </div>
 
@@ -819,9 +827,7 @@ export function JiraExportView({
               </>
             ) : (
               <>
-                <button type="button" className="qc-link-btn" onClick={onOpenSettings}>
-                  Doğrudan aktarım için bağlan
-                </button>
+                {/* "Bağlan" bağlantısı başlık altındaki cümleye taşındı: footer'da yalnızca 1 birincil + 1 ikincil eylem kalır */}
                 <button type="button" className="qc-btn qc-btn-primary" onClick={handleCopyJiraMarkup}>
                   {copiedJira ? <Check size={14} /> : <Copy size={14} />}{' '}
                   {copiedJira

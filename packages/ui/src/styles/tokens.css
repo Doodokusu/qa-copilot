@@ -48,6 +48,18 @@
   --focus-ring: #111827;
   --backdrop: rgba(17, 24, 39, 0.55);
 
+  /* Tipografi ölçeği: 6 kademe. Yeni boyut gerekiyorsa mevcut kademeyi kullan; ara değer (12.5px gibi) ekleme.
+     Side Panel'de gövde/açıklama en az --fs-sm (13px). --fs-2xs yalnızca rozet/sayaç rakamları içindir. */
+  --fs-2xs: 11px;
+  --fs-xs: 12px;
+  --fs-sm: 13px;
+  --fs-md: 14px;
+  --fs-lg: 15px;
+  --fs-xl: 18px;
+
+  /* Sabit alt eylem çubuğu yüksekliği payı: toast ve içerik boşluğu buna göre konumlanır */
+  --footer-h: 72px;
+
   --radius-sm: 6px;
   --radius-md: 8px;
   --radius-lg: 12px;
@@ -73,7 +85,7 @@ html[data-theme='dark'],
 
   --text-primary: #f3f4f6;
   --text-secondary: #9ca3af;
-  --text-muted: #9ca3af;
+  --text-muted: #8b95a5; /* --text-secondary'den bir kademe sönük; ≥ 4.5:1 (yüzey/subtle üzerinde) */
 
   --action-primary-bg: #f3f4f6;
   --action-primary-hover: #e5e7eb;

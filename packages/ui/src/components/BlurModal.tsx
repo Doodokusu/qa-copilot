@@ -229,10 +229,10 @@ export function BlurModal({ imageDataUrl, onClose, onSave }: BlurModalProps) {
       <div className="qc-modal" ref={modalRef}>
         <div className="qc-modal-head">
           <div>
-            <h2 id="blur-modal-title" style={{ margin: 0, fontSize: 15, fontWeight: 650 }}>
+            <h2 id="blur-modal-title" style={{ margin: 0, fontSize: 'var(--fs-lg)', fontWeight: 650 }}>
               Görselde hassas alan gizle
             </h2>
-            <p style={{ margin: '2px 0 0', fontSize: 12, color: 'var(--text-secondary)' }}>
+            <p style={{ margin: '2px 0 0', fontSize: 'var(--fs-xs)', color: 'var(--text-secondary)' }}>
               Gizlemek istediğin bölgeyi sürükleyerek seç. Seçilen pikseller kalıcı olarak kapatılır.
             </p>
           </div>

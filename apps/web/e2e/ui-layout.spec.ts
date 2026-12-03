@@ -1,0 +1,100 @@
+import { expect, test, type Page } from '@playwright/test';
+
+/**
+ * Düzen (layout) kapıları: piksel karşılaştırması yerine ÖLÇÜM yapar; bu yüzden işletim sistemi/font render farkından
+ * etkilenmez ve CI'da çalışır. Tasarım analizinden (420px Side Panel) çıkan somut sorunları korur.
+ */
+
+async function openJiraExport(page: Page) {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Örnek vakayla dene' }).click();
+  await page.getByRole('button', { name: 'Ayarlar' }).click();
+  await page.getByRole('switch', { name: 'Bulgu ekranında Jira aktarımını göster' }).click();
+  await page.getByRole('button', { name: /Teste Dön/i }).click();
+  await page.getByRole('button', { name: /Bulgu Kaydı/ }).first().click(); // Jira geçişi Adım 3'tedir
+  await page.getByRole('button', { name: /Jira'ya Aktar/i }).click();
+  await expect(page.getByRole('heading', { name: "Jira'ya aktar" })).toBeVisible();
+}
+
+const box = async (loc: import('@playwright/test').Locator) => {
+  const b = await loc.boundingBox();
+  if (!b) throw new Error('öğe görünür değil');
+  return b;
+};
+
+test.describe('420px Side Panel düzeni', () => {
+  test.use({ viewport: { width: 420, height: 780 } });
+
+  test('Jira footer: en fazla 2 eylem, hiçbiri 3 satıra kırılmaz; bağlan bağlantısı sayfa içinde', async ({ page }) => {
+    await openJiraExport(page);
+    const footer = page.locator('.qc-footer');
+    const actions = footer.locator('button, a');
+    expect(await actions.count(), 'footer: 1 birincil + 1 ikincil (AGENTS.md §4.1/§4.4)').toBeLessThanOrEqual(2);
+    for (const el of await actions.all()) {
+      expect((await box(el)).height, 'footer eylemi çok satıra kırılmamalı').toBeLessThanOrEqual(44);
+    }
+    // PAT yokken doğrudan aktarım yolu sayfa içinde, Ayarlar'a götüren bağlantı olarak durur
+    const connect = page.locator('main').getByRole('button', { name: /Ayarlar.*bağlan|bağlan/i });
+    await expect(connect).toBeVisible();
+    await connect.click();
+    await expect(page.getByRole('heading', { name: 'Ayarlar' })).toBeVisible();
+  });
+
+  test('Toast: sabit footer üzerine binmez ve ekran dışına taşmaz', async ({ page }) => {
+    await openJiraExport(page);
+    await page.evaluate(() => {
+      const region = document.querySelector('.qc-toast-region')!;
+      region.innerHTML = '<div class="qc-toast">Uzunca bir bildirim metni örneği burada görünür</div>';
+    });
+    const toast = await box(page.locator('.qc-toast'));
+    const footer = await box(page.locator('.qc-footer'));
+    expect(toast.y + toast.height, 'toast footerın üstünde kalmalı').toBeLessThanOrEqual(footer.y);
+    expect(toast.x).toBeGreaterThanOrEqual(0);
+    expect(toast.x + toast.width).toBeLessThanOrEqual(420);
+  });
+
+  test('Dokunma hedefleri: link-buton, segmentli kontrol ve stepper öğeleri en az 32px yüksek', async ({ page }) => {
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Örnek vakayla dene' }).click();
+    for (const el of await page.locator('.qc-link-btn, .qc-step-item').all()) {
+      expect((await box(el)).height, await el.innerText()).toBeGreaterThanOrEqual(32);
+    }
+    await page.getByRole('button', { name: 'Bulgu Kaydı', exact: false }).first().click();
+    const seg = page.locator('.qc-seg button');
+    expect(await seg.count()).toBeGreaterThan(0);
+    for (const el of await seg.all()) expect((await box(el)).height).toBeGreaterThanOrEqual(32);
+  });
+
+  test('Stepper: tamamlanan adımın erişilebilir adı "tamamlandı" içerir (yalnızca renk/ikon değil)', async ({ page }) => {
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Örnek vakayla dene' }).click();
+    await page.getByRole('button', { name: /Bulgu Kaydı/ }).first().click();
+    await expect(page.getByRole('button', { name: /Yakala.*tamamlandı/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: /Kontrol Et.*tamamlandı/ })).toBeVisible();
+  });
+});
+
+test.describe('Koyu tema metin hiyerarşisi', () => {
+  test.use({ colorScheme: 'dark', viewport: { width: 420, height: 780 } });
+
+  test('--text-muted, --text-secondary ile aynı değildir ve ≥ 4.5:1 kontrast verir', async ({ page }) => {
+    await page.goto('/');
+    const v = await page.evaluate(() => {
+      const cs = getComputedStyle(document.documentElement);
+      const g = (n: string) => cs.getPropertyValue(n).trim();
+      return { secondary: g('--text-secondary'), muted: g('--text-muted'), surface: g('--bg-surface'), subtle: g('--bg-subtle') };
+    });
+    expect(v.muted).not.toBe(v.secondary);
+    const lum = (hex: string) => {
+      const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+      return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+    };
+    const contrast = (a: string, b: string) => {
+      const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x);
+      return (hi! + 0.05) / (lo! + 0.05);
+    };
+    expect(contrast(v.muted, v.surface)).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(v.muted, v.subtle)).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(v.secondary, v.surface)).toBeGreaterThan(contrast(v.muted, v.surface)); // hiyerarşi: secondary daha belirgin
+  });
+});

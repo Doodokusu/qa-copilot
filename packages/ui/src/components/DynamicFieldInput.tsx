@@ -292,12 +292,12 @@ export function DynamicFieldInput({ field, value, error, onChange }: DynamicFiel
         </span>
       )}
       {field.autoFilled && (
-        <span style={{ fontWeight: 400, fontSize: 11.5, color: 'var(--text-secondary)', marginLeft: 6 }}>
+        <span style={{ fontWeight: 400, fontSize: 'var(--fs-xs)', color: 'var(--text-secondary)', marginLeft: 6 }}>
           (Otomatik)
         </span>
       )}
       {field.hasDefaultValue && (
-        <span style={{ fontWeight: 400, fontSize: 11.5, color: 'var(--text-secondary)', marginLeft: 6 }}>
+        <span style={{ fontWeight: 400, fontSize: 'var(--fs-xs)', color: 'var(--text-secondary)', marginLeft: 6 }}>
           (Varsayılanı var)
         </span>
       )}

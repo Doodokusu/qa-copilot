@@ -630,7 +630,7 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
               <button
                 type="button"
                 className="qc-link-btn"
-                style={{ color: 'inherit', fontSize: 11.5 }}
+                style={{ color: 'inherit', fontSize: 'var(--fs-xs)' }}
                 aria-label="Canlı kaydı durdur"
                 onClick={handleStopLiveSession}
               >
@@ -692,6 +692,7 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
                     {num < step ? <Check size={11} /> : num}
                   </span>
                   <span>{label}</span>
+                  {num < step && <span className="qc-sr-only"> (tamamlandı)</span>}
                 </button>
               </li>
             ))}
@@ -782,7 +783,7 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
                       </div>
                     )}
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontWeight: 600, fontSize: 13 }}>
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontWeight: 600, fontSize: 'var(--fs-sm)' }}>
                         <span className="qc-dot-danger" style={{ marginTop: 0 }} aria-hidden="true" />
                         <span>{liveSession.tabTitle || 'Aktif Sekme'}</span>
                       </span>
@@ -1265,7 +1266,7 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
                     {prefs.llmProvider === 'byo-chat' && (
                       <div style={{ paddingTop: 10, borderTop: '1px solid var(--border-subtle)', display: 'flex', flexDirection: 'column', gap: 10 }}>
                         <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-                          <span style={{ fontSize: 12.5, color: 'var(--text-secondary)' }}>
+                          <span style={{ fontSize: 'var(--fs-sm)', color: 'var(--text-secondary)' }}>
                             ChatGPT / Claude / Copilot sohbetinde iyileştir
                           </span>
                           <div style={{ display: 'flex', gap: 8 }}>
@@ -1336,13 +1337,13 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
 
                       <div>
                         <h2 className="qc-section-kicker">Ön Değerlendirme</h2>
-                        <div style={{ fontSize: 13, color: 'var(--text-secondary)' }}>{draft.triageReasoning}</div>
+                        <div style={{ fontSize: 'var(--fs-sm)', color: 'var(--text-secondary)' }}>{draft.triageReasoning}</div>
                       </div>
 
                       {draft.missingInformation.length > 0 && (
                         <div className="qc-subbox">
                           <h2 className="qc-section-kicker">Doğrulanması Önerilen Noktalar</h2>
-                          <ul style={{ margin: 0, paddingLeft: 16, fontSize: 12.5, color: 'var(--text-secondary)' }}>
+                          <ul style={{ margin: 0, paddingLeft: 16, fontSize: 'var(--fs-sm)', color: 'var(--text-secondary)' }}>
                             {draft.missingInformation.map((m, i) => (
                               <li key={i}>{m}</li>
                             ))}
