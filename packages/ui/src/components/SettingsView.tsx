@@ -1,5 +1,6 @@
 import { ArrowLeft, Download, Upload } from 'lucide-react';
 import { TeamConfigSchema, type TeamConfig } from '@qa-copilot/core';
+import { PROVIDER_PRESETS, type LlmProviderId } from '@qa-copilot/llm-adapters';
 import type { UiPreferences } from '../host-bridge.js';
 
 export interface SettingsViewProps {
@@ -140,19 +141,69 @@ export function SettingsView({
             id="pref-llm-provider"
             className="qc-select"
             value={prefs.llmProvider}
-            onChange={(e) =>
+            onChange={(e) => {
+              const nextId = e.target.value as LlmProviderId;
+              const preset = PROVIDER_PRESETS[nextId];
               onChangePrefs({
                 ...prefs,
-                llmProvider: e.target.value as UiPreferences['llmProvider'],
-              })
-            }
+                llmProvider: nextId,
+                llmEndpoint: preset.defaultEndpoint ?? '',
+                llmModel: preset.defaultModel ?? '',
+              });
+            }}
           >
-            <option value="mock">Yerel / Çevrimdışı Taslak (Mock Mod)</option>
-            <option value="azure-openai">Azure OpenAI (Kurumsal)</option>
-            <option value="vertex-ai">Google Cloud Vertex AI (Kurumsal)</option>
-            <option value="aws-bedrock">AWS Bedrock (Kurumsal)</option>
+            <optgroup label="Çevrimdışı &amp; Kişisel AI Üyeliği">
+              <option value="mock">{PROVIDER_PRESETS.mock.label}</option>
+              <option value="byo-chat">{PROVIDER_PRESETS['byo-chat'].label}</option>
+            </optgroup>
+            <optgroup label="Kurumsal Bulutlar">
+              <option value="azure-openai">{PROVIDER_PRESETS['azure-openai'].label}</option>
+              <option value="azure-claude">{PROVIDER_PRESETS['azure-claude'].label}</option>
+              <option value="vertex-ai">{PROVIDER_PRESETS['vertex-ai'].label}</option>
+              <option value="aws-bedrock">{PROVIDER_PRESETS['aws-bedrock'].label}</option>
+            </optgroup>
+            <optgroup label="GitHub, Kişisel API &amp; Yerel LLM">
+              <option value="github-models">{PROVIDER_PRESETS['github-models'].label}</option>
+              <option value="anthropic">{PROVIDER_PRESETS.anthropic.label}</option>
+              <option value="openai">{PROVIDER_PRESETS.openai.label}</option>
+              <option value="gemini-api">{PROVIDER_PRESETS['gemini-api'].label}</option>
+              <option value="ollama">{PROVIDER_PRESETS.ollama.label}</option>
+              <option value="openai-compatible">{PROVIDER_PRESETS['openai-compatible'].label}</option>
+            </optgroup>
           </select>
+          <div className="qc-row-meta" style={{ marginTop: 6 }}>
+            {PROVIDER_PRESETS[prefs.llmProvider].hint}
+          </div>
         </div>
+
+        {prefs.llmProvider !== 'mock' && prefs.llmProvider !== 'byo-chat' && (
+          <div className="qc-two-col">
+            <div>
+              <label className="qc-label" htmlFor="pref-llm-endpoint">
+                Endpoint / Gateway URL
+              </label>
+              <input
+                id="pref-llm-endpoint"
+                className="qc-input qc-mono"
+                placeholder={PROVIDER_PRESETS[prefs.llmProvider].defaultEndpoint ?? 'https://...'}
+                value={prefs.llmEndpoint}
+                onChange={(e) => onChangePrefs({ ...prefs, llmEndpoint: e.target.value })}
+              />
+            </div>
+            <div>
+              <label className="qc-label" htmlFor="pref-llm-model">
+                Model / Deployment Adı
+              </label>
+              <input
+                id="pref-llm-model"
+                className="qc-input qc-mono"
+                placeholder={PROVIDER_PRESETS[prefs.llmProvider].defaultModel ?? 'model-adi'}
+                value={prefs.llmModel}
+                onChange={(e) => onChangePrefs({ ...prefs, llmModel: e.target.value })}
+              />
+            </div>
+          </div>
+        )}
 
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, paddingTop: 4 }}>
           <label className="qc-btn qc-btn-sm" style={{ cursor: 'pointer' }}>

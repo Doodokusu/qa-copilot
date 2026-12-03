@@ -36,6 +36,9 @@ jobs:
       - name: Run unit & PII redaction tests (Vitest)
         run: pnpm test
 
+      - name: Run 25-case synthetic Eval Hard Gates (PII=0, Injection, Grounding)
+        run: pnpm eval
+
       - name: Build production bundles (Web)
         run: pnpm build
 

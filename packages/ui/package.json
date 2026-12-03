@@ -16,6 +16,7 @@
   "dependencies": {
     "@qa-copilot/core": "workspace:*",
     "@qa-copilot/jira-kit": "workspace:*",
+    "@qa-copilot/llm-adapters": "workspace:*",
     "@qa-copilot/redaction": "workspace:*",
     "lucide-react": "^0.483.0"
   },

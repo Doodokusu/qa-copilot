@@ -191,14 +191,19 @@ export interface LlmProvider {
 }
 ```
 
-### 6.1. Desteklenen 4 Sağlayıcı Profili
+### 6.1. Desteklenen Evrensel Sağlayıcı Profilleri (Kurumsal + Genel Kullanım + Yerel + BYO-Chat)
 
-| Sağlayıcı | Kimlik Doğrulama & Bağlantı | Yapısal Çıktı & Görsel (Vision) | Çalışma Modu |
+| Sağlayıcı | Kimlik Doğrulama & Bağlantı | Yapısal Çıktı & Görsel (Vision) | Kullanım Senaryosu |
 | :--- | :--- | :--- | :--- |
-| **Azure OpenAI** | Kurumsal `endpoint` + `deployment` + `api-version` (API Key veya Gateway'de Managed Identity) | `response_format: json_schema` (strict) + Base64 görsel desteği | Mod 1 (Extension) & Mod 2 (Gateway) |
-| **Google Vertex AI** | `projectId` + `location` (ör. `europe-west1`) + model (Gemini ailesi); Service Account / Workload Identity | `responseSchema` (native JSON şema) + multimodal görsel | Mod 2 (Gateway) |
-| **AWS Bedrock** | `region` + `modelId` (Claude / Nova); **Bedrock Converse API** + IAM / SigV4 | Converse API Tool/JSON şeması + Vision (tek API ile çoklu Bedrock modeli) | Mod 2 (Gateway) |
-| **Mock / Offline** | Kimlik doğrulama gerekmez (sıfır ağ çağrısı) | Kanıt paketinden deterministik şablonlu taslak üretir | Her iki mod (Geliştirme, Demo & Fallback) |
+| **Azure OpenAI** | Kurumsal `endpoint` + `deployment` + `api-key` (veya Gateway Managed Identity) | `response_format: json_object` + Base64 görsel | Kurumsal GPT dağıtımları |
+| **Azure Claude (AI Foundry)** | Azure AI Foundry Anthropic Messages endpoint (`x-api-key` / `Bearer` + `anthropic-version`) | Native Messages JSON + Base64 görsel | Kurumsal Azure üzerinde Claude |
+| **Google Vertex AI** | `projectId` + `location` + Gemini model; Gateway üzerinden IAM / ADC | `responseMimeType: application/json` + multimodal | Kurumsal GCP |
+| **AWS Bedrock** | `region` + `modelId` (**Converse API**); Gateway üzerinden IAM / SigV4 | Converse API JSON + çoklu Bedrock modeli | Kurumsal AWS (Claude / Nova) |
+| **GitHub Models** | `https://models.github.ai/inference` + GitHub PAT (`models:read`) | OpenAI-uyumlu JSON + görsel | GitHub / Copilot ekosistemi kullanıcıları |
+| **Anthropic / OpenAI / Gemini API** | Kişisel veya ekip API anahtarı (BYOK) | Sağlayıcıya özgü JSON modu + görsel | Bireysel / genel kullanım API |
+| **Ollama / LM Studio (Yerel)** | `http://localhost:11434/v1` (API anahtarı gerekmez!) | OpenAI-uyumlu JSON | %100 offline, sıfır maliyet, sıfır veri çıkışı |
+| **BYO-Chat (Kendi AI Sohbetim)** | API anahtarı gerekmez (ToS-dostu kopyala/yapıştır köprüsü) | Maskelenmiş prompt kopyala → dönen JSON'ı Zod ile doğrula | ChatGPT Plus, Claude Pro, GitHub Copilot Chat web üyelikleri |
+| **Mock / Offline** | Kimlik doğrulama gerekmez (sıfır ağ çağrısı) | Deterministik şablonlu taslak | Geliştirme, demo, CI ve otomatik yedek (Fallback) |
 
 ### 6.2. Kanıta Dayalı Çıktı Şeması ve Halüsinasyon Önleme
 LLM'den serbest düzyazı değil, **Zod şeması ile doğrulanmış JSON** istenir:

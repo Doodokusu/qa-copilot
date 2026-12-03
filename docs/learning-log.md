@@ -44,3 +44,25 @@ Bu dosya, **QA Exploratory Co-Pilot** projesini geliştirirken edindiğimiz tekn
   * **Minimum İzin & Sıfır Debugger Bandı:** `sidePanel`, `activeTab`, `storage`, `scripting` izinleriyle (global `<all_urls>` istemeden) yalnızca aktif test sekmesinde `MAIN` world (`page-interceptor.js`) ve `ISOLATED` world (`content.js`) enjeksiyonu; `chrome.tabs.captureVisibleTab` + `Alt+Shift+B` kısayolu.
   * **Kayıt Anı Güvenliği & Halka Tampon:** `isSensitiveInput` ile `password`, `cc-*`, `one-time-code`, `cvv`, `otp`, `pin`, `tckn`, `iban` alanlarının değerleri asla okunmaz; `chrome.storage.session` ile MV3 Service Worker uyku kayıpları önlenir.
 * **Canlı Doğrulama:** `Playwright` persistent-context ile `apps/extension/dist` gerçek Chromium'a `--load-extension` olarak yüklendi; Service Worker, `chrome.storage.session` canlı kayıt akışı ve 420px Side Panel **0 WCAG AA ihlali + 0 taşma** ile geçti.
+
+---
+
+## Giriş 5 — Dilim 4: Model-Agnostik Kurumsal LLM Adaptörü & 25 Vakalık Eval Hattı (`evals/`)
+
+* **Ne Kurduk?**
+  * `packages/prompts`: Versiyonlu sistem prompt'u, `<UNTRUSTED_EVIDENCE>` sınır kaçış koruması (`escapeUntrustedDelimiters`), akıllı baş+son log kırpma ve `SessionReportSchema`.
+  * `packages/llm-adapters`: Tek `LlmProvider` arayüzü altında **Azure OpenAI**, **Google Vertex AI**, **AWS Bedrock (Converse API)** ve **Mock**; ayrıca son savunma PII kontrolü + bulut kesintisinde otomatik `Mock` yedeğine düşen `ResilientLlmClient` (**0 yeni harici bağımlılık!**).
+  * `evals/`: **25 %100 sentetik altın vaka** (8 Web, 5 Mobil, 5 API, 4 PII/Prompt Injection tuzağı, 3 Halüsinasyon tuzağı), 4 deterministik Hard-Gate grader (`pnpm eval`) ve 3 bulutu yan yana kıyaslamaya hazır `evals/promptfooconfig.yaml`.
+* **Canlı Yaşadığımız 2 Mühendislik Dersi:**
+  1. **Delimiter Tekilliği Testi:** `userPrompt` giriş cümlesinde `<UNTRUSTED_EVIDENCE>` kelimesini açıklamak için tekrar yazmıştık; test hemen *"tüm prompt'ta tam olarak 1 açılış + 1 kapanış etiketi olmalı"* kuralıyla bunu yakalayıp daha temiz bir izolasyon sağladı.
+  2. **Monorepo Vitest Paralelliği:** Aynı anda paralel çalışan iki `vitest` süreci nadir de olsa worker timeout'una düşebiliyor; `pnpm -r --workspace-concurrency=1` ile tüm 6 test paketi toplam <2 saniyede %100 kararlı koşuyor.
+
+---
+
+## Giriş 6 — Dilim 4.5: Evrensel LLM Sağlayıcı Mimarisi (Azure Claude, GitHub Models, Ollama & BYO-Chat)
+
+* **Ne Ekledik?** Aracı yalnızca 3 kurumsal bulutla sınırlamak yerine genel kullanıma açtık (sıfır yeni harici bağımlılık!):
+  * **Azure Claude (AI Foundry)** & **Anthropic Claude API** (`AnthropicMessagesProvider`)
+  * **GitHub Models** (GitHub PAT / Copilot ekosistemi), **OpenAI**, **Ollama / LM Studio (%100 yerel offline)** ve **OpenRouter/LiteLLM** (`OpenAiCompatibleProvider`)
+  * **Google Gemini API (AI Studio)** (`GeminiApiProvider`)
+  * **BYO-Chat ("Kendi AI Sohbetim"):** Kişisel ChatGPT Plus / Claude Pro / Copilot Chat web üyeliklerini ToS riski olmadan kullanabilmek için tek tık maskelenmiş prompt kopyalama + Zod doğrulamalı JSON geri alma akışı.

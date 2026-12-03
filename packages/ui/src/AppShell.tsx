@@ -28,8 +28,10 @@ import {
   createEvidenceZip,
   formatJiraCloudMarkdown,
   formatJiraWikiMarkup,
+  type BugDraft,
   type DraftTone,
 } from '@qa-copilot/jira-kit';
+import { buildCopyableByoChatPrompt, parseByoChatResponse } from '@qa-copilot/llm-adapters';
 import type { HostBridge, LiveSessionSnapshot, UiPreferences } from './host-bridge.js';
 import { createSampleEvidenceBundle, generateSampleScreenshotDataUrl } from './sample-data.js';
 import { BlurModal } from './components/BlurModal.js';
@@ -68,6 +70,9 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
   const [tone, setTone] = useState<DraftTone>('standard');
   const [draftView, setDraftView] = useState<DraftViewMode>('preview');
   const [customTitle, setCustomTitle] = useState<string | null>(null);
+  const [externalDraft, setExternalDraft] = useState<BugDraft | null>(null);
+  const [showByoImport, setShowByoImport] = useState(false);
+  const [byoJsonInput, setByoJsonInput] = useState('');
 
   // Canlı eklenti kayıt oturumu (yalnızca extension modunda aktiftir)
   const [liveSession, setLiveSession] = useState<LiveSessionSnapshot>({
@@ -166,12 +171,15 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
     });
   }, [filteredBundle, prefs.enableTckn, prefs.enableIban, prefs.enableCreditCard, prefs.enableJwt]);
 
-  // Deterministik Jira taslağı (LLM yokken bile tam çalışır)
+  // Deterministik veya BYO-Chat'ten doğrulanmış Jira taslağı
   const draft = useMemo(() => {
+    if (externalDraft) {
+      return customTitle !== null ? { ...externalDraft, title: customTitle } : externalDraft;
+    }
     if (!redactionResult) return null;
     const built = buildDraftFromBundle(redactionResult.sanitized, redactionResult.report, tone);
     return customTitle !== null ? { ...built, title: customTitle } : built;
-  }, [redactionResult, tone, customTitle]);
+  }, [externalDraft, redactionResult, tone, customTitle]);
 
   const screenshotFile = useMemo(
     () => bundle?.files.find((f) => f.kind === 'screenshot') ?? null,
@@ -424,11 +432,41 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
       ...prev,
       outputFormat: cfg.jira.outputFormat,
       llmProvider: cfg.llm.provider,
+      llmEndpoint: cfg.llm.endpoint ?? prev.llmEndpoint,
+      llmModel: cfg.llm.model ?? prev.llmModel,
       enableTckn: cfg.redaction.enableBuiltinTckn,
       enableIban: cfg.redaction.enableBuiltinIban,
       enableCreditCard: cfg.redaction.enableBuiltinCreditCard,
       enableJwt: cfg.redaction.enableBuiltinJwt,
     }));
+  }
+
+  async function handleCopyByoPrompt() {
+    if (!filteredBundle) return;
+    const { fullPrompt, redactionsCount } = buildCopyableByoChatPrompt(filteredBundle, {
+      tone,
+      redactionOptions: {
+        enableBuiltinTckn: prefs.enableTckn,
+        enableBuiltinIban: prefs.enableIban,
+        enableBuiltinCreditCard: prefs.enableCreditCard,
+        enableBuiltinJwt: prefs.enableJwt,
+      },
+    });
+    await bridge.copyText(fullPrompt);
+    notify(`Maskelenmiş prompt kopyalandı (${redactionsCount} hassas veri temiz)`);
+  }
+
+  function handleApplyByoResponse() {
+    try {
+      const parsed = parseByoChatResponse(byoJsonInput);
+      setExternalDraft(parsed);
+      setCustomTitle(null);
+      setByoJsonInput('');
+      setShowByoImport(false);
+      notify('Kendi AI sohbetinden gelen taslak Zod ile doğrulandı');
+    } catch {
+      notify('Geçerli BugDraft JSON formatı bulunamadı');
+    }
   }
 
   const selectedCount = [
@@ -1007,12 +1045,62 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
                             ['technical', 'Teknik'],
                           ] as const
                         ).map(([k, lbl]) => (
-                          <button key={k} type="button" aria-pressed={tone === k} onClick={() => setTone(k)}>
+                          <button
+                            key={k}
+                            type="button"
+                            aria-pressed={tone === k}
+                            onClick={() => {
+                              setExternalDraft(null);
+                              setTone(k);
+                            }}
+                          >
                             {lbl}
                           </button>
                         ))}
                       </div>
                     </div>
+
+                    {prefs.llmProvider === 'byo-chat' && (
+                      <div style={{ paddingTop: 10, borderTop: '1px solid var(--border-subtle)', display: 'flex', flexDirection: 'column', gap: 10 }}>
+                        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                          <span style={{ fontSize: 12.5, color: 'var(--text-secondary)' }}>
+                            ChatGPT / Claude / Copilot sohbetinde iyileştir
+                          </span>
+                          <div style={{ display: 'flex', gap: 8 }}>
+                            <button type="button" className="qc-btn qc-btn-sm" onClick={handleCopyByoPrompt}>
+                              <Copy size={13} /> Prompt Kopyala
+                            </button>
+                            <button
+                              type="button"
+                              className="qc-btn qc-btn-sm qc-btn-ghost"
+                              onClick={() => setShowByoImport((v) => !v)}
+                            >
+                              {showByoImport ? 'Kapat' : 'JSON Yanıt Yapıştır'}
+                            </button>
+                          </div>
+                        </div>
+                        {showByoImport && (
+                          <div className="qc-stack" style={{ gap: 8 }}>
+                            <textarea
+                              className="qc-textarea qc-mono"
+                              aria-label="AI JSON yanıtı"
+                              placeholder='Sohbetten dönen JSON çıktısını buraya yapıştır...'
+                              value={byoJsonInput}
+                              onChange={(e) => setByoJsonInput(e.target.value)}
+                            />
+                            <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+                              <button
+                                type="button"
+                                className="qc-btn qc-btn-sm qc-btn-primary"
+                                onClick={handleApplyByoResponse}
+                              >
+                                Taslağa Uygula
+                              </button>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    )}
                   </div>
 
                   {draftView === 'preview' ? (

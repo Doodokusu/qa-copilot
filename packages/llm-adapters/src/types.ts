@@ -1,0 +1,188 @@
+import type { EvidenceBundle } from '@qa-copilot/core';
+import type { BugDraft, DraftTone } from '@qa-copilot/jira-kit';
+import type { RedactionReport } from '@qa-copilot/redaction';
+import type { BuiltPrompt, SessionReport } from '@qa-copilot/prompts';
+
+export type LlmProviderId =
+  | 'mock'
+  | 'byo-chat'
+  | 'azure-openai'
+  | 'azure-claude'
+  | 'vertex-ai'
+  | 'aws-bedrock'
+  | 'github-models'
+  | 'anthropic'
+  | 'openai'
+  | 'gemini-api'
+  | 'ollama'
+  | 'openai-compatible';
+
+export interface ProviderPreset {
+  id: LlmProviderId;
+  label: string;
+  group: 'offline' | 'corporate' | 'personal-local';
+  defaultEndpoint?: string;
+  defaultModel?: string;
+  requiresApiKey: boolean;
+  supportsDirectBrowserCall: boolean;
+  hint: string;
+}
+
+/**
+ * Kullanıcıların URL/protokol ezberlemeden seçebileceği hazır sağlayıcı profilleri.
+ * Gizli anahtarlar (API key / PAT) asla bu profillerde veya team-config.json'da saklanmaz.
+ */
+export const PROVIDER_PRESETS: Record<LlmProviderId, ProviderPreset> = {
+  mock: {
+    id: 'mock',
+    label: 'Yerel Taslak (Mock / Çevrimdışı)',
+    group: 'offline',
+    requiresApiKey: false,
+    supportsDirectBrowserCall: true,
+    hint: 'Ağ çağrısı olmadan kanıtlardan deterministik taslak üretir.',
+  },
+  'byo-chat': {
+    id: 'byo-chat',
+    label: 'Kendi AI Sohbetim (ChatGPT / Claude / Copilot)',
+    group: 'offline',
+    requiresApiKey: false,
+    supportsDirectBrowserCall: true,
+    hint: 'API anahtarı gerekmez: maskelenmiş promptu kopyalayıp kendi AI üyeliğine yapıştırırsın.',
+  },
+  'azure-openai': {
+    id: 'azure-openai',
+    label: 'Azure OpenAI (Kurumsal)',
+    group: 'corporate',
+    defaultEndpoint: 'https://<kaynak>.openai.azure.com',
+    defaultModel: 'gpt-4o',
+    requiresApiKey: true,
+    supportsDirectBrowserCall: true,
+    hint: 'Kurumsal Azure OpenAI deployment endpoint ve anahtarı ile.',
+  },
+  'azure-claude': {
+    id: 'azure-claude',
+    label: 'Azure Claude (Azure AI Foundry)',
+    group: 'corporate',
+    defaultEndpoint: 'https://<kaynak>.services.ai.azure.com/anthropic/v1/messages',
+    defaultModel: 'claude-sonnet-4-5',
+    requiresApiKey: true,
+    supportsDirectBrowserCall: true,
+    hint: 'Azure AI Foundry üzerinde barındırılan Anthropic Claude endpointi ile.',
+  },
+  'vertex-ai': {
+    id: 'vertex-ai',
+    label: 'Google Cloud Vertex AI (Kurumsal)',
+    group: 'corporate',
+    defaultModel: 'gemini-2.5-flash',
+    requiresApiKey: false,
+    supportsDirectBrowserCall: false,
+    hint: 'Kurumsal IAM / ADC kimlik doğrulaması için Gateway üzerinden çalışır.',
+  },
+  'aws-bedrock': {
+    id: 'aws-bedrock',
+    label: 'AWS Bedrock — Converse API (Kurumsal)',
+    group: 'corporate',
+    defaultModel: 'anthropic.claude-3-7-sonnet-20250219-v1:0',
+    requiresApiKey: false,
+    supportsDirectBrowserCall: false,
+    hint: 'AWS IAM / SigV4 imzalaması için Gateway üzerinden çalışır.',
+  },
+  'github-models': {
+    id: 'github-models',
+    label: 'GitHub Models (GitHub PAT / Copilot Ekosistemi)',
+    group: 'personal-local',
+    defaultEndpoint: 'https://models.github.ai/inference',
+    defaultModel: 'openai/gpt-4.1-mini',
+    requiresApiKey: true,
+    supportsDirectBrowserCall: true,
+    hint: 'Kendi GitHub Personal Access Token (models:read) ile GPT, Claude veya Llama çalıştır.',
+  },
+  anthropic: {
+    id: 'anthropic',
+    label: 'Anthropic Claude API',
+    group: 'personal-local',
+    defaultEndpoint: 'https://api.anthropic.com/v1/messages',
+    defaultModel: 'claude-sonnet-4-5',
+    requiresApiKey: true,
+    supportsDirectBrowserCall: false,
+    hint: 'Kişisel veya ekip Anthropic API anahtarı (Gateway veya Extension üzerinden).',
+  },
+  openai: {
+    id: 'openai',
+    label: 'OpenAI API',
+    group: 'personal-local',
+    defaultEndpoint: 'https://api.openai.com/v1',
+    defaultModel: 'gpt-4.1-mini',
+    requiresApiKey: true,
+    supportsDirectBrowserCall: true,
+    hint: 'Standart OpenAI API anahtarı ile.',
+  },
+  'gemini-api': {
+    id: 'gemini-api',
+    label: 'Google Gemini API (AI Studio)',
+    group: 'personal-local',
+    defaultEndpoint: 'https://generativelanguage.googleapis.com/v1beta',
+    defaultModel: 'gemini-2.5-flash',
+    requiresApiKey: true,
+    supportsDirectBrowserCall: true,
+    hint: 'Kişisel Google AI Studio API anahtarı ile.',
+  },
+  ollama: {
+    id: 'ollama',
+    label: 'Ollama / LM Studio (Yerel %100 Offline)',
+    group: 'personal-local',
+    defaultEndpoint: 'http://localhost:11434/v1',
+    defaultModel: 'qwen2.5:14b',
+    requiresApiKey: false,
+    supportsDirectBrowserCall: true,
+    hint: 'Kendi bilgisayarında çalışan açık kaynak LLM — sıfır maliyet, sıfır veri çıkışı.',
+  },
+  'openai-compatible': {
+    id: 'openai-compatible',
+    label: 'Özel OpenAI-Uyumlu Endpoint (OpenRouter / vLLM / LiteLLM)',
+    group: 'personal-local',
+    defaultEndpoint: 'https://openrouter.ai/api/v1',
+    defaultModel: 'anthropic/claude-3.7-sonnet',
+    requiresApiKey: true,
+    supportsDirectBrowserCall: true,
+    hint: 'OpenAI /v1/chat/completions standardını destekleyen herhangi bir servis.',
+  },
+};
+
+export interface GenerateBugDraftRequest {
+  sanitizedBundle: EvidenceBundle;
+  redactionReport: RedactionReport;
+  prompt: BuiltPrompt;
+  tone?: DraftTone;
+}
+
+export interface BugDraftGenerationResult {
+  draft: BugDraft;
+  providerId: LlmProviderId;
+  promptVersion: string;
+  usedFallback: boolean;
+  fallbackReason?: string;
+  latencyMs: number;
+  estimatedTokens: number;
+}
+
+export interface SummarizeSessionRequest {
+  charterTitle: string;
+  bundles: EvidenceBundle[];
+  notes: string[];
+}
+
+export interface ProviderHealth {
+  ok: boolean;
+  providerId: LlmProviderId;
+  message: string;
+}
+
+export interface LlmProvider {
+  readonly id: LlmProviderId;
+  generateBugDraft(req: GenerateBugDraftRequest): Promise<BugDraft>;
+  summarizeSession(req: SummarizeSessionRequest): Promise<SessionReport>;
+  healthCheck(): Promise<ProviderHealth>;
+}
+
+export type FetchLike = typeof fetch;

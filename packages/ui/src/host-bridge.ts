@@ -1,4 +1,5 @@
 import type { EvidenceBundle, TeamConfig } from '@qa-copilot/core';
+import type { LlmProviderId } from '@qa-copilot/llm-adapters';
 
 export interface LiveSessionSnapshot {
   recording: boolean;
@@ -41,7 +42,9 @@ export interface HostBridge {
 export interface UiPreferences {
   theme: 'light' | 'dark';
   outputFormat: 'wiki-markup' | 'markdown';
-  llmProvider: 'mock' | 'azure-openai' | 'vertex-ai' | 'aws-bedrock';
+  llmProvider: LlmProviderId;
+  llmEndpoint: string;
+  llmModel: string;
   enableTckn: boolean;
   enableIban: boolean;
   enableCreditCard: boolean;
@@ -52,6 +55,8 @@ export const DEFAULT_UI_PREFERENCES: UiPreferences = {
   theme: 'light',
   outputFormat: 'wiki-markup',
   llmProvider: 'mock',
+  llmEndpoint: '',
+  llmModel: '',
   enableTckn: true,
   enableIban: true,
   enableCreditCard: true,

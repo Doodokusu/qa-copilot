@@ -98,6 +98,24 @@ importers:
         specifier: ^6.2.2
         version: 6.4.6
 
+  evals:
+    dependencies:
+      '@qa-copilot/core':
+        specifier: workspace:*
+        version: link:../packages/core
+      '@qa-copilot/jira-kit':
+        specifier: workspace:*
+        version: link:../packages/jira-kit
+      '@qa-copilot/llm-adapters':
+        specifier: workspace:*
+        version: link:../packages/llm-adapters
+      '@qa-copilot/prompts':
+        specifier: workspace:*
+        version: link:../packages/prompts
+      '@qa-copilot/redaction':
+        specifier: workspace:*
+        version: link:../packages/redaction
+
   packages/core:
     dependencies:
       zod:
@@ -119,6 +137,39 @@ importers:
         specifier: ^3.24.2
         version: 3.25.76
 
+  packages/llm-adapters:
+    dependencies:
+      '@qa-copilot/core':
+        specifier: workspace:*
+        version: link:../core
+      '@qa-copilot/jira-kit':
+        specifier: workspace:*
+        version: link:../jira-kit
+      '@qa-copilot/prompts':
+        specifier: workspace:*
+        version: link:../prompts
+      '@qa-copilot/redaction':
+        specifier: workspace:*
+        version: link:../redaction
+      zod:
+        specifier: ^3.24.2
+        version: 3.25.76
+
+  packages/prompts:
+    dependencies:
+      '@qa-copilot/core':
+        specifier: workspace:*
+        version: link:../core
+      '@qa-copilot/jira-kit':
+        specifier: workspace:*
+        version: link:../jira-kit
+      '@qa-copilot/redaction':
+        specifier: workspace:*
+        version: link:../redaction
+      zod:
+        specifier: ^3.24.2
+        version: 3.25.76
+
   packages/redaction:
     dependencies:
       '@qa-copilot/core':
@@ -136,6 +187,9 @@ importers:
       '@qa-copilot/jira-kit':
         specifier: workspace:*
         version: link:../jira-kit
+      '@qa-copilot/llm-adapters':
+        specifier: workspace:*
+        version: link:../llm-adapters
       '@qa-copilot/redaction':
         specifier: workspace:*
         version: link:../redaction
