@@ -103,8 +103,11 @@ const JWT_RE = /\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\
 const API_KEY_RE = /\b(?:AKIA[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9]{20,}|sk-[A-Za-z0-9_-]{20,})\b/g;
 /** Opak Bearer/Basic değeri; rakam, =+/ veya küçük→büyük harf geçişi şart ("Bearer authentication" gibi düz kelimeleri korur). */
 const AUTH_SCHEME_RE = /\b([Bb]earer|[Bb]asic)(\s+)(?=[A-Za-z0-9._~+/=-]*(?:\d|[=+/]|[a-z][A-Z]))([A-Za-z0-9._~+/=-]{8,})/g;
-/** password=xyz, userPassword=xyz, access_token=xyz biçimi (tokenizer=fast eşleşmez). */
-const KV_SECRET_RE = new RegExp(`\\b([\\w.-]*(?:${SENSITIVE_KEY_SUFFIX}|pwd))=([^&\\s"',;]+)`, 'gi');
+/** password=xyz, password="my secret", api_key='abc', userPassword=xyz biçimi (tokenizer=fast eşleşmez). */
+const KV_SECRET_RE = new RegExp(
+  `\\b([\\w.-]*(?:${SENSITIVE_KEY_SUFFIX}|pwd))=(?:"((?:[^"\\\\]|\\\\.)+)"|'((?:[^'\\\\]|\\\\.)+)'|([^&\\s"',;]+))`,
+  'gi',
+);
 /** Düz metne gömülü JSON: "password":"x" veya "pin": 1234 */
 const EMBEDDED_JSON_SECRET_RE = new RegExp(
   `("(?:[\\w.-]*(?:${SENSITIVE_KEY_SUFFIX})|pwd|cvv|cvc|pin|otp|tckn|iban|ssn)"\\s*:\\s*)("(?:[^"\\\\]|\\\\.)*"|\\d+)`,
@@ -123,27 +126,54 @@ const PHONE_TR_RE =
   /(?<!\d)(?:(?:\+90|0090|0)[\s-]?5\d{2}[\s-]?\d{3}[\s-]?\d{2}[\s-]?\d{2}|5\d{2}[\s-]\d{3}[\s-]\d{2}[\s-]\d{2})(?!\d)/g;
 
 const MAX_CUSTOM_PATTERN_LENGTH = 200;
-const QUANTIFIER_RE = /[+*]|\{\d*,?\d*\}/;
 const QUANTIFIED_MARK = '\u0001';
+
+function hasVariableQuantifier(segment: string): boolean {
+  if (/[+*]/.test(segment)) return true;
+  const braceRe = /\{(\d+),(\d*)\}/g;
+  let m: RegExpExecArray | null;
+  while ((m = braceRe.exec(segment)) !== null) {
+    if (m[2] === '' || m[1] !== m[2]) return true;
+  }
+  return false;
+}
+
+function quantifierCanRepeatMultiple(q: string | undefined): boolean {
+  if (!q) return false;
+  if (q === '+' || q === '*') return true;
+  const m = /^\{(\d+)(?:,(\d*))?\}$/.exec(q);
+  if (!m) return false;
+  const min = Number(m[1]);
+  const maxStr = m[2];
+  if (maxStr === undefined) return min > 1; // Sabit {n}: yalnızca n > 1 iken tekrarlar
+  if (maxStr === '') return true; // {m,} üst sınırı yok
+  return Number(maxStr) > 1;
+}
 
 /**
  * Özel regex kuralı için ReDoS (katastrofik backtracking) ön kontrolü.
- * Niceleyici içeren bir grubun kendisi de nicelenmişse ((a+)+, (.*)*, (\w+\s?)*) reddeder.
- * İç içe gruplar içten dışa katlanarak kontrol edilir. Sınırlama: örtüşen alternasyonlar
- * ((a|a)*) yakalanmaz; bu bir ön filtredir, tam bir ispat değildir.
+ * - Karakter sınıfları ([...]) ve kaçış dizileri (\+) önce sadeleştirilir; böylece
+ *   ([0-9+]){4,} gibi güvenli kurallar yanlışlıkla reddedilmez ve ([a-z)]+)+ atlatılamaz.
+ * - Sabit tekrarlı {n} gruplar (ör. (\d{4}-){3}\d{4}) sıfır backtracking ürettiği için kabul edilir;
+ *   değişken niceleyici içeren bir grubun birden fazla tekrarlanması ((a+)+, (a+){10}, (a{1,5})+) reddedilir.
+ * - 50 grup sınırını aşan desenler kapalı-güvenli (fail-closed) olarak reddedilir.
+ * Sınırlama: örtüşen alternasyonlar ((a|a)*) yakalanmaz; bu bir ön filtredir, tam bir ispat değildir.
  */
 export function isSafeCustomPattern(pattern: string): boolean {
   if (pattern.length > MAX_CUSTOM_PATTERN_LENGTH) return false;
-  let p = pattern.replace(/\\./g, 'x');
+  let p = pattern.replace(/\\./g, 'x').replace(/\[[^\]]*\]/g, 'x');
   for (let i = 0; i < 50; i++) {
-    const m = /\(([^()]*)\)([+*]|\{\d*,?\d*\})?/.exec(p);
+    const m = /\(([^()]*)\)([+*]|\{\d+(?:,\d*)?\})?/.exec(p);
     if (!m) break;
     const inner = m[1] ?? '';
-    const innerQuantified = QUANTIFIER_RE.test(inner) || inner.includes(QUANTIFIED_MARK);
-    if (innerQuantified && m[2]) return false;
-    const replacement = innerQuantified || m[2] ? QUANTIFIED_MARK : 'x';
+    const outer = m[2];
+    const innerVariable = hasVariableQuantifier(inner) || inner.includes(QUANTIFIED_MARK);
+    if (innerVariable && quantifierCanRepeatMultiple(outer)) return false;
+    const becomesVariable = innerVariable || (outer !== undefined && hasVariableQuantifier(outer));
+    const replacement = becomesVariable ? QUANTIFIED_MARK : 'x';
     p = p.slice(0, m.index) + replacement + p.slice(m.index + m[0].length);
   }
+  if (/\([^()]*\)/.test(p)) return false; // 50+ grup varsa fail-closed reddet
   return true;
 }
 
@@ -231,7 +261,9 @@ function redactUrlQueryInternal(url: string, vault: PlaceholderVault, location: 
       const rawKey = pair.slice(0, eq);
       const key = safeDecode(rawKey);
       const val = safeDecode(pair.slice(eq + 1));
-      if (!SENSITIVE_QUERY_KEYS.has(key.toLowerCase()) || val.trim().length === 0) return pair;
+      const sensitiveKey =
+        SENSITIVE_QUERY_KEYS.has(key.toLowerCase()) || SENSITIVE_KEY_SUFFIX_RE.test(key);
+      if (!sensitiveKey || val.trim().length === 0) return pair;
       mutated = true;
       const placeholder = vault.redact(
         val,
@@ -275,11 +307,23 @@ function redactTextInternal(
     `${scheme}${ws}${vault.redact(tok, 'HEADER_SECRET', 'HEADER_SECRET', location, `${scheme} token`)}`,
   );
 
-  // 3c. key=value ve gömülü JSON sırları
-  out = out.replace(KV_SECRET_RE, (m, key: string, val: string) =>
-    val.startsWith('[REDACTED:')
-      ? m
-      : `${key}=${vault.redact(val, 'JSON_SECRET', 'JSON_SECRET', location, `Anahtar=değer (${key})`)}`,
+  // 3c. key=value (tırnaklı veya çıplak) ve gömülü JSON sırları
+  out = out.replace(
+    KV_SECRET_RE,
+    (m, key: string, dq: string | undefined, sq: string | undefined, bare: string | undefined) => {
+      const val = dq ?? sq ?? bare ?? '';
+      if (!val || val.includes('[REDACTED:')) return m;
+      const placeholder = vault.redact(
+        val,
+        'JSON_SECRET',
+        'JSON_SECRET',
+        location,
+        `Anahtar=değer (${key})`,
+      );
+      if (dq !== undefined) return `${key}="${placeholder}"`;
+      if (sq !== undefined) return `${key}='${placeholder}'`;
+      return `${key}=${placeholder}`;
+    },
   );
   out = out.replace(EMBEDDED_JSON_SECRET_RE, (m, head: string, val: string) => {
     if (val === '""' || val.includes('[REDACTED:')) return m;

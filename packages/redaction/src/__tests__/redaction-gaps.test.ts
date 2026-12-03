@@ -37,15 +37,30 @@ describe('Serbest metinde key=value sırları', () => {
     expect(sanitized).toContain('user=ali');
   });
 
-  it('negatif: tokenizer=fast, passwordPolicy=strict ve boş değer korunur', () => {
-    const input = 'tokenizer=fast passwordPolicy=strict secret=';
+  it('pozitif: tırnaklı key="value" ve key=\'value\' sırları tırnak korunarak maskelenir', () => {
+    const { sanitized } = redactText(
+      `cli --cfg password="My Secret 123" api_key='gizli_anahtar_99' user="ali"`,
+    );
+    expect(sanitized).not.toContain('My Secret 123');
+    expect(sanitized).not.toContain('gizli_anahtar_99');
+    expect(sanitized).toContain('password="[REDACTED:JSON_SECRET_1]"');
+    expect(sanitized).toContain("api_key='[REDACTED:JSON_SECRET_2]'");
+    expect(sanitized).toContain('user="ali"');
+  });
+
+  it('negatif: tokenizer=fast, passwordPolicy="strict" ve boş değerler (secret=, password="") korunur', () => {
+    const input = `tokenizer=fast passwordPolicy="strict" secret= password="" api_key=''`;
     expect(redactText(input).sanitized).toBe(input);
   });
 
-  it('zaten maskelenmiş değer tekrar maskelenmez', () => {
-    const { sanitized, report } = redactText('password=[REDACTED:JSON_SECRET_9]');
-    expect(sanitized).toBe('password=[REDACTED:JSON_SECRET_9]');
-    expect(report.totalRedactions).toBe(0);
+  it('zaten maskelenmiş değer tekrar maskelenmez (çıplak veya tırnaklı)', () => {
+    const bare = redactText('password=[REDACTED:JSON_SECRET_9]');
+    expect(bare.sanitized).toBe('password=[REDACTED:JSON_SECRET_9]');
+    expect(bare.report.totalRedactions).toBe(0);
+
+    const quoted = redactText('password="[REDACTED:JSON_SECRET_9]"');
+    expect(quoted.sanitized).toBe('password="[REDACTED:JSON_SECRET_9]"');
+    expect(quoted.report.totalRedactions).toBe(0);
   });
 });
 

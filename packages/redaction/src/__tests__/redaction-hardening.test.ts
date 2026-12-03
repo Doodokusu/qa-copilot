@@ -43,13 +43,29 @@ describe('Özel regex kuralları — ReDoS koruması', () => {
     expect(sanitized).toBe('abc');
   });
 
-  it('pozitif: güvenli desen (gruplu ama iç içe niceleyicisiz) hâlâ çalışır', () => {
-    const { sanitized } = redactText('Müşteri M-87654321 ve AB-12', {
+  it('pozitif: güvenli desen (sabit tekrarlı (\\d{4}-){3} ve karakter sınıflı ([0-9+]){4,}) yanlışlıkla reddedilmez', () => {
+    const { sanitized } = redactText('Müşteri M-87654321 Kod 1234-5678-9012-3456 Tel +9055', {
       customRules: [
         { name: 'MUSTERI', pattern: '\\b(?:M|AB)-[0-9]{2,8}\\b', placeholderPrefix: 'CUSTOMER_ID' },
+        { name: 'SABIT_KOD', pattern: '\\b(\\d{4}-){3}\\d{4}\\b', placeholderPrefix: 'CODE' },
+        { name: 'PLUS_REF', pattern: '([0-9+]){5}', placeholderPrefix: 'PLUS' },
       ],
     });
-    expect(sanitized).toBe('Müşteri [REDACTED:CUSTOMER_ID_1] ve [REDACTED:CUSTOMER_ID_2]');
+    expect(sanitized).toBe(
+      'Müşteri [REDACTED:CUSTOMER_ID_1] Kod [REDACTED:CODE_1] Tel [REDACTED:PLUS_1]',
+    );
+  });
+
+  it('negatif: karakter sınıfında parantez hilesi, (a+){10} ve 50+ grup atlatma denemesi reddedilir', () => {
+    const fiftyGroupsBypass = `${'(a)'.repeat(50)}(a+)+`;
+    for (const pattern of ['([a-z)]+)+', '(a+){10}', fiftyGroupsBypass]) {
+      const t = Date.now();
+      const { sanitized } = redactText(evil, {
+        customRules: [{ name: 'BYPASS', pattern, placeholderPrefix: 'X' }],
+      });
+      expect(Date.now() - t).toBeLessThan(500);
+      expect(sanitized).toBe(evil);
+    }
   });
 });
 
@@ -74,6 +90,16 @@ describe('URL sorgu maskeleme — yalnızca hassas parametre değişir', () => {
   it('negatif: hassas parametre yoksa URL birebir aynı kalır', () => {
     const url = 'https://a.test/x?redirect=a%26b%3Dc&q=%C3%A7ay';
     expect(redactEvidenceBundle(bundleWithUrl(url)).sanitized.environment.url).toBe(url);
+  });
+
+  it('pozitif: suffix tabanlı query anahtarları (userPassword, client_secret) decode edilip QUERY_SECRET olarak maskelenir', () => {
+    const { sanitized, report } = redactEvidenceBundle(
+      bundleWithUrl('https://a.test/x?userPassword=p%40ss1&client_secret=sec%2B2&tokenCount=5'),
+    );
+    expect(sanitized.environment.url).toBe(
+      'https://a.test/x?userPassword=[REDACTED:QUERY_SECRET_1]&client_secret=[REDACTED:QUERY_SECRET_2]&tokenCount=5',
+    );
+    expect(report.totalRedactions).toBe(2);
   });
 
   it('negatif: boş değerli token= maskelenmez; "tokenizer=fast" korunur', () => {
