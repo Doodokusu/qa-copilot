@@ -30,7 +30,7 @@ import {
     return new Date().toTimeString().slice(0, 8);
   }
 
-  function postToContent(kind: 'CONSOLE_ERROR' | 'NETWORK_ERROR' | 'NOISE_FILTERED', payload: unknown) {
+  function postToContent(kind: 'CONSOLE_ERROR' | 'NETWORK_ERROR' | 'NOISE_FILTERED' | 'NAVIGATE', payload: unknown) {
     try {
       window.postMessage({ source: 'qa-copilot-page', kind, payload }, '*');
     } catch {
@@ -65,6 +65,16 @@ import {
       })
       .join(' ')
       .slice(0, 600);
+  }
+
+  // 0. SPA gezintisi: history.pushState/replaceState MAIN world'de sarmalanır (ISOLATED world göremez)
+  for (const method of ['pushState', 'replaceState'] as const) {
+    const original = history[method].bind(history);
+    history[method] = (data: unknown, unused: string, url?: string | URL | null) => {
+      const result = original(data, unused, url);
+      postToContent('NAVIGATE', window.location.href);
+      return result;
+    };
   }
 
   // 1. console.error yakalama

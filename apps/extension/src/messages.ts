@@ -46,6 +46,6 @@ export type ExtensionBroadcastMessage =
 
 export interface PageBridgeEvent {
   source: 'qa-copilot-page';
-  kind: 'CONSOLE_ERROR' | 'NETWORK_ERROR' | 'NOISE_FILTERED';
+  kind: 'CONSOLE_ERROR' | 'NETWORK_ERROR' | 'NOISE_FILTERED' | 'NAVIGATE';
   payload: unknown;
 }

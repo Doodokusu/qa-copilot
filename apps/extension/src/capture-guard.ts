@@ -123,6 +123,58 @@ export function describeClickTarget(info: ClickTargetInfo): string {
   return ident ? `${info.tag}#${ident}` : info.tag;
 }
 
+const NAV_LABEL_MAX = 80;
+
+/**
+ * Sayfa gezintisi adımı etiketi. Yalnızca yol (ve farklı origin ise host) yazılır; sorgu ve #parça
+ * (OAuth code/access_token içerebilir) ASLA etikete girmez. Yol aynıysa (yalnızca sorgu/#parça değişti) adım üretilmez.
+ */
+export function describeNavigationStep(fromUrl: string | undefined, toUrl: string): string | null {
+  let to: URL;
+  try {
+    to = new URL(toUrl);
+  } catch {
+    return null;
+  }
+  let sameOrigin = false;
+  if (fromUrl) {
+    try {
+      const from = new URL(fromUrl);
+      if (from.origin === to.origin && from.pathname === to.pathname) return null;
+      sameOrigin = from.origin === to.origin;
+    } catch {
+      // önceki URL bozuksa yeni sayfayı adım say
+    }
+  }
+  const where = sameOrigin || !fromUrl ? to.pathname : `${to.host}${to.pathname}`;
+  return `Sayfa değişti: ${where}`.slice(0, NAV_LABEL_MAX);
+}
+
+/** Form gönderimi adı: aria-label > name > id > action yolu (sorgusuz) > "form". Alan değerleri okunmaz. */
+export function describeFormTarget(info: { ariaLabel?: string | undefined; name?: string | undefined; id?: string | undefined; action?: string | undefined }): string {
+  const direct = info.ariaLabel?.trim() || info.name?.trim() || info.id?.trim();
+  if (direct) return direct.slice(0, 60);
+  if (info.action) {
+    try {
+      return new URL(info.action, 'https://placeholder.invalid').pathname.slice(0, 60);
+    } catch {
+      // geçersiz action: genel ad
+    }
+  }
+  return 'form';
+}
+
+/** checkbox/radio tıklama (click) ile zaten kaydedilir; change olayı çifte adım üretmesin. */
+export function isToggleInput(type: string | undefined): boolean {
+  const t = (type ?? '').toLowerCase();
+  return t === 'checkbox' || t === 'radio';
+}
+
+/** captureVisibleTab yalnızca pencerenin görünür sekmesini çeker; sekme arka plandaysa başka sayfanın görüntüsü alınırdı. */
+export function canScreenshotTab(tab: { id?: number | undefined; windowId?: number | undefined; active?: boolean | undefined } | null): boolean {
+  return Boolean(tab && tab.active && tab.windowId !== undefined);
+}
+
 /**
  * Halka Tampon (Ring Buffer): Dizi belirtilen üst sınırı aşarsa en eski kaydı atar,
  * en güncel N öğeyi korur. Orijinal diziyi mutasyona uğratmaz.

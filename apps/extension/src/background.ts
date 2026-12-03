@@ -14,6 +14,7 @@ import type { JiraConnectionSettings, LiveSessionSnapshot } from '@qa-copilot/ui
 import {
   DEFAULT_SESSION_DATA,
   CAPTURE_SETTINGS_KEY,
+  canScreenshotTab,
   pushRingItem,
   type ExtensionSessionData,
 } from './capture-guard.js';
@@ -184,10 +185,14 @@ async function stopSession(): Promise<LiveSessionSnapshot> {
 
 async function captureBugNow(): Promise<EvidenceBundle | null> {
   const session = await loadSession();
-  const tab = await getActiveTab();
+  // Kanıtlar kaydedilen sekmeye aittir; kullanıcı başka sekmeye geçtiyse onun URL'i/ekranı karışmasın
+  const sessionTab =
+    session.tabId !== undefined ? await chrome.tabs.get(session.tabId).catch(() => null) : null;
+  const tab = sessionTab ?? (await getActiveTab());
   let screenshotDataUrl: string | undefined;
 
-  if (tab?.windowId !== undefined) {
+  // captureVisibleTab pencerenin GÖRÜNÜR sekmesini çeker: kayıtlı sekme arka plandaysa görüntü alınmaz
+  if (tab?.windowId !== undefined && canScreenshotTab(tab)) {
     try {
       screenshotDataUrl = await chrome.tabs.captureVisibleTab(tab.windowId, { format: 'png' });
     } catch {
@@ -256,15 +261,28 @@ chrome.commands?.onCommand?.addListener((command) => {
 });
 
 // Sayfa yeniden yüklendiğinde kayıt hâlâ aktifse script'leri tekrar bağla
-chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
-  if (changeInfo.status !== 'complete') return;
+chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
+  const metaChanged = changeInfo.url !== undefined || changeInfo.title !== undefined;
+  if (changeInfo.status !== 'complete' && !metaChanged) return;
   void (async () => {
     const session = await loadSession();
     if (!session.recording || session.tabId !== tabId) return;
-    try {
-      await injectCaptureScripts(tabId);
-    } catch {
-      // Yoksay
+
+    // Gezinme sonrası oturumun sekme URL'i/başlığı güncel kalsın (ilk URL'de donmasın)
+    if (metaChanged && (tab.url !== session.tabUrl || tab.title !== session.tabTitle)) {
+      await saveSession({
+        ...session,
+        ...(tab.url ? { tabUrl: tab.url } : {}),
+        ...(tab.title ? { tabTitle: tab.title } : {}),
+      });
+    }
+
+    if (changeInfo.status === 'complete') {
+      try {
+        await injectCaptureScripts(tabId);
+      } catch {
+        // Yoksay
+      }
     }
   })();
 });

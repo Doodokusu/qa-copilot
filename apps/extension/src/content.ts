@@ -1,4 +1,10 @@
-import { describeClickTarget, isSensitiveInput } from './capture-guard.js';
+import {
+  describeClickTarget,
+  describeFormTarget,
+  describeNavigationStep,
+  isSensitiveInput,
+  isToggleInput,
+} from './capture-guard.js';
 import type { ExtensionRequestMessage, PageBridgeEvent } from './messages.js';
 
 /**
@@ -119,6 +125,8 @@ import type { ExtensionRequestMessage, PageBridgeEvent } from './messages.js';
       )
         return;
       const meta = extractInputMeta(target);
+      // checkbox/radio click olayıyla zaten kaydedildi: change çifte adım üretmesin
+      if (isToggleInput(meta.type)) return;
       const fieldName = meta.ariaLabel || meta.labelText || meta.placeholder || meta.name || meta.id || 'alan';
 
       if (isSensitiveInput(meta)) {
@@ -152,7 +160,54 @@ import type { ExtensionRequestMessage, PageBridgeEvent } from './messages.js';
     true,
   );
 
-  // 3. page-interceptor (MAIN world) köprüsü
+  // 3a. Form gönderimi: yalnızca form adı yazılır, alan değerleri okunmaz
+  document.addEventListener(
+    'submit',
+    (ev) => {
+      const form = realTarget(ev);
+      if (!(form instanceof HTMLFormElement)) return;
+      const name = describeFormTarget({
+        ariaLabel: form.getAttribute('aria-label') ?? undefined,
+        name: form.getAttribute('name') ?? undefined,
+        id: form.id || undefined,
+        action: form.getAttribute('action') ?? undefined,
+      });
+      sendToBackground({
+        type: 'PUSH_USER_STEP',
+        payload: {
+          id: `step-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          timestamp: nowTime(),
+          action: 'submit',
+          label: `"${name}" formu gönderildi`,
+          target: 'form',
+          url: window.location.href,
+        },
+      });
+    },
+    true,
+  );
+
+  // 3b. Sayfa gezintisi (geri/ileri ve SPA pushState/replaceState); etikette sorgu/#parça yoktur
+  let lastUrl = window.location.href;
+  function recordNavigation(toUrl: string) {
+    const label = describeNavigationStep(lastUrl, toUrl);
+    lastUrl = toUrl;
+    if (!label) return;
+    sendToBackground({
+      type: 'PUSH_USER_STEP',
+      payload: {
+        id: `step-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        timestamp: nowTime(),
+        action: 'navigate',
+        label,
+        url: toUrl,
+      },
+    });
+  }
+  window.addEventListener('popstate', () => recordNavigation(window.location.href));
+  window.addEventListener('hashchange', () => recordNavigation(window.location.href));
+
+  // 4. page-interceptor (MAIN world) köprüsü
   window.addEventListener('message', (ev) => {
     if (ev.source !== window || !ev.data || ev.data.source !== 'qa-copilot-page') return;
     const msg = ev.data as PageBridgeEvent;
@@ -167,6 +222,8 @@ import type { ExtensionRequestMessage, PageBridgeEvent } from './messages.js';
         type: 'PUSH_NETWORK_ERROR',
         payload: msg.payload as Extract<ExtensionRequestMessage, { type: 'PUSH_NETWORK_ERROR' }>['payload'],
       });
+    } else if (msg.kind === 'NAVIGATE' && typeof msg.payload === 'string') {
+      recordNavigation(msg.payload);
     } else if (msg.kind === 'NOISE_FILTERED') {
       sendToBackground({ type: 'INCREMENT_NOISE', count: Number(msg.payload) || 1 });
     }
