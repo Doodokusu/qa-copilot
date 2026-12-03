@@ -7,7 +7,7 @@ import type {
   JiraSubmissionResult,
   JiraUserIdentity,
 } from '@qa-copilot/jira-kit';
-import type { LlmProviderId } from '@qa-copilot/llm-adapters';
+import { PROVIDER_PRESETS, type LlmProviderId } from '@qa-copilot/llm-adapters';
 
 export interface LiveSessionSnapshot {
   recording: boolean;
@@ -110,3 +110,31 @@ export const DEFAULT_UI_PREFERENCES: UiPreferences = {
   enableCreditCard: true,
   enableJwt: true,
 };
+
+const PREFERENCE_ENUMS: Partial<Record<keyof UiPreferences, readonly string[]>> = {
+  theme: ['light', 'dark'],
+  outputFormat: ['wiki-markup', 'markdown'],
+  jiraTarget: ['data-center', 'cloud'],
+  llmProvider: Object.keys(PROVIDER_PRESETS),
+};
+const PREFERENCE_MAX_TEXT = 2000;
+
+/**
+ * Saklanan (localStorage / chrome.storage) tercihleri çalışma zamanında doğrular: AGENTS.md §2.
+ * Alan bazında çalışır; geçersiz bir alan yalnızca kendi değerini kaybeder, diğerleri korunur.
+ */
+export function sanitizePreferences(raw: unknown): UiPreferences {
+  const out: Record<string, unknown> = { ...DEFAULT_UI_PREFERENCES };
+  if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) return out as unknown as UiPreferences;
+
+  const source = raw as Record<string, unknown>;
+  for (const key of Object.keys(DEFAULT_UI_PREFERENCES) as Array<keyof UiPreferences>) {
+    const value = source[key];
+    if (value === undefined || typeof value !== typeof DEFAULT_UI_PREFERENCES[key]) continue;
+    const allowed = PREFERENCE_ENUMS[key];
+    if (allowed && !allowed.includes(value as string)) continue;
+    if (typeof value === 'string' && value.length > PREFERENCE_MAX_TEXT) continue;
+    out[key] = value;
+  }
+  return out as unknown as UiPreferences;
+}

@@ -142,24 +142,31 @@ export function parseHar(
     throw new Error('HAR dosyasında log.entries dizisi bulunamadı.');
   }
 
-  const normalized: NetworkError[] = entries.map((entry, idx) => {
-    const reqHeaders = headerListToMap(entry.request?.headers);
-    const resHeaders = headerListToMap(entry.response?.headers);
-    const item: NetworkError = {
-      id: `har-${idx + 1}`,
-      timestamp: entry.startedDateTime ?? new Date(0).toISOString(),
-      method: (entry.request?.method ?? 'GET').toUpperCase(),
-      url: entry.request?.url ?? '',
-      status: typeof entry.response?.status === 'number' ? entry.response.status : 0,
-    };
-    if (typeof entry.time === 'number' && entry.time >= 0) item.durationMs = Math.round(entry.time);
-    if (reqHeaders) item.requestHeaders = reqHeaders;
-    if (entry.request?.postData?.text) item.requestBody = entry.request.postData.text;
-    if (resHeaders) item.responseHeaders = resHeaders;
-    if (entry.response?.content?.text) item.responseBody = entry.response.content.text;
-    if (item.status === 0 && entry.response?.statusText) item.errorText = entry.response.statusText;
-    return item;
-  });
+  // Bozuk girdiler (null, url'siz) tüm HAR'ı düşürmesin; geçersiz status şemayı bozmasın (0..599)
+  const validStatus = (n: unknown): number =>
+    typeof n === 'number' && Number.isInteger(n) && n >= 0 && n <= 599 ? n : 0;
+
+  const normalized: NetworkError[] = entries
+    .map((entry, idx) => ({ entry, idx }))
+    .filter(({ entry }) => entry && typeof entry === 'object' && typeof entry.request?.url === 'string' && entry.request.url.length > 0)
+    .map(({ entry, idx }) => {
+      const reqHeaders = headerListToMap(entry.request?.headers);
+      const resHeaders = headerListToMap(entry.response?.headers);
+      const item: NetworkError = {
+        id: `har-${idx + 1}`,
+        timestamp: entry.startedDateTime ?? new Date(0).toISOString(),
+        method: (entry.request?.method ?? 'GET').toUpperCase(),
+        url: entry.request?.url ?? '',
+        status: validStatus(entry.response?.status),
+      };
+      if (typeof entry.time === 'number' && entry.time >= 0) item.durationMs = Math.round(entry.time);
+      if (reqHeaders) item.requestHeaders = reqHeaders;
+      if (entry.request?.postData?.text) item.requestBody = entry.request.postData.text;
+      if (resHeaders) item.responseHeaders = resHeaders;
+      if (entry.response?.content?.text) item.responseBody = entry.response.content.text;
+      if (item.status === 0 && entry.response?.statusText) item.errorText = entry.response.statusText;
+      return item;
+    });
 
   const { kept, filteredCount } = filterNetworkRequests(normalized, options);
   return { errors: kept, filteredCount };

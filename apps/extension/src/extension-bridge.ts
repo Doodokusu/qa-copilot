@@ -9,6 +9,7 @@ import type {
 } from '@qa-copilot/jira-kit';
 import {
   DEFAULT_UI_PREFERENCES,
+  sanitizePreferences,
   type HostBridge,
   type JiraConnectionSettings,
   type JiraHostBridge,
@@ -181,7 +182,7 @@ export function createExtensionHostBridge(): HostBridge {
       try {
         const raw = window.localStorage.getItem(PREFS_KEY);
         if (!raw) return DEFAULT_UI_PREFERENCES;
-        return { ...DEFAULT_UI_PREFERENCES, ...(JSON.parse(raw) as Partial<UiPreferences>) };
+        return sanitizePreferences(JSON.parse(raw));
       } catch {
         return DEFAULT_UI_PREFERENCES;
       }

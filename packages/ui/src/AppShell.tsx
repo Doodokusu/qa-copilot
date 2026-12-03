@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type SetStateAction } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
@@ -16,6 +16,7 @@ import {
   Upload,
 } from 'lucide-react';
 import {
+  EvidenceBundleSchema,
   FINDING_CATEGORY_LABELS,
   parseCurl,
   parseHar,
@@ -55,7 +56,20 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
   const [teamConfig, setTeamConfig] = useState<TeamConfig | null>(() => bridge.loadTeamConfig?.() ?? null);
   const [showSettings, setShowSettings] = useState(false);
   const [showJiraExportView, setShowJiraExportView] = useState(false);
-  const [bundle, setBundle] = useState<EvidenceBundle | null>(initialBundle);
+  const [bundle, setBundleUnchecked] = useState<EvidenceBundle | null>(initialBundle);
+  /**
+   * AGENTS.md §2: kanıt paketi şemadan geçmeden state'e girmez (yakalama, dosya/pano ayrıştırma, eklenti olayı).
+   * Geçersiz sonuç reddedilir, önceki paket korunur. Not: updater içindeki bildirim StrictMode'da iki kez
+   * tetiklenebilir; yalnızca toast olduğu için zararsızdır.
+   */
+  const setBundle = (update: SetStateAction<EvidenceBundle | null>) => {
+    setBundleUnchecked((prev) => {
+      const next = typeof update === 'function' ? update(prev) : update;
+      if (next === null || EvidenceBundleSchema.safeParse(next).success) return next;
+      window.setTimeout(() => notify('Kanıt biçimi geçersiz; eklenmedi'), 0);
+      return prev;
+    });
+  };
   const [step, setStep] = useState<FlowStep>(1);
 
   // Adım 1 seçim durumu (Checkbox ile)

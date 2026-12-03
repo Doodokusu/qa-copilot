@@ -1,3 +1,4 @@
+import { validateIncomingMessage } from './message-guard.js';
 import { isNoisyNetworkRequest, type EvidenceBundle } from '@qa-copilot/core';
 import {
   JiraCreateMetaSnapshotSchema,
@@ -253,7 +254,12 @@ chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
 });
 
 // Mesaj yönlendirici (Side Panel & Content Script)
-chrome.runtime.onMessage.addListener((msg: ExtensionRequestMessage, _sender, sendResponse) => {
+chrome.runtime.onMessage.addListener((rawMsg: unknown, sender, sendResponse) => {
+  // AGENTS.md §2: gönderici ve payload şemadan geçmeden hiçbir mesaj işlenmez
+  const verdict = validateIncomingMessage(rawMsg, sender, chrome.runtime.id);
+  if (!verdict.ok) return false;
+  const msg: ExtensionRequestMessage = verdict.msg;
+
   void (async () => {
     switch (msg.type) {
       case 'GET_SESSION_STATE': {

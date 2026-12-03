@@ -1,0 +1,76 @@
+import { describe, expect, it } from 'vitest';
+import { validateIncomingMessage } from '../message-guard.js';
+
+const RUNTIME = 'ext-id-123';
+const fromPage = { id: RUNTIME, url: 'https://shop.test.internal/checkout' }; // content script (sayfa bağlamı)
+const fromPanel = { id: RUNTIME, url: `chrome-extension://${RUNTIME}/sidepanel.html` }; // side panel / eklenti sayfası
+
+const step = { id: 's1', timestamp: '14:20:03', action: 'click', label: 'Kuponu Uygula' };
+const netErr = { id: 'n1', timestamp: '14:20:07', method: 'POST', url: 'https://a.test/x', status: 500 };
+const conErr = { id: 'c1', timestamp: '14:20:07', level: 'error', message: 'TypeError' };
+
+describe('validateIncomingMessage — gönderici ve payload doğrulaması', () => {
+  it('pozitif: content script geçerli PUSH_* olaylarını gönderebilir', () => {
+    expect(validateIncomingMessage({ type: 'PUSH_USER_STEP', payload: step }, fromPage, RUNTIME).ok).toBe(true);
+    expect(validateIncomingMessage({ type: 'PUSH_NETWORK_ERROR', payload: netErr }, fromPage, RUNTIME).ok).toBe(true);
+    expect(validateIncomingMessage({ type: 'PUSH_CONSOLE_ERROR', payload: conErr }, fromPage, RUNTIME).ok).toBe(true);
+  });
+
+  it('pozitif: side panel tüm mesaj türlerini gönderebilir', () => {
+    for (const m of [{ type: 'START_SESSION' }, { type: 'STOP_SESSION' }, { type: 'CAPTURE_BUG_NOW' }, { type: 'JIRA_HAS_PAT' }, { type: 'JIRA_SET_PAT', pat: 'x' }]) {
+      expect(validateIncomingMessage(m, fromPanel, RUNTIME).ok, m.type).toBe(true);
+    }
+  });
+
+  it('pozitif: eklenti sayfası sekmede açılsa bile (sender.tab dolu) panel mesajı kabul edilir', () => {
+    const panelInTab = { ...fromPanel, tab: { id: 3 } } as typeof fromPanel;
+    expect(validateIncomingMessage({ type: 'START_SESSION' }, panelInTab, RUNTIME).ok).toBe(true);
+  });
+
+  it('negatif: url’si olmayan veya başka eklentiye ait gönderici panel gibi davranamaz', () => {
+    expect(validateIncomingMessage({ type: 'JIRA_SET_PAT', pat: 'x' }, { id: RUNTIME }, RUNTIME).ok).toBe(false);
+    expect(validateIncomingMessage({ type: 'JIRA_SET_PAT', pat: 'x' }, { id: RUNTIME, url: 'chrome-extension://baska/x.html' }, RUNTIME).ok).toBe(false);
+  });
+
+  it('negatif: başka eklentiden/kimliksiz gönderici reddedilir', () => {
+    expect(validateIncomingMessage({ type: 'START_SESSION' }, { id: 'baska-eklenti', url: 'chrome-extension://baska-eklenti/x.html' }, RUNTIME).ok).toBe(false);
+    expect(validateIncomingMessage({ type: 'START_SESSION' }, {}, RUNTIME).ok).toBe(false);
+  });
+
+  it('negatif: sayfa bağlamı (sender.tab) PAT/Jira/oturum kontrol mesajı gönderemez', () => {
+    for (const type of ['JIRA_SET_PAT', 'JIRA_HAS_PAT', 'JIRA_CLEAR_PAT', 'JIRA_SUBMIT_ISSUE', 'START_SESSION', 'STOP_SESSION', 'CAPTURE_BUG_NOW', 'GET_SESSION_STATE']) {
+      expect(validateIncomingMessage({ type, pat: 'x' }, fromPage, RUNTIME).ok, type).toBe(false);
+    }
+  });
+
+  it('negatif: şemaya uymayan veya bozuk payload reddedilir (status 600, boş id, bilinmeyen eylem)', () => {
+    expect(validateIncomingMessage({ type: 'PUSH_NETWORK_ERROR', payload: { ...netErr, status: 600 } }, fromPage, RUNTIME).ok).toBe(false);
+    expect(validateIncomingMessage({ type: 'PUSH_USER_STEP', payload: { ...step, id: '' } }, fromPage, RUNTIME).ok).toBe(false);
+    expect(validateIncomingMessage({ type: 'PUSH_USER_STEP', payload: { ...step, action: 'hack' } }, fromPage, RUNTIME).ok).toBe(false);
+    expect(validateIncomingMessage({ type: 'PUSH_USER_STEP' }, fromPage, RUNTIME).ok).toBe(false);
+    expect(validateIncomingMessage(null, fromPanel, RUNTIME).ok).toBe(false);
+    expect(validateIncomingMessage({ type: 'BILINMEYEN' }, fromPanel, RUNTIME).ok).toBe(false);
+  });
+
+  it('negatif: aşırı büyük payload reddedilir', () => {
+    const huge = { ...netErr, responseBody: 'x'.repeat(200_000) };
+    expect(validateIncomingMessage({ type: 'PUSH_NETWORK_ERROR', payload: huge }, fromPage, RUNTIME).ok).toBe(false);
+  });
+
+  it('INCREMENT_NOISE sayısı tamsayıya ve 1..1000 aralığına sıkıştırılır; geçersiz değer 1 olur', () => {
+    const count = (c: unknown) => {
+      const r = validateIncomingMessage({ type: 'INCREMENT_NOISE', count: c }, fromPage, RUNTIME);
+      return r.ok && r.msg.type === 'INCREMENT_NOISE' ? r.msg.count : null;
+    };
+    expect(count(5)).toBe(5);
+    expect(count(-50)).toBe(1);
+    expect(count(9_999_999)).toBe(1000);
+    expect(count('abc')).toBe(1);
+    expect(count(2.9)).toBe(2);
+  });
+
+  it('şema dışı fazladan alanlar ayıklanır (zod strip)', () => {
+    const r = validateIncomingMessage({ type: 'PUSH_USER_STEP', payload: { ...step, evil: '<script>' } }, fromPage, RUNTIME);
+    expect(r.ok && r.msg.type === 'PUSH_USER_STEP' && 'evil' in r.msg.payload).toBe(false);
+  });
+});

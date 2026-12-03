@@ -11,7 +11,8 @@
     "./styles": "./src/styles/ui.css"
   },
   "scripts": {
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
   },
   "dependencies": {
     "@qa-copilot/core": "workspace:*",
