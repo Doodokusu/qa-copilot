@@ -26,7 +26,7 @@ Efor: S = birkaç saat, M = yarım-bir gün, L = birkaç gün. Her madde spec-fi
 | 2.5 | `team-config` yakalama ayarları (ring buffer, ignored domains) gerçekten uygulansın | S |
 | 2.6 | `navigate` ve `submit` adımları, checkbox çifte kaydı, `tabUrl` güncelleme | S |
 
-## Dalga 3 — Eklenti güvenilirliği
+## Dalga 3 — Eklenti güvenilirliği ✅ TAMAMLANDI (4/4)
 | # | Madde | Efor |
 |---|---|---|
 | 3.1 | `registerContentScripts` (`document_start`, `MAIN`) ile sayfa yüklenirken oluşan hataları da yakala | M |
@@ -56,6 +56,13 @@ Efor: S = birkaç saat, M = yarım-bir gün, L = birkaç gün. Her madde spec-fi
 | 5.4 | Jira Cloud: e-posta zorunlu (Basic), ADF/uygun description biçimi, en az bir sahte-fetch testi | M |
 | 5.5 | Eval: "kötü LLM" fixture'ları, gate'leri zip/Jira payload/özet çıktısına genişlet, promptfoo'yu üretim prompt'una bağla | M |
 | 5.6 | Prompt delimiter regex (`/<\s*\/?\s*UNTRUSTED_EVIDENCE[^>]*>/gi`, sıfır genişlikli karakter), BYO-Chat'e `redactText` ve ilk dengeli JSON'u çıkarma | S |
+
+### Dalga 3 sonrası bilinen sınırlar
+- 3.1: `registerContentScripts` (document_start) bilinçli olarak SEÇİLMEDİ: betikleri her sekmeye ve tarayıcı yeniden başlatmalarına kalıcı enjekte eder (fetch/console her sekmede sarmalanır). Onun yerine kayıtlı sekmeye `status=loading` anında `injectImmediately` ile enjekte edilir. Bu, sayfa betiklerinden ÖNCE çalışmayı garanti etmez; gerçek sayfada zamanlama doğrulanmadı. Kesin çözüm: document_start kaydı + sekme başına bayrak (kayıtlı olmayan sekmede betik pasif).
+- 3.2: İzin istemi `https://*/*` genişliğinde (kayıt sırasında başka origin'e geçince çalışması için). Gerçek bir izin penceresi e2e'de denenemedi (headless).
+- 3.3: Yalnızca SON bulgu saklanır (geçmiş listesi yok); kota/IndexedDB hatası sessizce yutulur (bulgu yine panele gider).
+- 3.4: Her olay tüm oturumu yeniden yazar ve yayınlar (yazma amplifikasyonu azaltılmadı).
+- `Alt+Shift+B` ile paneli açma (`sidePanel.open`) gerçek tarayıcıda denenmedi; yalnızca kod yolu ve e2e'deki panel yakalaması test edildi.
 
 ### Dalga 2 sonrası bilinen sınırlar
 - 2.1: Logcat'te `W` (uyarı) satırları hâlâ elenir; tek bir iOS crash raporu tek hata üretir (birden çok crash içeren dosya test edilmedi).
