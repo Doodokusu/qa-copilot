@@ -1,18 +1,53 @@
 import { filterNetworkRequests, type NoiseFilterOptions } from './noise-filter.js';
 import type { ConsoleError, NetworkError } from './schemas.js';
 
+/** ANSI-C ($'...') kaçış dizisini çözer; i, ters eğik çizginin indeksidir. Çözülen metin ve yeni indeksi döner. */
+function decodeAnsiCEscape(src: string, i: number): { text: string; next: number } {
+  const c = src[i + 1];
+  const simple: Record<string, string> = { n: '\n', t: '\t', r: '\r', a: '\x07', b: '\b', f: '\f', v: '\v', e: '\x1b', E: '\x1b', '\\': '\\', "'": "'", '"': '"', '?': '?' };
+  if (c === undefined) return { text: '\\', next: i + 1 };
+  if (c in simple) return { text: simple[c]!, next: i + 2 };
+  if (c === 'x') {
+    const hex = /^[0-9a-fA-F]{1,2}/.exec(src.slice(i + 2, i + 4))?.[0];
+    if (hex) return { text: String.fromCharCode(parseInt(hex, 16)), next: i + 2 + hex.length };
+  }
+  if (c === 'u' || c === 'U') {
+    const max = c === 'u' ? 4 : 8;
+    const hex = new RegExp(`^[0-9a-fA-F]{1,${max}}`).exec(src.slice(i + 2, i + 2 + max))?.[0];
+    if (hex) {
+      const cp = parseInt(hex, 16);
+      if (cp <= 0x10ffff) return { text: String.fromCodePoint(cp), next: i + 2 + hex.length };
+    }
+  }
+  const oct = /^[0-7]{1,3}/.exec(src.slice(i + 1, i + 4))?.[0];
+  if (oct) return { text: String.fromCharCode(parseInt(oct, 8)), next: i + 1 + oct.length };
+  return { text: `\\${c}`, next: i + 2 };
+}
+
 /**
- * Shell benzeri tırnaklı token ayrıştırıcı (cURL komutları için).
+ * Shell benzeri tırnaklı token ayrıştırıcı (cURL komutları için): '...', "...", $'...' (ANSI-C; Chrome
+ * gövdede ', \n veya ASCII dışı karakter olduğunda bu biçimi üretir) ve satır sonu devamı (\).
  */
 function tokenizeShell(input: string): string[] {
   const normalized = input.replace(/\\\r?\n/g, ' ').trim();
   const tokens: string[] = [];
   let current = '';
-  let quote: "'" | '"' | null = null;
+  let started = false;
+  let quote: "'" | '"' | '$' | null = null;
 
   for (let i = 0; i < normalized.length; i++) {
     const ch = normalized[i]!;
-    if (quote) {
+    if (quote === '$') {
+      if (ch === '\\') {
+        const { text, next } = decodeAnsiCEscape(normalized, i);
+        current += text;
+        i = next - 1;
+      } else if (ch === "'") {
+        quote = null;
+      } else {
+        current += ch;
+      }
+    } else if (quote) {
       if (ch === '\\' && quote === '"' && i + 1 < normalized.length) {
         current += normalized[++i];
       } else if (ch === quote) {
@@ -20,18 +55,25 @@ function tokenizeShell(input: string): string[] {
       } else {
         current += ch;
       }
+    } else if (ch === '$' && normalized[i + 1] === "'") {
+      quote = '$';
+      started = true;
+      i++;
     } else if (ch === "'" || ch === '"') {
       quote = ch;
+      started = true;
     } else if (/\s/.test(ch)) {
-      if (current.length > 0) {
+      if (started) {
         tokens.push(current);
         current = '';
+        started = false;
       }
     } else {
       current += ch;
+      started = true;
     }
   }
-  if (current.length > 0) tokens.push(current);
+  if (started) tokens.push(current);
   return tokens;
 }
 
@@ -40,10 +82,27 @@ export interface ParsedCurlRequest {
   url: string;
   headers: Record<string, string>;
   body?: string;
+  /** Okunamayan girdiler (örn. -d @dosya) için kullanıcıya gösterilebilir uyarılar. */
+  warnings?: string[];
+}
+
+/** Değeri sonraki token'dan okunan, ancak bizim kullanmadığımız (URL sanılmaması gereken) bayraklar. */
+const SKIPPED_FLAGS_WITH_VALUE = new Set([
+  '-o', '--output', '-m', '--max-time', '--connect-timeout', '--retry', '--retry-delay', '-x', '--proxy',
+  '--proxy-user', '--cacert', '--cert', '--key', '-w', '--write-out', '--resolve', '--interface',
+  '--limit-rate', '-T', '--upload-file', '-c', '--cookie-jar', '-D', '--dump-header', '-K', '--config', '--max-redirs',
+]);
+
+function utf8ToBase64(text: string): string {
+  const bytes = new TextEncoder().encode(text);
+  let binary = '';
+  for (const b of bytes) binary += String.fromCharCode(b);
+  return btoa(binary);
 }
 
 /**
- * Ham cURL komutunu yapısal HTTP isteğine dönüştürür.
+ * Ham cURL komutunu yapısal HTTP isteğine dönüştürür (Chrome/Firefox "Copy as cURL" dahil).
+ * Desteklenen: -X/-XPOST, -H, -d/--data*, --data-urlencode, --json, -F, -G, -I, -b, -u, -A, -e, --url.
  */
 export function parseCurl(raw: string): ParsedCurlRequest {
   const tokens = tokenizeShell(raw);
@@ -53,43 +112,98 @@ export function parseCurl(raw: string): ParsedCurlRequest {
 
   let method: string | undefined;
   let url = '';
+  let headMode = false;
+  let getMode = false;
   const headers: Record<string, string> = {};
-  const bodyParts: string[] = [];
+  const dataParts: string[] = [];
+  const formParts: string[] = [];
+  let jsonUsed = false;
+  const warnings: string[] = [];
 
-  for (let i = 1; i < tokens.length; i++) {
-    const tok = tokens[i]!;
-    if ((tok === '-X' || tok === '--request') && i + 1 < tokens.length) {
-      method = tokens[++i]!.toUpperCase();
-    } else if ((tok === '-H' || tok === '--header') && i + 1 < tokens.length) {
-      const headerStr = tokens[++i]!;
-      const colonIdx = headerStr.indexOf(':');
-      if (colonIdx > 0) {
-        const key = headerStr.slice(0, colonIdx).trim();
-        const val = headerStr.slice(colonIdx + 1).trim();
-        headers[key] = val;
-      }
-    } else if (
-      (tok === '-d' || tok === '--data' || tok === '--data-raw' || tok === '--data-binary') &&
-      i + 1 < tokens.length
-    ) {
-      bodyParts.push(tokens[++i]!);
-    } else if (tok === '--url' && i + 1 < tokens.length) {
-      url = tokens[++i]!;
-    } else if (!tok.startsWith('-') && !url && /^https?:\/\//i.test(tok)) {
-      url = tok;
+  const addHeader = (name: string, value: string) => {
+    const existing = Object.keys(headers).find((k) => k.toLowerCase() === name.toLowerCase());
+    if (existing) {
+      headers[existing] = `${headers[existing]}${existing.toLowerCase() === 'cookie' ? '; ' : ', '}${value}`;
+    } else {
+      headers[name] = value;
     }
+  };
+  const hasHeader = (name: string) => Object.keys(headers).some((k) => k.toLowerCase() === name.toLowerCase());
+
+  let i = 1;
+  /** Bayrağın değerini döndürür: `-Hval`, `--header=val` veya sonraki token. Eşleşmezse null. */
+  const optionValue = (tok: string, short: string | null, long: string | null): string | null => {
+    if ((short && tok === short) || (long && tok === long)) return i + 1 < tokens.length ? tokens[++i]! : '';
+    if (short && tok.length > 2 && tok.startsWith(short) && !tok.startsWith('--')) return tok.slice(2);
+    if (long && tok.startsWith(`${long}=`)) return tok.slice(long.length + 1);
+    return null;
+  };
+
+  for (; i < tokens.length; i++) {
+    const tok = tokens[i]!;
+    let v: string | null;
+
+    if (tok === '-G' || tok === '--get') getMode = true;
+    else if (tok === '-I' || tok === '--head') headMode = true;
+    else if ((v = optionValue(tok, '-X', '--request')) !== null) method = v.toUpperCase();
+    else if ((v = optionValue(tok, '-H', '--header')) !== null) {
+      const colonIdx = v.indexOf(':');
+      if (colonIdx > 0) addHeader(v.slice(0, colonIdx).trim(), v.slice(colonIdx + 1).trim());
+    } else if ((v = optionValue(tok, null, '--data-urlencode')) !== null) {
+      if (/^[^=@]*@/.test(v) && !v.includes('=')) {
+        warnings.push(`--data-urlencode dosya referansı okunamadı: ${v}`);
+      } else {
+        const eq = v.indexOf('=');
+        dataParts.push(eq === -1 ? encodeURIComponent(v) : `${v.slice(0, eq) ? `${v.slice(0, eq)}=` : ''}${encodeURIComponent(v.slice(eq + 1))}`);
+      }
+    } else if ((v = optionValue(tok, null, '--json')) !== null) {
+      jsonUsed = true;
+      dataParts.push(v);
+    } else if (
+      (v = optionValue(tok, '-d', '--data')) !== null ||
+      (v = optionValue(tok, null, '--data-raw')) !== null ||
+      (v = optionValue(tok, null, '--data-binary')) !== null ||
+      (v = optionValue(tok, null, '--data-ascii')) !== null
+    ) {
+      if (v.startsWith('@') && !/^--data-raw/.test(tok)) warnings.push(`Dosyadan gelen gövde okunamadı: ${v.slice(1)}`);
+      else dataParts.push(v);
+    } else if ((v = optionValue(tok, '-F', '--form')) !== null) formParts.push(v);
+    else if ((v = optionValue(tok, '-b', '--cookie')) !== null) {
+      if (v.includes('=')) addHeader('Cookie', v);
+      else if (v) warnings.push(`Cookie dosyası okunamadı: ${v}`);
+    } else if ((v = optionValue(tok, '-u', '--user')) !== null) {
+      addHeader('Authorization', `Basic ${utf8ToBase64(v.includes(':') ? v : `${v}:`)}`);
+    } else if ((v = optionValue(tok, '-A', '--user-agent')) !== null) addHeader('User-Agent', v);
+    else if ((v = optionValue(tok, '-e', '--referer')) !== null) addHeader('Referer', v);
+    else if ((v = optionValue(tok, null, '--url')) !== null) url = v;
+    else if (SKIPPED_FLAGS_WITH_VALUE.has(tok)) i++;
+    else if (!tok.startsWith('-') && !url && /^https?:\/\//i.test(tok)) url = tok;
   }
 
   if (!url) {
     throw new Error('cURL komutu içinde geçerli bir HTTP/HTTPS URL bulunamadı.');
   }
 
-  const body = bodyParts.length > 0 ? bodyParts.join('&') : undefined;
-  const resolvedMethod = method ?? (body ? 'POST' : 'GET');
+  if (jsonUsed) {
+    if (!hasHeader('Content-Type')) addHeader('Content-Type', 'application/json');
+    if (!hasHeader('Accept')) addHeader('Accept', 'application/json');
+  }
 
-  return body !== undefined
-    ? { method: resolvedMethod, url, headers, body }
-    : { method: resolvedMethod, url, headers };
+  let body: string | undefined;
+  if (getMode && dataParts.length > 0) {
+    url += `${url.includes('?') ? '&' : '?'}${dataParts.join('&')}`;
+  } else if (dataParts.length > 0) {
+    body = dataParts.join('&');
+  } else if (formParts.length > 0) {
+    body = `multipart/form-data: ${formParts.join('; ')}`;
+  }
+
+  const resolvedMethod = method ?? (headMode ? 'HEAD' : getMode ? 'GET' : body !== undefined ? 'POST' : 'GET');
+
+  const result: ParsedCurlRequest = { method: resolvedMethod, url, headers };
+  if (body !== undefined) result.body = body;
+  if (warnings.length > 0) result.warnings = warnings;
+  return result;
 }
 
 interface HarHeader {
