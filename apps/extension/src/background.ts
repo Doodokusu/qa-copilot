@@ -18,6 +18,7 @@ import {
   canScreenshotTab,
   classifyCaptureLimit,
   isRestrictedUrl,
+  planInjection,
   pushRingItem,
   type ExtensionSessionData,
 } from './capture-guard.js';
@@ -153,18 +154,20 @@ async function getActiveTab(): Promise<chrome.tabs.Tab | null> {
   return tab ?? null;
 }
 
-async function injectCaptureScripts(tabId: number): Promise<void> {
+async function injectCaptureScripts(tabId: number, immediate = false): Promise<void> {
   // 1. MAIN world: console.error & başarısız fetch/XHR yakalayıcı (debugger bandı çıkarmaz)
   await chrome.scripting.executeScript({
     target: { tabId },
     files: ['page-interceptor.js'],
     world: 'MAIN',
+    injectImmediately: immediate,
   });
   // 2. ISOLATED world: DOM tıklama & şifre-blokajlı adım yakalayıcı
   await chrome.scripting.executeScript({
     target: { tabId },
     files: ['content.js'],
     world: 'ISOLATED',
+    injectImmediately: immediate,
   });
 }
 
@@ -181,11 +184,15 @@ async function hasHostPermission(): Promise<boolean> {
  * `captureLimited` olarak saklanır ve UI kısa bir yönlendirme gösterir; başarılıysa sınır temizlenir.
  * Böylece kayıt "açık" görünüp hiçbir şey yakalanmaması sessiz bir arıza olmaz.
  */
-async function injectAndReport(tabId: number | undefined, url: string | undefined): Promise<void> {
+async function injectAndReport(
+  tabId: number | undefined,
+  url: string | undefined,
+  immediate = false,
+): Promise<void> {
   let injected = false;
   if (tabId !== undefined && !isRestrictedUrl(url)) {
     try {
-      await injectCaptureScripts(tabId);
+      await injectCaptureScripts(tabId, immediate);
       injected = true;
     } catch {
       // neden aşağıda sınıflanır
@@ -314,7 +321,8 @@ chrome.commands?.onCommand?.addListener((command) => {
 // Sayfa yeniden yüklendiğinde kayıt hâlâ aktifse script'leri tekrar bağla
 chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
   const metaChanged = changeInfo.url !== undefined || changeInfo.title !== undefined;
-  if (changeInfo.status !== 'complete' && !metaChanged) return;
+  const plan = planInjection(changeInfo);
+  if (!plan.inject && !metaChanged) return;
   void (async () => {
     // Gezinme sonrası oturumun sekme URL'i/başlığı güncel kalsın (ilk URL'de donmasın)
     const session = await updateSession((cur) => {
@@ -327,8 +335,9 @@ chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
       };
     });
 
-    if (changeInfo.status === 'complete' && session.recording && session.tabId === tabId) {
-      await injectAndReport(tabId, tab.url ?? session.tabUrl);
+    // Yalnızca KAYITLI sekmeye enjekte edilir (diğer sekmelerin fetch/console'u sarmalanmaz)
+    if (plan.inject && session.recording && session.tabId === tabId) {
+      await injectAndReport(tabId, tab.url ?? session.tabUrl, plan.immediate);
     }
   })();
 });

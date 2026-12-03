@@ -150,6 +150,21 @@ export function shouldRequestHostPermission(url: string | undefined): boolean {
   return !isRestrictedUrl(url);
 }
 
+/**
+ * Gezinme sırasında betik enjeksiyonu zamanlaması. `loading`'de anında (injectImmediately) enjekte etmek,
+ * sayfa yüklenirken (DOMContentLoaded öncesi) oluşan fetch/XHR ve console hatalarını da yakalar; `complete`'te
+ * güvence olarak tekrar enjekte edilir (betikler idempotenttir: ikinci kez çalışmaz).
+ */
+export function planInjection(changeInfo: {
+  status?: string | undefined;
+  url?: string | undefined;
+  title?: string | undefined;
+}): { inject: boolean; immediate: boolean } {
+  if (changeInfo.status === 'loading') return { inject: true, immediate: true };
+  if (changeInfo.status === 'complete') return { inject: true, immediate: false };
+  return { inject: false, immediate: false };
+}
+
 const NAV_LABEL_MAX = 80;
 
 /**
