@@ -1,4 +1,5 @@
 import { validateIncomingMessage } from './message-guard.js';
+import { createSerialUpdater } from './session-updater.js';
 import {
   isNoisyNetworkRequest,
   resolveCaptureSettings,
@@ -57,6 +58,13 @@ async function saveSession(data: ExtensionSessionData): Promise<LiveSessionSnaps
   broadcast({ type: 'SESSION_UPDATED', payload: snap });
   return snap;
 }
+
+/**
+ * Oturuma yazan TÜM okuma-değiştirme-yazma işlemleri bu sıradan geçer: eşzamanlı olaylar (tıklama + 4xx,
+ * sekme güncellemesi vb.) birbirinin güncellemesini ezemez. `updateSession(() => null)` sıradaki yazmaları
+ * bekledikten sonra güncel durumu okur.
+ */
+const updateSession = createSerialUpdater<ExtensionSessionData>(loadSession, saveSession);
 
 async function loadSessionPat(): Promise<string | null> {
   const res = await chrome.storage.session.get(JIRA_PAT_SESSION_KEY);
@@ -168,27 +176,28 @@ async function startSession(): Promise<LiveSessionSnapshot> {
     next.tabId = tab.id;
     if (tab.title) next.tabTitle = tab.title;
     if (tab.url) next.tabUrl = tab.url;
-
-    const url = tab.url ?? '';
-    if (/^https?:\/\//i.test(url)) {
-      try {
-        await injectCaptureScripts(tab.id);
-      } catch {
-        // Kısıtlı sayfalarda (chrome:// vb.) yalnızca ekran görüntüsü ile devam edilir
-      }
-    }
   }
 
-  return saveSession(next);
+  // Önce kayıt durumu yazılır, SONRA script enjekte edilir: aksi halde sayfanın ilk olayları
+  // recording=false görüp düşerdi.
+  const saved = await updateSession(() => next);
+
+  if (tab?.id !== undefined && /^https?:\/\//i.test(tab.url ?? '')) {
+    try {
+      await injectCaptureScripts(tab.id);
+    } catch {
+      // Kısıtlı sayfalarda (chrome:// vb.) yalnızca ekran görüntüsü ile devam edilir
+    }
+  }
+  return toSnapshot(saved);
 }
 
 async function stopSession(): Promise<LiveSessionSnapshot> {
-  const current = await loadSession();
-  return saveSession({ ...current, recording: false });
+  return toSnapshot(await updateSession((current) => ({ ...current, recording: false })));
 }
 
 async function captureBugNow(): Promise<EvidenceBundle | null> {
-  const session = await loadSession();
+  const session = await updateSession(() => null); // bekleyen yazmalardan sonra güncel durum
   // Kanıtlar kaydedilen sekmeye aittir; kullanıcı başka sekmeye geçtiyse onun URL'i/ekranı karışmasın
   const sessionTab =
     session.tabId !== undefined ? await chrome.tabs.get(session.tabId).catch(() => null) : null;
@@ -269,19 +278,18 @@ chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
   const metaChanged = changeInfo.url !== undefined || changeInfo.title !== undefined;
   if (changeInfo.status !== 'complete' && !metaChanged) return;
   void (async () => {
-    const session = await loadSession();
-    if (!session.recording || session.tabId !== tabId) return;
-
     // Gezinme sonrası oturumun sekme URL'i/başlığı güncel kalsın (ilk URL'de donmasın)
-    if (metaChanged && (tab.url !== session.tabUrl || tab.title !== session.tabTitle)) {
-      await saveSession({
-        ...session,
+    const session = await updateSession((cur) => {
+      if (!cur.recording || cur.tabId !== tabId) return null;
+      if (!metaChanged || (tab.url === cur.tabUrl && tab.title === cur.tabTitle)) return null;
+      return {
+        ...cur,
         ...(tab.url ? { tabUrl: tab.url } : {}),
         ...(tab.title ? { tabTitle: tab.title } : {}),
-      });
-    }
+      };
+    });
 
-    if (changeInfo.status === 'complete') {
+    if (changeInfo.status === 'complete' && session.recording && session.tabId === tabId) {
       try {
         await injectCaptureScripts(tabId);
       } catch {
@@ -297,12 +305,13 @@ chrome.runtime.onMessage.addListener((rawMsg: unknown, sender, sendResponse) => 
   const verdict = validateIncomingMessage(rawMsg, sender, chrome.runtime.id);
   if (!verdict.ok) return false;
   const msg: ExtensionRequestMessage = verdict.msg;
+  // PUSH_* ve INCREMENT_NOISE yanıt beklemez: kanalı açık tutmamak için false döneriz
+  const fireAndForget = msg.type.startsWith('PUSH_') || msg.type === 'INCREMENT_NOISE';
 
-  void (async () => {
+  const task = (async () => {
     switch (msg.type) {
       case 'GET_SESSION_STATE': {
-        const s = await loadSession();
-        sendResponse(toSnapshot(s));
+        sendResponse(toSnapshot(await updateSession(() => null)));
         return;
       }
       case 'START_SESSION': {
@@ -318,46 +327,41 @@ chrome.runtime.onMessage.addListener((rawMsg: unknown, sender, sendResponse) => 
         return;
       }
       case 'PUSH_USER_STEP': {
-        const s = await loadSession();
-        if (!s.recording) return;
-        await saveSession({
-          ...s,
-          steps: pushRingItem(s.steps, msg.payload, (await getCaptureSettings()).ringBufferSteps),
-        });
+        const capture = await getCaptureSettings();
+        const payload = msg.payload;
+        await updateSession((s) =>
+          s.recording ? { ...s, steps: pushRingItem(s.steps, payload, capture.ringBufferSteps) } : null,
+        );
         return;
       }
       case 'PUSH_CONSOLE_ERROR': {
-        const s = await loadSession();
-        if (!s.recording) return;
-        await saveSession({
-          ...s,
-          consoleErrors: pushRingItem(s.consoleErrors, msg.payload, (await getCaptureSettings()).ringBufferErrors),
-        });
+        const capture = await getCaptureSettings();
+        const payload = msg.payload;
+        await updateSession((s) =>
+          s.recording
+            ? { ...s, consoleErrors: pushRingItem(s.consoleErrors, payload, capture.ringBufferErrors) }
+            : null,
+        );
         return;
       }
       case 'PUSH_NETWORK_ERROR': {
-        const s = await loadSession();
-        if (!s.recording) return;
         const capture = await getCaptureSettings();
-        if (
-          isNoisyNetworkRequest(msg.payload, {
-            ignoredDomains: capture.ignoredDomains,
-            ignoredExtensions: capture.ignoredExtensions,
-          })
-        ) {
-          await saveSession({ ...s, noiseFilteredCount: s.noiseFilteredCount + 1 });
-          return;
-        }
-        await saveSession({
-          ...s,
-          networkErrors: pushRingItem(s.networkErrors, msg.payload, capture.ringBufferErrors),
+        const payload = msg.payload;
+        const noisy = isNoisyNetworkRequest(payload, {
+          ignoredDomains: capture.ignoredDomains,
+          ignoredExtensions: capture.ignoredExtensions,
+        });
+        await updateSession((s) => {
+          if (!s.recording) return null;
+          return noisy
+            ? { ...s, noiseFilteredCount: s.noiseFilteredCount + 1 }
+            : { ...s, networkErrors: pushRingItem(s.networkErrors, payload, capture.ringBufferErrors) };
         });
         return;
       }
       case 'INCREMENT_NOISE': {
-        const s = await loadSession();
-        if (!s.recording) return;
-        await saveSession({ ...s, noiseFilteredCount: s.noiseFilteredCount + msg.count });
+        const count = msg.count;
+        await updateSession((s) => (s.recording ? { ...s, noiseFilteredCount: s.noiseFilteredCount + count } : null));
         return;
       }
       case 'JIRA_HAS_PAT': {
@@ -462,5 +466,6 @@ chrome.runtime.onMessage.addListener((rawMsg: unknown, sender, sendResponse) => 
       }
     }
   })();
-  return true;
+  if (fireAndForget) task.catch(() => {}); // depolama hatası yakalama akışını/SW'yi düşürmesin
+  return !fireAndForget;
 });
