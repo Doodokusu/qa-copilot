@@ -23,15 +23,17 @@ const ALLOWED_RUNTIME_LICENSES = new Set([
   'Unlicense',
   'CC0-1.0',
   'OFL-1.1',
-  'BlueOak-1.0.0',
-  'Python-2.0',
-  'Zlib',
 ]);
 
-// Yalnızca geliştirme/test/build aracında izin verilen açık lisanslar (dağıtılan runtime bundle'a girmez):
-// - MPL-2.0: @axe-core/playwright (erişilebilirlik test aracı)
+// Yalnızca geliştirme/test/build aracında, YALNIZCA aşağıdaki paketler için izin verilen lisanslar
+// (dağıtılan runtime bundle'a girmezler). Başka bir paket bu lisanslarla gelirse kapı başarısız olur.
+// - MPL-2.0: axe-core ve @axe-core/playwright (erişilebilirlik test aracı)
 // - CC-BY-4.0: caniuse-lite (Vite/browserslist build-time veri tablosu, atıf lisansı)
-const ALLOWED_DEV_ONLY_LICENSES = new Set(['MPL-2.0', 'CC-BY-4.0']);
+// Bu liste AGENTS.md "1. Açık Kaynak ve Lisans Kuralları" bölümündeki istisna notuyla aynı tutulmalıdır.
+const DEV_ONLY_EXCEPTIONS = new Map([
+  ['MPL-2.0', new Set(['axe-core', '@axe-core/playwright'])],
+  ['CC-BY-4.0', new Set(['caniuse-lite'])],
+]);
 
 function parseLicenseTokens(expression) {
   if (!expression || typeof expression !== 'string') return [];
@@ -53,14 +55,14 @@ function normalizeLicense(pkg) {
   return '';
 }
 
-function isLicenseAllowed(expression, allowDevOnly) {
+function isLicenseAllowed(expression, pkgName) {
   if (!expression) return false;
   const isOr = /\s+OR\s+/i.test(expression);
   const tokens = parseLicenseTokens(expression);
   if (tokens.length === 0) return false;
 
   const checkToken = (tok) =>
-    ALLOWED_RUNTIME_LICENSES.has(tok) || (allowDevOnly && ALLOWED_DEV_ONLY_LICENSES.has(tok));
+    ALLOWED_RUNTIME_LICENSES.has(tok) || DEV_ONLY_EXCEPTIONS.get(tok)?.has(pkgName) === true;
 
   return isOr ? tokens.some(checkToken) : tokens.every(checkToken);
 }
@@ -115,7 +117,7 @@ const violations = [];
 for (const pkg of packages) {
   const lic = pkg.license || 'UNKNOWN';
   byLicense.set(lic, (byLicense.get(lic) || 0) + 1);
-  if (!isLicenseAllowed(pkg.license, true)) {
+  if (!isLicenseAllowed(pkg.license, pkg.name)) {
     violations.push(pkg);
   }
 }

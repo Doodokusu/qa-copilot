@@ -7,6 +7,7 @@ Bu repo **kâr amacı gütmeyen, %100 açık kaynak ve öğretici** bir QA Explo
 ## 1. Açık Kaynak ve Lisans Kuralları (Sıfır İstisna)
 * Yalnızca izin verici açık kaynak lisanslı paketler (`MIT`, `Apache-2.0`, `BSD-2-Clause`, `BSD-3-Clause`, `ISC`, `0BSD`, `Unlicense`, `CC0-1.0`, fontlar için `OFL-1.1`) eklenebilir.
 * `GPL`, `AGPL`, `SSPL`, `BSL`, `ELv2` veya ticari/kaynak-kısıtlı hiçbir SDK ya da SaaS bağımlılığı eklenemez.
+* **İstisna (yalnızca geliştirme/test/build aracı, runtime bundle'a girmez):** `MPL-2.0` → `axe-core`, `@axe-core/playwright`; `CC-BY-4.0` → `caniuse-lite`. İstisna paket adına bağlıdır; liste `scripts/check-licenses.mjs` içindeki `DEV_ONLY_EXCEPTIONS` ile aynı tutulur. Başka hiçbir pakete bu lisanslar için izin verilmez.
 * Yeni bir paket eklendikten hemen sonra `pnpm license:check` çalıştırılmalıdır.
 
 ## 2. Mimari Sınırlar (Monorepo Disiplini)
