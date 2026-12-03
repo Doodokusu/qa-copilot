@@ -66,3 +66,17 @@ describe('renk disiplini (AGENTS.md §4.2): sabit hex/rgb yalnızca tokens.css i
     expect(bad).toEqual([]);
   });
 });
+
+describe('klavye odağı', () => {
+  it('global :focus-visible kuralı tüm etkileşimli öğeleri kapsar (a, button, input, select, textarea, [tabindex])', () => {
+    const block = /([^{}]*:focus-visible[^{}]*)\{[^}]*--focus-ring[^}]*\}/.exec(uiCss);
+    expect(block, ':focus-visible kuralı --focus-ring kullanmalı').not.toBeNull();
+    for (const sel of ['a', 'button', 'input', 'select', 'textarea', '[tabindex]']) {
+      expect(block![1], `${sel}:focus-visible eksik`).toContain(`${sel}:focus-visible`);
+    }
+  });
+
+  it('outline: none kullanılmaz (odak göstergesi kaybolmasın)', () => {
+    expect(lines(uiCss).filter(({ text }) => /outline:\s*none/.test(text))).toEqual([]);
+  });
+});
