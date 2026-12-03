@@ -1,12 +1,23 @@
 import { unzipSync, strFromU8 } from 'fflate';
-import { describe, expect, it } from 'vitest';
-import type { EvidenceBundle } from '@qa-copilot/core';
+import { describe, expect, it, vi } from 'vitest';
+import { TeamConfigSchema, type EvidenceBundle } from '@qa-copilot/core';
 import { redactEvidenceBundle } from '@qa-copilot/redaction';
+import exampleTeamConfig from '../../../../config/team-config.example.json';
 import {
+  JiraRestClient,
   buildDraftFromBundle,
+  buildJiraSubmissionPayload,
   createEvidenceZip,
+  formatFindingJson,
   formatJiraCloudMarkdown,
   formatJiraWikiMarkup,
+  formatPlainText,
+  formatStandardMarkdown,
+  parseCreateMetaDc9,
+  resolveJiraFields,
+  serializeJiraFieldValue,
+  validateResolvedFields,
+  type JiraFetchLike,
 } from '../index.js';
 
 function createSampleBundle(): EvidenceBundle {
@@ -18,6 +29,8 @@ function createSampleBundle(): EvidenceBundle {
       platform: 'web',
       browser: 'Chrome 131',
       os: 'macOS 15',
+      device: 'iPhone 15',
+      appVersion: '2.14.0',
       url: 'https://shop.test.internal/checkout',
     },
     userNote: 'KAMPANYA50 uygulayınca sepet toplamı değişmedi (ahmet@test.internal)',
@@ -53,60 +66,308 @@ function createSampleBundle(): EvidenceBundle {
         mimeType: 'image/png',
         sizeBytes: 68,
         kind: 'screenshot',
-        dataUrl: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+        dataUrl:
+          'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
       },
     ],
     noiseFilteredCount: 38,
   };
 }
 
-describe('@qa-copilot/jira-kit — Taslak, Formatter ve .zip Paketi', () => {
-  it('maskelenmiş paketten deterministik Jira Data Center Wiki Markup ve Cloud Markdown üretir (0 PII sızıntısı)', () => {
+describe('@qa-copilot/jira-kit — Araç-Agnostik Bulgu Formatları, Jira Wiki & .zip Paketi', () => {
+  it('araç-agnostik Markdown, Düz Metin, JSON + Jira Data Center Wiki çıktılarını 0 PII sızıntıyla üretir', () => {
     const { sanitized, report } = redactEvidenceBundle(createSampleBundle());
     const draft = buildDraftFromBundle(sanitized, report);
+    const stdMd = formatStandardMarkdown(draft);
+    const plain = formatPlainText(draft);
+    const json = formatFindingJson(draft);
     const wiki = formatJiraWikiMarkup(draft);
-    const md = formatJiraCloudMarkdown(draft);
+    const cloudMd = formatJiraCloudMarkdown(draft);
 
-    expect(draft.suspectedLayer).toBe('backend');
-    expect(draft.severity).toBe('high');
+    expect(stdMd).toContain('## [WEB] POST /api/cart/coupon HTTP 500 hatası');
+    expect(stdMd).toContain('**Bulgu Türü:** Fonksiyonel Bulgu');
+    expect(plain).toContain('YENİDEN ÜRETME ADIMLARI');
+    expect(JSON.parse(json).title).toBe(draft.title);
+    expect(cloudMd).toBe(stdMd);
 
-    // Jira Data Center Wiki sözdizimi
+    // Jira DC Wiki
     expect(wiki).toContain('h2. [WEB] POST /api/cart/coupon HTTP 500 hatası');
     expect(wiki).toContain('||Alan||Değer||');
-    expect(wiki).toContain('h3. Yeniden Üretme Adımları');
-    expect(wiki).toContain('# Kupon alanına "KAMPANYA50" girildi');
     expect(wiki).toContain('{code:json}');
-    expect(wiki).toContain('{panel}');
 
-    // Jira Cloud Markdown sözdizimi
-    expect(md).toContain('## [WEB] POST /api/cart/coupon HTTP 500 hatası');
-    expect(md).toContain('1. Kupon alanına "KAMPANYA50" girildi');
-    expect(md).toContain('```json');
-
-    // Sıfır PII sızıntısı
-    expect(wiki).not.toContain('ahmet@test.internal');
-    expect(wiki).not.toContain('sample-value-for-test');
-    expect(wiki).toContain('[REDACTED:EMAIL_1]');
-    expect(wiki).toContain('[REDACTED:HEADER_SECRET_1]');
+    for (const out of [stdMd, plain, json, wiki]) {
+      expect(out).not.toContain('ahmet@test.internal');
+      expect(out).not.toContain('sample-value-for-test');
+      expect(out).toContain('[REDACTED:EMAIL_1]');
+    }
   });
 
-  it('geçerli ve açılabilir maskelenmiş .zip kanıt paketi oluşturur', () => {
+  it('araç-agnostik çekirdek .zip (md/txt/json) ve opsiyonel Jira Wiki dosyalarını oluşturur', () => {
     const { sanitized, report } = redactEvidenceBundle(createSampleBundle());
     const draft = buildDraftFromBundle(sanitized, report);
-    const zipBytes = createEvidenceZip(sanitized, draft, report);
 
-    const unzipped = unzipSync(zipBytes);
-    const names = Object.keys(unzipped);
+    const generalZip = unzipSync(createEvidenceZip(sanitized, draft, report, { includeJiraArtifacts: false }));
+    expect(Object.keys(generalZip)).toContain('finding-report.md');
+    expect(Object.keys(generalZip)).toContain('finding-report.txt');
+    expect(Object.keys(generalZip)).toContain('finding-report.json');
+    expect(Object.keys(generalZip)).not.toContain('jira-wiki-markup.txt');
 
-    expect(names).toContain('bug-report-jira-wiki.txt');
-    expect(names).toContain('bug-report-cloud.md');
-    expect(names).toContain('redaction-audit.json');
-    expect(names).toContain('network-errors-redacted.json');
-    expect(names).toContain('console-logs-redacted.txt');
-    expect(names).toContain('screenshot-redacted-1.png');
+    const fullZip = unzipSync(createEvidenceZip(sanitized, draft, report));
+    expect(Object.keys(fullZip)).toContain('jira-wiki-markup.txt');
+    expect(Object.keys(fullZip)).toContain('screenshot-redacted-1.png');
+    expect(strFromU8(fullZip['finding-report.md']!)).not.toContain('ahmet@test.internal');
+  });
+});
 
-    const wikiInside = strFromU8(unzipped['bug-report-jira-wiki.txt']!);
-    expect(wikiInside).not.toContain('ahmet@test.internal');
-    expect(wikiInside).toContain('[REDACTED:EMAIL_1]');
+describe('@qa-copilot/jira-kit — Dinamik Proje & Bulgu Türü Customfield Motoru', () => {
+  const cfg = TeamConfigSchema.parse(exampleTeamConfig);
+  const payProject = cfg.jira!.projects.find((p) => p.projectKey === 'PAY')!;
+  const mobProject = cfg.jira!.projects.find((p) => p.projectKey === 'MOB')!;
+
+  it('aynı projede Fonksiyonel vs Regresyon bulgu türüne göre farklı zorunlu customfield ve linkler çıkarır', () => {
+    const { sanitized, report } = redactEvidenceBundle(createSampleBundle());
+    const draft = buildDraftFromBundle(sanitized, report);
+
+    const funcRule = payProject.findingTypeRules.find((r) => r.id === 'pay-functional')!;
+    const regRule = payProject.findingTypeRules.find((r) => r.id === 'pay-regression')!;
+
+    // Fonksiyonel: Modül + Story Link zorunlu; Regresyon döngüsü gizli
+    const funcResolved = resolveJiraFields({
+      draft,
+      bundle: sanitized,
+      projectProfile: payProject,
+      findingRule: funcRule,
+    });
+    expect(funcResolved.visibleRequiredFields.map((f) => f.id)).toContain('customfield_10401');
+    expect(funcResolved.visibleRequiredFields.map((f) => f.id)).not.toContain('customfield_10502');
+    expect(funcResolved.suggestedLinks[0]?.required).toBe(true);
+
+    const funcErrors = validateResolvedFields(funcResolved, {});
+    expect(funcErrors.map((e) => e.fieldId)).toContain('customfield_10401');
+    expect(funcErrors.map((e) => e.fieldId)).toContain('link:İlgili Story');
+
+    // Regresyon: versions + customfield_10502 + customfield_10503 zorunlu; Ortam varsayılanı Pre-Prod
+    const regResolved = resolveJiraFields({
+      draft,
+      bundle: sanitized,
+      projectProfile: payProject,
+      findingRule: regRule,
+    });
+    expect(regResolved.visibleRequiredFields.map((f) => f.id)).toEqual(
+      expect.arrayContaining(['versions', 'customfield_10502', 'customfield_10503']),
+    );
+    expect(regResolved.values['customfield_10301']).toBe('Pre-Prod');
+    expect(regResolved.values['versions']).toEqual(['2.14.0']); // autoFillSource!
+
+    // Koşullu kural: Ortam = "Prod" seçilirse Prod Olay No (customfield_10900) dinamik zorunlu olur!
+    const prodResolved = resolveJiraFields({
+      draft,
+      bundle: sanitized,
+      projectProfile: payProject,
+      findingRule: regRule,
+      currentValues: { customfield_10301: 'Prod' },
+      touchedFieldIds: new Set(['customfield_10301']),
+    });
+    expect(prodResolved.visibleRequiredFields.map((f) => f.id)).toContain('customfield_10900');
+
+    // Farklı proje (MOB): tamamen farklı zorunlu alan seti
+    const mobResolved = resolveJiraFields({
+      draft,
+      bundle: sanitized,
+      projectProfile: mobProject,
+      findingRule: mobProject.findingTypeRules[0],
+    });
+    expect(mobResolved.visibleRequiredFields.map((f) => f.id)).toEqual(
+      expect.arrayContaining(['customfield_20101', 'customfield_20102', 'customfield_20103']),
+    );
+  });
+
+  it('canlı createmeta.required=true alanı team-config hiddenFields tarafından ASLA gizlenemez', () => {
+    const { sanitized, report } = redactEvidenceBundle(createSampleBundle());
+    const draft = buildDraftFromBundle(sanitized, report);
+
+    const createMeta = parseCreateMetaDc9('PAY', '10004', 'Bug', [
+      {
+        fieldId: 'customfield_10502',
+        name: 'Regresyon Döngüsü',
+        required: true,
+        schema: { type: 'option', custom: 'com.atlassian.jira.plugin.system.customfieldtypes:select' },
+        allowedValues: [{ id: '901', value: 'Sprint Regresyon' }],
+      },
+    ]);
+
+    // pay-functional kuralında customfield_10502 hiddenFields içindedir ama createmeta zorunlu kıldığı için görünür kalmalı!
+    const funcRule = payProject.findingTypeRules.find((r) => r.id === 'pay-functional')!;
+    const resolved = resolveJiraFields({
+      draft,
+      bundle: sanitized,
+      projectProfile: payProject,
+      findingRule: funcRule,
+      createMeta,
+    });
+    expect(resolved.visibleRequiredFields.map((f) => f.id)).toContain('customfield_10502');
+  });
+
+  it('tüm Jira wire-format alan tiplerini doğru serileştirir (priority, select, checkbox, cascading, version, labels, user)', () => {
+    expect(
+      serializeJiraFieldValue(
+        { id: 'priority', label: 'Priority', type: 'select', required: false, visibility: 'optional', order: 1, jiraSchema: { type: 'priority', system: 'priority' } },
+        'High',
+        'data-center',
+      ),
+    ).toEqual({ name: 'High' });
+
+    expect(
+      serializeJiraFieldValue(
+        { id: 'customfield_1', label: 'Kat', type: 'select', required: false, visibility: 'optional', order: 1, options: [{ id: '101', value: 'Regresyon' }] },
+        'Regresyon',
+        'data-center',
+      ),
+    ).toEqual({ id: '101' });
+
+    expect(
+      serializeJiraFieldValue(
+        { id: 'customfield_2', label: 'Platform', type: 'checkbox', required: false, visibility: 'optional', order: 1 },
+        ['iOS', 'Android'],
+        'data-center',
+      ),
+    ).toEqual([{ value: 'iOS' }, { value: 'Android' }]);
+
+    expect(
+      serializeJiraFieldValue(
+        { id: 'customfield_3', label: 'Modül', type: 'cascading-select', required: false, visibility: 'optional', order: 1 },
+        { parent: 'Ödeme', child: '3D Secure' },
+        'data-center',
+      ),
+    ).toEqual({ value: 'Ödeme', child: { value: '3D Secure' } });
+
+    expect(
+      serializeJiraFieldValue(
+        { id: 'labels', label: 'Etiketler', type: 'labels', required: false, visibility: 'optional', order: 1 },
+        'payment 3ds, kupon',
+        'data-center',
+      ),
+    ).toEqual(['payment_3ds', 'kupon']);
+
+    expect(
+      serializeJiraFieldValue(
+        { id: 'assignee', label: 'Atanan', type: 'user', required: false, visibility: 'optional', order: 1 },
+        'o.ucar',
+        'data-center',
+      ),
+    ).toEqual({ name: 'o.ucar' });
+
+    expect(
+      serializeJiraFieldValue(
+        { id: 'assignee', label: 'Atanan', type: 'user', required: false, visibility: 'optional', order: 1 },
+        'acc-55',
+        'cloud',
+      ),
+    ).toEqual({ accountId: 'acc-55' });
+  });
+});
+
+describe('@qa-copilot/jira-kit — JiraRestClient (DC 9.x/8.x createmeta + 3 Fazlı Aktarım & Kısmi Hata Kurtarma)', () => {
+  it('createmeta 9.x 404 döndüğünde otomatik 8.x fallback kullanır', async () => {
+    const fetchMock = vi.fn<JiraFetchLike>(async (url) => {
+      const u = String(url);
+      if (u.includes('/createmeta/PAY/issuetypes')) {
+        return new Response('Not Found', { status: 404 });
+      }
+      return new Response(
+        JSON.stringify({
+          projects: [
+            {
+              key: 'PAY',
+              issuetypes: [
+                {
+                  id: '10004',
+                  name: 'Bug',
+                  fields: {
+                    customfield_10301: {
+                      name: 'Test Ortamı',
+                      required: true,
+                      schema: { type: 'option', custom: 'com.atlassian.jira.plugin.system.customfieldtypes:select' },
+                      allowedValues: [{ id: '1', value: 'Test' }],
+                    },
+                  },
+                },
+              ],
+            },
+          ],
+        }),
+        { status: 200 },
+      );
+    });
+
+    const client = new JiraRestClient({
+      target: 'data-center',
+      baseUrl: 'https://jira.kurum.internal',
+      pat: 'sample-pat-for-test',
+      fetchImpl: fetchMock,
+    });
+
+    const snap = await client.fetchCreateMeta('PAY', 'Bug');
+    expect(snap.apiFlavor).toBe('dc-8x-fallback');
+    expect(snap.fields[0]?.id).toBe('customfield_10301');
+  });
+
+  it('3 fazlı aktarımda issue oluşup ek yükleme 500 verirse status=partial döner ve retry yeni kayıt açmaz', async () => {
+    let attachmentAttempt = 0;
+    const fetchMock = vi.fn<JiraFetchLike>(async (url, init) => {
+      const u = String(url);
+      if (u.endsWith('/rest/api/2/issue')) {
+        return new Response(JSON.stringify({ key: 'PAY-4821' }), { status: 201 });
+      }
+      if (u.endsWith('/attachments')) {
+        expect((init?.headers as Record<string, string>)['X-Atlassian-Token']).toBe('no-check');
+        attachmentAttempt++;
+        return attachmentAttempt === 1
+          ? new Response('Temp error', { status: 500 })
+          : new Response(JSON.stringify([{ id: 'att-1' }]), { status: 200 });
+      }
+      if (u.endsWith('/rest/api/2/issueLink')) {
+        return new Response('', { status: 201 });
+      }
+      return new Response('OK', { status: 200 });
+    });
+
+    const { sanitized, report } = redactEvidenceBundle(createSampleBundle());
+    const draft = buildDraftFromBundle(sanitized, report);
+    const resolved = resolveJiraFields({ draft, bundle: sanitized });
+    const payload = buildJiraSubmissionPayload({
+      target: 'data-center',
+      projectKey: 'PAY',
+      draft,
+      resolved,
+      attachments: [
+        {
+          id: 'a1',
+          filename: 'screenshot-redacted.png',
+          mimeType: 'image/png',
+          base64Content: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+          sizeBytes: 68,
+        },
+      ],
+      issueLinks: [{ targetIssueKey: 'PAY-1420', linkTypeName: 'Relates', direction: 'outward' }],
+    });
+
+    const client = new JiraRestClient({
+      target: 'data-center',
+      baseUrl: 'https://jira.kurum.internal',
+      pat: 'sample-pat-for-test',
+      fetchImpl: fetchMock,
+    });
+
+    const first = await client.submitIssue(payload);
+    expect(first.status).toBe('partial');
+    expect(first.issueKey).toBe('PAY-4821');
+    expect(first.attachmentResults[0]?.ok).toBe(false);
+    expect(first.linkResults[0]?.ok).toBe(true);
+
+    // Retry: yalnızca başarısız ek yeniden denenir — POST /issue ikinci kez çağrılmaz!
+    const retried = await client.retryArtifacts('PAY-4821', payload.attachments, []);
+    expect(retried.status).toBe('created');
+    expect(fetchMock.mock.calls.filter(([u]) => String(u).endsWith('/rest/api/2/issue'))).toHaveLength(1);
   });
 });

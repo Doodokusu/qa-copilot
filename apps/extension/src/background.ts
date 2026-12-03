@@ -1,5 +1,10 @@
 import { isNoisyNetworkRequest, type EvidenceBundle } from '@qa-copilot/core';
-import type { LiveSessionSnapshot } from '@qa-copilot/ui';
+import {
+  JiraCreateMetaSnapshotSchema,
+  JiraRestClient,
+  JiraSubmissionResultSchema,
+} from '@qa-copilot/jira-kit';
+import type { JiraConnectionSettings, LiveSessionSnapshot } from '@qa-copilot/ui';
 import {
   DEFAULT_SESSION_DATA,
   MAX_RING_ERRORS,
@@ -7,9 +12,15 @@ import {
   pushRingItem,
   type ExtensionSessionData,
 } from './capture-guard.js';
-import type { ExtensionBroadcastMessage, ExtensionRequestMessage } from './messages.js';
+import type {
+  ExtensionBroadcastMessage,
+  ExtensionRequestMessage,
+  JiraRpcResponse,
+} from './messages.js';
 
 const SESSION_KEY = 'qa_copilot_live_session_v1';
+// Güvenlik: Jira PAT asla chrome.storage.local/sync'e yazılmaz; yalnızca uçucu chrome.storage.session'da tutulur.
+const JIRA_PAT_SESSION_KEY = 'qa_copilot_jira_pat_session_v1';
 
 // Eklenti ikonuna tıklanınca doğrudan Side Panel açılır (Popup kaybolma sorunu sıfır)
 chrome.runtime.onInstalled.addListener(() => {
@@ -27,6 +38,61 @@ async function saveSession(data: ExtensionSessionData): Promise<LiveSessionSnaps
   const snap = toSnapshot(data);
   broadcast({ type: 'SESSION_UPDATED', payload: snap });
   return snap;
+}
+
+async function loadSessionPat(): Promise<string | null> {
+  const res = await chrome.storage.session.get(JIRA_PAT_SESSION_KEY);
+  const raw = res[JIRA_PAT_SESSION_KEY];
+  return typeof raw === 'string' && raw.trim().length > 0 ? raw.trim() : null;
+}
+
+async function saveSessionPat(pat: string): Promise<void> {
+  const cleaned = pat.trim();
+  if (!cleaned) {
+    await chrome.storage.session.remove(JIRA_PAT_SESSION_KEY);
+    return;
+  }
+  await chrome.storage.session.set({ [JIRA_PAT_SESSION_KEY]: cleaned });
+}
+
+async function clearSessionPat(): Promise<void> {
+  await chrome.storage.session.remove(JIRA_PAT_SESSION_KEY);
+}
+
+async function callGatewayOrThrow<T>(
+  gatewayUrl: string,
+  path: string,
+  pat: string,
+  body: Record<string, unknown>,
+  allow400Body = false,
+): Promise<T> {
+  const base = gatewayUrl.replace(/\/+$/, '');
+  const res = await fetch(`${base}${path}`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Jira-Pat': pat,
+    },
+    body: JSON.stringify(body),
+  });
+  const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+  if (!res.ok && !(allow400Body && res.status === 400)) {
+    const msg =
+      typeof data.error === 'string' && data.error.length > 0
+        ? data.error
+        : `Gateway hatası (HTTP ${res.status})`;
+    throw new Error(msg);
+  }
+  return data as T;
+}
+
+function makeJiraClient(conn: JiraConnectionSettings, pat: string): JiraRestClient {
+  return new JiraRestClient({
+    target: conn.target,
+    baseUrl: conn.baseUrl,
+    pat,
+    ...(conn.email ? { email: conn.email } : {}),
+  });
 }
 
 function toSnapshot(data: ExtensionSessionData): LiveSessionSnapshot {
@@ -146,6 +212,25 @@ async function captureBugNow(): Promise<EvidenceBundle | null> {
   return bundle;
 }
 
+async function runJiraRpc<T>(fn: (pat: string) => Promise<T>): Promise<JiraRpcResponse<T>> {
+  try {
+    const pat = await loadSessionPat();
+    if (!pat) {
+      return {
+        ok: false,
+        error: "Jira PAT / API token oturumda tanımlı değil. Ayarlar'dan girin.",
+      };
+    }
+    const data = await fn(pat);
+    return { ok: true, data };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : String(err),
+    };
+  }
+}
+
 // Kısayol desteği: Alt+Shift+B -> Anlık Bug Yakala
 chrome.commands?.onCommand?.addListener((command) => {
   if (command === 'capture-bug') {
@@ -223,6 +308,100 @@ chrome.runtime.onMessage.addListener((msg: ExtensionRequestMessage, _sender, sen
         const s = await loadSession();
         if (!s.recording) return;
         await saveSession({ ...s, noiseFilteredCount: s.noiseFilteredCount + msg.count });
+        return;
+      }
+      case 'JIRA_HAS_PAT': {
+        const pat = await loadSessionPat();
+        sendResponse({ ok: true, data: Boolean(pat) } satisfies JiraRpcResponse<boolean>);
+        return;
+      }
+      case 'JIRA_SET_PAT': {
+        await saveSessionPat(msg.pat);
+        sendResponse({ ok: true, data: true } satisfies JiraRpcResponse<boolean>);
+        return;
+      }
+      case 'JIRA_CLEAR_PAT': {
+        await clearSessionPat();
+        sendResponse({ ok: true, data: true } satisfies JiraRpcResponse<boolean>);
+        return;
+      }
+      case 'JIRA_TEST_CONNECTION': {
+        const res = await runJiraRpc(async (pat) => {
+          const gw = msg.conn.gatewayUrl?.trim();
+          if (gw) {
+            return callGatewayOrThrow(gw, '/api/v1/jira/myself', pat, {
+              baseUrl: msg.conn.baseUrl,
+              target: msg.conn.target,
+              ...(msg.conn.email ? { email: msg.conn.email } : {}),
+            });
+          }
+          return makeJiraClient(msg.conn, pat).verifyConnection();
+        });
+        sendResponse(res);
+        return;
+      }
+      case 'JIRA_FETCH_CREATEMETA': {
+        const res = await runJiraRpc(async (pat) => {
+          const gw = msg.conn.gatewayUrl?.trim();
+          if (gw) {
+            const raw = await callGatewayOrThrow(gw, '/api/v1/jira/createmeta', pat, {
+              baseUrl: msg.conn.baseUrl,
+              target: msg.conn.target,
+              ...(msg.conn.email ? { email: msg.conn.email } : {}),
+              projectKey: msg.projectKey,
+              issueTypeName: msg.issueTypeName,
+            });
+            return JiraCreateMetaSnapshotSchema.parse(raw);
+          }
+          return makeJiraClient(msg.conn, pat).fetchCreateMeta(msg.projectKey, msg.issueTypeName);
+        });
+        sendResponse(res);
+        return;
+      }
+      case 'JIRA_SUBMIT_ISSUE': {
+        const res = await runJiraRpc(async (pat) => {
+          const gw = msg.conn.gatewayUrl?.trim();
+          if (gw) {
+            const raw = await callGatewayOrThrow(
+              gw,
+              '/api/v1/jira/issues',
+              pat,
+              {
+                baseUrl: msg.conn.baseUrl,
+                target: msg.conn.target,
+                ...(msg.conn.email ? { email: msg.conn.email } : {}),
+                payload: msg.payload,
+              },
+              true,
+            );
+            return JiraSubmissionResultSchema.parse(raw);
+          }
+          return makeJiraClient(msg.conn, pat).submitIssue(msg.payload);
+        });
+        sendResponse(res);
+        return;
+      }
+      case 'JIRA_RETRY_ARTIFACTS': {
+        const res = await runJiraRpc(async (pat) => {
+          const gw = msg.conn.gatewayUrl?.trim();
+          if (gw) {
+            const raw = await callGatewayOrThrow(gw, '/api/v1/jira/retry-artifacts', pat, {
+              baseUrl: msg.conn.baseUrl,
+              target: msg.conn.target,
+              ...(msg.conn.email ? { email: msg.conn.email } : {}),
+              issueKey: msg.issueKey,
+              attachments: msg.attachments,
+              issueLinks: msg.issueLinks,
+            });
+            return JiraSubmissionResultSchema.parse(raw);
+          }
+          return makeJiraClient(msg.conn, pat).retryArtifacts(
+            msg.issueKey,
+            msg.attachments,
+            msg.issueLinks,
+          );
+        });
+        sendResponse(res);
         return;
       }
     }

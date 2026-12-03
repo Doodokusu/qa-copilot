@@ -1,4 +1,9 @@
 import { z } from 'zod';
+import {
+  FindingCategorySchema,
+  JiraFieldDefinitionSchema,
+  JiraTargetSchema,
+} from '@qa-copilot/core';
 
 export const BugSeveritySchema = z.enum(['critical', 'high', 'medium', 'low']);
 export type BugSeverity = z.infer<typeof BugSeveritySchema>;
@@ -9,8 +14,10 @@ export type SuspectedLayer = z.infer<typeof SuspectedLayerSchema>;
 export const DraftToneSchema = z.enum(['standard', 'short', 'technical']);
 export type DraftTone = z.infer<typeof DraftToneSchema>;
 
-export const BugDraftSchema = z.object({
+/** Araç-agnostik standart bulgu kaydı sözleşmesi */
+export const FindingReportSchema = z.object({
   title: z.string().min(1),
+  findingCategory: FindingCategorySchema.default('functional'),
   severity: BugSeveritySchema,
   suspectedLayer: SuspectedLayerSchema,
   triageReasoning: z.string().min(1),
@@ -24,4 +31,75 @@ export const BugDraftSchema = z.object({
   evidenceRefs: z.array(z.string()),
   redactionsApplied: z.number().int().nonnegative(),
 });
-export type BugDraft = z.infer<typeof BugDraftSchema>;
+export type FindingReport = z.infer<typeof FindingReportSchema>;
+
+/** Geriye dönük uyumluluk için alias */
+export const BugDraftSchema = FindingReportSchema;
+export type BugDraft = FindingReport;
+
+export const JiraCreateMetaSnapshotSchema = z.object({
+  fetchedAt: z.string().min(1),
+  apiFlavor: z.enum(['dc-9x', 'dc-8x-fallback', 'cloud-v3']),
+  projectKey: z.string().min(1),
+  issueTypeId: z.string().min(1),
+  issueTypeName: z.string().min(1),
+  fields: z.array(JiraFieldDefinitionSchema),
+});
+export type JiraCreateMetaSnapshot = z.infer<typeof JiraCreateMetaSnapshotSchema>;
+
+export const JiraIssueLinkInputSchema = z.object({
+  targetIssueKey: z
+    .string()
+    .trim()
+    .regex(/^[A-Z][A-Z0-9_]+-\d+$/, 'Geçerli Jira kayıt anahtarı girin (ör. PAY-1420)'),
+  linkTypeName: z.string().min(1),
+  direction: z.enum(['inward', 'outward']).default('outward'),
+});
+export type JiraIssueLinkInput = z.infer<typeof JiraIssueLinkInputSchema>;
+
+export const JiraAttachmentInputSchema = z.object({
+  id: z.string().min(1),
+  filename: z.string().min(1),
+  mimeType: z.string().min(1),
+  base64Content: z.string().min(1),
+  sizeBytes: z.number().int().nonnegative(),
+});
+export type JiraAttachmentInput = z.infer<typeof JiraAttachmentInputSchema>;
+
+export const JiraSubmissionPayloadSchema = z.object({
+  target: JiraTargetSchema,
+  projectKey: z.string().min(1),
+  issueTypeName: z.string().min(1),
+  findingRuleId: z.string().optional(),
+  issueBody: z.object({
+    fields: z.record(z.string(), z.unknown()),
+  }),
+  attachments: z.array(JiraAttachmentInputSchema).default([]),
+  issueLinks: z.array(JiraIssueLinkInputSchema).default([]),
+  redactionsApplied: z.number().int().nonnegative(),
+});
+export type JiraSubmissionPayload = z.infer<typeof JiraSubmissionPayloadSchema>;
+
+export const JiraSubmissionResultSchema = z.object({
+  status: z.enum(['created', 'partial', 'failed']),
+  issueKey: z.string().optional(),
+  issueUrl: z.string().url().optional(),
+  attachmentResults: z.array(
+    z.object({
+      filename: z.string(),
+      ok: z.boolean(),
+      error: z.string().optional(),
+    }),
+  ),
+  linkResults: z.array(
+    z.object({
+      targetIssueKey: z.string(),
+      linkTypeName: z.string(),
+      ok: z.boolean(),
+      error: z.string().optional(),
+    }),
+  ),
+  fieldErrors: z.record(z.string(), z.string()).optional(),
+  errorMessage: z.string().optional(),
+});
+export type JiraSubmissionResult = z.infer<typeof JiraSubmissionResultSchema>;

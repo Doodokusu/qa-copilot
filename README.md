@@ -1,23 +1,112 @@
 # QA Exploratory Co-Pilot
 
-Manuel ve keşifsel test süreçlerinde (Web, Mobil, API) kanıt toplama, hata analizi ve standart bug raporu oluşturma yükünü azaltan; kurumsal güvenlik ve onaylı bulut LLM politikalarına uyumlu yapay zekâ destekli test asistanı.
+> **%100 İzin Verici Açık Kaynak (MIT) · Yerel PII Maskeleme · Araç-Agnostik Bulgu Paketi · Opsiyonel Dinamik Kurumsal Jira · Evrensel LLM Desteği**
 
-## Proje Hedefleri
-1. **Operasyonel Verimlilik:** Manuel testçilerin ekran görüntüsü, network/console/cihaz logu derleme ve Jira bug kaydı yazma süresini dakikalardan saniyelere indirmek.
-2. **Yüksek Kaliteli Bug Kayıtları:** Geliştiricilere eksiksiz, tekrarlanabilir ve hassas verilerden arındırılmış kanıt paketleri sunarak "bilgi eksik / tekrar üretilemedi" döngüsünü azaltmak.
-3. **AI Adaptasyonu & Öğrenme:** Geliştirme ve test süreçlerinde modern yapay zekâ araçlarını, değerlendirme (eval) pratiklerini ve kurumsal entegrasyon desenlerini uygulamalı olarak keşfetmek.
-4. **%100 Açık Kaynak & Sıfır Lisans Riski:** Kâr amacı gütmeyen, öğretici ve fayda odaklı bir iç proje olarak yalnızca izin verici (permissive: MIT / Apache-2.0 / ISC / BSD) açık kaynak bileşenlerle geliştirilmek; herhangi bir ticari lisans veya telif sürecine takılmamak.
+Manuel ve keşifsel test süreçlerinde (**Web, Mobil, API**) ekran görüntüsü, tıklama adımları, hatalı `4xx/5xx` ağ istekleri, konsol/cihaz logları ve `cURL`/`HAR` kanıtlarını tek yerde toplayan; tüm hassas verileri **tarayıcı içinde yerelde maskeleyip** yapısal bulgu raporuna dönüştüren açık kaynak QA asistanı.
 
-## Proje Dokümantasyonu (Sıralı Plan)
-- [x] **Faz 1:** [Fizibilite ve İhtiyaç Analizi](docs/01-fizibilite-ve-analiz.md)
-- [x] **Faz 2:** [UX, Esneklik ve Kullanılabilirlik Tasarımı](docs/02-ux-ve-esneklik-tasarimi.md)
-- [x] **Faz 3:** [Teknik Altyapı ve AI Araç Stratejisi](docs/03-teknik-mimari-ve-ai-stratejisi.md)
-- [x] **Faz 4:** [Görsel Tasarım Sistemi & İnteraktif UI Prototipi](docs/04-tasarim-sistemi-ve-ui-prototipi.md) · [Canlı Prototip (`prototype/index.html`)](prototype/index.html)
-- [x] **Faz 5:** [Geliştirme Süreci, Eval Stratejisi ve Pilot Planı](docs/05-gelistirme-sureci-ve-pilot-plani.md)
+---
 
-## İnteraktif UI Prototipini Hızlı Önizleme
-Kurulum gerektirmeden tarayıcıda açmak için:
+## Temel Yetenekler
+
+1. **Araç-Agnostik Genel Bulgu Akışı (Jira Zorunlu Değil):**
+   * Günlük test akışı **`1. Yakala → 2. Kontrol Et (Gizlilik) → 3. Bulgu Kaydı`** şeklinde Jira'ya bağımlı olmadan tamamlanır.
+   * Çıktılar **Önizleme**, **Standart Markdown**, **Düz Metin**, **JSON** veya maskelenmiş tam kanıt **`.zip` paketi** olarak kopyalanır/indirilir (GitHub Issues, Linear, GitLab, Azure Boards, e-posta veya Slack'e doğrudan yapıştırılabilir).
+   * Jira kullanmayanlar `Ayarlar → Bulgu ekranında Jira aktarımını göster` anahtarını kapatarak sade arayüzle çalışabilir.
+
+2. **Opsiyonel Dinamik Kurumsal Jira Motoru (`packages/jira-kit` + `apps/gateway`):**
+   * **Proje ve Bulgu Türüne Göre Dinamik Alanlar:** Farklı Jira projeleri (`PAY`, `MOB`, vb.) ve bulgu türleri (`Fonksiyonel`, `Regresyon`, `UI/UX`, `API/Entegrasyon`) kendi zorunlu `customfield_*` alanlarını ve koşullu kurallarını (ör. `Test Ortamı = Prod` → `Prod Olay / Değişiklik No` zorunlu) dinamik olarak uygular.
+   * **Canlı `createmeta` + Ekip Profili Birleşimi:** Jira Data Center 9.x (otomatik 8.x fallback) `createmeta` uç noktasından gelen zorunlu alanlar ile `config/team-config.example.json` profilleri deterministik biçimde birleştirilir.
+   * **3 Fazlı İdempotent Aktarım:** `Issue Oluştur → Maskelenmiş Ekleri Yükle (X-Atlassian-Token: no-check) → İlişkili Kayıtları Bağla`. Kısmi hata durumunda yeni bug açmadan yalnızca başarısız ek/link tekrar denenir.
+   * **Sıfır PAT Sızıntısı:** Jira PAT / API token asla `team-config.json` dosyasına veya `localStorage` içine yazılmaz (Web: yalnızca RAM belleği; Chrome/Edge Eklenti: uçucu `chrome.storage.session`).
+
+3. **3 Katmanlı Yerel PII & Sır Maskeleme (`packages/redaction`):**
+   * **Katman 1 (Yapısal):** `Authorization`, `Cookie`, `X-Api-Key` başlıkları ve iç içe JSON/URL duyarlı anahtarları.
+   * **Katman 2 (Checksum Doğrulamalı):** Algoritmik doğrulamalı **TCKN**, **Mod-97 TR IBAN**, **Luhn Kredi Kartı**, **JWT**, **API/Private Key**, e-posta ve telefon numaraları (masum sipariş/takip numaralarına dokunmaz).
+   * **Katman 3 (Görsel Blur):** Dahili HTML5 `<canvas>` editörüyle ekran görüntüsündeki hassas bölgeleri geri alınamaz pikselleme ile kalıcı gizleme.
+
+4. **Evrensel LLM Sağlayıcı Mimarisi (`packages/llm-adapters`):**
+   * **Çevrimdışı & Kişisel AI Üyelikleri:** `Mock / Offline`, **`BYO-Chat`** (ChatGPT Plus, Claude Pro, GitHub Copilot Chat için ToS-dostu maskelenmiş prompt kopyala → Zod doğrulamalı JSON yapıştır).
+   * **Kurumsal Bulutlar:** Azure OpenAI, Azure Claude (AI Foundry), Google Vertex AI, AWS Bedrock (Converse API).
+   * **Geliştirici & Yerel Modeller:** GitHub Models, Anthropic Claude API, OpenAI API, Google Gemini API, **Ollama / LM Studio (`localhost`, %100 offline)**, OpenRouter / LiteLLM.
+   * Tüm LLM çağrıları `<UNTRUSTED_EVIDENCE>` prompt-injection izolasyonu, son savunma PII kontrolü ve otomatik Mock fallback korumasıyla çalışır.
+
+5. **İki Çalışma Kanalı — Tek Ortak "Zero-Confusion" UI (`packages/ui`):**
+   * **Chrome / Edge MV3 Side Panel (`apps/extension`):** Debugger uyarı bandı çıkarmadan sessiz `console.error`, `4xx/5xx` network ve şifre-blokajlı tıklama adımı kaydı + `Alt+Shift+B` ile anlık ekran görüntüsü.
+   * **Standalone Web Paneli (`apps/web`):** Eklenti kurmadan mobil ekran görüntüsü, Android Logcat, `.har` ve `cURL` kanıtlarını işleme.
+
+---
+
+## Hızlı Başlangıç
+
+**Gereksinimler:** Node.js `>= 22.0.0` ve `pnpm 10+`
+
 ```bash
-open prototype/index.html
+# 1. Bağımlılıkları kur
+pnpm install
+
+# 2. Standalone Web Panelini çalıştır (http://localhost:4173)
+pnpm dev:web
+
+# 3. Chrome / Edge MV3 Eklentisini derle (çıktı: apps/extension/dist)
+pnpm build:ext
+# Chrome/Edge'de: chrome://extensions -> Geliştirici Modu -> "Paketlenmemiş öğe yükle" -> apps/extension/dist seç
+
+# 4. (Opsiyonel) Web Paneli için Kurumsal Jira CORS/SSRF BFF Gateway'ini başlat (http://localhost:8787)
+ALLOWED_JIRA_ORIGINS="https://jira.kurum.internal" pnpm dev:gateway
 ```
-*(Panoya kopyalama API'sini `localhost` üzerinde test etmek için: `python3 -m http.server 4173 --directory prototype` → `http://localhost:4173`)*
+
+---
+
+## Otomatik Kalite, Güvenlik ve Eval Kapıları
+
+Her değişiklik aşağıdaki 7 otomatik kapıdan geçer (GitHub Actions CI ile de doğrulanır):
+
+| Komut | Ne Doğrular? |
+| :--- | :--- |
+| `pnpm typecheck` | Tüm 10 monorepo paketinde katı TypeScript (`strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`) |
+| `pnpm test` | Çekirdek şemalar, pozitif+negatif PII testleri, Jira dinamik alan/client, prompt, LLM adaptörleri, eklenti ve Gateway birim testleri |
+| `pnpm eval` | **25 sentetik altın vaka** üzerinde 4 deterministik Hard-Gate (PII=0 sızıntı, Prompt Injection savunması, şema/Wiki geçerliliği, halüsinasyon tuzağı) |
+| `pnpm build` | `apps/web` ve `apps/extension` (MV3 `dist/`) üretim paketleri |
+| `pnpm test:e2e` | Playwright + `@axe-core/playwright`: **420px Side Panel & 1280px Desktop**, **Light & Dark**, **0 WCAG 2.1 AA ihlali**, **0 yatay taşma** + gerçek Chromium `--load-extension` MV3 testi |
+| `pnpm license:check` | Tüm bağımlılık ağacında yalnızca izin verici OSS lisansları (`MIT`, `Apache-2.0`, `ISC`, `BSD`, `0BSD`, `Unlicense`, `CC0-1.0`; 0 copyleft/ticari ihlal) |
+| `pnpm secrets:check` | `gitleaks` ile tüm çalışma dizininde sıfır PAT/API anahtarı sızıntısı |
+
+---
+
+## Monorepo Yapısı
+
+```text
+qa-copilot/
+├── apps/
+│   ├── web/                # Standalone Web Paneli (Vite + React)
+│   ├── extension/          # Chrome / Edge Manifest V3 Side Panel Eklentisi
+│   └── gateway/            # Opsiyonel İnce Kurumsal BFF (Hono + SSRF Koruması + Dockerfile)
+├── packages/
+│   ├── core/               # Isomorphic EvidenceBundle & dinamik Jira TeamConfig Zod şemaları, HAR/cURL/Logcat ayrıştırıcılar
+│   ├── redaction/          # Sıfır-ağ 3 katmanlı yerel PII/Secret maskeleme motoru
+│   ├── jira-kit/           # Araç-agnostik rapor biçimlendiriciler, .zip paketleyici, createmeta + field resolver + Jira REST v2 istemcisi
+│   ├── prompts/            # Versiyonlu prompt şablonları, <UNTRUSTED_EVIDENCE> izolasyonu, token kırpıcı
+│   ├── llm-adapters/       # 12 sağlayıcılı evrensel LLM adaptörü, BYO-Chat & ResilientLlmClient
+│   └── ui/                 # Paylaşılan Zero-Confusion tasarım sistemi & React ekranları (HostBridge)
+├── evals/                  # 25 sentetik altın vaka, deterministik grader'lar & promptfooconfig.yaml
+├── config/
+│   └── team-config.example.json  # Çoklu proje (PAY/MOB) & bulgu türü (Fonksiyonel/Regresyon) örnek ekip şablonu
+├── docs/                   # Faz 1–5 mimari/UX dokümanları & Öğrenme Günlüğü
+└── prototype/index.html    # Kurulumsuz erken aşama etkileşimli UI prototipi
+```
+
+---
+
+## Dokümantasyon ve Öğrenme Kaynakları
+
+* **Faz 1:** [Fizibilite ve İhtiyaç Analizi](docs/01-fizibilite-ve-analiz.md)
+* **Faz 2:** [UX, Esneklik ve Kullanılabilirlik Tasarımı](docs/02-ux-ve-esneklik-tasarimi.md)
+* **Faz 3:** [Teknik Altyapı ve AI Araç Stratejisi](docs/03-teknik-mimari-ve-ai-stratejisi.md)
+* **Faz 4:** [Görsel Tasarım Sistemi & İnteraktif UI Prototipi](docs/04-tasarim-sistemi-ve-ui-prototipi.md)
+* **Faz 5:** [Geliştirme Süreci, Eval Stratejisi ve Pilot Planı](docs/05-gelistirme-sureci-ve-pilot-plani.md)
+* **Günlük:** [Öğrenme Günlüğü (`docs/learning-log.md`)](docs/learning-log.md)
+* **Anayasa:** [Geliştirme & Tasarım Kuralları (`AGENTS.md`)](AGENTS.md)
+
+## Lisans
+
+Bu proje **MIT Lisansı** altında %100 açık kaynak ve öğretici amaçlı olarak yayımlanmıştır. Ayrıntılar için [LICENSE](LICENSE) dosyasına bakın.

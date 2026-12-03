@@ -16,18 +16,21 @@ import {
   Upload,
 } from 'lucide-react';
 import {
+  FINDING_CATEGORY_LABELS,
   parseCurl,
   parseHar,
   parseLogcat,
   type EvidenceBundle,
+  type FindingCategory,
   type TeamConfig,
 } from '@qa-copilot/core';
 import { redactEvidenceBundle } from '@qa-copilot/redaction';
 import {
   buildDraftFromBundle,
   createEvidenceZip,
-  formatJiraCloudMarkdown,
-  formatJiraWikiMarkup,
+  formatFindingJson,
+  formatPlainText,
+  formatStandardMarkdown,
   type BugDraft,
   type DraftTone,
 } from '@qa-copilot/jira-kit';
@@ -35,6 +38,7 @@ import { buildCopyableByoChatPrompt, parseByoChatResponse } from '@qa-copilot/ll
 import type { HostBridge, LiveSessionSnapshot, UiPreferences } from './host-bridge.js';
 import { createSampleEvidenceBundle, generateSampleScreenshotDataUrl } from './sample-data.js';
 import { BlurModal } from './components/BlurModal.js';
+import { JiraExportView } from './components/JiraExportView.js';
 import { SettingsView } from './components/SettingsView.js';
 
 export interface AppShellProps {
@@ -43,11 +47,13 @@ export interface AppShellProps {
 }
 
 type FlowStep = 1 | 2 | 3;
-type DraftViewMode = 'preview' | 'wiki' | 'markdown';
+type DraftViewMode = 'preview' | 'markdown' | 'plain' | 'json';
 
 export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
   const [prefs, setPrefs] = useState<UiPreferences>(() => bridge.loadPreferences());
+  const [teamConfig, setTeamConfig] = useState<TeamConfig | null>(() => bridge.loadTeamConfig?.() ?? null);
   const [showSettings, setShowSettings] = useState(false);
+  const [showJiraExportView, setShowJiraExportView] = useState(false);
   const [bundle, setBundle] = useState<EvidenceBundle | null>(initialBundle);
   const [step, setStep] = useState<FlowStep>(1);
 
@@ -66,10 +72,11 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
   // Görsel blur modalı
   const [blurTargetId, setBlurTargetId] = useState<string | null>(null);
 
-  // Adım 3 düzenleme
+  // Adım 3 düzenleme (araç-agnostik Bulgu Kaydı)
   const [tone, setTone] = useState<DraftTone>('standard');
   const [draftView, setDraftView] = useState<DraftViewMode>('preview');
   const [customTitle, setCustomTitle] = useState<string | null>(null);
+  const [customCategory, setCustomCategory] = useState<FindingCategory | null>(null);
   const [externalDraft, setExternalDraft] = useState<BugDraft | null>(null);
   const [showByoImport, setShowByoImport] = useState(false);
   const [byoJsonInput, setByoJsonInput] = useState('');
@@ -171,15 +178,20 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
     });
   }, [filteredBundle, prefs.enableTckn, prefs.enableIban, prefs.enableCreditCard, prefs.enableJwt]);
 
-  // Deterministik veya BYO-Chat'ten doğrulanmış Jira taslağı
+  // Araç-agnostik bulgu kaydı (deterministik veya BYO-Chat doğrulamalı)
   const draft = useMemo(() => {
-    if (externalDraft) {
-      return customTitle !== null ? { ...externalDraft, title: customTitle } : externalDraft;
-    }
-    if (!redactionResult) return null;
-    const built = buildDraftFromBundle(redactionResult.sanitized, redactionResult.report, tone);
-    return customTitle !== null ? { ...built, title: customTitle } : built;
-  }, [externalDraft, redactionResult, tone, customTitle]);
+    const base =
+      externalDraft ??
+      (redactionResult
+        ? buildDraftFromBundle(redactionResult.sanitized, redactionResult.report, tone)
+        : null);
+    if (!base) return null;
+    return {
+      ...base,
+      ...(customTitle !== null ? { title: customTitle } : {}),
+      ...(customCategory !== null ? { findingCategory: customCategory } : {}),
+    };
+  }, [externalDraft, redactionResult, tone, customTitle, customCategory]);
 
   const screenshotFile = useMemo(
     () => bundle?.files.find((f) => f.kind === 'screenshot') ?? null,
@@ -373,36 +385,54 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
 
   async function handleCopyDraft() {
     if (!draft) return;
-    const format =
-      draftView === 'markdown' || (draftView === 'preview' && prefs.outputFormat === 'markdown')
-        ? 'markdown'
-        : 'wiki-markup';
-    const text = format === 'markdown' ? formatJiraCloudMarkdown(draft) : formatJiraWikiMarkup(draft);
+    const text =
+      draftView === 'plain'
+        ? formatPlainText(draft)
+        : draftView === 'json'
+          ? formatFindingJson(draft)
+          : formatStandardMarkdown(draft);
     await bridge.copyText(text);
-    notify(format === 'markdown' ? 'Jira Cloud Markdown kopyalandı' : 'Jira Data Center Wiki kopyalandı');
+    notify(
+      draftView === 'plain'
+        ? 'Düz metin bulgu raporu kopyalandı'
+        : draftView === 'json'
+          ? 'JSON bulgu raporu kopyalandı'
+          : 'Markdown bulgu raporu kopyalandı',
+    );
   }
 
   function handleDownloadZip() {
     if (!redactionResult || !draft) return;
-    const zipBytes = createEvidenceZip(redactionResult.sanitized, draft, redactionResult.report);
+    const zipBytes = createEvidenceZip(redactionResult.sanitized, draft, redactionResult.report, {
+      includeJiraArtifacts: prefs.showJiraExport,
+    });
     bridge.downloadBinary(`qa-evidence-${Date.now()}.zip`, zipBytes, 'application/zip');
     notify('Maskelenmiş kanıt paketi (.zip) indirildi');
   }
 
   function handleDownloadSampleConfig() {
     const sample: TeamConfig = {
-      version: '1.0.0',
+      version: '1.1.0',
       teamName: 'QA Ekibi',
-      jira: {
-        target: prefs.outputFormat === 'markdown' ? 'cloud' : 'data-center',
-        baseUrl: 'https://jira.kurum.internal',
-        defaultProjectKey: 'QA',
-        defaultIssueType: 'Bug',
-        outputFormat: prefs.outputFormat,
-      },
+      ...(prefs.showJiraExport
+        ? {
+            jira: {
+              enabled: true,
+              target: prefs.jiraTarget,
+              baseUrl: prefs.jiraBaseUrl || 'https://jira.kurum.internal',
+              ...(prefs.jiraGatewayUrl ? { gatewayUrl: prefs.jiraGatewayUrl } : {}),
+              defaultProjectKey: 'PAY',
+              defaultIssueType: 'Bug',
+              outputFormat: prefs.outputFormat,
+              projects: teamConfig?.jira?.projects ?? [],
+            },
+          }
+        : {}),
       llm: {
         provider: prefs.llmProvider,
         mode: 'serverless',
+        ...(prefs.llmEndpoint ? { endpoint: prefs.llmEndpoint } : {}),
+        ...(prefs.llmModel ? { model: prefs.llmModel } : {}),
         maxImageWidthPx: 1600,
         maxLogChars: 12000,
       },
@@ -428,9 +458,15 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
   }
 
   function handleImportConfig(cfg: TeamConfig) {
+    setTeamConfig(cfg);
+    bridge.saveTeamConfig?.(cfg);
     setPrefs((prev) => ({
       ...prev,
-      outputFormat: cfg.jira.outputFormat,
+      showJiraExport: cfg.jira ? cfg.jira.enabled : false,
+      jiraTarget: cfg.jira?.target ?? prev.jiraTarget,
+      jiraBaseUrl: cfg.jira?.baseUrl ?? prev.jiraBaseUrl,
+      jiraGatewayUrl: cfg.jira?.gatewayUrl ?? prev.jiraGatewayUrl,
+      outputFormat: cfg.jira?.outputFormat ?? prev.outputFormat,
       llmProvider: cfg.llm.provider,
       llmEndpoint: cfg.llm.endpoint ?? prev.llmEndpoint,
       llmModel: cfg.llm.model ?? prev.llmModel,
@@ -511,6 +547,9 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
               onClick={() => {
                 setBundle(null);
                 setCustomTitle(null);
+                setCustomCategory(null);
+                setExternalDraft(null);
+                setShowJiraExportView(false);
                 setStep(1);
               }}
             >
@@ -530,15 +569,15 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
         </div>
       </header>
 
-      {/* 2. SAKİN 3 ADIMLI İLERLEME ÇUBUĞU (Yalnızca aktif kayıtta görünür) */}
-      {bundle && !showSettings && (
-        <nav className="qc-stepper" aria-label="Bug raporu adımları">
+      {/* 2. SAKİN 3 ADIMLI İLERLEME ÇUBUĞU (Araç-agnostik: Yakala / Kontrol Et / Bulgu Kaydı) */}
+      {bundle && !showSettings && !showJiraExportView && (
+        <nav className="qc-stepper" aria-label="Bulgu kaydı adımları">
           <div className="qc-stepper-inner">
             {(
               [
                 [1, 'Yakala'],
                 [2, 'Kontrol Et'],
-                [3, 'Aktar'],
+                [3, 'Bulgu Kaydı'],
               ] as const
             ).map(([num, label], idx) => (
               <div key={num} style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
@@ -568,12 +607,36 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
       <main className="qc-main">
         {showSettings ? (
           <SettingsView
+            bridge={bridge}
             prefs={prefs}
             onChangePrefs={setPrefs}
             onBack={() => setShowSettings(false)}
             onNotify={notify}
             onDownloadConfig={handleDownloadSampleConfig}
             onImportConfig={handleImportConfig}
+          />
+        ) : showJiraExportView && redactionResult && draft ? (
+          <JiraExportView
+            bridge={bridge}
+            prefs={prefs}
+            sanitizedBundle={redactionResult.sanitized}
+            redactionReport={redactionResult.report}
+            draft={draft}
+            projects={teamConfig?.jira?.projects}
+            onBack={() => setShowJiraExportView(false)}
+            onOpenSettings={() => {
+              setShowJiraExportView(false);
+              setShowSettings(true);
+            }}
+            onStartNew={() => {
+              setBundle(null);
+              setCustomTitle(null);
+              setCustomCategory(null);
+              setExternalDraft(null);
+              setShowJiraExportView(false);
+              setStep(1);
+            }}
+            onNotify={notify}
           />
         ) : !bundle ? (
           /* İLK AÇILIŞ — TEK ODAK, SIFIR KAFA KARIŞIKLIĞI */
@@ -996,18 +1059,18 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
                 </>
               )}
 
-              {/* -------------------- ADIM 3: AKTAR (TASLAK) -------------------- */}
+              {/* -------------------- ADIM 3: BULGU KAYDI (ARAÇ-AGNOSTİK BİTİŞ) -------------------- */}
               {step === 3 && draft && (
                 <>
                   <div>
-                    <h1 className="qc-page-title">Taslağı gözden geçir ve aktar</h1>
-                    <p className="qc-page-sub">Başlığı düzenleyebilir, tonu seçip tek tıkla kopyalayabilirsin.</p>
+                    <h1 className="qc-page-title">Bulgu kaydın hazır</h1>
+                    <p className="qc-page-sub">Başlığı ve türü seç, raporu kopyala veya .zip olarak indir.</p>
                   </div>
 
                   <div className="qc-card qc-card-pad qc-stack" style={{ gap: 12 }}>
                     <div>
                       <label className="qc-label" htmlFor="draft-title">
-                        Bug Başlığı
+                        Bulgu Başlığı
                       </label>
                       <input
                         id="draft-title"
@@ -1017,13 +1080,34 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
                       />
                     </div>
 
+                    <div>
+                      <label className="qc-label" htmlFor="draft-category">
+                        Bulgu Türü
+                      </label>
+                      <select
+                        id="draft-category"
+                        className="qc-select"
+                        value={draft.findingCategory}
+                        onChange={(e) => setCustomCategory(e.target.value as FindingCategory)}
+                      >
+                        {(Object.entries(FINDING_CATEGORY_LABELS) as [FindingCategory, string][]).map(
+                          ([catKey, catLabel]) => (
+                            <option key={catKey} value={catKey}>
+                              {catLabel}
+                            </option>
+                          ),
+                        )}
+                      </select>
+                    </div>
+
                     <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
                       <div className="qc-seg" role="group" aria-label="Görünüm biçimi">
                         {(
                           [
                             ['preview', 'Önizleme'],
-                            ['wiki', 'Jira Wiki'],
                             ['markdown', 'Markdown'],
+                            ['plain', 'Düz Metin'],
+                            ['json', 'JSON'],
                           ] as const
                         ).map(([k, lbl]) => (
                           <button
@@ -1106,6 +1190,7 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
                   {draftView === 'preview' ? (
                     <div className="qc-card qc-card-pad qc-stack" style={{ gap: 14 }}>
                       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                        <span className="qc-pill">{FINDING_CATEGORY_LABELS[draft.findingCategory]}</span>
                         <span className="qc-pill">{draft.environmentSummary}</span>
                         <span className="qc-pill is-safe">{draft.redactionsApplied} veri maskelendi</span>
                       </div>
@@ -1148,8 +1233,31 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
                     </div>
                   ) : (
                     <pre className="qc-code">
-                      {draftView === 'markdown' ? formatJiraCloudMarkdown(draft) : formatJiraWikiMarkup(draft)}
+                      {draftView === 'plain'
+                        ? formatPlainText(draft)
+                        : draftView === 'json'
+                          ? formatFindingJson(draft)
+                          : formatStandardMarkdown(draft)}
                     </pre>
+                  )}
+
+                  {/* İsteğe Bağlı Jira Aktarım Geçişi (Jira kullanmayanlar burada süreci bitirir) */}
+                  {prefs.showJiraExport && (
+                    <div className="qc-card qc-card-pad qc-handoff-row">
+                      <div>
+                        <div className="qc-row-title">Jira&apos;ya aktar (isteğe bağlı)</div>
+                        <div className="qc-row-meta">
+                          Proje ve bulgu türüne göre zorunlu alanları doldurup kayıt aç veya Wiki kopyala.
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        className="qc-btn qc-btn-sm"
+                        onClick={() => setShowJiraExportView(true)}
+                      >
+                        Jira&apos;ya Aktar <ArrowRight size={13} />
+                      </button>
+                    </div>
                   )}
                 </>
               )}
@@ -1178,9 +1286,9 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
                   </span>
                 </div>
                 <div className="qc-kv-row">
-                  <span style={{ color: 'var(--text-secondary)' }}>Çıktı hedefi</span>
+                  <span style={{ color: 'var(--text-secondary)' }}>Bulgu türü</span>
                   <span style={{ fontWeight: 600 }}>
-                    {prefs.outputFormat === 'markdown' ? 'Jira Cloud' : 'Jira Data Center'}
+                    {draft ? FINDING_CATEGORY_LABELS[draft.findingCategory] : 'Genel'}
                   </span>
                 </div>
               </div>
@@ -1190,7 +1298,7 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
       </main>
 
       {/* 4. YAPIŞKAN ALT ÇUBUK — Her adımda en fazla 1 birincil + 1 ikincil aksiyon */}
-      {bundle && !showSettings && (
+      {bundle && !showSettings && !showJiraExportView && (
         <footer className="qc-footer">
           <div className="qc-footer-inner">
             {step === 1 && (
@@ -1213,7 +1321,7 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
                 </button>
                 <div className="qc-footer-right">
                   <button type="button" className="qc-btn qc-btn-primary" onClick={() => setStep(3)}>
-                    Taslağı Hazırla <ArrowRight size={14} />
+                    Bulgu Kaydını Hazırla <ArrowRight size={14} />
                   </button>
                 </div>
               </>
@@ -1230,9 +1338,11 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
                   </button>
                   <button type="button" className="qc-btn qc-btn-primary" onClick={handleCopyDraft}>
                     <Copy size={14} />{' '}
-                    {draftView === 'markdown' || (draftView === 'preview' && prefs.outputFormat === 'markdown')
-                      ? 'Markdown Kopyala'
-                      : 'Jira Wiki Kopyala'}
+                    {draftView === 'plain'
+                      ? 'Metin Kopyala'
+                      : draftView === 'json'
+                        ? 'JSON Kopyala'
+                        : 'Raporu Kopyala'}
                   </button>
                 </div>
               </>

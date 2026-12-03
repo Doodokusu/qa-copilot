@@ -1,14 +1,203 @@
-import { DEFAULT_UI_PREFERENCES, type HostBridge, type UiPreferences } from '@qa-copilot/ui';
+import { TeamConfigSchema, type TeamConfig } from '@qa-copilot/core';
+import {
+  JiraCreateMetaSnapshotSchema,
+  JiraRestClient,
+  JiraSubmissionResultSchema,
+  type JiraAttachmentInput,
+  type JiraCreateMetaSnapshot,
+  type JiraIssueLinkInput,
+  type JiraSubmissionPayload,
+  type JiraSubmissionResult,
+  type JiraUserIdentity,
+} from '@qa-copilot/jira-kit';
+import {
+  DEFAULT_UI_PREFERENCES,
+  type HostBridge,
+  type JiraConnectionSettings,
+  type JiraHostBridge,
+  type UiPreferences,
+} from '@qa-copilot/ui';
 
 const PREFS_STORAGE_KEY = 'qa-copilot:ui-prefs:v1';
+const TEAM_CONFIG_STORAGE_KEY = 'qa-copilot:team-config:v1';
+
+async function callGatewayJson<T>(
+  gatewayUrl: string,
+  path: string,
+  pat: string,
+  body: Record<string, unknown>,
+  allow400Body = false,
+): Promise<T> {
+  const base = gatewayUrl.replace(/\/+$/, '');
+  const res = await fetch(`${base}${path}`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Jira-Pat': pat,
+    },
+    body: JSON.stringify(body),
+  });
+  const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+  if (!res.ok && !(allow400Body && res.status === 400)) {
+    const msg =
+      typeof data.error === 'string' && data.error.length > 0
+        ? data.error
+        : `Gateway isteği başarısız (HTTP ${res.status})`;
+    throw new Error(msg);
+  }
+  return data as T;
+}
+
+function createDirectJiraClient(conn: JiraConnectionSettings, pat: string): JiraRestClient {
+  return new JiraRestClient({
+    target: conn.target,
+    baseUrl: conn.baseUrl,
+    pat,
+    ...(conn.email ? { email: conn.email } : {}),
+  });
+}
+
+function wrapDirectNetworkError(err: unknown): Error {
+  if (err instanceof TypeError) {
+    return new Error(
+      'Tarayıcı CORS nedeniyle Jira sunucusuna doğrudan erişemedi. Ayarlar\'dan Gateway URL girin veya Chrome/Edge Eklentisini kullanın.',
+    );
+  }
+  return err instanceof Error ? err : new Error(String(err));
+}
 
 /**
  * Standalone Web Paneli için HostBridge implementasyonu.
  * Tarayıcı Clipboard, Blob download ve localStorage kullanır; sıfır chrome.* bağımlılığı.
+ * Güvenlik: Jira PAT yalnızca bellek içi (RAM) closure değişkeninde tutulur; diske/localStorage'a yazılmaz.
  */
 export function createWebHostBridge(): HostBridge {
+  let sessionPat: string | null = null;
+
+  function requirePat(): string {
+    if (!sessionPat) {
+      throw new Error("Jira PAT / API token oturumda tanımlı değil. Ayarlar'dan girin.");
+    }
+    return sessionPat;
+  }
+
+  const jira: JiraHostBridge = {
+    async hasSessionPat(): Promise<boolean> {
+      return Boolean(sessionPat);
+    },
+
+    async setSessionPat(pat: string): Promise<void> {
+      const cleaned = pat.trim();
+      sessionPat = cleaned.length > 0 ? cleaned : null;
+    },
+
+    async clearSessionPat(): Promise<void> {
+      sessionPat = null;
+    },
+
+    async testConnection(conn: JiraConnectionSettings): Promise<JiraUserIdentity> {
+      const pat = requirePat();
+      const gw = conn.gatewayUrl?.trim();
+      if (gw) {
+        return callGatewayJson<JiraUserIdentity>(gw, '/api/v1/jira/myself', pat, {
+          baseUrl: conn.baseUrl,
+          target: conn.target,
+          ...(conn.email ? { email: conn.email } : {}),
+        });
+      }
+      try {
+        return await createDirectJiraClient(conn, pat).verifyConnection();
+      } catch (err) {
+        throw wrapDirectNetworkError(err);
+      }
+    },
+
+    async fetchCreateMeta(
+      conn: JiraConnectionSettings,
+      projectKey: string,
+      issueTypeName: string,
+    ): Promise<JiraCreateMetaSnapshot> {
+      const pat = requirePat();
+      const gw = conn.gatewayUrl?.trim();
+      if (gw) {
+        const raw = await callGatewayJson<unknown>(gw, '/api/v1/jira/createmeta', pat, {
+          baseUrl: conn.baseUrl,
+          target: conn.target,
+          ...(conn.email ? { email: conn.email } : {}),
+          projectKey,
+          issueTypeName,
+        });
+        return JiraCreateMetaSnapshotSchema.parse(raw);
+      }
+      try {
+        return await createDirectJiraClient(conn, pat).fetchCreateMeta(projectKey, issueTypeName);
+      } catch (err) {
+        throw wrapDirectNetworkError(err);
+      }
+    },
+
+    async submitIssue(
+      conn: JiraConnectionSettings,
+      payload: JiraSubmissionPayload,
+    ): Promise<JiraSubmissionResult> {
+      const pat = requirePat();
+      const gw = conn.gatewayUrl?.trim();
+      if (gw) {
+        const raw = await callGatewayJson<unknown>(
+          gw,
+          '/api/v1/jira/issues',
+          pat,
+          {
+            baseUrl: conn.baseUrl,
+            target: conn.target,
+            ...(conn.email ? { email: conn.email } : {}),
+            payload,
+          },
+          true,
+        );
+        return JiraSubmissionResultSchema.parse(raw);
+      }
+      try {
+        return await createDirectJiraClient(conn, pat).submitIssue(payload);
+      } catch (err) {
+        throw wrapDirectNetworkError(err);
+      }
+    },
+
+    async retryArtifacts(
+      conn: JiraConnectionSettings,
+      issueKey: string,
+      attachments: JiraAttachmentInput[],
+      issueLinks: JiraIssueLinkInput[],
+    ): Promise<JiraSubmissionResult> {
+      const pat = requirePat();
+      const gw = conn.gatewayUrl?.trim();
+      if (gw) {
+        const raw = await callGatewayJson<unknown>(gw, '/api/v1/jira/retry-artifacts', pat, {
+          baseUrl: conn.baseUrl,
+          target: conn.target,
+          ...(conn.email ? { email: conn.email } : {}),
+          issueKey,
+          attachments,
+          issueLinks,
+        });
+        return JiraSubmissionResultSchema.parse(raw);
+      }
+      try {
+        return await createDirectJiraClient(conn, pat).retryArtifacts(
+          issueKey,
+          attachments,
+          issueLinks,
+        );
+      } catch (err) {
+        throw wrapDirectNetworkError(err);
+      }
+    },
+  };
+
   return {
     mode: 'web',
+    jira,
 
     async copyText(text: string): Promise<boolean> {
       try {
@@ -59,6 +248,27 @@ export function createWebHostBridge(): HostBridge {
         window.localStorage.setItem(PREFS_STORAGE_KEY, JSON.stringify(prefs));
       } catch {
         // Private browsing storage kısıtı sessizce yoksayılır
+      }
+    },
+
+    loadTeamConfig(): TeamConfig | null {
+      try {
+        const raw = window.localStorage.getItem(TEAM_CONFIG_STORAGE_KEY);
+        if (!raw) return null;
+        const parsed = TeamConfigSchema.safeParse(JSON.parse(raw));
+        return parsed.success ? parsed.data : null;
+      } catch {
+        return null;
+      }
+    },
+
+    saveTeamConfig(config: TeamConfig): void {
+      // Şema-Öncelikli güvenlik: PAT/sır barındıran hiçbir config kaydedilemez
+      const validated = TeamConfigSchema.parse(config);
+      try {
+        window.localStorage.setItem(TEAM_CONFIG_STORAGE_KEY, JSON.stringify(validated));
+      } catch {
+        // Yoksay
       }
     },
   };

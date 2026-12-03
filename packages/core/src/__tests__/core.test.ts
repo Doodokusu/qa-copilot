@@ -54,6 +54,17 @@ describe('@qa-copilot/core — Zod sözleşmeleri', () => {
     const parsed = TeamConfigSchema.safeParse(exampleTeamConfig);
     expect(parsed.success).toBe(true);
   });
+
+  it('Jira bloğu olmayan genel amaçlı TeamConfig geçerlidir; içinde PAT/sır bulunan config kesinlikle reddedilir', () => {
+    const { jira: _omit, ...withoutJira } = exampleTeamConfig;
+    expect(TeamConfigSchema.safeParse(withoutJira).success).toBe(true);
+
+    const leakedWithPat = {
+      ...exampleTeamConfig,
+      jira: { ...exampleTeamConfig.jira, pat: 'should-never-be-in-team-config' },
+    };
+    expect(TeamConfigSchema.safeParse(leakedWithPat).success).toBe(false);
+  });
 });
 
 describe('@qa-copilot/core — Gürültü Filtresi', () => {

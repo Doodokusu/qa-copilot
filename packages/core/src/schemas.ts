@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { JiraTeamConfigSchema } from './jira-schemas.js';
 
 export const EvidenceChannelSchema = z.enum(['web', 'mobile', 'api']);
 export type EvidenceChannel = z.infer<typeof EvidenceChannelSchema>;
@@ -102,54 +103,80 @@ export const RedactionCustomRuleSchema = z.object({
 });
 export type RedactionCustomRule = z.infer<typeof RedactionCustomRuleSchema>;
 
-export const TeamConfigSchema = z.object({
-  $schema: z.string().optional(),
-  version: z.string().min(1),
-  teamName: z.string().min(1),
-  notes: z.string().optional(),
-  jira: z.object({
-    target: z.enum(['data-center', 'cloud']),
-    baseUrl: z.string().url(),
-    defaultProjectKey: z.string().min(1),
-    defaultIssueType: z.string().min(1),
-    outputFormat: z.enum(['wiki-markup', 'markdown']),
-    customFieldHints: z.record(z.string(), z.string()).optional(),
-  }),
-  llm: z.object({
-    provider: z.enum([
-      'mock',
-      'byo-chat',
-      'azure-openai',
-      'azure-claude',
-      'vertex-ai',
-      'aws-bedrock',
-      'github-models',
-      'anthropic',
-      'openai',
-      'gemini-api',
-      'ollama',
-      'openai-compatible',
-    ]),
-    mode: z.enum(['serverless', 'gateway']),
-    endpoint: z.string().optional(),
-    model: z.string().optional(),
-    maxImageWidthPx: z.number().int().positive().default(1600),
-    maxLogChars: z.number().int().positive().default(12000),
-  }),
-  capture: z.object({
-    ringBufferSteps: z.number().int().positive().default(50),
-    ringBufferErrors: z.number().int().positive().default(30),
-    ignoredDomains: z.array(z.string()),
-    ignoredExtensions: z.array(z.string()),
-  }),
-  redaction: z.object({
-    enableBuiltinTckn: z.boolean().default(true),
-    enableBuiltinIban: z.boolean().default(true),
-    enableBuiltinCreditCard: z.boolean().default(true),
-    enableBuiltinJwt: z.boolean().default(true),
-    enableBuiltinEmail: z.boolean().default(true),
-    enableBuiltinPhoneTr: z.boolean().default(true),
-    customRules: z.array(RedactionCustomRuleSchema).default([]),
-  }),
-});
+const FORBIDDEN_SECRET_KEY_RE =
+  /^(pat|jiraPat|apiKey|api_key|token|accessToken|refreshToken|password|secret|authorization|cookie)$/i;
+const FORBIDDEN_SECRET_VALUE_RE = /\b(?:Bearer\s+[A-Za-z0-9._-]{12,}|ghp_[A-Za-z0-9]{20,}|sk-[A-Za-z0-9]{20,})\b/;
+
+function findSecretViolations(node: unknown, path: string[] = []): string[] {
+  if (typeof node === 'string') {
+    return FORBIDDEN_SECRET_VALUE_RE.test(node) ? [path.join('.')] : [];
+  }
+  if (Array.isArray(node)) {
+    return node.flatMap((item, idx) => findSecretViolations(item, [...path, String(idx)]));
+  }
+  if (node && typeof node === 'object') {
+    const hits: string[] = [];
+    for (const [k, v] of Object.entries(node)) {
+      if (FORBIDDEN_SECRET_KEY_RE.test(k)) hits.push([...path, k].join('.'));
+      hits.push(...findSecretViolations(v, [...path, k]));
+    }
+    return hits;
+  }
+  return [];
+}
+
+export const TeamConfigSchema = z
+  .object({
+    $schema: z.string().optional(),
+    version: z.string().min(1),
+    teamName: z.string().min(1),
+    notes: z.string().optional(),
+    /** Opsiyonel: Jira kullanmayan ekipler bu bloğu hiç tanımlamadan genel bulgu modunda çalışır */
+    jira: JiraTeamConfigSchema.optional(),
+    llm: z.object({
+      provider: z.enum([
+        'mock',
+        'byo-chat',
+        'azure-openai',
+        'azure-claude',
+        'vertex-ai',
+        'aws-bedrock',
+        'github-models',
+        'anthropic',
+        'openai',
+        'gemini-api',
+        'ollama',
+        'openai-compatible',
+      ]),
+      mode: z.enum(['serverless', 'gateway']),
+      endpoint: z.string().optional(),
+      model: z.string().optional(),
+      maxImageWidthPx: z.number().int().positive().default(1600),
+      maxLogChars: z.number().int().positive().default(12000),
+    }),
+    capture: z.object({
+      ringBufferSteps: z.number().int().positive().default(50),
+      ringBufferErrors: z.number().int().positive().default(30),
+      ignoredDomains: z.array(z.string()),
+      ignoredExtensions: z.array(z.string()),
+    }),
+    redaction: z.object({
+      enableBuiltinTckn: z.boolean().default(true),
+      enableBuiltinIban: z.boolean().default(true),
+      enableBuiltinCreditCard: z.boolean().default(true),
+      enableBuiltinJwt: z.boolean().default(true),
+      enableBuiltinEmail: z.boolean().default(true),
+      enableBuiltinPhoneTr: z.boolean().default(true),
+      customRules: z.array(RedactionCustomRuleSchema).default([]),
+    }),
+  })
+  .superRefine((cfg, ctx) => {
+    const leaked = findSecretViolations(cfg);
+    if (leaked.length > 0) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: `team-config.json gizli anahtar/PAT içeremez: ${leaked.join(', ')}`,
+      });
+    }
+  });
 export type TeamConfig = z.infer<typeof TeamConfigSchema>;

@@ -1,13 +1,17 @@
 {
   "manifest_version": 3,
   "name": "QA Exploratory Co-Pilot",
-  "version": "0.1.0",
-  "description": "Keşifsel testlerde ekran görüntüsü, tıklama adımı ve 4xx/5xx/console hatalarını yerel PII maskelemesiyle Jira taslağına dönüştürür.",
+  "version": "0.2.0",
+  "description": "Keşifsel testlerde ekran görüntüsü, tıklama adımı ve 4xx/5xx/console hatalarını yerel PII maskelemesiyle araç-bağımsız bulgu paketine ve opsiyonel dinamik Jira kaydına dönüştürür.",
   "permissions": [
     "sidePanel",
     "activeTab",
     "storage",
     "scripting"
+  ],
+  "optional_host_permissions": [
+    "https://*/*",
+    "http://localhost/*"
   ],
   "action": {
     "default_title": "QA Exploratory Co-Pilot Side Panel'i Aç"

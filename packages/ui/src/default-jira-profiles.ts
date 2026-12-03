@@ -1,0 +1,220 @@
+import type { JiraProjectProfile } from '@qa-copilot/core';
+
+/**
+ * Ekip henüz kendi team-config.json dosyasını içe aktarmadıysa Jira'ya Aktar ekranında
+ * proje ve bulgu türüne göre dinamik alan deneyimini gösterecek varsayılan örnek profiller.
+ */
+export const DEFAULT_JIRA_PROJECT_PROFILES: JiraProjectProfile[] = [
+  {
+    projectKey: 'PAY',
+    displayName: 'Ödeme Sistemleri',
+    defaultIssueType: 'Bug',
+    defaultFindingRuleId: 'pay-functional',
+    fieldCatalog: [
+      {
+        id: 'customfield_10200',
+        label: 'Bulgu Kategorisi',
+        type: 'select',
+        required: false,
+        visibility: 'always',
+        order: 10,
+        options: [
+          { value: 'Fonksiyonel' },
+          { value: 'Regresyon' },
+          { value: 'UI/UX' },
+          { value: 'API / Entegrasyon' },
+        ],
+      },
+      {
+        id: 'customfield_10301',
+        label: 'Test Ortamı',
+        type: 'select',
+        required: true,
+        visibility: 'always',
+        order: 20,
+        defaultValue: 'Test',
+        options: [
+          { value: 'Test' },
+          { value: 'Staging' },
+          { value: 'Pre-Prod' },
+          { value: 'Prod' },
+        ],
+      },
+      {
+        id: 'customfield_10401',
+        label: 'Modül / Alt Bileşen',
+        type: 'cascading-select',
+        required: false,
+        visibility: 'optional',
+        order: 30,
+        options: [
+          {
+            value: 'Ödeme',
+            children: [{ value: '3D Secure' }, { value: 'Kupon & İndirim' }],
+          },
+          {
+            value: 'Transfer',
+            children: [{ value: 'FAST' }, { value: 'EFT' }],
+          },
+        ],
+      },
+      {
+        id: 'versions',
+        label: 'Etkilenen Sürüm',
+        type: 'multi-version',
+        required: false,
+        visibility: 'optional',
+        placeholder: 'ör. 2.14.0',
+        autoFillSource: 'bundle.environment.appVersion',
+        order: 40,
+      },
+      {
+        id: 'customfield_10502',
+        label: 'Regresyon Döngüsü',
+        type: 'select',
+        required: false,
+        visibility: 'optional',
+        order: 50,
+        options: [
+          { value: 'Sprint Regresyon' },
+          { value: 'Release Regresyon' },
+          { value: 'Hotfix Doğrulama' },
+        ],
+      },
+      {
+        id: 'customfield_10503',
+        label: 'Önceki Çalışan Sürüm',
+        type: 'text',
+        required: false,
+        visibility: 'optional',
+        placeholder: 'ör. 2.13.4',
+        order: 60,
+      },
+      {
+        id: 'customfield_10900',
+        label: 'Prod Olay / Değişiklik No',
+        type: 'text',
+        required: false,
+        visibility: 'optional',
+        placeholder: 'INC-12345',
+        order: 70,
+      },
+      {
+        id: 'labels',
+        label: 'Etiketler',
+        type: 'labels',
+        required: false,
+        visibility: 'optional',
+        placeholder: 'odeme, kupon',
+        order: 80,
+      },
+    ],
+    conditionalRules: [
+      {
+        id: 'prod-requires-incident',
+        when: { fieldId: 'customfield_10301', operator: 'equals', value: 'Prod' },
+        then: { requireFields: ['customfield_10900'] },
+      },
+    ],
+    findingTypeRules: [
+      {
+        id: 'pay-functional',
+        label: 'Fonksiyonel Bulgu',
+        findingCategory: 'functional',
+        requiredFields: ['customfield_10401'],
+        optionalFields: [],
+        hiddenFields: ['customfield_10502', 'customfield_10503'],
+        presetValues: { customfield_10200: 'Fonksiyonel' },
+        conditionalRules: [],
+        suggestedLinks: [
+          {
+            linkTypeName: 'Relates',
+            direction: 'outward',
+            label: 'İlgili Story',
+            placeholder: 'PAY-1420',
+            required: true,
+          },
+        ],
+      },
+      {
+        id: 'pay-regression',
+        label: 'Regresyon Bulgusu',
+        findingCategory: 'regression',
+        requiredFields: ['versions', 'customfield_10502', 'customfield_10503'],
+        optionalFields: [],
+        hiddenFields: [],
+        presetValues: { customfield_10200: 'Regresyon' },
+        fieldOverrides: {
+          customfield_10301: {
+            defaultValue: 'Pre-Prod',
+            allowedOptionValues: ['Staging', 'Pre-Prod', 'Prod'],
+          },
+        },
+        conditionalRules: [],
+        suggestedLinks: [
+          {
+            linkTypeName: 'Blocks',
+            direction: 'outward',
+            label: 'Xray / Zephyr Test Execution',
+            placeholder: 'PAY-9801',
+            required: false,
+          },
+        ],
+      },
+    ],
+  },
+  {
+    projectKey: 'MOB',
+    displayName: 'Mobil Uygulama',
+    defaultIssueType: 'Bug',
+    defaultFindingRuleId: 'mob-uiux',
+    fieldCatalog: [
+      {
+        id: 'customfield_20101',
+        label: 'Cihaz & İşletim Sistemi',
+        type: 'text',
+        required: true,
+        visibility: 'always',
+        placeholder: 'iPhone 15 · iOS 18.2',
+        autoFillSource: 'bundle.environment.device',
+        order: 10,
+      },
+      {
+        id: 'customfield_20102',
+        label: 'Etkilenen Platformlar',
+        type: 'checkbox',
+        required: false,
+        visibility: 'optional',
+        order: 20,
+        options: [{ value: 'iOS' }, { value: 'Android' }],
+      },
+      {
+        id: 'customfield_20103',
+        label: 'Ekran / Modül',
+        type: 'select',
+        required: false,
+        visibility: 'optional',
+        order: 30,
+        options: [
+          { value: 'Giriş' },
+          { value: 'Ana Sayfa' },
+          { value: 'Ödeme Akışı' },
+          { value: 'Profil' },
+        ],
+      },
+    ],
+    conditionalRules: [],
+    findingTypeRules: [
+      {
+        id: 'mob-uiux',
+        label: 'UI / UX Bulgusu',
+        findingCategory: 'ui-ux',
+        requiredFields: ['customfield_20101', 'customfield_20102', 'customfield_20103'],
+        optionalFields: [],
+        hiddenFields: [],
+        conditionalRules: [],
+        suggestedLinks: [],
+      },
+    ],
+  },
+];

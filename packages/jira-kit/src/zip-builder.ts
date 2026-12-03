@@ -1,7 +1,12 @@
 import { strToU8, zipSync } from 'fflate';
 import type { EvidenceBundle } from '@qa-copilot/core';
 import type { RedactionReport } from '@qa-copilot/redaction';
-import { formatJiraCloudMarkdown, formatJiraWikiMarkup } from './formatters.js';
+import {
+  formatFindingJson,
+  formatJiraWikiMarkup,
+  formatPlainText,
+  formatStandardMarkdown,
+} from './formatters.js';
 import type { BugDraft } from './schemas.js';
 
 function decodeBase64DataUrl(dataUrl: string): Uint8Array | null {
@@ -22,18 +27,28 @@ function decodeBase64DataUrl(dataUrl: string): Uint8Array | null {
   return null;
 }
 
+export interface CreateEvidenceZipOptions {
+  /** Opsiyonel Jira Data Center Wiki Markup dosyasını da arşive ekle (varsayılan: true) */
+  includeJiraArtifacts?: boolean;
+}
+
 /**
- * Maskelenmiş kanıt paketini, Jira Wiki + Cloud Markdown raporunu ve denetim özetini
- * tek bir tarayıcı/Node uyumlu .zip arşivi (Uint8Array) olarak paketler.
+ * Maskelenmiş kanıt paketini araç-agnostik çekirdek bulgu dosyalarıyla
+ * (finding-report.md, finding-report.txt, finding-report.json, görsel, loglar, denetim özeti)
+ * tarayıcı/Node uyumlu .zip arşivi olarak paketler.
  */
 export function createEvidenceZip(
   sanitizedBundle: EvidenceBundle,
   draft: BugDraft,
   report: RedactionReport,
+  options: CreateEvidenceZipOptions = {},
 ): Uint8Array {
+  const includeJira = options.includeJiraArtifacts !== false;
+
   const entries: Record<string, Uint8Array> = {
-    'bug-report-jira-wiki.txt': strToU8(formatJiraWikiMarkup(draft)),
-    'bug-report-cloud.md': strToU8(formatJiraCloudMarkdown(draft)),
+    'finding-report.md': strToU8(formatStandardMarkdown(draft)),
+    'finding-report.txt': strToU8(formatPlainText(draft)),
+    'finding-report.json': strToU8(formatFindingJson(draft)),
     'redaction-audit.json': strToU8(JSON.stringify(report, null, 2)),
     'evidence-bundle-redacted.json': strToU8(
       JSON.stringify(
@@ -46,6 +61,10 @@ export function createEvidenceZip(
       ),
     ),
   };
+
+  if (includeJira) {
+    entries['jira-wiki-markup.txt'] = strToU8(formatJiraWikiMarkup(draft));
+  }
 
   if (sanitizedBundle.networkErrors.length > 0) {
     entries['network-errors-redacted.json'] = strToU8(

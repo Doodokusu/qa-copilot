@@ -3,13 +3,14 @@
   "version": "0.1.0",
   "private": true,
   "license": "MIT",
-  "description": "QA Exploratory Co-Pilot — Kurumsal güvenlik uyumlu, %100 açık kaynak keşifsel test ve Jira bug taslağı asistanı",
+  "description": "QA Exploratory Co-Pilot — Kurumsal güvenlik uyumlu, %100 açık kaynak keşifsel test, araç-bağımsız bulgu paketi ve opsiyonel dinamik Jira aktarım asistanı",
   "packageManager": "pnpm@10.0.0",
   "engines": {
     "node": ">=22.0.0"
   },
   "scripts": {
     "dev:web": "pnpm --filter @qa-copilot/web dev",
+    "dev:gateway": "pnpm --filter @qa-copilot/gateway dev",
     "build:ext": "pnpm --filter @qa-copilot/extension build",
     "typecheck": "pnpm -r --if-present typecheck",
     "test": "pnpm -r --workspace-concurrency=1 --if-present test",

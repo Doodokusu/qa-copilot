@@ -779,3 +779,41 @@ select:focus-visible {
   box-shadow: var(--shadow-modal);
   z-index: 80;
 }
+
+/* Dinamik Jira Alanları & Opsiyonel Aktarım Stilleri (Yalnızca tokens.css) */
+.qc-req-mark {
+  color: var(--status-danger);
+  font-weight: 700;
+}
+
+.qc-field-error {
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--status-danger);
+}
+
+.qc-check-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.qc-check-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 10px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-subtle);
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.qc-handoff-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}

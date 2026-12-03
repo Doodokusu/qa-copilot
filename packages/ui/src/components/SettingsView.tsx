@@ -1,9 +1,11 @@
+import { useEffect, useState } from 'react';
 import { ArrowLeft, Download, Upload } from 'lucide-react';
 import { TeamConfigSchema, type TeamConfig } from '@qa-copilot/core';
 import { PROVIDER_PRESETS, type LlmProviderId } from '@qa-copilot/llm-adapters';
-import type { UiPreferences } from '../host-bridge.js';
+import type { HostBridge, UiPreferences } from '../host-bridge.js';
 
 export interface SettingsViewProps {
+  bridge: HostBridge;
   prefs: UiPreferences;
   onChangePrefs: (next: UiPreferences) => void;
   onBack: () => void;
@@ -14,9 +16,11 @@ export interface SettingsViewProps {
 
 /**
  * Teknik yapılandırma görünümü — günlük test akışından %100 ayrıdır.
- * Switch bileşeni yalnızca burada (anında değişen tercihler için) kullanılır.
+ * - Switch yalnızca burada (anında değişen tercihler) kullanılır.
+ * - Jira PAT yalnızca oturum belleğinde tutulur; asla team-config.json'a yazılmaz.
  */
 export function SettingsView({
+  bridge,
   prefs,
   onChangePrefs,
   onBack,
@@ -24,7 +28,15 @@ export function SettingsView({
   onDownloadConfig,
   onImportConfig,
 }: SettingsViewProps) {
-  function toggle(key: 'enableTckn' | 'enableIban' | 'enableCreditCard' | 'enableJwt') {
+  const [patInput, setPatInput] = useState('');
+  const [hasPat, setHasPat] = useState(false);
+  const [testingConn, setTestingConn] = useState(false);
+
+  useEffect(() => {
+    bridge.jira?.hasSessionPat().then(setHasPat).catch(() => setHasPat(false));
+  }, [bridge]);
+
+  function toggleMask(key: 'enableTckn' | 'enableIban' | 'enableCreditCard' | 'enableJwt') {
     onChangePrefs({ ...prefs, [key]: !prefs[key] });
   }
 
@@ -36,7 +48,7 @@ export function SettingsView({
       try {
         const parsed = TeamConfigSchema.safeParse(JSON.parse(String(reader.result)));
         if (!parsed.success) {
-          onNotify('Geçersiz team-config.json dosyası');
+          onNotify('Geçersiz veya gizli anahtar içeren team-config.json reddedildi');
           return;
         }
         onImportConfig(parsed.data);
@@ -48,19 +60,52 @@ export function SettingsView({
     reader.readAsText(file);
   }
 
+  async function handleSavePat() {
+    if (!bridge.jira || !patInput.trim()) return;
+    await bridge.jira.setSessionPat(patInput.trim());
+    setHasPat(true);
+    setPatInput('');
+    onNotify('PAT yalnızca bu oturum için belleğe kaydedildi');
+  }
+
+  async function handleClearPat() {
+    if (!bridge.jira) return;
+    await bridge.jira.clearSessionPat();
+    setHasPat(false);
+    onNotify('Oturum PAT anahtarı temizlendi');
+  }
+
+  async function handleTestJira() {
+    if (!bridge.jira) return;
+    setTestingConn(true);
+    try {
+      const user = await bridge.jira.testConnection({
+        target: prefs.jiraTarget,
+        baseUrl: prefs.jiraBaseUrl,
+        ...(prefs.jiraGatewayUrl ? { gatewayUrl: prefs.jiraGatewayUrl } : {}),
+        ...(prefs.jiraEmail ? { email: prefs.jiraEmail } : {}),
+      });
+      onNotify(`Jira bağlantısı başarılı: ${user.displayName}`);
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Jira bağlantısı kurulamadı');
+    } finally {
+      setTestingConn(false);
+    }
+  }
+
   return (
     <div className="qc-stack" style={{ maxWidth: 640, margin: '0 auto' }}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
         <div>
           <h1 className="qc-page-title">Ayarlar</h1>
-          <p className="qc-page-sub">Görünüm, gizlilik kuralları ve ekip yapılandırması.</p>
+          <p className="qc-page-sub">Görünüm, gizlilik, AI sağlayıcı ve opsiyonel Jira bağlantısı.</p>
         </div>
         <button type="button" className="qc-btn qc-btn-sm" onClick={onBack}>
           <ArrowLeft size={14} /> Teste Dön
         </button>
       </div>
 
-      {/* Görünüm */}
+      {/* Görünüm & Genel Akış Tercihleri */}
       <div className="qc-card">
         <div className="qc-list-row" style={{ alignItems: 'center' }}>
           <div className="qc-row-main">
@@ -74,6 +119,21 @@ export function SettingsView({
             aria-checked={prefs.theme === 'dark'}
             className="qc-switch"
             onClick={() => onChangePrefs({ ...prefs, theme: prefs.theme === 'dark' ? 'light' : 'dark' })}
+          />
+        </div>
+
+        <div className="qc-list-row" style={{ alignItems: 'center' }}>
+          <div className="qc-row-main">
+            <div className="qc-row-title">Bulgu ekranında Jira aktarımını göster</div>
+            <div className="qc-row-meta">Jira kullanmıyorsan kapat; yalnızca genel rapor ve .zip görünür.</div>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-label="Bulgu ekranında Jira aktarımını göster"
+            aria-checked={prefs.showJiraExport}
+            className="qc-switch"
+            onClick={() => onChangePrefs({ ...prefs, showJiraExport: !prefs.showJiraExport })}
           />
         </div>
       </div>
@@ -105,34 +165,14 @@ export function SettingsView({
               aria-label={title}
               aria-checked={prefs[key]}
               className="qc-switch"
-              onClick={() => toggle(key)}
+              onClick={() => toggleMask(key)}
             />
           </div>
         ))}
       </div>
 
-      {/* Jira ve AI Yapılandırması */}
+      {/* AI Sağlayıcı Profili */}
       <div className="qc-card qc-card-pad qc-stack" style={{ gap: 14 }}>
-        <div>
-          <label className="qc-label" htmlFor="pref-jira-format">
-            Varsayılan Jira Çıktı Biçimi
-          </label>
-          <select
-            id="pref-jira-format"
-            className="qc-select"
-            value={prefs.outputFormat}
-            onChange={(e) =>
-              onChangePrefs({
-                ...prefs,
-                outputFormat: e.target.value === 'markdown' ? 'markdown' : 'wiki-markup',
-              })
-            }
-          >
-            <option value="wiki-markup">Jira Data Center (Wiki Markup)</option>
-            <option value="markdown">Jira Cloud (Markdown)</option>
-          </select>
-        </div>
-
         <div>
           <label className="qc-label" htmlFor="pref-llm-provider">
             AI Sağlayıcı Profili
@@ -204,16 +244,138 @@ export function SettingsView({
             </div>
           </div>
         )}
+      </div>
 
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, paddingTop: 4 }}>
-          <label className="qc-btn qc-btn-sm" style={{ cursor: 'pointer' }}>
-            <Upload size={14} /> team-config.json İçe Aktar
-            <input type="file" accept=".json" style={{ display: 'none' }} onChange={handleConfigFile} />
-          </label>
-          <button type="button" className="qc-btn qc-btn-sm" onClick={onDownloadConfig}>
-            <Download size={14} /> Örnek Config İndir
-          </button>
+      {/* Opsiyonel Jira Bağlantısı (Oturumluk PAT — asla config'e yazılmaz) */}
+      {prefs.showJiraExport && (
+        <div className="qc-card qc-card-pad qc-stack" style={{ gap: 12 }}>
+          <h2 className="qc-section-kicker" style={{ margin: 0 }}>
+            Jira Bağlantısı (Opsiyonel)
+          </h2>
+
+          <div className="qc-two-col">
+            <div>
+              <label className="qc-label" htmlFor="pref-jira-target">
+                Jira Ortamı
+              </label>
+              <select
+                id="pref-jira-target"
+                className="qc-select"
+                value={prefs.jiraTarget}
+                onChange={(e) => {
+                  const target = e.target.value === 'cloud' ? 'cloud' : 'data-center';
+                  onChangePrefs({
+                    ...prefs,
+                    jiraTarget: target,
+                    outputFormat: target === 'cloud' ? 'markdown' : 'wiki-markup',
+                  });
+                }}
+              >
+                <option value="data-center">Jira Data Center (PAT + Wiki)</option>
+                <option value="cloud">Jira Cloud (Markdown)</option>
+              </select>
+            </div>
+
+            <div>
+              <label className="qc-label" htmlFor="pref-jira-url">
+                Jira Adresi (Base URL)
+              </label>
+              <input
+                id="pref-jira-url"
+                className="qc-input qc-mono"
+                placeholder="https://jira.kurum.internal"
+                value={prefs.jiraBaseUrl}
+                onChange={(e) => onChangePrefs({ ...prefs, jiraBaseUrl: e.target.value })}
+              />
+            </div>
+          </div>
+
+          <div className="qc-two-col">
+            <div>
+              <label className="qc-label" htmlFor="pref-jira-gw">
+                Kurumsal Gateway URL (isteğe bağlı)
+              </label>
+              <input
+                id="pref-jira-gw"
+                className="qc-input qc-mono"
+                placeholder="http://localhost:8787"
+                value={prefs.jiraGatewayUrl}
+                onChange={(e) => onChangePrefs({ ...prefs, jiraGatewayUrl: e.target.value })}
+              />
+            </div>
+
+            {prefs.jiraTarget === 'cloud' && (
+              <div>
+                <label className="qc-label" htmlFor="pref-jira-email">
+                  Jira Cloud E-posta
+                </label>
+                <input
+                  id="pref-jira-email"
+                  className="qc-input"
+                  placeholder="ad.soyad@kurum.com"
+                  value={prefs.jiraEmail}
+                  onChange={(e) => onChangePrefs({ ...prefs, jiraEmail: e.target.value })}
+                />
+              </div>
+            )}
+          </div>
+
+          {bridge.jira && (
+            <div>
+              <label className="qc-label" htmlFor="pref-jira-pat">
+                Kişisel Erişim Anahtarı (PAT) {hasPat ? '— Oturumda aktif' : ''}
+              </label>
+              <div style={{ display: 'flex', gap: 8 }}>
+                <input
+                  id="pref-jira-pat"
+                  type="password"
+                  autoComplete="off"
+                  className="qc-input qc-mono"
+                  placeholder={hasPat ? '•••••••• (değiştirmek için yeni PAT gir)' : 'Jira PAT anahtarını yapıştır'}
+                  value={patInput}
+                  onChange={(e) => setPatInput(e.target.value)}
+                />
+                <button
+                  type="button"
+                  className="qc-btn qc-btn-sm"
+                  disabled={!patInput.trim()}
+                  onClick={handleSavePat}
+                >
+                  Kaydet
+                </button>
+              </div>
+              <div className="qc-row-meta" style={{ marginTop: 4 }}>
+                Yalnızca bu oturum belleğinde tutulur; team-config.json içine asla yazılmaz.
+              </div>
+              {hasPat && (
+                <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
+                  <button
+                    type="button"
+                    className="qc-btn qc-btn-sm"
+                    disabled={testingConn}
+                    onClick={handleTestJira}
+                  >
+                    {testingConn ? 'Test ediliyor...' : 'Bağlantıyı Test Et'}
+                  </button>
+                  <button type="button" className="qc-btn qc-btn-sm qc-btn-ghost" onClick={handleClearPat}>
+                    PAT Temizle
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
         </div>
+      )}
+
+      {/* Ekip Konfigürasyonu */}
+      <div className="qc-card qc-card-pad" style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+        <label className="qc-btn qc-btn-sm" style={{ cursor: 'pointer' }}>
+          <Upload size={14} /> team-config.json İçe Aktar
+          <input type="file" accept=".json" style={{ display: 'none' }} onChange={handleConfigFile} />
+        </label>
+        <button type="button" className="qc-btn qc-btn-sm" onClick={onDownloadConfig}>
+          <Download size={14} /> Örnek Config İndir
+        </button>
       </div>
     </div>
   );

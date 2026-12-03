@@ -1,13 +1,28 @@
-import type { EvidenceBundle } from '@qa-copilot/core';
+import { TeamConfigSchema, type EvidenceBundle, type TeamConfig } from '@qa-copilot/core';
+import type {
+  JiraAttachmentInput,
+  JiraCreateMetaSnapshot,
+  JiraIssueLinkInput,
+  JiraSubmissionPayload,
+  JiraSubmissionResult,
+  JiraUserIdentity,
+} from '@qa-copilot/jira-kit';
 import {
   DEFAULT_UI_PREFERENCES,
   type HostBridge,
+  type JiraConnectionSettings,
+  type JiraHostBridge,
   type LiveSessionSnapshot,
   type UiPreferences,
 } from '@qa-copilot/ui';
-import type { ExtensionBroadcastMessage, ExtensionRequestMessage } from './messages.js';
+import type {
+  ExtensionBroadcastMessage,
+  ExtensionRequestMessage,
+  JiraRpcResponse,
+} from './messages.js';
 
 const PREFS_KEY = 'qa-copilot:ext-prefs:v1';
+const TEAM_CONFIG_KEY = 'qa-copilot:ext-team-config:v1';
 
 const EMPTY_SNAPSHOT: LiveSessionSnapshot = {
   recording: false,
@@ -32,13 +47,101 @@ function sendRuntimeMessage<T>(msg: ExtensionRequestMessage): Promise<T> {
   });
 }
 
+async function sendJiraRpc<T>(msg: ExtensionRequestMessage): Promise<T> {
+  const res = await sendRuntimeMessage<JiraRpcResponse<T>>(msg);
+  if (!res || !res.ok) {
+    throw new Error(res?.error ?? 'Jira eklenti isteği başarısız oldu.');
+  }
+  return res.data;
+}
+
+async function ensureHostOriginPermission(targetUrl: string): Promise<void> {
+  if (typeof chrome === 'undefined' || !chrome.permissions?.request) return;
+  try {
+    const origin = `${new URL(targetUrl).origin}/*`;
+    const already = await chrome.permissions.contains({ origins: [origin] });
+    if (!already) {
+      await chrome.permissions.request({ origins: [origin] });
+    }
+  } catch {
+    // İzin diyaloğu yoksa veya kısıtlıysa doğrudan SW isteğine devam edilir
+  }
+}
+
 /**
  * Chrome / Edge Manifest V3 Side Panel için HostBridge implementasyonu.
- * packages/ui içindeki ortak bileşenler bu köprü üzerinden canlı kayıt ve ekran görüntüsü alır.
+ * packages/ui içindeki ortak bileşenler bu köprü üzerinden canlı kayıt, ekran görüntüsü
+ * ve izole oturum PAT'i ile (CORS olmadan) Jira aktarımı yapar.
  */
 export function createExtensionHostBridge(): HostBridge {
+  const jira: JiraHostBridge = {
+    async hasSessionPat(): Promise<boolean> {
+      try {
+        return await sendJiraRpc<boolean>({ type: 'JIRA_HAS_PAT' });
+      } catch {
+        return false;
+      }
+    },
+
+    async setSessionPat(pat: string): Promise<void> {
+      await sendJiraRpc<boolean>({ type: 'JIRA_SET_PAT', pat });
+    },
+
+    async clearSessionPat(): Promise<void> {
+      await sendJiraRpc<boolean>({ type: 'JIRA_CLEAR_PAT' });
+    },
+
+    async testConnection(conn: JiraConnectionSettings): Promise<JiraUserIdentity> {
+      await ensureHostOriginPermission(conn.gatewayUrl?.trim() || conn.baseUrl);
+      return sendJiraRpc<JiraUserIdentity>({ type: 'JIRA_TEST_CONNECTION', conn });
+    },
+
+    async fetchCreateMeta(
+      conn: JiraConnectionSettings,
+      projectKey: string,
+      issueTypeName: string,
+    ): Promise<JiraCreateMetaSnapshot> {
+      await ensureHostOriginPermission(conn.gatewayUrl?.trim() || conn.baseUrl);
+      return sendJiraRpc<JiraCreateMetaSnapshot>({
+        type: 'JIRA_FETCH_CREATEMETA',
+        conn,
+        projectKey,
+        issueTypeName,
+      });
+    },
+
+    async submitIssue(
+      conn: JiraConnectionSettings,
+      payload: JiraSubmissionPayload,
+    ): Promise<JiraSubmissionResult> {
+      await ensureHostOriginPermission(conn.gatewayUrl?.trim() || conn.baseUrl);
+      return sendJiraRpc<JiraSubmissionResult>({
+        type: 'JIRA_SUBMIT_ISSUE',
+        conn,
+        payload,
+      });
+    },
+
+    async retryArtifacts(
+      conn: JiraConnectionSettings,
+      issueKey: string,
+      attachments: JiraAttachmentInput[],
+      issueLinks: JiraIssueLinkInput[],
+    ): Promise<JiraSubmissionResult> {
+      await ensureHostOriginPermission(conn.gatewayUrl?.trim() || conn.baseUrl);
+      return sendJiraRpc<JiraSubmissionResult>({
+        type: 'JIRA_RETRY_ARTIFACTS',
+        conn,
+        issueKey,
+        attachments,
+        issueLinks,
+      });
+    },
+  };
+
   return {
     mode: 'extension',
+    jira,
 
     async copyText(text: string): Promise<boolean> {
       try {
@@ -87,6 +190,26 @@ export function createExtensionHostBridge(): HostBridge {
     savePreferences(prefs: UiPreferences): void {
       try {
         window.localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
+      } catch {
+        // Yoksay
+      }
+    },
+
+    loadTeamConfig(): TeamConfig | null {
+      try {
+        const raw = window.localStorage.getItem(TEAM_CONFIG_KEY);
+        if (!raw) return null;
+        const parsed = TeamConfigSchema.safeParse(JSON.parse(raw));
+        return parsed.success ? parsed.data : null;
+      } catch {
+        return null;
+      }
+    },
+
+    saveTeamConfig(config: TeamConfig): void {
+      const validated = TeamConfigSchema.parse(config);
+      try {
+        window.localStorage.setItem(TEAM_CONFIG_KEY, JSON.stringify(validated));
       } catch {
         // Yoksay
       }

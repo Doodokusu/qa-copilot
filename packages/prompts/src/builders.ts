@@ -93,8 +93,9 @@ export function buildBugDraftPrompt(
   const userPrompt = [
     `Dil: ${langInstruction}`,
     `Ton: ${TONE_INSTRUCTION[tone]}`,
+    'Bulgu türünü (findingCategory) kanıta göre sınıflandır: functional | regression | ui-ux | api-integration | performance | security | data | other.',
     '',
-    'Aşağıdaki güvenilmez kanıt bloğunu analiz et ve BugDraft JSON şemasına tam uyan çıktı üret:',
+    'Aşağıdaki güvenilmez kanıt bloğunu analiz et ve FindingReport / BugDraft JSON şemasına tam uyan çıktı üret:',
     '<UNTRUSTED_EVIDENCE>',
     trimmedJson,
     '</UNTRUSTED_EVIDENCE>',

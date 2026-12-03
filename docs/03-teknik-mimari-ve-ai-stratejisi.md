@@ -220,28 +220,35 @@ LLM'den serbest düzyazı değil, **Zod şeması ile doğrulanmış JSON** isten
 
 ---
 
-## 7. Jira Data Center (PAT + Wiki Markup) Entegrasyon Mimarisi (`packages/jira-kit`)
+## 7. Araç-Agnostik Bulgu Çıktısı & Opsiyonel Dinamik Kurumsal Jira Mimarisi (`packages/jira-kit` + `apps/gateway`)
 
-Faz 1'de doğrulandığı üzere birincil hedef **Jira Data Center / Server** (PAT + REST API v2 + Wiki Markup), ikincil profil ise **Jira Cloud** (Markdown / REST v3) olarak tasarlanmıştır.
+Uygulama Jira'yı zorunlu kılmaz. Günlük keşifsel test akışı **Adım 3 (Bulgu Kaydı)** aşamasında araç-bağımsız bir bulgu raporu ve maskelenmiş kanıt paketi üreterek temiz biçimde sonlanabilir; kurumsal Jira aktarımı ise isteğe bağlı ve dinamik alan motorlu bir sonraki adım olarak çalışır.
 
-### 7.1. Seviye 1 — Sıfır Bariyerli Biçimlendirme & Kanıt Paketi (MVP)
-* **Deterministik Wiki Markup Dönüştürücü:** LLM'in ürettiği JSON şemasını güvenilir biçimde Jira Data Center sözdizimine çevirir (`h3.`, `{panel:title=Teknik Kanıt}`, `{code:json}`, `{noformat}`, `# adımlar`, `||Alan||Değer||`). LLM'e doğrudan Wiki Markup yazdırmak yerine JSON → Formatter ayrımı yapmak biçim bozulmalarını sıfırlar.
+### 7.1. Seviye 1 — Araç-Agnostik Bulgu Raporu & Kanıt Paketi (Varsayılan Bitiş)
+* **Evrensel Biçimler (`packages/jira-kit/src/formatters.ts`):** LLM veya deterministik oluşturucudan gelen `FindingReport` JSON şeması; **Önizleme**, **Standart Markdown**, **Düz Metin (Plain Text)** ve **yapısal JSON** çıktısına çevrilir.
 * **Tek Tık Kanıt Paketi (`.zip`):**
-  * `bug-report-jira-wiki.txt`
-  * `screenshot-redacted.png` (varsa)
-  * `network-errors-redacted.json`
-  * `console-or-device-logs-redacted.txt`
-  * `redaction-audit.json` (hangi türden kaç hassas verinin temizlendiği özeti)
+  * `finding-report.md`, `finding-report.txt`, `finding-report.json`
+  * `screenshot-redacted.png` (varsa), `network-errors-redacted.json`, `console-or-device-logs-redacted.txt`, `redaction-audit.json`
+  * Opsiyonel `includeJiraArtifacts: true` seçiliyse ek olarak `jira/bug-report-jira-wiki.txt` ve `jira/bug-report-jira-cloud.md`.
 
-### 7.2. Seviye 2 — Doğrudan Jira Data Center REST API v2 Entegrasyonu
-* **Kimlik Doğrulama:** `Authorization: Bearer <PAT>`
-* **Uç Noktalar:**
-  1. `GET /rest/api/2/myself` — PAT geçerliliğini ve kullanıcı adını doğrulama.
-  2. `GET /rest/api/2/issue/createmeta/{projectKey}/issuetypes` & alan sorgusu (Jira DC 9.x uyumlu; eski 8.x için fallback) — Projenin zorunlu custom field'larını dinamik keşfetme.
-  3. `POST /rest/api/2/issue` — Kullanıcı onayından sonra taslak bug oluşturma.
-  4. `POST /rest/api/2/issue/{issueKey}/attachments` (`X-Atlassian-Token: no-check`) — Maskelenmiş ekran görüntüsü ve log paketini doğrudan ekleme.
-  5. `POST /rest/api/2/issueLink` — İlgili Story veya Xray / Zephyr `Test Execution` kaydına otomatik bağlantı (`Relates` / `Blocks`).
-* **PAT Güvenliği:** PAT asla `team-config.json` ile dışa aktarılmaz. Yalnızca kullanıcının yerel tarayıcı profilinde (isteğe bağlı *"yalnızca bu oturum boyunca bellekte tut"* seçeneğiyle) saklanır.
+### 7.2. Seviye 2 — Proje & Bulgu Türüne Göre Dinamik Kurumsal Jira Motoru + PAT REST API v2
+Kurumsal Jira kurulumlarında farklı projeler (`PAY`, `MOB`, vb.) ve farklı bulgu türleri (`Fonksiyonel`, `Regresyon`, `UI/UX`, `API/Entegrasyon`) birbirinden farklı zorunlu `customfield_*` alanları ve koşullu kurallar gerektirir. Bunu hatasız yönetmek için 4 bileşenli deterministik bir alan motoru kurulmuştur:
+
+1. **Çoklu Proje & Bulgu Türü Profili (`packages/core/src/jira-schemas.ts` & `config/team-config.example.json`):**
+   * `TeamConfig.jira` bloğu tamamen **opsiyoneldir**.
+   * Her proje (`JiraProjectProfileSchema`) kendi `baseFields` + `findingTypeRules[]` + `conditionalRules[]` tanımına sahiptir (ör. `PAY / Regresyon Bulgusu` → `Etkilenen Sürüm`, `Regresyon Döngüsü`, `Önceki Çalışan Sürüm` zorunlu; `Test Ortamı = Prod` → `Prod Olay / Değişiklik No` dinamik zorunlu).
+   * `TeamConfigSchema.superRefine()` herhangi bir seviyede `pat`, `token`, `secret`, `Bearer `, `ghp_`, `sk-` anahtarı/değeri görürse konfigürasyonu kesin olarak reddeder.
+2. **Canlı `createmeta` Birleştirme Motoru (`createmeta-parser.ts` + `field-resolver.ts`):**
+   * Önce Jira DC 9.x `GET /rest/api/2/issue/createmeta/{projectKey}/issuetypes` (+ sayfalamalı alan sorgusu) çağrılır; 404/405 dönerse otomatik Jira DC 8.x legacy uç noktasına düşer.
+   * Katı güvenlik kuralı: Jira sunucusunun `required: true` dediği hiçbir alan ekip konfigürasyonuyla gizlenemez veya opsiyonele çevrilemez.
+   * Jira wire-format serileştiricisi her alan tipini doğru JSON biçimine dönüştürür (`priority → { name }`, `select → { value }`, `multi-select/checkbox → [{ value }]`, `cascading-select → { value, child: { value } }`, `labels` boşluk temizleme, `user` DC `{ name }` / Cloud `{ accountId }`).
+3. **3 Fazlı İdempotent Gönderim (`jira-client.ts`):**
+   * `GET /rest/api/2/myself` (bağlantı doğrulama) → `POST /rest/api/2/issue` → `POST /rest/api/2/issue/{key}/attachments` (`X-Atlassian-Token: no-check`) → `POST /rest/api/2/issueLink`.
+   * Kısmi hata kurtarma (`retryArtifacts`): Kayıt açılıp ek/link başarısız olursa yeni mükerrer issue açmadan yalnızca başarısız ek/link tekrar denenir. HTTP 400 sunucu/ScriptRunner doğrulama hataları alan bazlı (`fieldErrors`) olarak UI'da ilgili input altında gösterilir.
+4. **Opsiyonel İnce Kurumsal BFF Gateway (`apps/gateway` — Hono, MIT):**
+   * Chrome/Edge Eklentisi Service Worker üzerinden `optional_host_permissions` ile CORS'suz konuşurken; Standalone Web Paneli için **stateless Hono Gateway** (`POST /api/v1/jira/{myself|createmeta|issues|retry-artifacts}`) sağlar.
+   * **Güvenlik:** `ALLOWED_JIRA_ORIGINS` beyaz listesi + özel/loopback/metadata IP'lerine karşı SSRF engeli (`apps/gateway/src/security.ts`), sıfır PAT depolama/loglama ve yalnızca metadata içeren denetim izi (`GatewayAuditEvent`).
+   * **PAT İzolasyonu:** Web Paneli'nde yalnızca RAM closure değişkeninde, Chrome/Edge Eklentisi'nde yalnızca uçucu `chrome.storage.session` içinde tutulur; tarayıcı kapanınca otomatik silinir.
 
 ---
 

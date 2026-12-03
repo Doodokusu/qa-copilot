@@ -1,6 +1,12 @@
-import type { EvidenceBundle } from '@qa-copilot/core';
+import type { EvidenceBundle, FindingCategory } from '@qa-copilot/core';
 import type { RedactionReport } from '@qa-copilot/redaction';
-import { BugDraftSchema, type BugDraft, type BugSeverity, type DraftTone, type SuspectedLayer } from './schemas.js';
+import {
+  BugDraftSchema,
+  type BugDraft,
+  type BugSeverity,
+  type DraftTone,
+  type SuspectedLayer,
+} from './schemas.js';
 
 function formatEnvironment(bundle: EvidenceBundle): string {
   const env = bundle.environment;
@@ -15,16 +21,21 @@ function formatEnvironment(bundle: EvidenceBundle): string {
   return parts.length > 0 ? parts.join(' · ') : `Platform: ${bundle.channel}`;
 }
 
-function inferLayerAndSeverity(bundle: EvidenceBundle): {
+function inferLayerSeverityCategory(bundle: EvidenceBundle): {
   layer: SuspectedLayer;
   severity: BugSeverity;
+  category: FindingCategory;
   reasoning: string;
 } {
+  const note = bundle.userNote ?? '';
+  const isRegressionHint = /regresyon|regression|önceki sürüm|eskiden çalış/i.test(note);
+
   const serverErr = bundle.networkErrors.find((e) => e.status >= 500 || e.status === 0);
   if (serverErr) {
     return {
       layer: 'backend',
       severity: 'high',
+      category: isRegressionHint ? 'regression' : bundle.channel === 'api' ? 'api-integration' : 'functional',
       reasoning: `${serverErr.method} ${serverErr.url} isteği HTTP ${serverErr.status} döndü (${serverErr.id}).`,
     };
   }
@@ -34,6 +45,7 @@ function inferLayerAndSeverity(bundle: EvidenceBundle): {
     return {
       layer: 'backend',
       severity: 'medium',
+      category: isRegressionHint ? 'regression' : bundle.channel === 'api' ? 'api-integration' : 'functional',
       reasoning: `${clientErr.method} ${clientErr.url} isteği HTTP ${clientErr.status} döndü (${clientErr.id}).`,
     };
   }
@@ -43,6 +55,7 @@ function inferLayerAndSeverity(bundle: EvidenceBundle): {
     return {
       layer: bundle.channel === 'mobile' ? 'mobile' : 'frontend',
       severity: /fatal|crash|sigabrt/i.test(first.message) ? 'critical' : 'high',
+      category: isRegressionHint ? 'regression' : 'functional',
       reasoning: `İstemci / cihaz logunda hata yakalandı: ${first.message.slice(0, 100)} (${first.id}).`,
     };
   }
@@ -50,20 +63,21 @@ function inferLayerAndSeverity(bundle: EvidenceBundle): {
   return {
     layer: 'unknown',
     severity: 'medium',
+    category: isRegressionHint ? 'regression' : /taşma|görsel|hiza|tasarım|buton/i.test(note) ? 'ui-ux' : 'functional',
     reasoning: 'Ağ veya console hatası bulunmadı; kanıtlar görsel/not bazlı inceleme gerektirir.',
   };
 }
 
 /**
  * Maskelenmiş EvidenceBundle paketinden LLM çağrısı gerektirmeden (deterministik / Mock mod)
- * kanıta dayalı bir BugDraft üretir. LLM kesintilerinde Graceful Degradation yedeğidir.
+ * araç-agnostik bir FindingReport / BugDraft üretir.
  */
 export function buildDraftFromBundle(
   sanitizedBundle: EvidenceBundle,
   report: RedactionReport,
   tone: DraftTone = 'standard',
 ): BugDraft {
-  const { layer, severity, reasoning } = inferLayerAndSeverity(sanitizedBundle);
+  const { layer, severity, category, reasoning } = inferLayerSeverityCategory(sanitizedBundle);
   const firstNet = sanitizedBundle.networkErrors[0];
   const firstCon = sanitizedBundle.consoleErrors[0];
   const evidenceRefs: string[] = [
@@ -78,7 +92,7 @@ export function buildDraftFromBundle(
       ? `[${sanitizedBundle.channel.toUpperCase()}] ${firstCon.message.slice(0, 72)}`
       : sanitizedBundle.userNote?.trim()
         ? `[${sanitizedBundle.channel.toUpperCase()}] ${sanitizedBundle.userNote.trim().slice(0, 72)}`
-        : `[${sanitizedBundle.channel.toUpperCase()}] Keşifsel test sırasında gözlemlenen hata`;
+        : `[${sanitizedBundle.channel.toUpperCase()}] Keşifsel test sırasında gözlemlenen bulgu`;
 
   const rawSteps =
     sanitizedBundle.steps.length > 0
@@ -107,9 +121,7 @@ export function buildDraftFromBundle(
   }
 
   const actualResult =
-    actualParts.length > 0
-      ? actualParts.join(' ')
-      : 'Ekli kanıtlarda beklenmeyen hata gözlemlendi.';
+    actualParts.length > 0 ? actualParts.join(' ') : 'Ekli kanıtlarda beklenmeyen hata gözlemlendi.';
 
   const expectedResult = firstNet
     ? 'İstek başarılı (2xx) dönmeli veya kullanıcıya kontrollü doğrulama mesajı gösterilmelidir.'
@@ -152,6 +164,7 @@ export function buildDraftFromBundle(
 
   const candidate: BugDraft = {
     title: baseTitle,
+    findingCategory: category,
     severity,
     suspectedLayer: layer,
     triageReasoning: reasoning,

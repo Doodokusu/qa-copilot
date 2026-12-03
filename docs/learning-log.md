@@ -66,3 +66,20 @@ Bu dosya, **QA Exploratory Co-Pilot** projesini geliştirirken edindiğimiz tekn
   * **GitHub Models** (GitHub PAT / Copilot ekosistemi), **OpenAI**, **Ollama / LM Studio (%100 yerel offline)** ve **OpenRouter/LiteLLM** (`OpenAiCompatibleProvider`)
   * **Google Gemini API (AI Studio)** (`GeminiApiProvider`)
   * **BYO-Chat ("Kendi AI Sohbetim"):** Kişisel ChatGPT Plus / Claude Pro / Copilot Chat web üyeliklerini ToS riski olmadan kullanabilmek için tek tık maskelenmiş prompt kopyalama + Zod doğrulamalı JSON geri alma akışı.
+
+---
+
+## Giriş 7 — Dilim 5: Araç-Agnostik Bulgu Akışı, Dinamik Kurumsal Jira Motoru & Opsiyonel Hono Gateway
+
+* **Neden Bu Değişiklik Yapıldı?**
+  1. Her QA ekibi Jira kullanmıyor; kullanıcıların kanıt toplayıp maskeledikten sonra araçtan bağımsız biçimde (Markdown / Düz Metin / JSON / `.zip`) süreci bitirebilmesi gerekiyordu.
+  2. Kurumsal Jira kullanan ekiplerde ise projeden projeye (`PAY` vs `MOB`) ve bulgu türünden bulgu türüne (`Fonksiyonel` vs `Regresyon`) zorunlu `customfield_*` alanları ve koşullu kurallar (ör. `Prod` ortamında Incident No zorunluluğu) kökten değişiyor.
+* **Ne Kurduk?**
+  * **Özel Mimari Tasarım (`jira-export-architect`):** Önce uçtan uca kontrat, wire-format kuralları ve SSRF/PAT güvenlik sınırları tasarlandı.
+  * **`packages/core` & `config/team-config.example.json` (v1.1.0):** `jira` bloğu opsiyonel oldu; PAT/sır barındıran config'i reddeden `.superRefine()` kuralı ve `PAY` + `MOB` proje/bulgu türü profilleri eklendi.
+  * **`packages/jira-kit`:** Araç-agnostik `formatStandardMarkdown` / `formatPlainText` / `formatFindingJson`, `createmeta` 9.x→8.x ayrıştırıcısı, koşullu dinamik alan çözücü (`resolveJiraFields` + wire-format serileştirici) ve 3 fazlı idempotent `JiraRestClient`.
+  * **`apps/gateway`:** `Hono` (MIT) tabanlı stateless kurumsal BFF + SSRF IP/origin beyaz listesi + `Dockerfile`.
+  * **`packages/ui` + `apps/web` + `apps/extension`:** Adım 3 artık araç-agnostik **Bulgu Kaydı** ekranı; Jira ise `Jira'ya Aktar →` ile açılan ayrı ve `Ayarlar`'dan tamamen gizlenebilen dinamik bir aktarım ekranı. PAT Web'de yalnızca RAM'de, Eklentide yalnızca `chrome.storage.session`'da tutuluyor.
+* **Canlı Yaşadığımız Mühendislik Dersi:**
+  * **WCAG Landmark Disiplini:** `JiraExportView` içinde `<main>` altına `<footer className="qc-footer">` yerleştirmek yerine `role="region"` kullanarak semantik landmark çakışmasını daha test koşmadan önledik.
+  * **HTTP 400 Alan Hatalarının Korunması:** Gateway'den dönen Jira HTTP 400 yanıtı ham hata yerine yapısal `JiraSubmissionResult.fieldErrors` olarak geçirildiği için kurumsal ScriptRunner / sunucu doğrulama mesajları doğrudan ilgili form alanının altında görünüyor.
