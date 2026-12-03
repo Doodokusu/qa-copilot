@@ -70,10 +70,46 @@ const SENSITIVE_QUERY_KEYS = new Set([
   'sessionid',
 ]);
 
+/** Anahtar adı bu eklerden biriyle BİTİYORSA hassastır (userPassword, csrfToken…; tokenCount, author değil). */
+const SENSITIVE_KEY_SUFFIX = 'password|passwd|secret|api[_-]?key|private[_-]?key|token';
+const SENSITIVE_KEY_SUFFIX_RE = new RegExp(`(?:${SENSITIVE_KEY_SUFFIX})$`, 'i');
+/** Başlık adı '-' ile bölününce bu parçalardan birini içeriyorsa hassastır (x-amz-security-token, x-custom-auth). */
+const SENSITIVE_HEADER_PARTS = new Set([
+  'auth',
+  'authorization',
+  'authentication',
+  'token',
+  'secret',
+  'cookie',
+  'password',
+  'credential',
+  'session',
+  'apikey',
+]);
+
+function isSensitiveHeaderName(name: string): boolean {
+  const lower = name.toLowerCase();
+  if (SENSITIVE_HEADER_KEYS.has(lower) || lower.includes('api-key')) return true;
+  return lower.split('-').some((part) => SENSITIVE_HEADER_PARTS.has(part));
+}
+
+function isSensitiveJsonKey(key: string): boolean {
+  return SENSITIVE_JSON_KEYS.has(key.toLowerCase()) || SENSITIVE_KEY_SUFFIX_RE.test(key);
+}
+
 const PRIVATE_KEY_RE =
   /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z0-9 ]*PRIVATE KEY-----/g;
 const JWT_RE = /\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/g;
 const API_KEY_RE = /\b(?:AKIA[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9]{20,}|sk-[A-Za-z0-9_-]{20,})\b/g;
+/** Opak Bearer/Basic değeri; rakam, =+/ veya küçük→büyük harf geçişi şart ("Bearer authentication" gibi düz kelimeleri korur). */
+const AUTH_SCHEME_RE = /\b([Bb]earer|[Bb]asic)(\s+)(?=[A-Za-z0-9._~+/=-]*(?:\d|[=+/]|[a-z][A-Z]))([A-Za-z0-9._~+/=-]{8,})/g;
+/** password=xyz, userPassword=xyz, access_token=xyz biçimi (tokenizer=fast eşleşmez). */
+const KV_SECRET_RE = new RegExp(`\\b([\\w.-]*(?:${SENSITIVE_KEY_SUFFIX}|pwd))=([^&\\s"',;]+)`, 'gi');
+/** Düz metne gömülü JSON: "password":"x" veya "pin": 1234 */
+const EMBEDDED_JSON_SECRET_RE = new RegExp(
+  `("(?:[\\w.-]*(?:${SENSITIVE_KEY_SUFFIX})|pwd|cvv|cvc|pin|otp|tckn|iban|ssn)"\\s*:\\s*)("(?:[^"\\\\]|\\\\.)*"|\\d+)`,
+  'gi',
+);
 const TR_IBAN_RE = /\bTR\d{2}(?:\s?[0-9A-Za-z]{4}){5}\s?[0-9A-Za-z]{2}\b/gi;
 const CARD_CANDIDATE_RE = /\b(?:\d[\s-]?){13,19}\b/g;
 const TCKN_CANDIDATE_RE = /\b[1-9]\d{10}\b/g;
@@ -182,6 +218,23 @@ function redactTextInternal(
     vault.redact(m, 'API_KEY', 'API_KEY', location, 'API Key Prefix'),
   );
 
+  // 3b. Opak Bearer/Basic token (JWT/API key zaten yer tutucuya döndüyse eşleşmez)
+  out = out.replace(AUTH_SCHEME_RE, (_m, scheme: string, ws: string, tok: string) =>
+    `${scheme}${ws}${vault.redact(tok, 'HEADER_SECRET', 'HEADER_SECRET', location, `${scheme} token`)}`,
+  );
+
+  // 3c. key=value ve gömülü JSON sırları
+  out = out.replace(KV_SECRET_RE, (m, key: string, val: string) =>
+    val.startsWith('[REDACTED:')
+      ? m
+      : `${key}=${vault.redact(val, 'JSON_SECRET', 'JSON_SECRET', location, `Anahtar=değer (${key})`)}`,
+  );
+  out = out.replace(EMBEDDED_JSON_SECRET_RE, (m, head: string, val: string) => {
+    if (val === '""' || val.includes('[REDACTED:')) return m;
+    const raw = val.startsWith('"') ? val.slice(1, -1) : val;
+    return `${head}"${vault.redact(raw, 'JSON_SECRET', 'JSON_SECRET', location, 'Gömülü JSON anahtarı')}"`;
+  });
+
   // 4. Türkiye IBAN (Mod-97 checksum doğrulamalı)
   if (options.enableBuiltinIban !== false) {
     out = out.replace(TR_IBAN_RE, (m) =>
@@ -246,7 +299,7 @@ function redactHeadersInternal(
 ): Record<string, string> {
   const sanitized: Record<string, string> = {};
   for (const [key, val] of Object.entries(headers)) {
-    if (SENSITIVE_HEADER_KEYS.has(key.toLowerCase())) {
+    if (isSensitiveHeaderName(key)) {
       sanitized[key] = vault.redact(
         val,
         'HEADER_SECRET',
@@ -277,7 +330,7 @@ function redactValueInternal(
     const out: Record<string, unknown> = {};
     for (const [key, val] of Object.entries(value as Record<string, unknown>)) {
       const nextLoc = `${location}.${key}`;
-      if (SENSITIVE_JSON_KEYS.has(key.toLowerCase()) && val !== null && val !== undefined) {
+      if (isSensitiveJsonKey(key) && (typeof val === 'string' || typeof val === 'number')) {
         out[key] = vault.redact(
           String(val),
           'JSON_SECRET',

@@ -26,3 +26,6 @@ test-results/
 .DS_Store
 Thumbs.db
 *.log
+
+# Obsidian vault ayarları (kişisel)
+.obsidian/
