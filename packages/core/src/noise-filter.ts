@@ -30,13 +30,19 @@ export const DEFAULT_IGNORED_EXTENSIONS = [
   '.map',
 ];
 
-function hasGraphQlErrors(body?: string): boolean {
+/**
+ * GraphQL yanıtında errors[] var mı? Tek nesne ({errors:[...]}) ve batch (dizi) yanıtları desteklenir;
+ * 200 OK içindeki GraphQL hataları gürültü sayılmaz.
+ */
+export function hasGraphQlErrors(body?: string): boolean {
   if (!body) return false;
   const trimmed = body.trim();
-  if (!trimmed.startsWith('{')) return false;
+  if (!trimmed.startsWith('{') && !trimmed.startsWith('[')) return false;
   try {
-    const parsed = JSON.parse(trimmed) as { errors?: unknown };
-    return Array.isArray(parsed.errors) && parsed.errors.length > 0;
+    const parsed: unknown = JSON.parse(trimmed);
+    const hasErrors = (v: unknown): boolean =>
+      typeof v === 'object' && v !== null && Array.isArray((v as { errors?: unknown }).errors) && (v as { errors: unknown[] }).errors.length > 0;
+    return Array.isArray(parsed) ? parsed.some(hasErrors) : hasErrors(parsed);
   } catch {
     return false;
   }

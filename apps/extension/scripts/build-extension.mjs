@@ -88,3 +88,16 @@ await build({
 });
 
 console.log('✅ Chrome/Edge MV3 eklenti paketi hazır:', outDir);
+
+// 5. Bekçi: content.js ve page-interceptor.js her sekmeye enjekte edilir; yanlışlıkla zod gibi
+//    büyük bağımlılıklar içeri girerse (ör. @qa-copilot/core import'u) build başarısız olur.
+import fs from 'node:fs';
+const INJECTED_SIZE_LIMIT_BYTES = 30_000;
+for (const file of ['content.js', 'page-interceptor.js']) {
+  const size = fs.statSync(path.join(outDir, file)).size;
+  if (size > INJECTED_SIZE_LIMIT_BYTES) {
+    throw new Error(
+      `${file} ${size} bayt (> ${INJECTED_SIZE_LIMIT_BYTES}). Sayfaya enjekte edilen betiklere büyük bağımlılık girmiş olabilir.`,
+    );
+  }
+}

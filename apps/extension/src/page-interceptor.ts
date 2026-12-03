@@ -8,6 +8,16 @@
  * - Başarılı 200 OK ve statik isteklerin body'si asla okunmaz (yalnızca gürültü sayacı artar).
  */
 
+import {
+  absoluteUrl,
+  isAbortError,
+  readXhrBody,
+  responseHasGraphQlErrors,
+  serializeRequestBody,
+  shouldInspectForGraphQl,
+  stackFromArgs,
+} from './interceptor-utils.js';
+
 (() => {
   const win = window as unknown as Record<string, unknown>;
   if (win.__qaCopilotPageInstalled) return;
@@ -42,17 +52,6 @@
     return Object.keys(out).length > 0 ? out : undefined;
   }
 
-  function hasGraphQlErrorText(text: string): boolean {
-    const trimmed = text.trim();
-    if (!trimmed.startsWith('{') || !trimmed.includes('"errors"')) return false;
-    try {
-      const parsed = JSON.parse(trimmed) as { errors?: unknown };
-      return Array.isArray(parsed.errors) && parsed.errors.length > 0;
-    } catch {
-      return false;
-    }
-  }
-
   function formatArgs(args: unknown[]): string {
     return args
       .map((a) => {
@@ -77,6 +76,7 @@
       level: 'error',
       message: formatArgs(args) || 'console.error',
       source: window.location.pathname,
+      stack: stackFromArgs(args, 2000),
     });
     origConsoleError(...args);
   };
@@ -108,15 +108,13 @@
   const origFetch = window.fetch.bind(window);
   window.fetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     const started = performance.now();
-    const url =
-      typeof input === 'string'
-        ? input
-        : input instanceof URL
-          ? input.toString()
-          : input.url;
+    const url = absoluteUrl(
+      typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url,
+      window.location.href,
+    );
     const method = (init?.method ?? (input instanceof Request ? input.method : 'GET')).toUpperCase();
     const requestHeaders = sanitizeHeaders(init?.headers ?? (input instanceof Request ? input.headers : undefined));
-    const requestBody = typeof init?.body === 'string' ? init.body.slice(0, MAX_BODY_CHARS) : undefined;
+    const requestBody = serializeRequestBody(init?.body, MAX_BODY_CHARS);
 
     try {
       const response = await origFetch(input, init);
@@ -126,11 +124,11 @@
       let responseBody: string | undefined;
 
       const contentType = response.headers.get('content-type') ?? '';
-      if (isError || (contentType.includes('application/json') && url.toLowerCase().includes('graphql'))) {
+      if (isError || shouldInspectForGraphQl(method, url, contentType)) {
         try {
           const cloned = response.clone();
           const text = (await cloned.text()).slice(0, MAX_BODY_CHARS);
-          if (!isError && hasGraphQlErrorText(text)) {
+          if (!isError && responseHasGraphQlErrors(text)) {
             isError = true;
           }
           if (isError) responseBody = text;
@@ -157,6 +155,8 @@
 
       return response;
     } catch (err) {
+      // İptal edilen istek (AbortController, SPA rota değişimi, typeahead) hata değildir
+      if (isAbortError(err)) throw err;
       const durationMs = Math.round(performance.now() - started);
       postToContent('NETWORK_ERROR', {
         id: `net-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
@@ -186,7 +186,7 @@
   ) {
     (this as unknown as Record<string, unknown>).__qcMeta = {
       method: method.toUpperCase(),
-      url: String(url),
+      url: absoluteUrl(String(url), window.location.href),
     };
     return origOpen.call(this, method, url, async ?? true, username, password);
   };
@@ -197,24 +197,32 @@
       | undefined;
     const started = performance.now();
 
+    let aborted = false;
+    this.addEventListener('abort', () => {
+      aborted = true; // kullanıcı/uygulama iptali hata değildir
+    });
+
     this.addEventListener('loadend', () => {
-      if (!meta) return;
-      const durationMs = Math.round(performance.now() - started);
-      if (this.status === 0 || this.status >= 400) {
-        const resText =
-          typeof this.responseText === 'string' ? this.responseText.slice(0, MAX_BODY_CHARS) : undefined;
-        postToContent('NETWORK_ERROR', {
-          id: `xhr-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-          timestamp: nowTime(),
-          method: meta.method,
-          url: meta.url,
-          status: this.status,
-          durationMs,
-          requestBody: typeof body === 'string' ? body.slice(0, MAX_BODY_CHARS) : undefined,
-          responseBody: resText,
-        });
-      } else {
-        postToContent('NOISE_FILTERED', 1);
+      // Dinleyici içindeki istisna window 'error' olayına sızıp sahte console hatası üretmesin
+      try {
+        if (!meta || aborted) return;
+        const durationMs = Math.round(performance.now() - started);
+        if (this.status === 0 || this.status >= 400) {
+          postToContent('NETWORK_ERROR', {
+            id: `xhr-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            timestamp: nowTime(),
+            method: meta.method,
+            url: meta.url,
+            status: this.status,
+            durationMs,
+            requestBody: serializeRequestBody(body, MAX_BODY_CHARS),
+            responseBody: readXhrBody(this, MAX_BODY_CHARS),
+          });
+        } else {
+          postToContent('NOISE_FILTERED', 1);
+        }
+      } catch {
+        // yakalama hatası sayfayı etkilemez
       }
     });
 

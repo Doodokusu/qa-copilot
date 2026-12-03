@@ -15,5 +15,6 @@
   },
   "dependencies": {
     "zod": "^3.24.2"
-  }
+  },
+  "sideEffects": false
 }
