@@ -16,6 +16,7 @@ import type {
 } from '@qa-copilot/core';
 import type { RedactionReport } from '@qa-copilot/redaction';
 import {
+  JiraIssueTypeNotFoundError,
   buildJiraSubmissionPayload,
   createEvidenceZip,
   stripImageMetadataFromDataUrl,
@@ -136,8 +137,14 @@ export function JiraExportView({
     bridge.jira?.hasSessionPat().then(setHasPat).catch(() => setHasPat(false));
   }, [bridge]);
 
+  const missingCloudEmail = prefs.jiraTarget === 'cloud' && !prefs.jiraEmail.trim();
+
   async function refreshCreateMeta() {
     if (!bridge.jira || !hasPat || !conn.baseUrl) return;
+    if (missingCloudEmail) {
+      setMetaNotice('Jira Cloud bağlantısı için Ayarlar bölümünden e-posta adresini gir.');
+      return;
+    }
     setLoadingMeta(true);
     setMetaNotice(null);
     try {
@@ -148,8 +155,14 @@ export function JiraExportView({
       );
       setCreateMeta(snap);
       onNotify(`${selectedProject.projectKey} canlı alan şeması güncellendi`);
-    } catch {
-      setMetaNotice('Canlı alan listesi alınamadı; ekip profili kullanılıyor.');
+    } catch (err) {
+      if (err instanceof JiraIssueTypeNotFoundError) {
+        setMetaNotice(err.message);
+      } else if (err instanceof Error && err.message.includes('kayıt tipi bulunamadı')) {
+        setMetaNotice(err.message);
+      } else {
+        setMetaNotice('Canlı alan listesi alınamadı; ekip profili kullanılıyor.');
+      }
     } finally {
       setLoadingMeta(false);
     }
@@ -210,6 +223,12 @@ export function JiraExportView({
 
   async function handleSubmitToJira() {
     if (!bridge.jira) return;
+    if (missingCloudEmail) {
+      const msg = 'Jira Cloud bağlantısı için Ayarlar bölümünden e-posta adresi girilmelidir.';
+      setSubmitError(msg);
+      onNotify(msg);
+      return;
+    }
 
     const errors = validateResolvedFields(resolved, linkValues);
     if (errors.length > 0) {
@@ -370,6 +389,8 @@ export function JiraExportView({
   }
 
   const filledRequiredCount = resolved.visibleRequiredFields.filter((f) => {
+    if (f.hasDefaultValue) return true;
+    if (f.type === 'unsupported') return false;
     const v = resolved.values[f.id];
     if (v === undefined) return false;
     if (typeof v === 'string') return v.trim().length > 0;
@@ -431,6 +452,16 @@ export function JiraExportView({
           {result.errorMessage && (
             <div className="qc-field-error" role="alert">
               {result.errorMessage}
+            </div>
+          )}
+
+          {result.warnings && result.warnings.length > 0 && (
+            <div className="qc-detail-panel" role="status" style={{ marginTop: 0 }}>
+              {result.warnings.map((w, idx) => (
+                <div className="qc-row-meta" key={idx}>
+                  {w}
+                </div>
+              ))}
             </div>
           )}
 
@@ -771,7 +802,11 @@ export function JiraExportView({
               <>
                 <button type="button" className="qc-btn" onClick={handleCopyJiraMarkup}>
                   {copiedJira ? <Check size={14} /> : <Copy size={14} />}{' '}
-                  {copiedJira ? 'Kopyalandı' : 'Wiki Kopyala'}
+                  {copiedJira
+                    ? 'Kopyalandı'
+                    : prefs.jiraTarget === 'cloud'
+                      ? 'Markdown Kopyala'
+                      : 'Wiki Kopyala'}
                 </button>
                 <button
                   type="button"

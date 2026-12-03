@@ -95,6 +95,12 @@ export function SettingsView({
   async function handleTestJira() {
     if (!bridge.jira) return;
     setSettingsError(null);
+    if (prefs.jiraTarget === 'cloud' && !prefs.jiraEmail.trim()) {
+      const msg = 'Jira Cloud bağlantısı için e-posta adresi zorunludur.';
+      setSettingsError(msg);
+      onNotify(msg);
+      return;
+    }
     setTestingConn(true);
     try {
       const user = await bridge.jira.testConnection({
@@ -244,8 +250,6 @@ export function SettingsView({
             <optgroup label="Kurumsal Bulutlar">
               <option value="azure-openai">{PROVIDER_PRESETS['azure-openai'].label}</option>
               <option value="azure-claude">{PROVIDER_PRESETS['azure-claude'].label}</option>
-              <option value="vertex-ai">{PROVIDER_PRESETS['vertex-ai'].label}</option>
-              <option value="aws-bedrock">{PROVIDER_PRESETS['aws-bedrock'].label}</option>
             </optgroup>
             <optgroup label="GitHub, Kişisel API &amp; Yerel LLM">
               <option value="github-models">{PROVIDER_PRESETS['github-models'].label}</option>
@@ -256,6 +260,11 @@ export function SettingsView({
               <option value="openai-compatible">{PROVIDER_PRESETS['openai-compatible'].label}</option>
             </optgroup>
           </select>
+          {(prefs.llmProvider === 'vertex-ai' || prefs.llmProvider === 'aws-bedrock') && (
+            <div className="qc-mask-warn" role="status" style={{ marginTop: 6 }}>
+              Bu sağlayıcı doğrudan tarayıcıdan çalıştırılamaz; lütfen yukarıdan desteklenen bir profil seç.
+            </div>
+          )}
           <div className="qc-row-meta" style={{ marginTop: 6 }}>
             {PROVIDER_PRESETS[prefs.llmProvider].hint}
           </div>
@@ -317,7 +326,7 @@ export function SettingsView({
                 }}
               >
                 <option value="data-center">Jira Data Center (PAT + Wiki)</option>
-                <option value="cloud">Jira Cloud (Markdown)</option>
+                <option value="cloud">Jira Cloud (E-posta + API Token)</option>
               </select>
             </div>
 
@@ -353,9 +362,15 @@ export function SettingsView({
               <div>
                 <label className="qc-label" htmlFor="pref-jira-email">
                   Jira Cloud E-posta
+                  <span className="qc-req-mark" aria-hidden="true">
+                    {' '}
+                    *
+                  </span>
                 </label>
                 <input
                   id="pref-jira-email"
+                  type="email"
+                  aria-required="true"
                   className="qc-input"
                   placeholder="ad.soyad@kurum.com"
                   value={prefs.jiraEmail}

@@ -1,10 +1,12 @@
 import type { BugDraft } from '@qa-copilot/jira-kit';
-import { SessionReportSchema, buildSessionSummaryPrompt, type SessionReport } from '@qa-copilot/prompts';
-import { extractBase64FromDataUrl, parseAndValidateBugDraftJson } from '../json-guard.js';
+import { buildSessionSummaryPrompt, type SessionReport } from '@qa-copilot/prompts';
+import { assertNotTruncated, fetchWithResilience } from '../http-utils.js';
+import { extractBase64FromDataUrl, parseJsonBugDraft, parseJsonSessionReport } from '../json-guard.js';
 import type {
   FetchLike,
   GenerateBugDraftRequest,
   LlmProvider,
+  LlmRequestControlOptions,
   ProviderHealth,
   SummarizeSessionRequest,
 } from '../types.js';
@@ -16,6 +18,14 @@ export interface VertexAiConfig {
   accessToken?: string; // Gateway (ADC/Workload Identity) tarafından sağlanır
   gatewayUrl?: string; // Mod 2 BFF proxy adresi (varsa doğrudan bunu çağırır)
   fetchImpl?: FetchLike;
+  timeoutMs?: number | undefined;
+  maxRetries?: number | undefined;
+  retryBaseDelayMs?: number | undefined;
+}
+
+interface VertexCandidate {
+  finishReason?: string | null;
+  content?: { parts?: Array<{ text?: string }> };
 }
 
 /**
@@ -40,6 +50,16 @@ export class VertexAiProvider implements LlmProvider {
     return `https://${this.cfg.location}-aiplatform.googleapis.com/v1/projects/${encodeURIComponent(this.cfg.projectId)}/locations/${encodeURIComponent(this.cfg.location)}/publishers/google/models/${encodeURIComponent(this.cfg.model)}:generateContent`;
   }
 
+  private resilienceOptions(req: LlmRequestControlOptions) {
+    return {
+      fetchImpl: this.cfg.fetchImpl,
+      signal: req.signal,
+      timeoutMs: req.timeoutMs ?? this.cfg.timeoutMs,
+      maxRetries: req.maxRetries ?? this.cfg.maxRetries,
+      retryBaseDelayMs: req.retryBaseDelayMs ?? this.cfg.retryBaseDelayMs,
+    };
+  }
+
   async generateBugDraft(req: GenerateBugDraftRequest): Promise<BugDraft> {
     const parts: Array<Record<string, unknown>> = [{ text: req.prompt.userPrompt }];
     for (const dataUrl of req.prompt.screenshotDataUrls) {
@@ -52,26 +72,30 @@ export class VertexAiProvider implements LlmProvider {
     const headers: Record<string, string> = { 'Content-Type': 'application/json' };
     if (this.cfg.accessToken) headers['Authorization'] = `Bearer ${this.cfg.accessToken}`;
 
-    const res = await this.cfg.fetchImpl(this.url, {
-      method: 'POST',
-      headers,
-      body: JSON.stringify({
-        systemInstruction: { parts: [{ text: req.prompt.systemPrompt }] },
-        contents: [{ role: 'user', parts }],
-        generationConfig: {
-          temperature: 0.1,
-          responseMimeType: 'application/json',
-        },
-      }),
-    });
+    const res = await fetchWithResilience(
+      this.url,
+      {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: req.prompt.systemPrompt }] },
+          contents: [{ role: 'user', parts }],
+          generationConfig: {
+            temperature: 0.1,
+            responseMimeType: 'application/json',
+          },
+        }),
+      },
+      this.resilienceOptions(req),
+    );
 
     if (!res.ok) throw new Error(`Vertex AI HTTP ${res.status}`);
-    const data = (await res.json()) as {
-      candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
-    };
-    const text = data.candidates?.[0]?.content?.parts?.[0]?.text;
+    const data = (await res.json()) as { candidates?: VertexCandidate[] };
+    const candidate = data.candidates?.[0];
+    assertNotTruncated(candidate?.finishReason, ['MAX_TOKENS'], this.id);
+    const text = candidate?.content?.parts?.[0]?.text;
     if (!text) throw new Error('Vertex AI boş yanıt döndürdü.');
-    return parseAndValidateBugDraftJson(text);
+    return parseJsonBugDraft(text);
   }
 
   async summarizeSession(req: SummarizeSessionRequest): Promise<SessionReport> {
@@ -79,21 +103,26 @@ export class VertexAiProvider implements LlmProvider {
     const headers: Record<string, string> = { 'Content-Type': 'application/json' };
     if (this.cfg.accessToken) headers['Authorization'] = `Bearer ${this.cfg.accessToken}`;
 
-    const res = await this.cfg.fetchImpl(this.url, {
-      method: 'POST',
-      headers,
-      body: JSON.stringify({
-        systemInstruction: { parts: [{ text: built.systemPrompt }] },
-        contents: [{ role: 'user', parts: [{ text: built.userPrompt }] }],
-        generationConfig: { temperature: 0.1, responseMimeType: 'application/json' },
-      }),
-    });
+    const res = await fetchWithResilience(
+      this.url,
+      {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: built.systemPrompt }] },
+          contents: [{ role: 'user', parts: [{ text: built.userPrompt }] }],
+          generationConfig: { temperature: 0.1, responseMimeType: 'application/json' },
+        }),
+      },
+      this.resilienceOptions(req),
+    );
     if (!res.ok) throw new Error(`Vertex AI HTTP ${res.status}`);
-    const data = (await res.json()) as {
-      candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
-    };
-    const text = data.candidates?.[0]?.content?.parts?.[0]?.text ?? '';
-    return SessionReportSchema.parse(JSON.parse(text));
+    const data = (await res.json()) as { candidates?: VertexCandidate[] };
+    const candidate = data.candidates?.[0];
+    assertNotTruncated(candidate?.finishReason, ['MAX_TOKENS'], this.id);
+    const text = candidate?.content?.parts?.[0]?.text;
+    if (!text) throw new Error('Vertex AI boş yanıt döndürdü.');
+    return parseJsonSessionReport(text);
   }
 
   async healthCheck(): Promise<ProviderHealth> {

@@ -58,4 +58,58 @@ describe('Gateway — aktarımda belirsiz sonuç ve beklenmeyen hata', () => {
     expect(res.status).toBe(502);
     expect((await res.json()) as { status: string }).toMatchObject({ status: 'unknown' });
   });
+
+  it('Jira Cloud isteğinde e-posta yoksa 502 unknown yerine açık 400 döner', async () => {
+    const fetchMock = vi.fn<JiraFetchLike>(async () => new Response('{}', { status: 200 }));
+    const app = createGatewayApp({ allowedJiraOrigins: ['https://example.atlassian.net'], fetchImpl: fetchMock });
+    const res = await app.request('/api/v1/jira/issues', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Jira-Pat': 'sample-pat' },
+      body: JSON.stringify({
+        baseUrl: 'https://example.atlassian.net',
+        target: 'cloud',
+        payload: { ...payload, target: 'cloud' },
+      }),
+    });
+    expect(res.status).toBe(400);
+    expect((await res.json()) as { error: string }).toMatchObject({
+      error: expect.stringContaining('e-posta'),
+    });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('createmeta: istenen kayıt tipi yoksa 422 ile availableIssueTypes listesini döner', async () => {
+    const fetchMock = vi.fn<JiraFetchLike>(async () =>
+      new Response(
+        JSON.stringify({
+          startAt: 0,
+          maxResults: 50,
+          total: 2,
+          isLast: true,
+          values: [
+            { id: '1', name: 'Task' },
+            { id: '2', name: 'Story' },
+          ],
+        }),
+        { status: 200 },
+      ),
+    );
+    const app = createGatewayApp({ allowedJiraOrigins: ['https://example.atlassian.net'], fetchImpl: fetchMock });
+    const res = await app.request('/api/v1/jira/createmeta', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Jira-Pat': 'sample-pat' },
+      body: JSON.stringify({
+        baseUrl: 'https://example.atlassian.net',
+        target: 'cloud',
+        email: 'qa@example.test',
+        projectKey: 'PAY',
+        issueTypeName: 'Bug',
+      }),
+    });
+    expect(res.status).toBe(422);
+    expect((await res.json()) as { availableIssueTypes: string[]; error: string }).toMatchObject({
+      availableIssueTypes: ['Task', 'Story'],
+      error: expect.stringContaining('kayıt tipi bulunamadı'),
+    });
+  });
 });

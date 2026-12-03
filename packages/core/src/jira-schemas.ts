@@ -45,6 +45,7 @@ export const JiraFieldTypeSchema = z.enum([
   'user',
   'sprint',
   'epic-link',
+  'unsupported',
 ]);
 export type JiraFieldType = z.infer<typeof JiraFieldTypeSchema>;
 
@@ -96,6 +97,7 @@ export const JiraFieldDefinitionSchema = z.object({
   label: z.string().min(1),
   type: JiraFieldTypeSchema,
   required: z.boolean().default(false),
+  hasDefaultValue: z.boolean().optional(),
   visibility: z.enum(['always', 'optional', 'hidden']).default('optional'),
   helpText: z.string().max(140).optional(),
   placeholder: z.string().max(80).optional(),

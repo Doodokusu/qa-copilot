@@ -9,7 +9,7 @@ import type {
   JiraProjectProfile,
   JiraTarget,
 } from '@qa-copilot/core';
-import { formatJiraCloudMarkdown, formatJiraWikiMarkup, normalizeSummary } from './formatters.js';
+import { formatJiraCloudAdf, formatJiraWikiMarkup, normalizeSummary } from './formatters.js';
 import {
   JiraSubmissionPayloadSchema,
   type FindingReport,
@@ -174,6 +174,11 @@ export function resolveJiraFields(input: ResolveJiraFieldsInput): ResolvedJiraFo
         order: cfg.order,
         source: 'merged',
         createmetaRequired: existing.createmetaRequired,
+        ...(existing.hasDefaultValue !== undefined
+          ? { hasDefaultValue: existing.hasDefaultValue }
+          : cfg.hasDefaultValue !== undefined
+            ? { hasDefaultValue: cfg.hasDefaultValue }
+            : {}),
         ...(existing.options && existing.options.length > 0
           ? { options: existing.options }
           : cfg.options
@@ -360,8 +365,21 @@ export function validateResolvedFields(
   const errors: FieldValidationError[] = [];
 
   for (const field of resolved.visibleRequiredFields) {
+    if (field.type === 'unsupported') {
+      if (!field.hasDefaultValue) {
+        const schemaHint = field.jiraSchema?.custom ?? field.jiraSchema?.type ?? 'bilinmeyen tip';
+        errors.push({
+          fieldId: field.id,
+          label: field.label,
+          message: `"${field.label}" alanı (${schemaHint}) bu sürümde desteklenmiyor; kaydı doğrudan Jira arayüzünden tamamlayın.`,
+        });
+      }
+      continue;
+    }
+
     const val = resolved.values[field.id];
     if (isEmptyFieldValue(val)) {
+      if (field.hasDefaultValue) continue;
       const reasonMsg =
         field.requiredReason === 'conditional'
           ? 'Seçili koşula göre zorunludur.'
@@ -501,6 +519,9 @@ export function serializeJiraFieldValue(
       const u = String(rawValue).trim();
       return target === 'cloud' ? { accountId: u } : { name: u };
     }
+
+    case 'unsupported':
+      return undefined;
   }
 }
 
@@ -522,9 +543,9 @@ export function buildJiraSubmissionPayload(input: BuildSubmissionPayloadInput): 
     issuetype: { name: input.resolved.issueTypeName },
     summary: normalizeSummary(input.draft.title),
     description:
-      input.target === 'data-center'
-        ? formatJiraWikiMarkup(input.draft)
-        : formatJiraCloudMarkdown(input.draft),
+      input.target === 'cloud'
+        ? formatJiraCloudAdf(input.draft)
+        : formatJiraWikiMarkup(input.draft),
   };
 
   for (const field of input.resolved.allFields) {

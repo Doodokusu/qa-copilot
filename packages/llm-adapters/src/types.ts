@@ -149,7 +149,14 @@ export const PROVIDER_PRESETS: Record<LlmProviderId, ProviderPreset> = {
   },
 };
 
-export interface GenerateBugDraftRequest {
+export interface LlmRequestControlOptions {
+  signal?: AbortSignal | undefined;
+  timeoutMs?: number | undefined;
+  maxRetries?: number | undefined;
+  retryBaseDelayMs?: number | undefined;
+}
+
+export interface GenerateBugDraftRequest extends LlmRequestControlOptions {
   sanitizedBundle: EvidenceBundle;
   redactionReport: RedactionReport;
   prompt: BuiltPrompt;
@@ -171,7 +178,7 @@ export interface BugDraftGenerationResult {
  * ResilientLlmClient.summarizeSessionFromRaw içinde yerelde maskelendiğini belgeler;
  * sağlayıcılar ham veriyle doğrudan çağrılmamalıdır.
  */
-export interface SummarizeSessionRequest {
+export interface SummarizeSessionRequest extends LlmRequestControlOptions {
   readonly sanitized: true;
   charterTitle: string;
   bundles: EvidenceBundle[];

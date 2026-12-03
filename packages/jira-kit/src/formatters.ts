@@ -1,5 +1,5 @@
 import { FINDING_CATEGORY_LABELS } from '@qa-copilot/core';
-import type { BugDraft } from './schemas.js';
+import type { BugDraft, FindingReport } from './schemas.js';
 
 const SEVERITY_LABEL_TR: Record<BugDraft['severity'], string> = {
   critical: 'Kritik (S1)',
@@ -221,7 +221,180 @@ export function formatJiraWikiMarkup(draft: BugDraft): string {
   return lines.join('\n');
 }
 
-/** Jira Cloud Markdown (standart Markdown ile birebir uyumlu) */
+/** Jira Cloud Markdown (standart Markdown ile birebir uyumlu — pano/kopyalama için) */
 export function formatJiraCloudMarkdown(draft: BugDraft): string {
   return formatStandardMarkdown(draft);
+}
+
+/** Atlassian Document Format (ADF v1) düğüm sözleşmeleri (Jira Cloud REST API v3) */
+export interface AdfMark {
+  type: 'strong' | 'em' | 'code';
+}
+
+export interface AdfTextNode {
+  type: 'text';
+  text: string;
+  marks?: AdfMark[];
+}
+
+export interface AdfParagraphNode {
+  type: 'paragraph';
+  content: AdfTextNode[];
+}
+
+export interface AdfHeadingNode {
+  type: 'heading';
+  attrs: { level: 1 | 2 | 3 | 4 | 5 | 6 };
+  content: AdfTextNode[];
+}
+
+export interface AdfListItemNode {
+  type: 'listItem';
+  content: AdfParagraphNode[];
+}
+
+export interface AdfBulletListNode {
+  type: 'bulletList';
+  content: AdfListItemNode[];
+}
+
+export interface AdfOrderedListNode {
+  type: 'orderedList';
+  content: AdfListItemNode[];
+}
+
+export interface AdfCodeBlockNode {
+  type: 'codeBlock';
+  attrs?: { language?: string };
+  content: AdfTextNode[];
+}
+
+export type AdfBlockNode =
+  | AdfHeadingNode
+  | AdfParagraphNode
+  | AdfBulletListNode
+  | AdfOrderedListNode
+  | AdfCodeBlockNode;
+
+export type AdfNode = AdfBlockNode | AdfListItemNode | AdfTextNode;
+
+export interface AdfDocument {
+  version: 1;
+  type: 'doc';
+  content: AdfBlockNode[];
+}
+
+function adfHeading(level: 1 | 2 | 3 | 4 | 5 | 6, text: string): AdfHeadingNode {
+  return {
+    type: 'heading',
+    attrs: { level },
+    content: [{ type: 'text', text }],
+  };
+}
+
+function adfLabeledParagraph(label: string, value: string): AdfParagraphNode | null {
+  const clean = value.trim();
+  if (!clean) return null;
+  return {
+    type: 'paragraph',
+    content: [
+      { type: 'text', text: `${label}: `, marks: [{ type: 'strong' }] },
+      { type: 'text', text: clean },
+    ],
+  };
+}
+
+function adfListItems(items: string[]): AdfListItemNode[] {
+  const out: AdfListItemNode[] = [];
+  for (const raw of items) {
+    const clean = raw.trim();
+    if (!clean) continue;
+    out.push({
+      type: 'listItem',
+      content: [{ type: 'paragraph', content: [{ type: 'text', text: clean }] }],
+    });
+  }
+  return out;
+}
+
+/**
+ * Yapısal FindingReport nesnesini deterministik olarak Jira Cloud REST API v3
+ * Atlassian Document Format (ADF v1) belgesine dönüştürür.
+ *
+ * Güvenlik ve şema garantileri:
+ * - Tüm kullanıcı/kanıt metinleri düz `text` düğümüdür (Wiki/Markdown/HTML olarak işlenmez).
+ * - Jira Cloud ADF doğrulayıcısının reddettiği boş `text: ""` düğümleri veya boş listeler üretilmez.
+ */
+export function formatJiraCloudAdf(draft: FindingReport): AdfDocument {
+  const content: AdfBlockNode[] = [];
+
+  const titleText = flattenLines(draft.title) || 'Bulgu Raporu';
+  content.push(adfHeading(2, titleText));
+
+  const metadataEntries: Array<[string, string]> = [
+    ['Bulgu Türü', FINDING_CATEGORY_LABELS[draft.findingCategory]],
+    ['Ortam', flattenLines(draft.environmentSummary)],
+    ['Önem Derecesi', SEVERITY_LABEL_TR[draft.severity]],
+    ['Şüpheli Katman', LAYER_LABEL_TR[draft.suspectedLayer]],
+    ['Gizlilik', `Yerel PII maskeleme uygulandı (${draft.redactionsApplied} öğe temizlendi)`],
+  ];
+  const metadataItems: AdfListItemNode[] = [];
+  for (const [label, value] of metadataEntries) {
+    const para = adfLabeledParagraph(label, value);
+    if (para) metadataItems.push({ type: 'listItem', content: [para] });
+  }
+  if (metadataItems.length > 0) {
+    content.push({ type: 'bulletList', content: metadataItems });
+  }
+
+  const preconditionItems = adfListItems(draft.preconditions);
+  if (preconditionItems.length > 0) {
+    content.push(adfHeading(3, 'Ön Koşullar'));
+    content.push({ type: 'bulletList', content: preconditionItems });
+  }
+
+  const stepItems = adfListItems(draft.stepsToReproduce);
+  if (stepItems.length > 0) {
+    content.push(adfHeading(3, 'Yeniden Üretme Adımları'));
+    content.push({ type: 'orderedList', content: stepItems });
+  }
+
+  const expectedPara = adfLabeledParagraph('Beklenen', draft.expectedResult);
+  const actualPara = adfLabeledParagraph('Gerçekleşen', draft.actualResult);
+  if (expectedPara || actualPara) {
+    content.push(adfHeading(3, 'Beklenen ve Gerçekleşen Sonuç'));
+    if (expectedPara) content.push(expectedPara);
+    if (actualPara) content.push(actualPara);
+  }
+
+  const triageDetail = draft.triageReasoning.trim();
+  const triageText = triageDetail
+    ? `${LAYER_LABEL_TR[draft.suspectedLayer]} — ${triageDetail}`
+    : LAYER_LABEL_TR[draft.suspectedLayer];
+  content.push(adfHeading(3, 'Triyaj Analizi'));
+  content.push({
+    type: 'paragraph',
+    content: [{ type: 'text', text: triageText }],
+  });
+
+  const missingItems = adfListItems(draft.missingInformation);
+  if (missingItems.length > 0) {
+    content.push(adfHeading(3, 'Eksik Bilgiler'));
+    content.push({ type: 'bulletList', content: missingItems });
+  }
+
+  if (draft.technicalEvidenceJson && draft.technicalEvidenceJson.trim().length > 0) {
+    content.push(adfHeading(3, 'Maskelenmiş Teknik Kanıt Özeti'));
+    content.push({
+      type: 'codeBlock',
+      attrs: { language: 'json' },
+      content: [{ type: 'text', text: draft.technicalEvidenceJson }],
+    });
+  }
+
+  return {
+    version: 1,
+    type: 'doc',
+    content,
+  };
 }

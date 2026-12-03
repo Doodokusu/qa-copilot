@@ -1,10 +1,12 @@
 import type { BugDraft } from '@qa-copilot/jira-kit';
-import { SessionReportSchema, buildSessionSummaryPrompt, type SessionReport } from '@qa-copilot/prompts';
-import { extractBase64FromDataUrl, parseAndValidateBugDraftJson } from '../json-guard.js';
+import { buildSessionSummaryPrompt, type SessionReport } from '@qa-copilot/prompts';
+import { assertNotTruncated, fetchWithResilience } from '../http-utils.js';
+import { extractBase64FromDataUrl, parseJsonBugDraft, parseJsonSessionReport } from '../json-guard.js';
 import type {
   FetchLike,
   GenerateBugDraftRequest,
   LlmProvider,
+  LlmRequestControlOptions,
   ProviderHealth,
   SummarizeSessionRequest,
 } from '../types.js';
@@ -17,6 +19,14 @@ export interface AnthropicMessagesConfig {
   anthropicVersion?: string;
   useBearerAuth?: boolean; // Bazı kurumsal Azure AI Foundry gateway'leri Bearer tercih eder
   fetchImpl?: FetchLike;
+  timeoutMs?: number | undefined;
+  maxRetries?: number | undefined;
+  retryBaseDelayMs?: number | undefined;
+}
+
+interface AnthropicResponse {
+  stop_reason?: string | null;
+  content?: Array<{ type?: string; text?: string }>;
 }
 
 /**
@@ -25,7 +35,18 @@ export interface AnthropicMessagesConfig {
  */
 export class AnthropicMessagesProvider implements LlmProvider {
   readonly id: 'anthropic' | 'azure-claude';
-  private readonly cfg: Required<Omit<AnthropicMessagesConfig, 'fetchImpl'>> & { fetchImpl: FetchLike };
+  private readonly cfg: {
+    providerId: 'anthropic' | 'azure-claude';
+    endpoint: string;
+    model: string;
+    apiKey: string;
+    anthropicVersion: string;
+    useBearerAuth: boolean;
+    fetchImpl: FetchLike;
+    timeoutMs?: number | undefined;
+    maxRetries?: number | undefined;
+    retryBaseDelayMs?: number | undefined;
+  };
 
   constructor(config: AnthropicMessagesConfig) {
     this.id = config.providerId ?? 'anthropic';
@@ -37,6 +58,9 @@ export class AnthropicMessagesProvider implements LlmProvider {
       anthropicVersion: config.anthropicVersion ?? '2023-06-01',
       useBearerAuth: config.useBearerAuth ?? false,
       fetchImpl: config.fetchImpl ?? fetch,
+      timeoutMs: config.timeoutMs,
+      maxRetries: config.maxRetries,
+      retryBaseDelayMs: config.retryBaseDelayMs,
     };
   }
 
@@ -53,6 +77,16 @@ export class AnthropicMessagesProvider implements LlmProvider {
     return headers;
   }
 
+  private resilienceOptions(req: LlmRequestControlOptions) {
+    return {
+      fetchImpl: this.cfg.fetchImpl,
+      signal: req.signal,
+      timeoutMs: req.timeoutMs ?? this.cfg.timeoutMs,
+      maxRetries: req.maxRetries ?? this.cfg.maxRetries,
+      retryBaseDelayMs: req.retryBaseDelayMs ?? this.cfg.retryBaseDelayMs,
+    };
+  }
+
   async generateBugDraft(req: GenerateBugDraftRequest): Promise<BugDraft> {
     const content: Array<Record<string, unknown>> = [{ type: 'text', text: req.prompt.userPrompt }];
     for (const dataUrl of req.prompt.screenshotDataUrls) {
@@ -65,44 +99,53 @@ export class AnthropicMessagesProvider implements LlmProvider {
       }
     }
 
-    const res = await this.cfg.fetchImpl(this.cfg.endpoint, {
-      method: 'POST',
-      headers: this.buildHeaders(),
-      body: JSON.stringify({
-        model: this.cfg.model,
-        max_tokens: 2048,
-        temperature: 0.1,
-        system: req.prompt.systemPrompt,
-        messages: [{ role: 'user', content }],
-      }),
-    });
+    const res = await fetchWithResilience(
+      this.cfg.endpoint,
+      {
+        method: 'POST',
+        headers: this.buildHeaders(),
+        body: JSON.stringify({
+          model: this.cfg.model,
+          max_tokens: 2048,
+          temperature: 0.1,
+          system: req.prompt.systemPrompt,
+          messages: [{ role: 'user', content }],
+        }),
+      },
+      this.resilienceOptions(req),
+    );
 
     if (!res.ok) throw new Error(`${this.id} HTTP ${res.status}`);
-    const data = (await res.json()) as {
-      content?: Array<{ type?: string; text?: string }>;
-    };
+    const data = (await res.json()) as AnthropicResponse;
+    assertNotTruncated(data.stop_reason, ['max_tokens'], this.id);
     const text = data.content?.find((c) => c.type === 'text')?.text ?? data.content?.[0]?.text;
     if (!text) throw new Error(`${this.id} boş yanıt döndürdü.`);
-    return parseAndValidateBugDraftJson(text);
+    return parseJsonBugDraft(text);
   }
 
   async summarizeSession(req: SummarizeSessionRequest): Promise<SessionReport> {
     const built = buildSessionSummaryPrompt(req.charterTitle, req.bundles, req.notes);
-    const res = await this.cfg.fetchImpl(this.cfg.endpoint, {
-      method: 'POST',
-      headers: this.buildHeaders(),
-      body: JSON.stringify({
-        model: this.cfg.model,
-        max_tokens: 1024,
-        temperature: 0.1,
-        system: built.systemPrompt,
-        messages: [{ role: 'user', content: built.userPrompt }],
-      }),
-    });
+    const res = await fetchWithResilience(
+      this.cfg.endpoint,
+      {
+        method: 'POST',
+        headers: this.buildHeaders(),
+        body: JSON.stringify({
+          model: this.cfg.model,
+          max_tokens: 1024,
+          temperature: 0.1,
+          system: built.systemPrompt,
+          messages: [{ role: 'user', content: built.userPrompt }],
+        }),
+      },
+      this.resilienceOptions(req),
+    );
     if (!res.ok) throw new Error(`${this.id} HTTP ${res.status}`);
-    const data = (await res.json()) as { content?: Array<{ text?: string }> };
-    const text = data.content?.[0]?.text ?? '';
-    return SessionReportSchema.parse(JSON.parse(text));
+    const data = (await res.json()) as AnthropicResponse;
+    assertNotTruncated(data.stop_reason, ['max_tokens'], this.id);
+    const text = data.content?.find((c) => c.type === 'text')?.text ?? data.content?.[0]?.text;
+    if (!text) throw new Error(`${this.id} boş yanıt döndürdü.`);
+    return parseJsonSessionReport(text);
   }
 
   async healthCheck(): Promise<ProviderHealth> {

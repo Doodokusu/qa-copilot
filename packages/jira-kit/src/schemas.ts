@@ -14,21 +14,21 @@ export type SuspectedLayer = z.infer<typeof SuspectedLayerSchema>;
 export const DraftToneSchema = z.enum(['standard', 'short', 'technical']);
 export type DraftTone = z.infer<typeof DraftToneSchema>;
 
-/** Araç-agnostik standart bulgu kaydı sözleşmesi */
+/** Araç-agnostik standart bulgu kaydı sözleşmesi (Dalga 5.1: üst uzunluk sınırları) */
 export const FindingReportSchema = z.object({
-  title: z.string().min(1),
+  title: z.string().trim().min(1).max(500),
   findingCategory: FindingCategorySchema.default('functional'),
   severity: BugSeveritySchema,
   suspectedLayer: SuspectedLayerSchema,
-  triageReasoning: z.string().min(1),
-  environmentSummary: z.string().min(1),
-  preconditions: z.array(z.string()),
-  stepsToReproduce: z.array(z.string()).min(1),
-  expectedResult: z.string().min(1),
-  actualResult: z.string().min(1),
-  technicalEvidenceJson: z.string().optional(),
-  missingInformation: z.array(z.string()),
-  evidenceRefs: z.array(z.string()),
+  triageReasoning: z.string().min(1).max(4000),
+  environmentSummary: z.string().min(1).max(1000),
+  preconditions: z.array(z.string().max(500)).max(30),
+  stepsToReproduce: z.array(z.string().max(500)).min(1).max(50),
+  expectedResult: z.string().min(1).max(2000),
+  actualResult: z.string().min(1).max(2000),
+  technicalEvidenceJson: z.string().max(30000).optional(),
+  missingInformation: z.array(z.string().max(500)).max(30),
+  evidenceRefs: z.array(z.string().max(120)).max(100),
   redactionsApplied: z.number().int().nonnegative(),
 });
 export type FindingReport = z.infer<typeof FindingReportSchema>;
@@ -43,6 +43,7 @@ export const JiraCreateMetaSnapshotSchema = z.object({
   projectKey: z.string().min(1),
   issueTypeId: z.string().min(1),
   issueTypeName: z.string().min(1),
+  availableIssueTypes: z.array(z.string()).optional(),
   fields: z.array(JiraFieldDefinitionSchema),
 });
 export type JiraCreateMetaSnapshot = z.infer<typeof JiraCreateMetaSnapshotSchema>;
@@ -104,5 +105,6 @@ export const JiraSubmissionResultSchema = z.object({
   ),
   fieldErrors: z.record(z.string(), z.string()).optional(),
   errorMessage: z.string().optional(),
+  warnings: z.array(z.string()).optional(),
 });
 export type JiraSubmissionResult = z.infer<typeof JiraSubmissionResultSchema>;

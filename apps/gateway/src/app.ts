@@ -5,6 +5,7 @@ import { z } from 'zod';
 import {
   JiraAttachmentInputSchema,
   JiraIssueLinkInputSchema,
+  JiraIssueTypeNotFoundError,
   JiraRestClient,
   JiraSubmissionPayloadSchema,
   type JiraFetchLike,
@@ -111,6 +112,13 @@ export function createGatewayApp(options: GatewayAppOptions = {}) {
     });
   }
 
+  function missingCloudEmailError(target: 'data-center' | 'cloud', email?: string): string | null {
+    if (target === 'cloud' && !email?.trim()) {
+      return 'Jira Cloud bağlantısı için e-posta adresi zorunludur (Basic Auth).';
+    }
+    return null;
+  }
+
   app.post('/api/v1/jira/myself', async (c) => {
     const started = Date.now();
     const pat = extractPat(c);
@@ -118,6 +126,9 @@ export function createGatewayApp(options: GatewayAppOptions = {}) {
 
     const parsed = BaseJiraBodySchema.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.json({ error: 'Geçersiz istek gövdesi.' }, 400);
+
+    const emailErr = missingCloudEmailError(parsed.data.target, parsed.data.email);
+    if (emailErr) return c.json({ error: emailErr }, 400);
 
     const check = isAllowedJiraBaseUrl(parsed.data.baseUrl, allowedOrigins, urlOptions);
     if (!check.ok) return c.json({ error: check.reason }, 403);
@@ -152,6 +163,9 @@ export function createGatewayApp(options: GatewayAppOptions = {}) {
     const parsed = CreateMetaBodySchema.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.json({ error: 'Geçersiz createmeta isteği.' }, 400);
 
+    const emailErr = missingCloudEmailError(parsed.data.target, parsed.data.email);
+    if (emailErr) return c.json({ error: emailErr }, 400);
+
     const check = isAllowedJiraBaseUrl(parsed.data.baseUrl, allowedOrigins, urlOptions);
     if (!check.ok) return c.json({ error: check.reason }, 403);
 
@@ -179,6 +193,9 @@ export function createGatewayApp(options: GatewayAppOptions = {}) {
         status: 'error',
         durationMs: Date.now() - started,
       });
+      if (err instanceof JiraIssueTypeNotFoundError) {
+        return c.json({ error: err.message, availableIssueTypes: err.availableIssueTypes }, 422);
+      }
       return c.json({ error: err instanceof Error ? err.message : 'createmeta hatası' }, 502);
     }
   });
@@ -190,6 +207,9 @@ export function createGatewayApp(options: GatewayAppOptions = {}) {
 
     const parsed = SubmitIssueBodySchema.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.json({ error: 'Geçersiz Jira aktarım paketi.' }, 400);
+
+    const emailErr = missingCloudEmailError(parsed.data.target, parsed.data.email);
+    if (emailErr) return c.json({ error: emailErr }, 400);
 
     const check = isAllowedJiraBaseUrl(parsed.data.baseUrl, allowedOrigins, urlOptions);
     if (!check.ok) return c.json({ error: check.reason }, 403);
@@ -227,6 +247,9 @@ export function createGatewayApp(options: GatewayAppOptions = {}) {
 
     const parsed = RetryArtifactsBodySchema.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.json({ error: 'Geçersiz tekrar deneme isteği.' }, 400);
+
+    const emailErr = missingCloudEmailError(parsed.data.target, parsed.data.email);
+    if (emailErr) return c.json({ error: emailErr }, 400);
 
     const check = isAllowedJiraBaseUrl(parsed.data.baseUrl, allowedOrigins, urlOptions);
     if (!check.ok) return c.json({ error: check.reason }, 403);

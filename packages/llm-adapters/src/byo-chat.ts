@@ -2,7 +2,7 @@ import type { EvidenceBundle } from '@qa-copilot/core';
 import type { BugDraft, DraftTone } from '@qa-copilot/jira-kit';
 import { buildBugDraftPrompt } from '@qa-copilot/prompts';
 import { redactEvidenceBundle, type RedactionOptions } from '@qa-copilot/redaction';
-import { parseAndValidateBugDraftJson } from './json-guard.js';
+import { parseJsonBugDraft, redactBugDraftTextFields } from './json-guard.js';
 
 const JSON_CONTRACT_GUIDE = `Yanıtını YALNIZCA aşağıdaki alanlara sahip geçerli tek bir JSON nesnesi olarak döndür (ekstra açıklama yazma):
 {
@@ -46,8 +46,13 @@ export function buildCopyableByoChatPrompt(
 
 /**
  * Kullanıcının kendi ChatGPT / Claude / Copilot sohbetinden kopyalayıp yapıştırdığı
- * JSON yanıtını Zod şemasıyla doğrulayarak güvenli BugDraft nesnesine çevirir.
+ * yanıt içinden ilk dengeli JSON nesnesini çıkarır, Zod şemasıyla doğrular ve tüm metin
+ * alanlarında PII maskelemesi uygulayarak güvenli BugDraft nesnesine çevirir.
  */
-export function parseByoChatResponse(rawResponse: string): BugDraft {
-  return parseAndValidateBugDraftJson(rawResponse);
+export function parseByoChatResponse(
+  rawResponse: string,
+  redactionOptions?: RedactionOptions,
+): BugDraft {
+  const parsed = parseJsonBugDraft(rawResponse);
+  return redactBugDraftTextFields(parsed, redactionOptions);
 }

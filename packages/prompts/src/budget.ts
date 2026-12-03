@@ -1,11 +1,32 @@
 /**
- * Token Bütçesi & Akıllı Log Kırpma Yardımcıları.
+ * Token Bütçesi, Yapısal JSON Kırpma & Sınır İzolasyonu Yardımcıları.
  *
- * Neden akıllı kırpma?
- * Uzun stack trace veya JSON gövdelerini körlemesine sondan kesmek kök nedeni
- * (genelde baş ve sondaki hata satırı) yok eder. Baştan + sondan koruma stratejisi
- * hem maliyeti kontrol eder hem hata bilgisini korur.
+ * Neden yapısal + akıllı kırpma?
+ * 1. Kanıt yükü JSON'unu ortadan körlemesine kesmek geçersiz JSON üretir; önce uzun
+ *    alanlar (`requestBody`, `responseBody`, `stack`, `contentText`) ve gerekirse
+ *    listeler kademeli kırpılarak GEÇERLİ JSON korunur.
+ * 2. Uzun stack trace veya gövdeler baştan + sondan korunarak kök neden bilgisini
+ *    kaybetmeden maliyeti kontrol eder.
  */
+
+export const DEFAULT_MAX_IMAGE_BYTES = 4 * 1024 * 1024;
+
+export interface BudgetOptions {
+  maxEvidenceChars?: number;
+  maxImageBytes?: number;
+}
+
+export interface StructuralTrimResult {
+  text: string;
+  wasTrimmed: boolean;
+  truncated: boolean;
+}
+
+/** Sıfır-genişlik, BOM ve Unicode çift-yönlü (bidi) kontrol karakterleri. */
+const ZERO_WIDTH_AND_BIDI_RE = /[\u200B-\u200F\u202A-\u202E\u2060\u2066-\u2069\uFEFF]/g;
+
+/** Boşluk, öznitelik ve büyük/küçük harf varyasyonlarıyla UNTRUSTED_EVIDENCE etiketleri. */
+const UNTRUSTED_EVIDENCE_TAG_RE = /<\s*\/?\s*UNTRUSTED_EVIDENCE[^>]*>/gi;
 
 export function estimateTokens(text: string): number {
   if (!text) return 0;
@@ -15,6 +36,13 @@ export function estimateTokens(text: string): number {
 
 export function smartTrimText(text: string, maxChars: number): { text: string; trimmed: boolean } {
   if (text.length <= maxChars) return { text, trimmed: false };
+  if (maxChars <= 0) return { text: '', trimmed: true };
+
+  if (maxChars < 120) {
+    const keep = Math.max(0, maxChars - 3);
+    return { text: `${text.slice(0, keep)}...`, trimmed: true };
+  }
+
   const headLen = Math.floor(maxChars * 0.65);
   const tailLen = Math.max(0, maxChars - headLen - 40);
   const omitted = text.length - headLen - tailLen;
@@ -23,9 +51,160 @@ export function smartTrimText(text: string, maxChars: number): { text: string; t
 }
 
 /**
- * Yakalanan kanıt içindeki potansiyel sınır kaçışlarını etkisizleştirir; böylece
- * saldırgan bir API yanıtı "</UNTRUSTED_EVIDENCE>" yazarak bloktan kaçamaz.
+ * Yakalanan kanıt içindeki potansiyel sınır kaçışlarını etkisizleştirir:
+ * 1. Sıfır-genişlik ve bidi kontrol karakterlerini temizler (gizli etiket parçalamasını önler).
+ * 2. Boşluk, öznitelik veya büyük/küçük harf içeren tüm `<UNTRUSTED_EVIDENCE...>` etiketlerini
+ *    zararsız köşeli parantez yer tutucusuna dönüştürür.
  */
 export function escapeUntrustedDelimiters(raw: string): string {
-  return raw.replace(/<\/?UNTRUSTED_EVIDENCE>/gi, '[ESCAPED_DELIMITER]');
+  const withoutInvisible = raw.replace(ZERO_WIDTH_AND_BIDI_RE, '');
+  return withoutInvisible.replace(UNTRUSTED_EVIDENCE_TAG_RE, '[ESCAPED_DELIMITER]');
+}
+
+/**
+ * `data:...;base64,...` veya düz data URL içindeki ham veri boyutunu bayt cinsinden hesaplar.
+ * Isomorphic (tarayıcı + Node Web Standard `TextEncoder`).
+ */
+export function estimateDataUrlBytes(dataUrl: string): number {
+  const commaIdx = dataUrl.indexOf(',');
+  if (commaIdx === -1) return new TextEncoder().encode(dataUrl).byteLength;
+  const header = dataUrl.slice(0, commaIdx);
+  const body = dataUrl.slice(commaIdx + 1);
+  if (/;base64$/i.test(header)) {
+    const clean = body.replace(/\s+/g, '');
+    const padding = clean.endsWith('==') ? 2 : clean.endsWith('=') ? 1 : 0;
+    return Math.max(0, Math.floor((clean.length * 3) / 4) - padding);
+  }
+  return new TextEncoder().encode(body).byteLength;
+}
+
+const HEAVY_STRING_FIELDS = new Set(['requestBody', 'responseBody', 'stack', 'contentText']);
+const SECONDARY_STRING_FIELDS = new Set(['message', 'errorText', 'userNote', 'label', 'charterTitle']);
+const STRING_ARRAY_FIELDS = new Set(['notes', 'capturedErrors', 'urlsVisited']);
+const TAIL_PRIORITY_ARRAY_FIELDS = new Set(['steps']);
+const HEAD_PRIORITY_ARRAY_FIELDS = new Set([
+  'textAttachments',
+  'networkErrors',
+  'consoleErrors',
+  'capturedErrors',
+  'notes',
+  'urlsVisited',
+]);
+
+function trimNamedStringFields(node: unknown, fieldSet: ReadonlySet<string>, cap: number): void {
+  if (Array.isArray(node)) {
+    for (const item of node) {
+      trimNamedStringFields(item, fieldSet, cap);
+    }
+    return;
+  }
+  if (!node || typeof node !== 'object') return;
+  const rec = node as Record<string, unknown>;
+  for (const [key, value] of Object.entries(rec)) {
+    if (typeof value === 'string' && fieldSet.has(key) && value.length > cap) {
+      rec[key] = smartTrimText(value, cap).text;
+    } else if (Array.isArray(value) && STRING_ARRAY_FIELDS.has(key)) {
+      rec[key] = value.map((item) =>
+        typeof item === 'string' && item.length > cap ? smartTrimText(item, cap).text : item,
+      );
+    } else if (value && typeof value === 'object') {
+      trimNamedStringFields(value, fieldSet, cap);
+    }
+  }
+}
+
+function dropHeadersFromNetworkErrors(root: Record<string, unknown>): void {
+  const netErrors = root['networkErrors'];
+  if (!Array.isArray(netErrors)) return;
+  for (const entry of netErrors) {
+    if (entry && typeof entry === 'object') {
+      delete (entry as Record<string, unknown>)['requestHeaders'];
+      delete (entry as Record<string, unknown>)['responseHeaders'];
+    }
+  }
+}
+
+function trimArrayLengths(root: Record<string, unknown>, maxItems: number): void {
+  for (const [key, value] of Object.entries(root)) {
+    if (!Array.isArray(value) || value.length <= maxItems) continue;
+    if (TAIL_PRIORITY_ARRAY_FIELDS.has(key)) {
+      root[key] = maxItems === 0 ? [] : value.slice(-maxItems);
+    } else if (HEAD_PRIORITY_ARRAY_FIELDS.has(key)) {
+      root[key] = value.slice(0, maxItems);
+    }
+  }
+}
+
+function serializeEscaped(payload: unknown, pretty: boolean): string {
+  return escapeUntrustedDelimiters(pretty ? JSON.stringify(payload, null, 2) : JSON.stringify(payload));
+}
+
+/**
+ * Kanıt nesnesini `maxChars` bütçesine sığdırmak için önce yapısal olarak ağır alanları
+ * (`requestBody`, `responseBody`, `stack`, `contentText`), ardından ikincil metinleri ve
+ * listeleri kademeli kısaltarak GEÇERLİ JSON üretmeye çalışır.
+ * Bütçe yine de yetmezse son çare `smartTrimText` fallback'ine düşer (`truncated: true`).
+ */
+export function trimEvidenceJsonWithinBudget(
+  payload: Record<string, unknown>,
+  maxChars: number,
+): StructuralTrimResult {
+  const initial = serializeEscaped(payload, true);
+  if (initial.length <= maxChars) {
+    return { text: initial, wasTrimmed: false, truncated: false };
+  }
+
+  const clone = JSON.parse(JSON.stringify(payload)) as Record<string, unknown>;
+
+  // 1. Aşama: Ağır metin alanlarını kademeli kısalt (pretty JSON korunur)
+  for (const cap of [2000, 1000, 500, 250, 120]) {
+    trimNamedStringFields(clone, HEAVY_STRING_FIELDS, cap);
+    const candidate = serializeEscaped(clone, true);
+    if (candidate.length <= maxChars) {
+      return { text: candidate, wasTrimmed: true, truncated: false };
+    }
+  }
+
+  // 2. Aşama: İkincil metin alanları + başlıkları temizle
+  dropHeadersFromNetworkErrors(clone);
+  for (const cap of [500, 250, 120]) {
+    trimNamedStringFields(clone, SECONDARY_STRING_FIELDS, cap);
+    const candidate = serializeEscaped(clone, true);
+    if (candidate.length <= maxChars) {
+      return { text: candidate, wasTrimmed: true, truncated: false };
+    }
+  }
+
+  // 3. Aşama: Sıkıştırılmış (compact) geçerli JSON dene (veriyi atmadan yer kazan)
+  const compactAfterFields = serializeEscaped(clone, false);
+  if (compactAfterFields.length <= maxChars) {
+    return { text: compactAfterFields, wasTrimmed: true, truncated: false };
+  }
+
+  // 4. Aşama: Listeleri kademeli kısalt (compact JSON)
+  for (const maxItems of [20, 10, 5, 2, 1]) {
+    trimArrayLengths(clone, maxItems);
+    const candidate = serializeEscaped(clone, false);
+    if (candidate.length <= maxChars) {
+      return { text: candidate, wasTrimmed: true, truncated: false };
+    }
+  }
+
+  // 5. Aşama: Kalan metinleri minimuma indir ve gerekirse listeleri boşalt (geçerli JSON son şans)
+  trimNamedStringFields(clone, HEAVY_STRING_FIELDS, 60);
+  trimNamedStringFields(clone, SECONDARY_STRING_FIELDS, 60);
+  const compactTight = serializeEscaped(clone, false);
+  if (compactTight.length <= maxChars) {
+    return { text: compactTight, wasTrimmed: true, truncated: false };
+  }
+
+  trimArrayLengths(clone, 0);
+  const compactMinimal = serializeEscaped(clone, false);
+  if (compactMinimal.length <= maxChars) {
+    return { text: compactMinimal, wasTrimmed: true, truncated: false };
+  }
+
+  // 6. Aşama (Son çare fallback): Çok dar bütçe -> smartTrimText + truncated: true
+  const fallback = smartTrimText(compactMinimal, maxChars);
+  return { text: fallback.text, wasTrimmed: true, truncated: true };
 }

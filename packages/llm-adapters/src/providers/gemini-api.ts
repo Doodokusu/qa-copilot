@@ -1,10 +1,12 @@
 import type { BugDraft } from '@qa-copilot/jira-kit';
-import { SessionReportSchema, buildSessionSummaryPrompt, type SessionReport } from '@qa-copilot/prompts';
-import { extractBase64FromDataUrl, parseAndValidateBugDraftJson } from '../json-guard.js';
+import { buildSessionSummaryPrompt, type SessionReport } from '@qa-copilot/prompts';
+import { assertNotTruncated, fetchWithResilience } from '../http-utils.js';
+import { extractBase64FromDataUrl, parseJsonBugDraft, parseJsonSessionReport } from '../json-guard.js';
 import type {
   FetchLike,
   GenerateBugDraftRequest,
   LlmProvider,
+  LlmRequestControlOptions,
   ProviderHealth,
   SummarizeSessionRequest,
 } from '../types.js';
@@ -14,6 +16,14 @@ export interface GeminiApiConfig {
   apiKey: string;
   baseUrl?: string;
   fetchImpl?: FetchLike;
+  timeoutMs?: number | undefined;
+  maxRetries?: number | undefined;
+  retryBaseDelayMs?: number | undefined;
+}
+
+interface GeminiCandidate {
+  finishReason?: string | null;
+  content?: { parts?: Array<{ text?: string }> };
 }
 
 /**
@@ -22,7 +32,15 @@ export interface GeminiApiConfig {
  */
 export class GeminiApiProvider implements LlmProvider {
   readonly id = 'gemini-api' as const;
-  private readonly cfg: Required<Omit<GeminiApiConfig, 'fetchImpl'>> & { fetchImpl: FetchLike };
+  private readonly cfg: {
+    model: string;
+    apiKey: string;
+    baseUrl: string;
+    fetchImpl: FetchLike;
+    timeoutMs?: number | undefined;
+    maxRetries?: number | undefined;
+    retryBaseDelayMs?: number | undefined;
+  };
 
   constructor(config: GeminiApiConfig) {
     this.cfg = {
@@ -30,11 +48,24 @@ export class GeminiApiProvider implements LlmProvider {
       apiKey: config.apiKey,
       baseUrl: (config.baseUrl ?? 'https://generativelanguage.googleapis.com/v1beta').replace(/\/+$/, ''),
       fetchImpl: config.fetchImpl ?? fetch,
+      timeoutMs: config.timeoutMs,
+      maxRetries: config.maxRetries,
+      retryBaseDelayMs: config.retryBaseDelayMs,
     };
   }
 
   private get url(): string {
     return `${this.cfg.baseUrl}/models/${encodeURIComponent(this.cfg.model)}:generateContent`;
+  }
+
+  private resilienceOptions(req: LlmRequestControlOptions) {
+    return {
+      fetchImpl: this.cfg.fetchImpl,
+      signal: req.signal,
+      timeoutMs: req.timeoutMs ?? this.cfg.timeoutMs,
+      maxRetries: req.maxRetries ?? this.cfg.maxRetries,
+      retryBaseDelayMs: req.retryBaseDelayMs ?? this.cfg.retryBaseDelayMs,
+    };
   }
 
   async generateBugDraft(req: GenerateBugDraftRequest): Promise<BugDraft> {
@@ -44,45 +75,54 @@ export class GeminiApiProvider implements LlmProvider {
       if (parsed) parts.push({ inlineData: { mimeType: parsed.mimeType, data: parsed.data } });
     }
 
-    const res = await this.cfg.fetchImpl(this.url, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-goog-api-key': this.cfg.apiKey,
+    const res = await fetchWithResilience(
+      this.url,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-goog-api-key': this.cfg.apiKey,
+        },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: req.prompt.systemPrompt }] },
+          contents: [{ role: 'user', parts }],
+          generationConfig: { temperature: 0.1, responseMimeType: 'application/json' },
+        }),
       },
-      body: JSON.stringify({
-        systemInstruction: { parts: [{ text: req.prompt.systemPrompt }] },
-        contents: [{ role: 'user', parts }],
-        generationConfig: { temperature: 0.1, responseMimeType: 'application/json' },
-      }),
-    });
+      this.resilienceOptions(req),
+    );
 
     if (!res.ok) throw new Error(`Gemini API HTTP ${res.status}`);
-    const data = (await res.json()) as {
-      candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
-    };
-    const text = data.candidates?.[0]?.content?.parts?.[0]?.text;
+    const data = (await res.json()) as { candidates?: GeminiCandidate[] };
+    const candidate = data.candidates?.[0];
+    assertNotTruncated(candidate?.finishReason, ['MAX_TOKENS'], this.id);
+    const text = candidate?.content?.parts?.[0]?.text;
     if (!text) throw new Error('Gemini API boş yanıt döndürdü.');
-    return parseAndValidateBugDraftJson(text);
+    return parseJsonBugDraft(text);
   }
 
   async summarizeSession(req: SummarizeSessionRequest): Promise<SessionReport> {
     const built = buildSessionSummaryPrompt(req.charterTitle, req.bundles, req.notes);
-    const res = await this.cfg.fetchImpl(this.url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': this.cfg.apiKey },
-      body: JSON.stringify({
-        systemInstruction: { parts: [{ text: built.systemPrompt }] },
-        contents: [{ role: 'user', parts: [{ text: built.userPrompt }] }],
-        generationConfig: { temperature: 0.1, responseMimeType: 'application/json' },
-      }),
-    });
+    const res = await fetchWithResilience(
+      this.url,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': this.cfg.apiKey },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: built.systemPrompt }] },
+          contents: [{ role: 'user', parts: [{ text: built.userPrompt }] }],
+          generationConfig: { temperature: 0.1, responseMimeType: 'application/json' },
+        }),
+      },
+      this.resilienceOptions(req),
+    );
     if (!res.ok) throw new Error(`Gemini API HTTP ${res.status}`);
-    const data = (await res.json()) as {
-      candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
-    };
-    const text = data.candidates?.[0]?.content?.parts?.[0]?.text ?? '';
-    return SessionReportSchema.parse(JSON.parse(text));
+    const data = (await res.json()) as { candidates?: GeminiCandidate[] };
+    const candidate = data.candidates?.[0];
+    assertNotTruncated(candidate?.finishReason, ['MAX_TOKENS'], this.id);
+    const text = candidate?.content?.parts?.[0]?.text;
+    if (!text) throw new Error('Gemini API boş yanıt döndürdü.');
+    return parseJsonSessionReport(text);
   }
 
   async healthCheck(): Promise<ProviderHealth> {

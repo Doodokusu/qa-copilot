@@ -47,7 +47,7 @@ Efor: S = birkaç saat, M = yarım-bir gün, L = birkaç gün. Her madde spec-fi
 | 4.8 | Erişilebilirlik: `aria-expanded` + açıklayıcı `aria-label` ("İncele"), stepper `<ol>`, kapalı Switch kontrastı ve 24px hedef, `fieldset/legend`, e2e'de işaretsiz durum | M |
 | 4.9 | Maskeleme Switch'lerini kapatırken satır içi uyarı; Jira anahtarı team-config yoksa varsayılan kapalı; tema `prefers-color-scheme`, `prefers-reduced-motion`; boş ekranda tek satır 3 adım ipucu | S |
 
-## Dalga 5 — LLM ve Jira derinliği
+## Dalga 5 — LLM ve Jira derinliği ✅ TAMAMLANDI (6/6)
 | # | Madde | Efor |
 |---|---|---|
 | 5.1 | LLM çıktı doğrulama: `evidenceRefs` ∩ gerçek ID, `redactionsApplied` rapordan ez, alanlara `redactText` ve `.max()`, özet için `json-guard` | M |
@@ -56,6 +56,12 @@ Efor: S = birkaç saat, M = yarım-bir gün, L = birkaç gün. Her madde spec-fi
 | 5.4 | Jira Cloud: e-posta zorunlu (Basic), ADF/uygun description biçimi, en az bir sahte-fetch testi | M |
 | 5.5 | Eval: "kötü LLM" fixture'ları, gate'leri zip/Jira payload/özet çıktısına genişlet, promptfoo'yu üretim prompt'una bağla | M |
 | 5.6 | Prompt delimiter regex (`/<\s*\/?\s*UNTRUSTED_EVIDENCE[^>]*>/gi`, sıfır genişlikli karakter), BYO-Chat'e `redactText` ve ilk dengeli JSON'u çıkarma | S |
+
+### Dalga 5 sonrası bilinen sınırlar
+- 5.2: Sağlayıcı zaman aşımı (`AbortSignal.timeout`), kullanıcı iptali, 429/5xx yeniden deneme ve kesilmiş çıktı (`length`/`max_tokens`/`MAX_TOKENS`) kontrolleri tüm 6 HTTP sağlayıcıda mock-fetch ile doğrulandı; canlı bulut API anahtarlarıyla ağ testi CI dışında isteğe bağlıdır.
+- 5.4: Jira Cloud REST API v3 (`/rest/api/3/...`, Basic Auth, ADF v1 description, proje kapsamlı `/search/jql` + `/search` fallback) kapsamlı mock-fetch ve ADF ağaç doğrulayıcıyla test edildi; gerçek Atlassian Cloud tenant'ı üzerinde canlı deneme henüz yapılmadı.
+- 5.5: `evals/promptfooconfig.yaml` gerçek üretim prompt hattına (`evals/promptfoo-prompt.mjs`) bağlandı ve doğrudan Node + Vitest ile doğrulandı; canlı çoklu bulut kıyaslaması (`npx promptfoo eval`) için kurumsal API anahtarları gereklidir.
+- Karar #1: `vertex-ai` ve `aws-bedrock` tarayıcı ayarlarından gizlendi (eski kayıtta seçili kalmışsa satır içi uyarı gösterilir); adaptör kodu gelecekteki Gateway kullanımı için `packages/llm-adapters` içinde korunur.
 
 ### Dalga 3 sonrası bilinen sınırlar
 - 3.1: `registerContentScripts` (document_start) bilinçli olarak SEÇİLMEDİ: betikleri her sekmeye ve tarayıcı yeniden başlatmalarına kalıcı enjekte eder (fetch/console her sekmede sarmalanır). Onun yerine kayıtlı sekmeye `status=loading` anında `injectImmediately` ile enjekte edilir. Bu, sayfa betiklerinden ÖNCE çalışmayı garanti etmez; gerçek sayfada zamanlama doğrulanmadı. Kesin çözüm: document_start kaydı + sekme başına bayrak (kayıtlı olmayan sekmede betik pasif).
@@ -80,7 +86,7 @@ Efor: S = birkaç saat, M = yarım-bir gün, L = birkaç gün. Her madde spec-fi
 - 1.8: Gateway yanıtları (`JIRA_TEST_CONNECTION` vb.) ve `GET_SESSION_STATE` yanıtları hâlâ Zod'suz; kapanmamış tırnaklı değer sızıntısı ve köprülerdeki `[400,502]` testsizliği giderildi (ortak `interpretGatewayResponse`).
 
 ## Alınan kararlar
-1. **Vertex AI / Bedrock:** arayüzde gizlenecek (Dalga 5, 5.x).
+1. **Vertex AI / Bedrock:** arayüzde gizlendi (Dalga 5 ✅; adaptör kodu Gateway için korunur).
 2. **Gateway kimlik doğrulama:** yalnızca `127.0.0.1` dinleme; paylaşımlı token yok.
 3. **Stepper:** "Kontrol Et" atlanabilir kalır; yalnızca erişilebilirlik düzeltilir (4.8).
 4. **Jira anahtarı:** ilk açılışta varsayılan kapalı (4.9).

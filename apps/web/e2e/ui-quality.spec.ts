@@ -115,10 +115,12 @@ for (const vp of [
       expect(parsedReport.title).toContain('/api/cart/coupon');
       expect(parsedReport.findingCategory).toBeTruthy();
 
-      // 5. Ayarlar: Gerçek <button> içe aktarma, maskeleme kapatma uyarısı, Jira aktarımını açma
+      // 5. Ayarlar: Gerçek <button> içe aktarma, Vertex/Bedrock gizli (Karar #1), maskeleme kapatma uyarısı, Jira aktarımını açma
       await page.getByRole('button', { name: 'Ayarlar' }).click();
       await expect(page.getByRole('heading', { name: 'Ayarlar' })).toBeVisible();
       await expect(page.getByRole('button', { name: /Ekip Ayarını İçe Aktar/i })).toBeVisible();
+      await expect(page.locator('#pref-llm-provider option[value="vertex-ai"]')).toHaveCount(0);
+      await expect(page.locator('#pref-llm-provider option[value="aws-bedrock"]')).toHaveCount(0);
 
       // Maskeleme Switch'ini kapatınca satır içi uyarı çıkmalı (Dalga 4.9)
       const tcknSwitch = page.getByRole('switch', { name: 'TCKN Maskeleme' });

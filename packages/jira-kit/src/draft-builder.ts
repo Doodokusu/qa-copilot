@@ -9,6 +9,10 @@ import {
   type SuspectedLayer,
 } from './schemas.js';
 
+function clip(text: string, max: number): string {
+  return text.length > max ? `${text.slice(0, max - 1)}…` : text;
+}
+
 function formatEnvironment(bundle: EvidenceBundle): string {
   const env = bundle.environment;
   const parts = [
@@ -173,20 +177,20 @@ export function buildDraftFromBundle(
     findingCategory: category,
     severity,
     suspectedLayer: layer,
-    triageReasoning: reasoning,
-    environmentSummary: formatEnvironment(sanitizedBundle),
+    triageReasoning: clip(reasoning, 4000),
+    environmentSummary: clip(formatEnvironment(sanitizedBundle), 1000),
     preconditions: sanitizedBundle.environment.url
-      ? [`Kullanıcı ${sanitizedBundle.environment.url} sayfasındadır.`]
+      ? [clip(`Kullanıcı ${sanitizedBundle.environment.url} sayfasındadır.`, 500)]
       : [],
-    stepsToReproduce,
-    expectedResult,
-    actualResult,
-    missingInformation,
-    evidenceRefs,
+    stepsToReproduce: stepsToReproduce.slice(0, 50).map((s) => clip(s, 500)),
+    expectedResult: clip(expectedResult, 2000),
+    actualResult: clip(actualResult, 2000),
+    missingInformation: missingInformation.slice(0, 30).map((m) => clip(m, 500)),
+    evidenceRefs: evidenceRefs.slice(0, 100).map((ref) => clip(ref, 120)),
     redactionsApplied: report.totalRedactions,
   };
 
-  if (technicalSummary) candidate.technicalEvidenceJson = technicalSummary;
+  if (technicalSummary) candidate.technicalEvidenceJson = clip(technicalSummary, 30000);
 
   return BugDraftSchema.parse(candidate);
 }

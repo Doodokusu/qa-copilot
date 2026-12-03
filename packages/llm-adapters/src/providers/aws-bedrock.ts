@@ -1,10 +1,12 @@
 import type { BugDraft } from '@qa-copilot/jira-kit';
-import { SessionReportSchema, buildSessionSummaryPrompt, type SessionReport } from '@qa-copilot/prompts';
-import { parseAndValidateBugDraftJson } from '../json-guard.js';
+import { buildSessionSummaryPrompt, type SessionReport } from '@qa-copilot/prompts';
+import { assertNotTruncated, fetchWithResilience } from '../http-utils.js';
+import { parseJsonBugDraft, parseJsonSessionReport } from '../json-guard.js';
 import type {
   FetchLike,
   GenerateBugDraftRequest,
   LlmProvider,
+  LlmRequestControlOptions,
   ProviderHealth,
   SummarizeSessionRequest,
 } from '../types.js';
@@ -15,6 +17,15 @@ export interface AwsBedrockConfig {
   gatewayUrl: string; // Mod 2 BFF proxy (AWS SigV4 imzalama sunucuda yapılır — tarayıcıda IAM secret tutulmaz!)
   gatewayAuthToken?: string;
   fetchImpl?: FetchLike;
+  timeoutMs?: number | undefined;
+  maxRetries?: number | undefined;
+  retryBaseDelayMs?: number | undefined;
+}
+
+interface BedrockResponse {
+  stopReason?: string | null;
+  stop_reason?: string | null;
+  output?: { message?: { content?: Array<{ text?: string }> } };
 }
 
 /**
@@ -36,34 +47,47 @@ export class AwsBedrockProvider implements LlmProvider {
     return `${this.cfg.gatewayUrl.replace(/\/+$/, '')}/api/llm/bedrock/converse`;
   }
 
+  private resilienceOptions(req: LlmRequestControlOptions) {
+    return {
+      fetchImpl: this.cfg.fetchImpl,
+      signal: req.signal,
+      timeoutMs: req.timeoutMs ?? this.cfg.timeoutMs,
+      maxRetries: req.maxRetries ?? this.cfg.maxRetries,
+      retryBaseDelayMs: req.retryBaseDelayMs ?? this.cfg.retryBaseDelayMs,
+    };
+  }
+
   async generateBugDraft(req: GenerateBugDraftRequest): Promise<BugDraft> {
     const headers: Record<string, string> = { 'Content-Type': 'application/json' };
     if (this.cfg.gatewayAuthToken) headers['Authorization'] = `Bearer ${this.cfg.gatewayAuthToken}`;
 
-    const res = await this.cfg.fetchImpl(this.url, {
-      method: 'POST',
-      headers,
-      body: JSON.stringify({
-        region: this.cfg.region,
-        modelId: this.cfg.modelId,
-        system: [{ text: req.prompt.systemPrompt }],
-        messages: [
-          {
-            role: 'user',
-            content: [{ text: req.prompt.userPrompt }],
-          },
-        ],
-        inferenceConfig: { temperature: 0.1, maxTokens: 2048 },
-      }),
-    });
+    const res = await fetchWithResilience(
+      this.url,
+      {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          region: this.cfg.region,
+          modelId: this.cfg.modelId,
+          system: [{ text: req.prompt.systemPrompt }],
+          messages: [
+            {
+              role: 'user',
+              content: [{ text: req.prompt.userPrompt }],
+            },
+          ],
+          inferenceConfig: { temperature: 0.1, maxTokens: 2048 },
+        }),
+      },
+      this.resilienceOptions(req),
+    );
 
     if (!res.ok) throw new Error(`AWS Bedrock HTTP ${res.status}`);
-    const data = (await res.json()) as {
-      output?: { message?: { content?: Array<{ text?: string }> } };
-    };
+    const data = (await res.json()) as BedrockResponse;
+    assertNotTruncated(data.stopReason ?? data.stop_reason, ['max_tokens'], this.id);
     const text = data.output?.message?.content?.[0]?.text;
     if (!text) throw new Error('AWS Bedrock boş yanıt döndürdü.');
-    return parseAndValidateBugDraftJson(text);
+    return parseJsonBugDraft(text);
   }
 
   async summarizeSession(req: SummarizeSessionRequest): Promise<SessionReport> {
@@ -71,24 +95,28 @@ export class AwsBedrockProvider implements LlmProvider {
     const headers: Record<string, string> = { 'Content-Type': 'application/json' };
     if (this.cfg.gatewayAuthToken) headers['Authorization'] = `Bearer ${this.cfg.gatewayAuthToken}`;
 
-    const res = await this.cfg.fetchImpl(this.url, {
-      method: 'POST',
-      headers,
-      body: JSON.stringify({
-        region: this.cfg.region,
-        modelId: this.cfg.modelId,
-        system: [{ text: built.systemPrompt }],
-        messages: [{ role: 'user', content: [{ text: built.userPrompt }] }],
-        inferenceConfig: { temperature: 0.1, maxTokens: 1024 },
-      }),
-    });
+    const res = await fetchWithResilience(
+      this.url,
+      {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          region: this.cfg.region,
+          modelId: this.cfg.modelId,
+          system: [{ text: built.systemPrompt }],
+          messages: [{ role: 'user', content: [{ text: built.userPrompt }] }],
+          inferenceConfig: { temperature: 0.1, maxTokens: 1024 },
+        }),
+      },
+      this.resilienceOptions(req),
+    );
 
     if (!res.ok) throw new Error(`AWS Bedrock HTTP ${res.status}`);
-    const data = (await res.json()) as {
-      output?: { message?: { content?: Array<{ text?: string }> } };
-    };
-    const text = data.output?.message?.content?.[0]?.text ?? '';
-    return SessionReportSchema.parse(JSON.parse(text));
+    const data = (await res.json()) as BedrockResponse;
+    assertNotTruncated(data.stopReason ?? data.stop_reason, ['max_tokens'], this.id);
+    const text = data.output?.message?.content?.[0]?.text;
+    if (!text) throw new Error('AWS Bedrock boş yanıt döndürdü.');
+    return parseJsonSessionReport(text);
   }
 
   async healthCheck(): Promise<ProviderHealth> {

@@ -1,10 +1,12 @@
 import type { BugDraft } from '@qa-copilot/jira-kit';
-import { SessionReportSchema, buildSessionSummaryPrompt, type SessionReport } from '@qa-copilot/prompts';
-import { parseAndValidateBugDraftJson } from '../json-guard.js';
+import { buildSessionSummaryPrompt, type SessionReport } from '@qa-copilot/prompts';
+import { assertNotTruncated, fetchWithResilience } from '../http-utils.js';
+import { parseJsonBugDraft, parseJsonSessionReport } from '../json-guard.js';
 import type {
   FetchLike,
   GenerateBugDraftRequest,
   LlmProvider,
+  LlmRequestControlOptions,
   ProviderHealth,
   SummarizeSessionRequest,
 } from '../types.js';
@@ -15,6 +17,14 @@ export interface AzureOpenAiConfig {
   apiVersion?: string;
   apiKey: string;
   fetchImpl?: FetchLike;
+  timeoutMs?: number | undefined;
+  maxRetries?: number | undefined;
+  retryBaseDelayMs?: number | undefined;
+}
+
+interface AzureChoice {
+  finish_reason?: string | null;
+  message?: { content?: string };
 }
 
 /**
@@ -22,7 +32,16 @@ export interface AzureOpenAiConfig {
  */
 export class AzureOpenAiProvider implements LlmProvider {
   readonly id = 'azure-openai' as const;
-  private readonly cfg: Required<Omit<AzureOpenAiConfig, 'fetchImpl'>> & { fetchImpl: FetchLike };
+  private readonly cfg: {
+    endpoint: string;
+    deploymentName: string;
+    apiVersion: string;
+    apiKey: string;
+    fetchImpl: FetchLike;
+    timeoutMs?: number | undefined;
+    maxRetries?: number | undefined;
+    retryBaseDelayMs?: number | undefined;
+  };
 
   constructor(config: AzureOpenAiConfig) {
     this.cfg = {
@@ -31,11 +50,24 @@ export class AzureOpenAiProvider implements LlmProvider {
       apiVersion: config.apiVersion ?? '2024-10-21',
       apiKey: config.apiKey,
       fetchImpl: config.fetchImpl ?? fetch,
+      timeoutMs: config.timeoutMs,
+      maxRetries: config.maxRetries,
+      retryBaseDelayMs: config.retryBaseDelayMs,
     };
   }
 
   private get url(): string {
     return `${this.cfg.endpoint}/openai/deployments/${encodeURIComponent(this.cfg.deploymentName)}/chat/completions?api-version=${encodeURIComponent(this.cfg.apiVersion)}`;
+  }
+
+  private resilienceOptions(req: LlmRequestControlOptions) {
+    return {
+      fetchImpl: this.cfg.fetchImpl,
+      signal: req.signal,
+      timeoutMs: req.timeoutMs ?? this.cfg.timeoutMs,
+      maxRetries: req.maxRetries ?? this.cfg.maxRetries,
+      retryBaseDelayMs: req.retryBaseDelayMs ?? this.cfg.retryBaseDelayMs,
+    };
   }
 
   async generateBugDraft(req: GenerateBugDraftRequest): Promise<BugDraft> {
@@ -47,50 +79,63 @@ export class AzureOpenAiProvider implements LlmProvider {
       })),
     ];
 
-    const res = await this.cfg.fetchImpl(this.url, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'api-key': this.cfg.apiKey,
+    const res = await fetchWithResilience(
+      this.url,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'api-key': this.cfg.apiKey,
+        },
+        body: JSON.stringify({
+          temperature: 0.1,
+          response_format: { type: 'json_object' },
+          messages: [
+            { role: 'system', content: req.prompt.systemPrompt },
+            { role: 'user', content: userContent },
+          ],
+        }),
       },
-      body: JSON.stringify({
-        temperature: 0.1,
-        response_format: { type: 'json_object' },
-        messages: [
-          { role: 'system', content: req.prompt.systemPrompt },
-          { role: 'user', content: userContent },
-        ],
-      }),
-    });
+      this.resilienceOptions(req),
+    );
 
     if (!res.ok) {
       throw new Error(`Azure OpenAI HTTP ${res.status}`);
     }
 
-    const data = (await res.json()) as { choices?: Array<{ message?: { content?: string } }> };
-    const text = data.choices?.[0]?.message?.content;
+    const data = (await res.json()) as { choices?: AzureChoice[] };
+    const choice = data.choices?.[0];
+    assertNotTruncated(choice?.finish_reason, ['length'], this.id);
+    const text = choice?.message?.content;
     if (!text) throw new Error('Azure OpenAI boş yanıt döndürdü.');
-    return parseAndValidateBugDraftJson(text);
+    return parseJsonBugDraft(text);
   }
 
   async summarizeSession(req: SummarizeSessionRequest): Promise<SessionReport> {
     const built = buildSessionSummaryPrompt(req.charterTitle, req.bundles, req.notes);
-    const res = await this.cfg.fetchImpl(this.url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'api-key': this.cfg.apiKey },
-      body: JSON.stringify({
-        temperature: 0.1,
-        response_format: { type: 'json_object' },
-        messages: [
-          { role: 'system', content: built.systemPrompt },
-          { role: 'user', content: built.userPrompt },
-        ],
-      }),
-    });
+    const res = await fetchWithResilience(
+      this.url,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'api-key': this.cfg.apiKey },
+        body: JSON.stringify({
+          temperature: 0.1,
+          response_format: { type: 'json_object' },
+          messages: [
+            { role: 'system', content: built.systemPrompt },
+            { role: 'user', content: built.userPrompt },
+          ],
+        }),
+      },
+      this.resilienceOptions(req),
+    );
     if (!res.ok) throw new Error(`Azure OpenAI HTTP ${res.status}`);
-    const data = (await res.json()) as { choices?: Array<{ message?: { content?: string } }> };
-    const text = data.choices?.[0]?.message?.content ?? '';
-    return SessionReportSchema.parse(JSON.parse(text));
+    const data = (await res.json()) as { choices?: AzureChoice[] };
+    const choice = data.choices?.[0];
+    assertNotTruncated(choice?.finish_reason, ['length'], this.id);
+    const text = choice?.message?.content;
+    if (!text) throw new Error('Azure OpenAI boş yanıt döndürdü.');
+    return parseJsonSessionReport(text);
   }
 
   async healthCheck(): Promise<ProviderHealth> {

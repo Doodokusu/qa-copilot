@@ -237,6 +237,29 @@ export function DynamicFieldInput({ field, value, error, onChange }: DynamicFiel
         );
       }
 
+      case 'unsupported': {
+        const schemaHint = field.jiraSchema?.custom ?? field.jiraSchema?.type ?? 'özel tip';
+        return (
+          <div
+            id={inputId}
+            tabIndex={-1}
+            className="qc-detail-panel"
+            style={{ marginTop: 0 }}
+            aria-labelledby={`${inputId}-lbl`}
+            aria-describedby={hasErr ? errId : undefined}
+          >
+            <span className="qc-row-meta">
+              Bu alan ({schemaHint}) bu sürümde doğrudan desteklenmiyor.
+              {field.hasDefaultValue
+                ? ' Jira varsayılan değeri uygulayacaktır.'
+                : field.required
+                  ? ' Kaydı doğrudan Jira arayüzünden tamamlayın.'
+                  : ''}
+            </span>
+          </div>
+        );
+      }
+
       default:
         return (
           <input
@@ -273,8 +296,30 @@ export function DynamicFieldInput({ field, value, error, onChange }: DynamicFiel
           (Otomatik)
         </span>
       )}
+      {field.hasDefaultValue && (
+        <span style={{ fontWeight: 400, fontSize: 11.5, color: 'var(--text-secondary)', marginLeft: 6 }}>
+          (Varsayılanı var)
+        </span>
+      )}
     </>
   );
+
+  if (field.type === 'unsupported') {
+    return (
+      <div>
+        <div id={`${inputId}-lbl`} className="qc-label">
+          {labelContent}
+        </div>
+        {renderControl()}
+        {field.helpText && !hasErr && <div className="qc-row-meta">{field.helpText}</div>}
+        {hasErr && (
+          <div id={errId} className="qc-field-error" role="alert">
+            {error}
+          </div>
+        )}
+      </div>
+    );
+  }
 
   if (isGroupField) {
     return (

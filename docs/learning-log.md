@@ -83,3 +83,17 @@ Bu dosya, **QA Exploratory Co-Pilot** projesini geliştirirken edindiğimiz tekn
 * **Canlı Yaşadığımız Mühendislik Dersi:**
   * **WCAG Landmark Disiplini:** `JiraExportView` içinde `<main>` altına `<footer className="qc-footer">` yerleştirmek yerine `role="region"` kullanarak semantik landmark çakışmasını daha test koşmadan önledik.
   * **HTTP 400 Alan Hatalarının Korunması:** Gateway'den dönen Jira HTTP 400 yanıtı ham hata yerine yapısal `JiraSubmissionResult.fieldErrors` olarak geçirildiği için kurumsal ScriptRunner / sunucu doğrulama mesajları doğrudan ilgili form alanının altında görünüyor.
+
+---
+
+## Giriş 8 — Dalga 1–5 Sertleştirme Programı Tamamlandı (Güvenlik, Yakalama, Eklenti, WCAG AA, LLM & Jira Cloud)
+
+* **Ne Yaptık?** Bağımsız 3 paralel denetim sonucunda çıkarılan `docs/06-iyilestirme-plani.md` yol haritasının tamamını (5 Dalga, **33/33 madde**) sıfır yeni üretim bağımlılığıyla tamamladık:
+  * **Dalga 1 & 2:** `summarizeSession` maskeleme, Gateway fail-closed SSRF + Docker ESM build & CI konteyner smoke, Jira Wiki/Markdown kaçışı, `.zip` son kapı + EXIF temizliği, idempotent Jira aktarımı, Logcat/cURL/HAR/GraphQL ayrıştırıcı sertleştirmesi.
+  * **Dalga 3:** MV3 Eklenti güvenilirliği (`storage.session` sıralı yazım, host izni ve `captureLimited` uyarısı, `document_start` / `injectImmediately`, IndexedDB son bulgu kalıcılığı).
+  * **Dalga 4:** Zero-Confusion UX & WCAG 2.1 AA denetimi (BlurModal klavye/odak kararlılığı, `aria-expanded`/`<ol>`/`<fieldset>`, Light & Dark `prefers-color-scheme`, Jira varsayılan kapalı).
+  * **Dalga 5:** LLM çıktı doğrulama (`evidenceRefs` ∩ gerçek ID, yerel `redactionsApplied` ezme, çıktı PII temizliği, `.max()` sınırları), tüm HTTP sağlayıcılarda timeout/iptal/retry/truncation + yapısal JSON kırpma + 4 MB/EXIF görsel sınırı, `createmeta` sayfalama + `JiraIssueTypeNotFoundError` + `hasDefaultValue` + `'unsupported'` tipi, tam Jira Cloud REST v3 + ADF v1 desteği, "kötü LLM" eval fikstürleri + `.zip`/Jira/özet Hard Gate'leri + gerçek `promptfoo-prompt.mjs` bağlantısı ve arayüzde Vertex/Bedrock gizleme.
+* **Canlı Yaşadığımız 3 Önemli Ders:**
+  1. **Yapısal Maskeleme > Ham Metin Maskelemesi:** `JSON.stringify` sonrası `redactText` çalıştırmak kaçışlı tırnak (`\"`) içeren parolalarda JSON'u bozabiliyordu; `zip-builder` ve `redactTechnicalEvidenceJson` içinde önce yapısal `redactObject` / `redactHeaders`, sonra serileştirme uygulamak hem geçerli JSON hem 0 PII garantisi verdi.
+  2. **Doğrulama Hatası vs. Belirsiz Ağ Hatası Ayrımı:** Gateway'de Jira Cloud eksik e-posta hatası `try/catch` içinde yakalanırsa yanlışlıkla `status: 'unknown'` (502) dönecekti; istek doğrulanırken önce HTTP 400 dönmek mükerrer kayıt uyarısının yalnızca gerçek ağ belirsizliğinde çıkmasını sağladı.
+  3. **Sıfır Bağımlılıkla Paralel Mühendislik:** Paket sınırları net tutulduğunda (`packages/jira-kit` ↔ `packages/prompts` + `packages/llm-adapters` + `evals` ↔ `packages/ui` + `apps/gateway`), birden fazla uzman ajan sıfır dosya çakışmasıyla paralel çalışıp toplam **312 birim + 35 eval + 5 Playwright WCAG AA** testini tek seferde yeşile taşıyabiliyor.
