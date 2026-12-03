@@ -16,6 +16,7 @@ import type { RedactionReport } from '@qa-copilot/redaction';
 import {
   buildJiraSubmissionPayload,
   createEvidenceZip,
+  stripImageMetadataFromDataUrl,
   formatJiraCloudMarkdown,
   formatJiraWikiMarkup,
   resolveJiraFields,
@@ -212,8 +213,10 @@ export function JiraExportView({
 
     const attachments: JiraAttachmentInput[] = [];
     if (attachScreenshot && screenshotFile?.dataUrl) {
-      const comma = screenshotFile.dataUrl.indexOf(',');
-      const base64Content = comma >= 0 ? screenshotFile.dataUrl.slice(comma + 1) : screenshotFile.dataUrl;
+      // Son kapı: Jira'ya giden görselde de metadata (EXIF/GPS) kalmaz
+      const cleanDataUrl = stripImageMetadataFromDataUrl(screenshotFile.dataUrl);
+      const comma = cleanDataUrl.indexOf(',');
+      const base64Content = comma >= 0 ? cleanDataUrl.slice(comma + 1) : cleanDataUrl;
       attachments.push({
         id: screenshotFile.id,
         filename: screenshotFile.name,

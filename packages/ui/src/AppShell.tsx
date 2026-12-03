@@ -28,6 +28,7 @@ import { redactEvidenceBundle } from '@qa-copilot/redaction';
 import {
   buildDraftFromBundle,
   createEvidenceZip,
+  stripImageMetadataFromDataUrl,
   formatFindingJson,
   formatPlainText,
   formatStandardMarkdown,
@@ -237,7 +238,8 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
       if (file.type.startsWith('image/')) {
         const reader = new FileReader();
         reader.onload = () => {
-          const dataUrl = String(reader.result);
+          // EXIF/GPS/cihaz bilgisi yüklenir yüklenmez silinir (blur yapılmasa da dışarı çıkmaz)
+          const dataUrl = stripImageMetadataFromDataUrl(String(reader.result));
           setBundle((prev) => {
             const base = prev ?? ensureBundle('mobile');
             return {

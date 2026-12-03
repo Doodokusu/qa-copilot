@@ -1,0 +1,179 @@
+import { strFromU8, unzipSync } from 'fflate';
+import { describe, expect, it } from 'vitest';
+import type { EvidenceBundle } from '@qa-copilot/core';
+import { redactEvidenceBundle } from '@qa-copilot/redaction';
+import {
+  buildDraftFromBundle,
+  createEvidenceZip,
+  stripImageMetadata,
+  stripImageMetadataFromDataUrl,
+} from '../index.js';
+
+const ascii = (s: string) => Uint8Array.from(Array.from(s, (c) => c.charCodeAt(0)));
+const concat = (...parts: Uint8Array[]) => {
+  const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+  let o = 0;
+  for (const p of parts) {
+    out.set(p, o);
+    o += p.length;
+  }
+  return out;
+};
+const has = (bytes: Uint8Array, needle: string) => Buffer.from(bytes).includes(needle);
+const u16 = (n: number) => Uint8Array.of((n >> 8) & 0xff, n & 0xff);
+const u32be = (n: number) => Uint8Array.of((n >>> 24) & 0xff, (n >>> 16) & 0xff, (n >>> 8) & 0xff, n & 0xff);
+const u32le = (n: number) => Uint8Array.of(n & 0xff, (n >>> 8) & 0xff, (n >>> 16) & 0xff, (n >>> 24) & 0xff);
+
+function jpegSegment(marker: number, body: Uint8Array) {
+  return concat(Uint8Array.of(0xff, marker), u16(body.length + 2), body);
+}
+function jpegWithExif(): Uint8Array {
+  return concat(
+    Uint8Array.of(0xff, 0xd8),
+    jpegSegment(0xe0, ascii('JFIF\0\x01\x01\0\0\x01\0\x01\0\0')),
+    jpegSegment(0xe1, ascii('Exif\0\0GPSLatitude=41.0 Make=Apple')),
+    jpegSegment(0xfe, ascii('comment-secret')),
+    jpegSegment(0xda, Uint8Array.of(1, 2, 3)),
+    ascii('IMAGEDATA'),
+    Uint8Array.of(0xff, 0xd9),
+  );
+}
+function pngChunk(type: string, data: Uint8Array) {
+  return concat(u32be(data.length), ascii(type), data, u32be(0));
+}
+function pngWithMetadata(): Uint8Array {
+  return concat(
+    Uint8Array.of(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a),
+    pngChunk('IHDR', new Uint8Array(13)),
+    pngChunk('tEXt', ascii('Author\0Ahmet Yilmaz')),
+    pngChunk('eXIf', ascii('GPSLongitude=29.0')),
+    pngChunk('IDAT', ascii('PIXELS')),
+    pngChunk('IEND', new Uint8Array(0)),
+  );
+}
+function webpWithExif(): Uint8Array {
+  const chunk = (id: string, data: Uint8Array) =>
+    concat(ascii(id), u32le(data.length), data, data.length % 2 ? Uint8Array.of(0) : new Uint8Array(0));
+  const body = concat(
+    ascii('WEBP'),
+    chunk('VP8X', Uint8Array.of(0x08, 0, 0, 0, 0, 0, 0, 0, 0, 0)), // EXIF bayrağı açık
+    chunk('VP8 ', ascii('PIXELS')),
+    chunk('EXIF', ascii('GPSLatitude=41.0')),
+  );
+  return concat(ascii('RIFF'), u32le(body.length), body);
+}
+const b64 = (bytes: Uint8Array) => Buffer.from(bytes).toString('base64');
+
+describe('stripImageMetadata — EXIF/GPS/metin metadata temizliği', () => {
+  it('pozitif JPEG: EXIF (APP1) ve yorum silinir; JFIF, tarama verisi ve EOI korunur', () => {
+    const out = stripImageMetadata(jpegWithExif());
+    expect(has(out, 'GPSLatitude')).toBe(false);
+    expect(has(out, 'Apple')).toBe(false);
+    expect(has(out, 'comment-secret')).toBe(false);
+    expect(has(out, 'JFIF')).toBe(true);
+    expect(has(out, 'IMAGEDATA')).toBe(true);
+    expect([out[0], out[1]]).toEqual([0xff, 0xd8]);
+    expect([out.at(-2), out.at(-1)]).toEqual([0xff, 0xd9]);
+  });
+
+  it('pozitif PNG: tEXt ve eXIf silinir; IHDR, IDAT ve IEND korunur', () => {
+    const out = stripImageMetadata(pngWithMetadata());
+    expect(has(out, 'Ahmet')).toBe(false);
+    expect(has(out, 'GPSLongitude')).toBe(false);
+    for (const t of ['IHDR', 'IDAT', 'IEND', 'PIXELS']) expect(has(out, t), t).toBe(true);
+  });
+
+  it('pozitif WebP: EXIF chunk silinir, VP8X EXIF bayrağı temizlenir, RIFF boyutu tutarlı kalır', () => {
+    const out = stripImageMetadata(webpWithExif());
+    expect(has(out, 'GPSLatitude')).toBe(false);
+    expect(has(out, 'PIXELS')).toBe(true);
+    const vp8xFlags = out[8 + 4 + 4 + 4]!; // RIFF(4)+size(4)+WEBP(4)+'VP8X'(4)+size(4) → bayrak baytı
+    expect(vp8xFlags & 0x08).toBe(0);
+    const declared = out[4]! | (out[5]! << 8) | (out[6]! << 16) | (out[7]! << 24);
+    expect(declared).toBe(out.length - 8);
+  });
+
+  it('negatif: tanınmayan veya bozuk veri olduğu gibi döner (çökmez)', () => {
+    const junk = ascii('not an image');
+    expect(stripImageMetadata(junk)).toEqual(junk);
+    const truncated = jpegWithExif().slice(0, 12);
+    expect(() => stripImageMetadata(truncated)).not.toThrow();
+  });
+
+  it('data URL: MIME başlığı korunur, içerik temizlenir; görsel olmayan data URL değişmez', () => {
+    const out = stripImageMetadataFromDataUrl(`data:image/jpeg;base64,${b64(jpegWithExif())}`);
+    expect(out.startsWith('data:image/jpeg;base64,')).toBe(true);
+    expect(Buffer.from(out.split(',')[1]!, 'base64').includes('GPSLatitude')).toBe(false);
+    expect(stripImageMetadataFromDataUrl('data:text/plain;base64,aGk=')).toBe('data:text/plain;base64,aGk=');
+  });
+});
+
+function bundle(overrides: Partial<EvidenceBundle> = {}): EvidenceBundle {
+  return {
+    id: 'b-zip',
+    createdAt: '2026-12-03T18:00:00.000Z',
+    channel: 'web',
+    environment: { platform: 'web', browser: 'Chrome 131' },
+    steps: [],
+    networkErrors: [],
+    consoleErrors: [],
+    files: [],
+    noiseFilteredCount: 0,
+    ...overrides,
+  };
+}
+function zipOf(b: EvidenceBundle, opts?: Parameters<typeof createEvidenceZip>[3]) {
+  const { sanitized, report } = redactEvidenceBundle(b);
+  const draft = buildDraftFromBundle(sanitized, report);
+  return { zip: unzipSync(createEvidenceZip(b.id === 'b-zip' ? sanitized : sanitized, draft, report, opts)), sanitized, report, draft };
+}
+
+describe('createEvidenceZip — son kapı ve güvenli dosya adları', () => {
+  it('pozitif: ham (maskelenmemiş) bundle verilse bile zip içindeki metinlerde sızıntı olmaz ve audit’e işlenir', () => {
+    const raw = bundle({
+      userNote: 'ahmet@test.internal ile denendi',
+      consoleErrors: [{ id: 'c1', timestamp: '1', level: 'error', message: 'fail for ali@test.internal' }],
+      files: [{ id: 'f1', name: 'log.txt', mimeType: 'text/plain', sizeBytes: 5, kind: 'logcat', contentText: 'password=Hunter2x' }],
+    });
+    const { report } = redactEvidenceBundle(raw);
+    const draft = buildDraftFromBundle(raw, report); // BİLEREK ham bundle'dan taslak
+    const zip = unzipSync(createEvidenceZip(raw, draft, report));
+    const all = Object.entries(zip).map(([k, v]) => `${k}\n${strFromU8(v)}`).join('\n');
+    expect(all).not.toContain('ahmet@test.internal');
+    expect(all).not.toContain('ali@test.internal');
+    expect(all).not.toContain('Hunter2x');
+    const audit = JSON.parse(strFromU8(zip['redaction-audit.json']!));
+    expect(audit.finalGateRedactions).toBeGreaterThan(0);
+  });
+
+  it('negatif: zaten maskeli bundle’da son kapı ek maskeleme yapmaz (finalGateRedactions = 0)', () => {
+    const { zip } = zipOf(bundle({ userNote: 'ahmet@test.internal' }));
+    const audit = JSON.parse(strFromU8(zip['redaction-audit.json']!));
+    expect(audit.finalGateRedactions).toBe(0);
+  });
+
+  it('çakışan dosya adları birbirini ezmez; .. ve yol ayracı güvenli hale gelir', () => {
+    const f = (id: string, name: string) => ({ id, name, mimeType: 'text/plain', sizeBytes: 1, kind: 'logcat' as const, contentText: `icerik-${id}` });
+    const { zip } = zipOf(bundle({ files: [f('1', 'a b.txt'), f('2', 'a_b.txt'), f('3', '..'), f('4', '../../etc/passwd')] }));
+    const attachments = Object.keys(zip).filter((k) => k.startsWith('attachments/'));
+    expect(attachments).toHaveLength(4);
+    for (const k of attachments) {
+      expect(k).not.toContain('..');
+      expect(k.split('/')).toHaveLength(2); // klasör kaçışı yok
+    }
+    const contents = attachments.map((k) => strFromU8(zip[k]!)).sort();
+    expect(contents).toEqual(['icerik-1', 'icerik-2', 'icerik-3', 'icerik-4']);
+  });
+
+  it('ekran görüntüsü uzantısı MIME’a göre seçilir ve EXIF temizlenir', () => {
+    const shot = (id: string, mime: string, bytes: Uint8Array) => ({
+      id, name: `${id}.bin`, mimeType: mime, sizeBytes: bytes.length, kind: 'screenshot' as const,
+      dataUrl: `data:${mime};base64,${b64(bytes)}`,
+    });
+    const { zip } = zipOf(bundle({ files: [shot('s1', 'image/jpeg', jpegWithExif()), shot('s2', 'image/png', pngWithMetadata())] }));
+    expect(Object.keys(zip)).toContain('screenshot-redacted-1.jpg');
+    expect(Object.keys(zip)).toContain('screenshot-redacted-2.png');
+    expect(has(zip['screenshot-redacted-1.jpg']!, 'GPSLatitude')).toBe(false);
+    expect(has(zip['screenshot-redacted-2.png']!, 'Ahmet')).toBe(false);
+  });
+});

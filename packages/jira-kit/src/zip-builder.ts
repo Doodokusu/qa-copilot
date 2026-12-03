@@ -1,6 +1,7 @@
 import { strToU8, zipSync } from 'fflate';
 import type { EvidenceBundle } from '@qa-copilot/core';
-import type { RedactionReport } from '@qa-copilot/redaction';
+import { redactText, type RedactionReport } from '@qa-copilot/redaction';
+import { imageExtensionFromDataUrl, stripImageMetadata } from './image-metadata.js';
 import {
   formatFindingJson,
   formatJiraWikiMarkup,
@@ -32,10 +33,35 @@ export interface CreateEvidenceZipOptions {
   includeJiraArtifacts?: boolean;
 }
 
+/** Yol ayracı, `..` ve özel karakterleri temizler; boş kalırsa 'attachment' döner. */
+function safeAttachmentName(name: string): string {
+  const base = name.split(/[\\/]/).pop() ?? '';
+  const cleaned = base.replace(/[^a-zA-Z0-9._-]/g, '_').replace(/^\.+/, '');
+  return cleaned.length > 0 ? cleaned : 'attachment';
+}
+
+/** Aynı ad zaten varsa uzantıdan önce -2, -3 … ekler (sessiz ezme yok). */
+function uniqueEntryName(existing: Record<string, unknown>, path: string): string {
+  if (!(path in existing)) return path;
+  const dot = path.lastIndexOf('.');
+  const hasExt = dot > path.lastIndexOf('/');
+  const stem = hasExt ? path.slice(0, dot) : path;
+  const ext = hasExt ? path.slice(dot) : '';
+  for (let n = 2; ; n++) {
+    const candidate = `${stem}-${n}${ext}`;
+    if (!(candidate in existing)) return candidate;
+  }
+}
+
 /**
  * Maskelenmiş kanıt paketini araç-agnostik çekirdek bulgu dosyalarıyla
  * (finding-report.md, finding-report.txt, finding-report.json, görsel, loglar, denetim özeti)
  * tarayıcı/Node uyumlu .zip arşivi olarak paketler.
+ *
+ * SON KAPI: arşive giren her metin dosyası yeniden `redactText`'ten geçer (idempotent; zaten
+ * maskeli içerik değişmez). Ham veri yanlışlıkla verilse bile sızmaz; ek maskeleme sayısı
+ * `redaction-audit.json` içinde `finalGateRedactions` olarak raporlanır. Görsellerin EXIF/metin
+ * metadata'sı silinir; piksel içeriği maskeleme yakalama katmanının (blur) sorumluluğundadır.
  */
 export function createEvidenceZip(
   sanitizedBundle: EvidenceBundle,
@@ -44,13 +70,19 @@ export function createEvidenceZip(
   options: CreateEvidenceZipOptions = {},
 ): Uint8Array {
   const includeJira = options.includeJiraArtifacts !== false;
+  let finalGateRedactions = 0;
+
+  const text = (content: string): Uint8Array => {
+    const gated = redactText(content);
+    finalGateRedactions += gated.report.totalRedactions;
+    return strToU8(gated.sanitized);
+  };
 
   const entries: Record<string, Uint8Array> = {
-    'finding-report.md': strToU8(formatStandardMarkdown(draft)),
-    'finding-report.txt': strToU8(formatPlainText(draft)),
-    'finding-report.json': strToU8(formatFindingJson(draft)),
-    'redaction-audit.json': strToU8(JSON.stringify(report, null, 2)),
-    'evidence-bundle-redacted.json': strToU8(
+    'finding-report.md': text(formatStandardMarkdown(draft)),
+    'finding-report.txt': text(formatPlainText(draft)),
+    'finding-report.json': text(formatFindingJson(draft)),
+    'evidence-bundle-redacted.json': text(
       JSON.stringify(
         {
           ...sanitizedBundle,
@@ -63,20 +95,18 @@ export function createEvidenceZip(
   };
 
   if (includeJira) {
-    entries['jira-wiki-markup.txt'] = strToU8(formatJiraWikiMarkup(draft));
+    entries['jira-wiki-markup.txt'] = text(formatJiraWikiMarkup(draft));
   }
 
   if (sanitizedBundle.networkErrors.length > 0) {
-    entries['network-errors-redacted.json'] = strToU8(
-      JSON.stringify(sanitizedBundle.networkErrors, null, 2),
-    );
+    entries['network-errors-redacted.json'] = text(JSON.stringify(sanitizedBundle.networkErrors, null, 2));
   }
 
   if (sanitizedBundle.consoleErrors.length > 0) {
     const logText = sanitizedBundle.consoleErrors
       .map((c) => `[${c.timestamp}] [${c.level.toUpperCase()}] ${c.message}${c.stack ? `\n${c.stack}` : ''}`)
       .join('\n\n');
-    entries['console-logs-redacted.txt'] = strToU8(logText);
+    entries['console-logs-redacted.txt'] = text(logText);
   }
 
   let shotIdx = 0;
@@ -85,13 +115,16 @@ export function createEvidenceZip(
       const bytes = decodeBase64DataUrl(file.dataUrl);
       if (bytes) {
         shotIdx++;
-        entries[`screenshot-redacted-${shotIdx}.png`] = bytes;
+        const ext = imageExtensionFromDataUrl(file.dataUrl);
+        entries[uniqueEntryName(entries, `screenshot-redacted-${shotIdx}.${ext}`)] = stripImageMetadata(bytes);
       }
     } else if (file.contentText) {
-      const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_');
-      entries[`attachments/${safeName}`] = strToU8(file.contentText);
+      entries[uniqueEntryName(entries, `attachments/${safeAttachmentName(file.name)}`)] = text(file.contentText);
     }
   }
+
+  // Denetim özeti en sonda yazılır: son kapının ek maskeleme sayısını içerir
+  entries['redaction-audit.json'] = strToU8(JSON.stringify({ ...report, finalGateRedactions }, null, 2));
 
   return zipSync(entries, { level: 6 });
 }
