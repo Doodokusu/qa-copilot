@@ -1,4 +1,4 @@
-import { TeamConfigSchema, type TeamConfig } from '@qa-copilot/core';
+import { TeamConfigSchema, interpretGatewayResponse, type TeamConfig } from '@qa-copilot/core';
 import {
   JiraCreateMetaSnapshotSchema,
   JiraRestClient,
@@ -38,18 +38,7 @@ async function callGatewayJson<T>(
     body: JSON.stringify(body),
   });
   const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
-  const isStructuredResult =
-    allowStructuredStatuses.includes(res.status) && typeof data.status === 'string';
-  if (!res.ok && !isStructuredResult) {
-    const msg =
-      typeof data.error === 'string' && data.error.length > 0
-        ? data.error
-        : typeof data.errorMessage === 'string' && data.errorMessage.length > 0
-          ? data.errorMessage
-          : `Gateway isteği başarısız (HTTP ${res.status})`;
-    throw new Error(msg);
-  }
-  return data as T;
+  return interpretGatewayResponse<T>(res, data, allowStructuredStatuses, 'Gateway isteği başarısız');
 }
 
 function createDirectJiraClient(conn: JiraConnectionSettings, pat: string): JiraRestClient {

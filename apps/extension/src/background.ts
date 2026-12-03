@@ -2,6 +2,7 @@ import { validateIncomingMessage } from './message-guard.js';
 import { createBundleStore, createIndexedDbKv } from './bundle-store.js';
 import { createSerialUpdater } from './session-updater.js';
 import {
+  interpretGatewayResponse,
   isNoisyNetworkRequest,
   resolveCaptureSettings,
   type CaptureSettings,
@@ -133,18 +134,7 @@ async function callGatewayOrThrow<T>(
     body: JSON.stringify(body),
   });
   const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
-  const isStructuredResult =
-    allowStructuredStatuses.includes(res.status) && typeof data.status === 'string';
-  if (!res.ok && !isStructuredResult) {
-    const msg =
-      typeof data.error === 'string' && data.error.length > 0
-        ? data.error
-        : typeof data.errorMessage === 'string' && data.errorMessage.length > 0
-          ? data.errorMessage
-          : `Gateway hatası (HTTP ${res.status})`;
-    throw new Error(msg);
-  }
-  return data as T;
+  return interpretGatewayResponse<T>(res, data, allowStructuredStatuses, 'Gateway hatası');
 }
 
 function makeJiraClient(conn: JiraConnectionSettings, pat: string): JiraRestClient {

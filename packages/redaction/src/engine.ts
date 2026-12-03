@@ -122,9 +122,12 @@ const CURL_HEADER_RE =
   /(^|[\s;|&])(-H|--header)(=|\s+)(?:'([A-Za-z][A-Za-z0-9-]*)(\s*:\s*)([^'\r\n]+)'|"([A-Za-z][A-Za-z0-9-]*)(\s*:\s*)([^"\r\n]+)")/g;
 /** Satır başında ham HTTP hassas başlığı (yalnızca kesin HTTP başlık adları: Cookie, X-Api-Key vb.). */
 const RAW_SENSITIVE_HEADER_LINE_RE = /(^|[\r\n])([A-Za-z][A-Za-z0-9-]*)(\s*:\s*)([^\r\n]+)/g;
-/** password=xyz, password="my secret", password=\"escaped\", api_key='abc' (başta '\' olan çıplak eşleşmeyi reddeder ki JSON bozulmasın). */
+/**
+ * password=xyz, password="my secret", password=\"escaped\", api_key='abc'; kapanış tırnağı olmayan değer (kesik log
+ * satırı: password="abc def) satır sonuna kadar maskelenir. Başta '\' olan çıplak eşleşme reddedilir ki JSON bozulmasın.
+ */
 const KV_SECRET_RE = new RegExp(
-  `\\b([\\w.-]*(?:${SENSITIVE_KEY_SUFFIX}|pwd))=(?:\\\\"([^"\\\\]+)\\\\"|"((?:[^"\\\\]|\\\\.)+)"|'((?:[^'\\\\]|\\\\.)+)'|([^&\\s"',;\\\\][^&\\s"',;]*))`,
+  `\\b([\\w.-]*(?:${SENSITIVE_KEY_SUFFIX}|pwd))=(?:\\\\"([^"\\\\]+)\\\\"|"((?:[^"\\\\]|\\\\.)+)"|'((?:[^'\\\\]|\\\\.)+)'|"([^"\\r\\n]+)|'([^'\\r\\n]+)|([^&\\s"',;\\\\][^&\\s"',;]*))`,
   'gi',
 );
 /** Düz metne gömülü JSON: "password":"x" veya "pin": 1234 */
@@ -409,9 +412,11 @@ function redactTextInternal(
       escDq: string | undefined,
       dq: string | undefined,
       sq: string | undefined,
+      dqOpen: string | undefined,
+      sqOpen: string | undefined,
       bare: string | undefined,
     ) => {
-      const val = escDq ?? dq ?? sq ?? bare ?? '';
+      const val = escDq ?? dq ?? sq ?? dqOpen ?? sqOpen ?? bare ?? '';
       if (!val || val.includes('[REDACTED:')) return m;
       const placeholder = vault.redact(
         val,
@@ -423,6 +428,8 @@ function redactTextInternal(
       if (escDq !== undefined) return `${key}=\\"${placeholder}\\"`;
       if (dq !== undefined) return `${key}="${placeholder}"`;
       if (sq !== undefined) return `${key}='${placeholder}'`;
+      if (dqOpen !== undefined) return `${key}="${placeholder}`; // kapanış tırnağı yok: eklenmez
+      if (sqOpen !== undefined) return `${key}='${placeholder}`;
       return `${key}=${placeholder}`;
     },
   );

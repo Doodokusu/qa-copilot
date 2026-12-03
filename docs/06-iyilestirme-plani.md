@@ -77,7 +77,7 @@ Efor: S = birkaç saat, M = yarım-bir gün, L = birkaç gün. Her madde spec-fi
 - 1.3: Dockerfile yerelde derlenemedi (Docker kurulu değil); CI'daki `docker build` adımı ilk doğrulama olacak.
 - 1.6: Jira indeks gecikmesi nedeniyle JQL kurtarması hemen sonra oluşmuş kaydı kaçırabilir; o durumda `failed` yerine `unknown` dönmesi için ek bekleme eklenebilir.
 - 1.7: Shadow DOM içindeki `change` olayı `composed` olmadığı için hâlâ yakalanmıyor; iframe içi etkileşim kapsam dışı.
-- 1.8: Gateway yanıtları (`JIRA_TEST_CONNECTION` vb.) ve `GET_SESSION_STATE` yanıtları hâlâ Zod'suz; ayrıca `redaction`'da kapanmamış tırnaklı değer sızıntısı açık.
+- 1.8: Gateway yanıtları (`JIRA_TEST_CONNECTION` vb.) ve `GET_SESSION_STATE` yanıtları hâlâ Zod'suz; kapanmamış tırnaklı değer sızıntısı ve köprülerdeki `[400,502]` testsizliği giderildi (ortak `interpretGatewayResponse`).
 
 ## Alınan kararlar
 1. **Vertex AI / Bedrock:** arayüzde gizlenecek (Dalga 5, 5.x).
