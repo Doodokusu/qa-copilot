@@ -1,0 +1,22 @@
+{
+  "name": "qa-copilot",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "description": "QA Exploratory Co-Pilot — Kurumsal güvenlik uyumlu, %100 açık kaynak keşifsel test ve Jira bug taslağı asistanı",
+  "packageManager": "pnpm@10.0.0",
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "scripts": {
+    "typecheck": "pnpm -r --if-present typecheck",
+    "test": "pnpm -r --if-present test",
+    "build": "pnpm -r --if-present build",
+    "license:check": "node scripts/check-licenses.mjs",
+    "secrets:check": "gitleaks detect --source . --no-git --verbose"
+  },
+  "devDependencies": {
+    "typescript": "^5.8.2",
+    "vitest": "^3.0.9"
+  }
+}

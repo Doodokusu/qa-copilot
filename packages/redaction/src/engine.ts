@@ -1,0 +1,426 @@
+import type { EvidenceBundle } from '@qa-copilot/core';
+import { isValidLuhn, isValidTckn, isValidTrIban } from './checksums.js';
+import type {
+  RedactionCategory,
+  RedactionFinding,
+  RedactionOptions,
+  RedactionReport,
+  RedactionResult,
+} from './types.js';
+
+const SENSITIVE_HEADER_KEYS = new Set([
+  'authorization',
+  'proxy-authorization',
+  'cookie',
+  'set-cookie',
+  'x-api-key',
+  'x-auth-token',
+  'x-csrf-token',
+  'x-xsrf-token',
+  'x-access-token',
+]);
+
+const SENSITIVE_JSON_KEYS = new Set([
+  'password',
+  'passwd',
+  'pwd',
+  'secret',
+  'client_secret',
+  'clientsecret',
+  'token',
+  'access_token',
+  'accesstoken',
+  'refresh_token',
+  'refreshtoken',
+  'id_token',
+  'idtoken',
+  'api_key',
+  'apikey',
+  'private_key',
+  'privatekey',
+  'cvv',
+  'cvc',
+  'pin',
+  'otp',
+  'tckn',
+  'tc_kimlik',
+  'tckimlikno',
+  'nationalid',
+  'national_id',
+  'iban',
+  'cardnumber',
+  'card_number',
+  'ssn',
+]);
+
+const SENSITIVE_QUERY_KEYS = new Set([
+  'token',
+  'access_token',
+  'refresh_token',
+  'id_token',
+  'api_key',
+  'apikey',
+  'key',
+  'secret',
+  'password',
+  'pwd',
+  'auth',
+  'jwt',
+  'session',
+  'sessionid',
+]);
+
+const PRIVATE_KEY_RE =
+  /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z0-9 ]*PRIVATE KEY-----/g;
+const JWT_RE = /\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/g;
+const API_KEY_RE = /\b(?:AKIA[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9]{20,}|sk-[A-Za-z0-9_-]{20,})\b/g;
+const TR_IBAN_RE = /\bTR\d{2}(?:\s?[0-9A-Za-z]{4}){5}\s?[0-9A-Za-z]{2}\b/gi;
+const CARD_CANDIDATE_RE = /\b(?:\d[\s-]?){13,19}\b/g;
+const TCKN_CANDIDATE_RE = /\b[1-9]\d{10}\b/g;
+const EMAIL_RE = /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g;
+const PHONE_TR_RE = /(?<!\d)(?:\+90|0090|0)[\s-]?5\d{2}[\s-]?\d{3}[\s-]?\d{2}[\s-]?\d{2}(?!\d)/g;
+
+function safePreview(raw: string): string {
+  const trimmed = raw.trim();
+  if (trimmed.length <= 6) return '***';
+  return `${trimmed.slice(0, 2)}***${trimmed.slice(-2)}`;
+}
+
+/**
+ * Oturum boyunca tutarlı yer tutucular ([REDACTED:EMAIL_1] vb.) üreten ve
+ * denetim raporunu toplayan bellek-içi kasa.
+ */
+class PlaceholderVault {
+  private readonly valueMap = new Map<string, string>();
+  private readonly prefixCounters = new Map<string, number>();
+  private readonly byCategory = new Map<string, number>();
+  private readonly findings: RedactionFinding[] = [];
+
+  redact(
+    rawValue: string,
+    category: RedactionCategory,
+    prefix: string,
+    location: string,
+    ruleName: string,
+  ): string {
+    const mapKey = `${prefix}::${rawValue}`;
+    let placeholder = this.valueMap.get(mapKey);
+
+    if (!placeholder) {
+      const next = (this.prefixCounters.get(prefix) ?? 0) + 1;
+      this.prefixCounters.set(prefix, next);
+      placeholder = `[REDACTED:${prefix}_${next}]`;
+      this.valueMap.set(mapKey, placeholder);
+    }
+
+    this.byCategory.set(category, (this.byCategory.get(category) ?? 0) + 1);
+    this.findings.push({
+      id: `red-${this.findings.length + 1}`,
+      category,
+      placeholder,
+      location,
+      ruleName,
+      previewMasked: safePreview(rawValue),
+    });
+
+    return placeholder;
+  }
+
+  toReport(): RedactionReport {
+    return {
+      totalRedactions: this.findings.length,
+      byCategory: Object.fromEntries(this.byCategory.entries()),
+      findings: [...this.findings],
+    };
+  }
+}
+
+function redactUrlQueryInternal(url: string, vault: PlaceholderVault, location: string): string {
+  try {
+    const parsed = new URL(url);
+    let mutated = false;
+    for (const [key, val] of parsed.searchParams.entries()) {
+      if (SENSITIVE_QUERY_KEYS.has(key.toLowerCase()) && val.trim().length > 0) {
+        const placeholder = vault.redact(
+          val,
+          'JSON_SECRET',
+          'QUERY_SECRET',
+          `${location}?${key}`,
+          `Query parametresi (${key})`,
+        );
+        parsed.searchParams.set(key, placeholder);
+        mutated = true;
+      }
+    }
+    return mutated ? decodeURIComponent(parsed.toString()) : url;
+  } catch {
+    return url;
+  }
+}
+
+function redactTextInternal(
+  input: string,
+  vault: PlaceholderVault,
+  options: RedactionOptions,
+  location: string,
+): string {
+  if (!input) return input;
+  let out = input;
+
+  // 1. Private Key blokları
+  out = out.replace(PRIVATE_KEY_RE, (m) =>
+    vault.redact(m, 'PRIVATE_KEY', 'PRIVATE_KEY', location, 'PEM Private Key'),
+  );
+
+  // 2. JWT token'ları
+  if (options.enableBuiltinJwt !== false) {
+    out = out.replace(JWT_RE, (m) => vault.redact(m, 'JWT', 'JWT', location, 'JWT Deseni'));
+  }
+
+  // 3. Bilinen API Key prefix'leri
+  out = out.replace(API_KEY_RE, (m) =>
+    vault.redact(m, 'API_KEY', 'API_KEY', location, 'API Key Prefix'),
+  );
+
+  // 4. Türkiye IBAN (Mod-97 checksum doğrulamalı)
+  if (options.enableBuiltinIban !== false) {
+    out = out.replace(TR_IBAN_RE, (m) =>
+      isValidTrIban(m) ? vault.redact(m, 'IBAN', 'IBAN', location, 'TR IBAN (Mod-97)') : m,
+    );
+  }
+
+  // 5. Kredi Kartı (Luhn doğrulamalı)
+  if (options.enableBuiltinCreditCard !== false) {
+    out = out.replace(CARD_CANDIDATE_RE, (m) => {
+      const digits = m.replace(/[\s-]+/g, '');
+      if (digits.length < 13 || digits.length > 19) return m;
+      return isValidLuhn(digits)
+        ? vault.redact(digits, 'CREDIT_CARD', 'CREDIT_CARD', location, 'Kart (Luhn)')
+        : m;
+    });
+  }
+
+  // 6. TCKN (10-11. hane checksum doğrulamalı)
+  if (options.enableBuiltinTckn !== false) {
+    out = out.replace(TCKN_CANDIDATE_RE, (m) =>
+      isValidTckn(m) ? vault.redact(m, 'TCKN', 'TCKN', location, 'TCKN (Checksum)') : m,
+    );
+  }
+
+  // 7. E-posta
+  if (options.enableBuiltinEmail !== false) {
+    out = out.replace(EMAIL_RE, (m) =>
+      vault.redact(m.toLowerCase(), 'EMAIL', 'EMAIL', location, 'E-posta Deseni'),
+    );
+  }
+
+  // 8. TR Telefon
+  if (options.enableBuiltinPhoneTr !== false) {
+    out = out.replace(PHONE_TR_RE, (m) =>
+      vault.redact(m, 'PHONE_TR', 'PHONE_TR', location, 'TR Telefon Deseni'),
+    );
+  }
+
+  // 9. Ekip Özel Regex Kuralları (geçersiz regex motoru çökertmez)
+  if (options.customRules && options.customRules.length > 0) {
+    for (const rule of options.customRules) {
+      try {
+        const re = new RegExp(rule.pattern, 'g');
+        out = out.replace(re, (m) =>
+          vault.redact(m, 'CUSTOM', rule.placeholderPrefix, location, `Özel Kural: ${rule.name}`),
+        );
+      } catch {
+        // Geçersiz özel regex sessizce atlanır; yerleşik güvenlik kuralları kesintisiz çalışır
+      }
+    }
+  }
+
+  return out;
+}
+
+function redactHeadersInternal(
+  headers: Record<string, string>,
+  vault: PlaceholderVault,
+  options: RedactionOptions,
+  location: string,
+): Record<string, string> {
+  const sanitized: Record<string, string> = {};
+  for (const [key, val] of Object.entries(headers)) {
+    if (SENSITIVE_HEADER_KEYS.has(key.toLowerCase())) {
+      sanitized[key] = vault.redact(
+        val,
+        'HEADER_SECRET',
+        'HEADER_SECRET',
+        `${location} (${key})`,
+        `Hassas HTTP Başlığı (${key})`,
+      );
+    } else {
+      sanitized[key] = redactTextInternal(val, vault, options, `${location} (${key})`);
+    }
+  }
+  return sanitized;
+}
+
+function redactValueInternal(
+  value: unknown,
+  vault: PlaceholderVault,
+  options: RedactionOptions,
+  location: string,
+): unknown {
+  if (typeof value === 'string') {
+    return redactTextInternal(value, vault, options, location);
+  }
+  if (Array.isArray(value)) {
+    return value.map((item, idx) => redactValueInternal(item, vault, options, `${location}[${idx}]`));
+  }
+  if (value !== null && typeof value === 'object') {
+    const out: Record<string, unknown> = {};
+    for (const [key, val] of Object.entries(value as Record<string, unknown>)) {
+      const nextLoc = `${location}.${key}`;
+      if (SENSITIVE_JSON_KEYS.has(key.toLowerCase()) && val !== null && val !== undefined) {
+        out[key] = vault.redact(
+          String(val),
+          'JSON_SECRET',
+          'JSON_SECRET',
+          nextLoc,
+          `Hassas JSON Anahtarı (${key})`,
+        );
+      } else {
+        out[key] = redactValueInternal(val, vault, options, nextLoc);
+      }
+    }
+    return out;
+  }
+  return value;
+}
+
+function redactBodyString(
+  body: string,
+  vault: PlaceholderVault,
+  options: RedactionOptions,
+  location: string,
+): string {
+  const trimmed = body.trim();
+  if ((trimmed.startsWith('{') && trimmed.endsWith('}')) || (trimmed.startsWith('[') && trimmed.endsWith(']'))) {
+    try {
+      const parsed: unknown = JSON.parse(trimmed);
+      const cleaned = redactValueInternal(parsed, vault, options, location);
+      return JSON.stringify(cleaned);
+    } catch {
+      // Geçerli JSON değilse metin katmanından geçir
+    }
+  }
+  return redactTextInternal(body, vault, options, location);
+}
+
+/** Düz metni tüm etkin PII/secret kurallarıyla maskeler. */
+export function redactText(text: string, options: RedactionOptions = {}): RedactionResult<string> {
+  const vault = new PlaceholderVault();
+  const sanitized = redactTextInternal(text, vault, options, 'text');
+  return { sanitized, report: vault.toReport() };
+}
+
+/** HTTP başlık haritasını yapısal ve desen katmanlarıyla maskeler. */
+export function redactHeaders(
+  headers: Record<string, string>,
+  options: RedactionOptions = {},
+): RedactionResult<Record<string, string>> {
+  const vault = new PlaceholderVault();
+  const sanitized = redactHeadersInternal(headers, vault, options, 'headers');
+  return { sanitized, report: vault.toReport() };
+}
+
+/** İç içe JSON / JS nesnesini mutasyona uğratmadan (immutable) maskeler. */
+export function redactObject<T>(obj: T, options: RedactionOptions = {}): RedactionResult<T> {
+  const vault = new PlaceholderVault();
+  const sanitized = redactValueInternal(obj, vault, options, 'root') as T;
+  return { sanitized, report: vault.toReport() };
+}
+
+/**
+ * Tüm EvidenceBundle paketini tek paylaşımlı yer tutucu kasasıyla uçtan uca maskeler.
+ * Orijinal girdi nesnesi değiştirilmez; Privacy Gate için eksiksiz denetim raporu üretilir.
+ */
+export function redactEvidenceBundle(
+  bundle: EvidenceBundle,
+  options: RedactionOptions = {},
+): RedactionResult<EvidenceBundle> {
+  const vault = new PlaceholderVault();
+
+  const sanitizedEnv = { ...bundle.environment };
+  if (sanitizedEnv.url) {
+    sanitizedEnv.url = redactTextInternal(
+      redactUrlQueryInternal(sanitizedEnv.url, vault, 'environment.url'),
+      vault,
+      options,
+      'environment.url',
+    );
+  }
+
+  const sanitized: EvidenceBundle = {
+    ...bundle,
+    environment: sanitizedEnv,
+    steps: bundle.steps.map((step, idx) => {
+      const next = {
+        ...step,
+        label: redactTextInternal(step.label, vault, options, `steps[${idx}].label`),
+      };
+      if (step.url) {
+        next.url = redactTextInternal(
+          redactUrlQueryInternal(step.url, vault, `steps[${idx}].url`),
+          vault,
+          options,
+          `steps[${idx}].url`,
+        );
+      }
+      return next;
+    }),
+    networkErrors: bundle.networkErrors.map((ne, idx) => {
+      const loc = `networkErrors[${idx}]`;
+      const next = {
+        ...ne,
+        url: redactTextInternal(redactUrlQueryInternal(ne.url, vault, `${loc}.url`), vault, options, `${loc}.url`),
+      };
+      if (ne.requestHeaders) {
+        next.requestHeaders = redactHeadersInternal(ne.requestHeaders, vault, options, `${loc}.requestHeaders`);
+      }
+      if (ne.responseHeaders) {
+        next.responseHeaders = redactHeadersInternal(ne.responseHeaders, vault, options, `${loc}.responseHeaders`);
+      }
+      if (ne.requestBody) {
+        next.requestBody = redactBodyString(ne.requestBody, vault, options, `${loc}.requestBody`);
+      }
+      if (ne.responseBody) {
+        next.responseBody = redactBodyString(ne.responseBody, vault, options, `${loc}.responseBody`);
+      }
+      if (ne.errorText) {
+        next.errorText = redactTextInternal(ne.errorText, vault, options, `${loc}.errorText`);
+      }
+      return next;
+    }),
+    consoleErrors: bundle.consoleErrors.map((ce, idx) => {
+      const loc = `consoleErrors[${idx}]`;
+      const next = {
+        ...ce,
+        message: redactTextInternal(ce.message, vault, options, `${loc}.message`),
+      };
+      if (ce.stack) {
+        next.stack = redactTextInternal(ce.stack, vault, options, `${loc}.stack`);
+      }
+      return next;
+    }),
+    files: bundle.files.map((file, idx) => {
+      const next = { ...file };
+      if (file.contentText) {
+        next.contentText = redactBodyString(file.contentText, vault, options, `files[${idx}](${file.name})`);
+      }
+      return next;
+    }),
+  };
+
+  if (bundle.userNote) {
+    sanitized.userNote = redactTextInternal(bundle.userNote, vault, options, 'userNote');
+  }
+
+  return { sanitized, report: vault.toReport() };
+}

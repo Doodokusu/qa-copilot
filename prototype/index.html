@@ -1,0 +1,2030 @@
+<!doctype html>
+<html lang="tr" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>QA Exploratory Co-Pilot — UI Prototipi v2</title>
+  <style>
+    /* =====================================================================
+       QA EXPLORATORY CO-PILOT — DESIGN TOKENS v2 (Calm Precision)
+       %100 Açık Kaynak, Sıfır Dış Bağımlılık, WCAG 2.1 AA Kontrast
+       ===================================================================== */
+    :root {
+      --bg-stage: #eef1f6;
+      --bg-canvas: #fafbfc;
+      --bg-surface: #ffffff;
+      --bg-subtle: #f4f6f9;
+      --bg-hover: #ebeff5;
+
+      --border-hairline: rgba(15, 23, 42, 0.08);
+      --border-subtle: rgba(15, 23, 42, 0.12);
+      --border-strong: rgba(15, 23, 42, 0.2);
+
+      --text-primary: #0f172a;
+      --text-secondary: #475569;
+      --text-muted: #64748b;
+
+      --accent: #4f46e5;
+      --accent-hover: #4338ca;
+      --accent-soft: rgba(79, 70, 229, 0.08);
+      --accent-border: rgba(79, 70, 229, 0.22);
+
+      --safe: #059669;
+      --safe-soft: rgba(5, 150, 105, 0.09);
+      --safe-border: rgba(5, 150, 105, 0.25);
+
+      --danger: #dc2626;
+      --danger-soft: rgba(220, 38, 38, 0.08);
+      --danger-border: rgba(220, 38, 38, 0.22);
+
+      --warn: #b45309;
+      --warn-soft: rgba(217, 119, 6, 0.09);
+      --warn-border: rgba(217, 119, 6, 0.25);
+
+      --shadow-xs: 0 1px 2px rgba(15, 23, 42, 0.04);
+      --shadow-sm: 0 2px 8px rgba(15, 23, 42, 0.05);
+      --shadow-shell: 0 24px 64px -16px rgba(15, 23, 42, 0.16), 0 0 0 1px rgba(15, 23, 42, 0.08);
+      --shadow-modal: 0 28px 80px -12px rgba(15, 23, 42, 0.32);
+
+      --r-sm: 6px;
+      --r-md: 9px;
+      --r-lg: 12px;
+      --r-xl: 16px;
+      --r-pill: 999px;
+
+      --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+
+    html[data-theme="dark"] {
+      --bg-stage: #070a10;
+      --bg-canvas: #0d111a;
+      --bg-surface: #131926;
+      --bg-subtle: #1a2233;
+      --bg-hover: #222c40;
+
+      --border-hairline: rgba(241, 245, 249, 0.07);
+      --border-subtle: rgba(241, 245, 249, 0.12);
+      --border-strong: rgba(241, 245, 249, 0.22);
+
+      --text-primary: #f1f5f9;
+      --text-secondary: #94a3b8;
+      --text-muted: #64748b;
+
+      --accent: #6366f1;
+      --accent-hover: #818cf8;
+      --accent-soft: rgba(99, 102, 241, 0.15);
+      --accent-border: rgba(129, 140, 248, 0.32);
+
+      --safe: #34d399;
+      --safe-soft: rgba(16, 185, 129, 0.13);
+      --safe-border: rgba(52, 211, 153, 0.28);
+
+      --danger: #f87171;
+      --danger-soft: rgba(239, 68, 68, 0.13);
+      --danger-border: rgba(248, 113, 113, 0.28);
+
+      --warn: #fbbf24;
+      --warn-soft: rgba(245, 158, 11, 0.13);
+      --warn-border: rgba(251, 191, 36, 0.28);
+
+      --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.25);
+      --shadow-sm: 0 4px 12px rgba(0, 0, 0, 0.3);
+      --shadow-shell: 0 28px 80px -12px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(241, 245, 249, 0.1);
+      --shadow-modal: 0 32px 96px rgba(0, 0, 0, 0.75);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: var(--font-sans);
+      background: var(--bg-stage);
+      color: var(--text-primary);
+      font-size: 13.5px;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    button, input, textarea { font-family: inherit; font-size: inherit; color: inherit; }
+    button:focus-visible, input:focus-visible, textarea:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+
+    .mono { font-family: var(--font-mono); font-size: 12px; }
+    .tabular { font-variant-numeric: tabular-nums; }
+    .icon { width: 15px; height: 15px; flex-shrink: 0; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+    .icon-sm { width: 13px; height: 13px; }
+    .icon-lg { width: 18px; height: 18px; }
+
+    /* =====================================================================
+       PROTOTİP DEMO KONTROL ÇUBUĞU (Uygulama dışı ince üst bar)
+       ===================================================================== */
+    .demo-bar {
+      background: var(--bg-surface);
+      border-bottom: 1px solid var(--border-hairline);
+      padding: 8px 20px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      position: sticky;
+      top: 0;
+      z-index: 30;
+    }
+    .demo-bar-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 12.5px;
+      color: var(--text-secondary);
+    }
+    .demo-bar-left strong { color: var(--text-primary); font-weight: 600; }
+    .demo-pill {
+      font-size: 11px;
+      font-weight: 600;
+      padding: 2px 8px;
+      border-radius: var(--r-pill);
+      background: var(--accent-soft);
+      color: var(--accent);
+      border: 1px solid var(--accent-border);
+    }
+    .demo-controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+    .seg {
+      display: inline-flex;
+      background: var(--bg-subtle);
+      padding: 2px;
+      border-radius: var(--r-md);
+      border: 1px solid var(--border-hairline);
+      gap: 2px;
+    }
+    .seg button {
+      border: none;
+      background: transparent;
+      color: var(--text-secondary);
+      padding: 4px 10px;
+      border-radius: 7px;
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      transition: background 0.15s, color 0.15s;
+    }
+    .seg button.active {
+      background: var(--bg-surface);
+      color: var(--text-primary);
+      box-shadow: var(--shadow-xs);
+    }
+
+    /* =====================================================================
+       SAHNE & ÇERÇEVE (420px Side Panel vs 1280px Split-View)
+       ===================================================================== */
+    .stage {
+      flex: 1;
+      display: flex;
+      justify-content: center;
+      align-items: flex-start;
+      padding: 22px 16px 36px;
+    }
+    .shell {
+      background: var(--bg-canvas);
+      border-radius: var(--r-xl);
+      box-shadow: var(--shadow-shell);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      transition: width 0.25s cubic-bezier(0.2, 0.8, 0.2, 1);
+    }
+    .shell.layout-sidepanel {
+      width: 420px;
+      max-width: 100%;
+      height: calc(100vh - 106px);
+      min-height: 680px;
+    }
+    .shell.layout-full {
+      width: 100%;
+      max-width: 1240px;
+      min-height: calc(100vh - 106px);
+    }
+
+    /* =====================================================================
+       UYGULAMA ÜST ÇUBUĞU (Yalın 52px Header)
+       ===================================================================== */
+    .app-header {
+      height: 52px;
+      padding: 0 16px;
+      background: var(--bg-surface);
+      border-bottom: 1px solid var(--border-hairline);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-shrink: 0;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      font-weight: 650;
+      font-size: 14px;
+      letter-spacing: -0.015em;
+    }
+    .brand-icon {
+      width: 26px;
+      height: 26px;
+      border-radius: 8px;
+      background: var(--accent);
+      color: #fff;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .live-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 3px 9px;
+      border-radius: var(--r-pill);
+      background: var(--bg-subtle);
+      border: 1px solid var(--border-hairline);
+      font-size: 11.5px;
+      font-weight: 550;
+      color: var(--text-secondary);
+      cursor: pointer;
+    }
+    .live-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--danger);
+      animation: breathe 2s infinite;
+    }
+    .live-dot.idle { background: var(--text-muted); animation: none; }
+    @keyframes breathe { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+
+    .header-right { display: flex; align-items: center; gap: 6px; }
+
+    /* =====================================================================
+       3 ADIMLI REHBERLİ İLERLEME ÇUBUĞU (Guided Stepper)
+       ===================================================================== */
+    .stepper {
+      background: var(--bg-surface);
+      border-bottom: 1px solid var(--border-hairline);
+      padding: 10px 16px;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      flex-shrink: 0;
+    }
+    .step-btn {
+      border: 1px solid transparent;
+      background: transparent;
+      border-radius: var(--r-md);
+      padding: 7px 8px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      cursor: pointer;
+      text-align: left;
+      transition: all 0.15s ease;
+    }
+    .step-btn:hover { background: var(--bg-subtle); }
+    .step-btn.active {
+      background: var(--accent-soft);
+      border-color: var(--accent-border);
+    }
+    .step-num {
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      font-size: 11.5px;
+      font-weight: 650;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      background: var(--bg-subtle);
+      color: var(--text-muted);
+      flex-shrink: 0;
+    }
+    .step-btn.active .step-num { background: var(--accent); color: #fff; }
+    .step-btn.done .step-num { background: var(--safe); color: #fff; }
+    .step-meta { min-width: 0; }
+    .step-name {
+      display: block;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .step-btn.active .step-name { color: var(--text-primary); }
+    .step-sub {
+      display: block;
+      font-size: 10.5px;
+      color: var(--text-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* =====================================================================
+       ANA GÖVDE (Side Panel: Odaklı Tek Sütun / Full: Rehber + Canlı Paket)
+       ===================================================================== */
+    .body-area {
+      flex: 1;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+    }
+    .layout-full .body-area {
+      display: grid;
+      grid-template-columns: 1.15fr 0.85fr;
+      overflow: hidden;
+    }
+    .main-col {
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      overflow-y: auto;
+    }
+    .inspector-col {
+      display: none;
+      border-left: 1px solid var(--border-hairline);
+      background: var(--bg-surface);
+      padding: 18px;
+      flex-direction: column;
+      gap: 16px;
+      overflow-y: auto;
+    }
+    .layout-full .inspector-col { display: flex; }
+
+    /* Adım Rehber Bandı ("Bu aşamada ne yapıyoruz?") */
+    .guide-banner {
+      padding: 12px 14px;
+      border-radius: var(--r-lg);
+      background: var(--bg-surface);
+      border: 1px solid var(--border-hairline);
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+    }
+    .guide-icon {
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      background: var(--accent-soft);
+      color: var(--accent);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      margin-top: 1px;
+    }
+    .guide-banner.safe .guide-icon { background: var(--safe-soft); color: var(--safe); }
+    .guide-title { font-size: 13px; font-weight: 650; color: var(--text-primary); }
+    .guide-desc { font-size: 12px; color: var(--text-secondary); margin-top: 2px; }
+
+    /* =====================================================================
+       TOPLANAN KANIT & DOSYA ENVANTERİ (Şeffaf & Progresif Akordeon)
+       ===================================================================== */
+    .section-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: -4px;
+    }
+    .section-label {
+      font-size: 11.5px;
+      font-weight: 650;
+      letter-spacing: 0.03em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+    }
+    .manifest-list {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-hairline);
+      border-radius: var(--r-lg);
+      overflow: hidden;
+      box-shadow: var(--shadow-xs);
+    }
+    .manifest-item {
+      border-bottom: 1px solid var(--border-hairline);
+    }
+    .manifest-item:last-child { border-bottom: none; }
+    .manifest-row {
+      padding: 11px 13px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      cursor: pointer;
+      transition: background 0.12s ease;
+    }
+    .manifest-row:hover { background: var(--bg-subtle); }
+    .manifest-item.disabled .manifest-row { opacity: 0.48; }
+
+    .m-icon {
+      width: 32px;
+      height: 32px;
+      border-radius: 8px;
+      background: var(--bg-subtle);
+      color: var(--text-secondary);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .m-icon.danger { background: var(--danger-soft); color: var(--danger); }
+    .m-icon.safe { background: var(--safe-soft); color: var(--safe); }
+    .m-icon.accent { background: var(--accent-soft); color: var(--accent); }
+
+    .m-info { flex: 1; min-width: 0; }
+    .m-title {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text-primary);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .m-sub {
+      font-size: 11.5px;
+      color: var(--text-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .m-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+    .chevron { transition: transform 0.18s ease; color: var(--text-muted); }
+    .manifest-item.open .chevron { transform: rotate(90deg); }
+
+    /* Genişleyen detay çekmecesi */
+    .manifest-detail {
+      display: none;
+      padding: 0 13px 13px 55px;
+      background: var(--bg-surface);
+    }
+    .manifest-item.open .manifest-detail { display: block; }
+
+    /* Mini Switch Toggle */
+    .switch {
+      width: 32px;
+      height: 18px;
+      border-radius: 99px;
+      background: var(--border-strong);
+      position: relative;
+      border: none;
+      cursor: pointer;
+      transition: background 0.18s ease;
+      flex-shrink: 0;
+    }
+    .switch::after {
+      content: '';
+      position: absolute;
+      top: 2px;
+      left: 2px;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: #fff;
+      transition: transform 0.18s ease;
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+    }
+    .switch.on { background: var(--accent); }
+    .switch.on::after { transform: translateX(14px); }
+
+    /* Mini Ekran Görüntüsü Kartı */
+    .thumb-card {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 10px;
+      border-radius: var(--r-md);
+      background: var(--bg-subtle);
+      border: 1px solid var(--border-hairline);
+    }
+    .thumb-preview {
+      width: 112px;
+      height: 58px;
+      border-radius: 6px;
+      border: 1px solid var(--border-subtle);
+      object-fit: cover;
+      background: #0f172a;
+      flex-shrink: 0;
+      cursor: pointer;
+    }
+
+    /* Detay satırları (Adımlar / Hatalar / Dosyalar) */
+    .detail-list { display: flex; flex-direction: column; gap: 6px; }
+    .detail-row {
+      padding: 8px 10px;
+      border-radius: var(--r-md);
+      background: var(--bg-subtle);
+      border: 1px solid var(--border-hairline);
+      font-size: 12px;
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .detail-row.err { background: var(--danger-soft); border-color: var(--danger-border); }
+    .detail-row.warn { background: var(--warn-soft); border-color: var(--warn-border); }
+    .detail-row.safe { background: var(--safe-soft); border-color: var(--safe-border); }
+
+    /* Sürükle Bırak Şeridi */
+    .upload-strip {
+      border: 1.5px dashed var(--border-subtle);
+      border-radius: var(--r-lg);
+      padding: 12px 14px;
+      background: var(--bg-surface);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .upload-strip:hover, .upload-strip.dragover {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+    }
+    .upload-text strong { display: block; font-size: 12.5px; color: var(--text-primary); }
+    .upload-text span { font-size: 11.5px; color: var(--text-muted); }
+
+    /* Etiket & Rozetler */
+    .tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 7px;
+      border-radius: var(--r-pill);
+      font-size: 11px;
+      font-weight: 600;
+      line-height: 1.3;
+    }
+    .tag-neutral { background: var(--bg-subtle); color: var(--text-secondary); border: 1px solid var(--border-hairline); }
+    .tag-safe { background: var(--safe-soft); color: var(--safe); border: 1px solid var(--safe-border); }
+    .tag-danger { background: var(--danger-soft); color: var(--danger); border: 1px solid var(--danger-border); }
+    .tag-warn { background: var(--warn-soft); color: var(--warn); border: 1px solid var(--warn-border); }
+    .tag-accent { background: var(--accent-soft); color: var(--accent); border: 1px solid var(--accent-border); }
+
+    /* Butonlar */
+    .btn {
+      height: 34px;
+      padding: 0 13px;
+      border-radius: var(--r-md);
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-surface);
+      color: var(--text-primary);
+      font-size: 12.5px;
+      font-weight: 550;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      cursor: pointer;
+      transition: all 0.14s ease;
+      white-space: nowrap;
+    }
+    .btn:hover { background: var(--bg-subtle); border-color: var(--border-strong); }
+    .btn-sm { height: 28px; padding: 0 10px; font-size: 12px; }
+    .btn-primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .btn-primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
+    .btn-safe { background: var(--safe); border-color: var(--safe); color: #fff; }
+    .btn-safe:hover { filter: brightness(0.95); }
+    .btn-ghost { border-color: transparent; background: transparent; color: var(--text-secondary); }
+    .btn-ghost:hover { background: var(--bg-subtle); color: var(--text-primary); }
+
+    /* Girdi Alanları */
+    .field-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-hairline);
+      border-radius: var(--r-lg);
+      padding: 12px 13px;
+    }
+    .field-label {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      margin-bottom: 6px;
+    }
+    .input, .textarea {
+      width: 100%;
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--r-md);
+      background: var(--bg-canvas);
+      padding: 8px 10px;
+      font-size: 13px;
+      color: var(--text-primary);
+      resize: vertical;
+      transition: border-color 0.15s, background 0.15s;
+    }
+    .input:focus, .textarea:focus { border-color: var(--accent); background: var(--bg-surface); outline: none; }
+
+    /* =====================================================================
+       ADIM 2: GİZLİLİK KAPISI (Şeffaf Metrikler + Dönüşüm Tablosu)
+       ===================================================================== */
+    .metric-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+    .metric-box {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-hairline);
+      border-radius: var(--r-md);
+      padding: 10px;
+    }
+    .metric-val { font-size: 18px; font-weight: 700; letter-spacing: -0.02em; }
+    .metric-lbl { font-size: 11px; color: var(--text-muted); margin-top: 2px; }
+
+    .pii-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-hairline);
+      border-radius: var(--r-lg);
+      overflow: hidden;
+    }
+    .pii-row {
+      padding: 11px 13px;
+      border-bottom: 1px solid var(--border-hairline);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .pii-row:last-child { border-bottom: none; }
+    .pii-row.excluded { opacity: 0.45; }
+    .pii-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .pii-diff {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 8px;
+      border-radius: var(--r-sm);
+      background: var(--bg-subtle);
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+    }
+    .diff-old { color: var(--danger); text-decoration: line-through; }
+    .diff-new { color: var(--safe); font-weight: 600; }
+
+    /* =====================================================================
+       ADIM 3: OKUNAKLI JIRA KARTI + HAM WİKİ KODU
+       ===================================================================== */
+    .rich-preview {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-hairline);
+      border-radius: var(--r-lg);
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .rich-h { font-size: 11.5px; font-weight: 650; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted); margin-bottom: 5px; }
+    .rich-steps { padding-left: 18px; font-size: 12.5px; color: var(--text-primary); display: flex; flex-direction: column; gap: 4px; }
+    .compare-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .compare-box {
+      padding: 9px 10px;
+      border-radius: var(--r-md);
+      background: var(--bg-subtle);
+      border: 1px solid var(--border-hairline);
+      font-size: 12px;
+    }
+    .compare-box.actual { background: var(--danger-soft); border-color: var(--danger-border); }
+
+    .code-pre {
+      background: var(--bg-subtle);
+      border: 1px solid var(--border-hairline);
+      border-radius: var(--r-md);
+      padding: 12px;
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      line-height: 1.55;
+      white-space: pre-wrap;
+      word-break: break-word;
+      max-height: 300px;
+      overflow-y: auto;
+    }
+
+    .chip-bar { display: flex; flex-wrap: wrap; gap: 6px; }
+    .chip {
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-surface);
+      color: var(--text-secondary);
+      padding: 4px 10px;
+      border-radius: var(--r-pill);
+      font-size: 11.5px;
+      font-weight: 550;
+      cursor: pointer;
+      transition: all 0.14s ease;
+    }
+    .chip:hover { border-color: var(--accent); color: var(--text-primary); }
+    .chip.active { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+
+    /* =====================================================================
+       DURUM 0: İLK AÇILIŞ (ONBOARDING / BOŞ DURUM — Şeffaflık Odaklı)
+       ===================================================================== */
+    .onboarding {
+      padding: 24px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      max-width: 520px;
+      margin: 0 auto;
+    }
+    .onboarding h2 { font-size: 17px; font-weight: 700; letter-spacing: -0.02em; }
+    .onboarding p { font-size: 13px; color: var(--text-secondary); margin-top: 4px; }
+    .trust-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .trust-box {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-hairline);
+      border-radius: var(--r-lg);
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+    .trust-box h4 { font-size: 12px; font-weight: 650; display: flex; align-items: center; gap: 6px; }
+    .trust-box ul { list-style: none; font-size: 12px; color: var(--text-secondary); display: flex; flex-direction: column; gap: 5px; }
+
+    /* =====================================================================
+       YAPIŞKAN ALT AKSİYON ÇUBUĞU
+       ===================================================================== */
+    .footer-bar {
+      padding: 11px 16px;
+      background: var(--bg-surface);
+      border-top: 1px solid var(--border-hairline);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-shrink: 0;
+    }
+    .footer-status {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      color: var(--safe);
+      font-weight: 550;
+    }
+    .footer-btns { display: flex; align-items: center; gap: 8px; }
+
+    /* =====================================================================
+       ODAKLI GÖRSEL BLUR MODALI & ⌘K KOMUT PALETİ
+       ===================================================================== */
+    .backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.58);
+      backdrop-filter: blur(4px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      z-index: 80;
+    }
+    .backdrop.open { display: flex; }
+
+    .modal-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--r-xl);
+      box-shadow: var(--shadow-modal);
+      width: 720px;
+      max-width: 100%;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+    .modal-head {
+      padding: 14px 18px;
+      border-bottom: 1px solid var(--border-hairline);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .modal-body { padding: 16px 18px; display: flex; flex-direction: column; gap: 12px; }
+    .canvas-stage {
+      border-radius: var(--r-lg);
+      overflow: hidden;
+      border: 1px solid var(--border-subtle);
+      background: #0f172a;
+      user-select: none;
+    }
+    #blurCanvas { width: 100%; height: auto; display: block; cursor: crosshair; }
+
+    /* AI Aşamalı İlerleme */
+    .ai-banner {
+      display: none;
+      padding: 11px 13px;
+      border-radius: var(--r-lg);
+      background: var(--accent-soft);
+      border: 1px solid var(--accent-border);
+      flex-direction: column;
+      gap: 7px;
+      font-size: 12.5px;
+    }
+    .ai-banner.show { display: flex; }
+    .bar-track { height: 4px; border-radius: 99px; background: var(--border-subtle); overflow: hidden; }
+    .bar-fill { height: 100%; width: 0%; background: var(--accent); transition: width 0.3s ease; }
+
+    /* Toast */
+    .toast {
+      position: fixed;
+      bottom: 22px;
+      right: 22px;
+      background: var(--text-primary);
+      color: var(--bg-surface);
+      padding: 10px 15px;
+      border-radius: var(--r-md);
+      font-size: 12.5px;
+      font-weight: 550;
+      box-shadow: var(--shadow-modal);
+      opacity: 0;
+      transform: translateY(8px);
+      pointer-events: none;
+      transition: all 0.2s ease;
+      z-index: 120;
+    }
+    .toast.show { opacity: 1; transform: translateY(0); }
+
+    .kbd {
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      padding: 1px 5px;
+      border-radius: 5px;
+      background: var(--bg-subtle);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-muted);
+    }
+
+    @media (max-width: 960px) {
+      .layout-full .body-area { grid-template-columns: 1fr; }
+      .layout-full .inspector-col { display: none; }
+      .compare-grid, .trust-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <!-- PROTOTİP DENEYİM ÇUBUĞU (Uygulamanın parçası değil, önizleme anahtarları) -->
+  <div class="demo-bar">
+    <div class="demo-bar-left">
+      <strong>QA Exploratory Co-Pilot</strong>
+      <span class="demo-pill">Prototip v2 · Rehberli &amp; Şeffaf Akış</span>
+    </div>
+    <div class="demo-controls">
+      <div class="seg" role="group" aria-label="Görünüm">
+        <button id="btnLayoutSide" class="active" onclick="setLayout('sidepanel')">Side Panel (420px)</button>
+        <button id="btnLayoutFull" onclick="setLayout('full')">Tam Ekran Split-View</button>
+      </div>
+      <div class="seg" role="group" aria-label="Durum">
+        <button id="btnModeEmpty" onclick="setAppMode('empty')">İlk Açılış (Boş)</button>
+        <button id="btnModeWeb" class="active" onclick="setAppMode('web')">Canlı Web Testi</button>
+        <button id="btnModeApi" onclick="setAppMode('api')">Mobil &amp; API</button>
+      </div>
+      <button class="btn btn-sm" onclick="toggleTheme()" id="themeBtn">Koyu Tema</button>
+      <button class="btn btn-sm" onclick="openCmd()">Komutlar <span class="kbd">⌘K</span></button>
+    </div>
+  </div>
+
+  <!-- ANA SAHNE -->
+  <main class="stage">
+    <section class="shell layout-sidepanel" id="appShell">
+      <!-- 1. UYGULAMA ÜST ÇUBUĞU -->
+      <header class="app-header">
+        <div class="brand">
+          <span class="brand-icon" aria-hidden="true">
+            <svg class="icon" viewBox="0 0 24 24"><path d="M12 3l7 4v5c0 5-3.5 8-7 9-3.5-1-7-4-7-9V7l7-4z"/><path d="M9.5 12.2l1.8 1.8 3.6-3.8"/></svg>
+          </span>
+          <span>QA Co-Pilot</span>
+          <span class="tag tag-neutral" id="modeBadge">Web</span>
+        </div>
+        <div class="header-right">
+          <button class="live-pill" id="sessionPill" onclick="toggleSession()" title="Oturumu duraklat / devam ettir">
+            <span class="live-dot" id="liveDot"></span>
+            <span id="sessionStateTxt">Kayıt</span>
+            <span class="mono tabular" id="timerVal">14:22</span>
+          </button>
+          <button class="btn btn-sm btn-ghost" onclick="openCmd()" aria-label="Komut Paleti" title="Komut Paleti (⌘K)">
+            <svg class="icon" viewBox="0 0 24 24"><path d="M18 3a3 3 0 0 0-3 3v12a3 3 0 0 0 3 3 3 3 0 0 0 3-3 3 3 0 0 0-3-3H6a3 3 0 0 0-3 3 3 3 0 0 0 3 3 3 3 0 0 0 3-3V6a3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3h12a3 3 0 0 0 3-3 3 3 0 0 0-3-3z"/></svg>
+          </button>
+        </div>
+      </header>
+
+      <!-- 2. REHBERLİ 3 ADIM STEPPER (İlk açılışta gizlenir) -->
+      <nav class="stepper" id="stepperBar" aria-label="İş Akışı Adımları">
+        <button class="step-btn active" data-step="1" onclick="goStep(1)">
+          <span class="step-num" id="sNum1">1</span>
+          <span class="step-meta">
+            <span class="step-name">Kanıtlar</span>
+            <span class="step-sub" id="sSub1">4 kategori hazır</span>
+          </span>
+        </button>
+        <button class="step-btn" data-step="2" onclick="goStep(2)">
+          <span class="step-num" id="sNum2">2</span>
+          <span class="step-meta">
+            <span class="step-name">Gizlilik</span>
+            <span class="step-sub" id="sSub2">4 veri maskelendi</span>
+          </span>
+        </button>
+        <button class="step-btn" data-step="3" onclick="goStep(3)">
+          <span class="step-num" id="sNum3">3</span>
+          <span class="step-meta">
+            <span class="step-name">Jira Taslağı</span>
+            <span class="step-sub" id="sSub3">Aktarıma hazır</span>
+          </span>
+        </button>
+      </nav>
+
+      <!-- 3. ANA GÖVDE -->
+      <div class="body-area" id="bodyArea">
+        <!-- SOL / ANA ÇALIŞMA SÜTUNU -->
+        <div class="main-col" id="mainCol"></div>
+
+        <!-- SAĞ SÜTUN (Yalnızca Tam Ekran Split-View'da görünen Canlı Paket Özeti) -->
+        <aside class="inspector-col" id="inspectorCol" aria-label="Canlı Kanıt Paketi Özeti"></aside>
+      </div>
+
+      <!-- 4. YAPIŞKAN ALT AKSİYON ÇUBUĞU -->
+      <footer class="footer-bar" id="footerBar"></footer>
+    </section>
+  </main>
+
+  <!-- ODAKLI GÖRSEL BLUR MODALI (Ana ekranı boğmaz, gerektiğinde ferah açılır) -->
+  <div class="backdrop" id="blurModal" onclick="if(event.target.id==='blurModal') closeBlurModal()">
+    <div class="modal-card" role="dialog" aria-label="Görsel Hassas Alan Gizleme Editörü">
+      <div class="modal-head">
+        <div>
+          <div style="font-weight:650;font-size:14px;">Görsel Maskeleme (Geri Alınamaz Blur)</div>
+          <div style="font-size:12px;color:var(--text-secondary);">Müşteri adı, kart numarası veya bakiye üstüne fareyle dikdörtgen çizerek pikselleri kalıcı olarak kapat.</div>
+        </div>
+        <button class="btn btn-sm btn-ghost" onclick="closeBlurModal()">Kapat</button>
+      </div>
+      <div class="modal-body">
+        <div class="canvas-stage">
+          <canvas id="blurCanvas" width="760" height="380"></canvas>
+        </div>
+        <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;">
+          <div style="display:flex;align-items:center;gap:8px;">
+            <span class="tag tag-safe" id="modalBlurCount">0 alan gizlendi</span>
+            <span style="font-size:11.5px;color:var(--text-muted);">EXIF &amp; konum metadata dışa aktarımda otomatik silinir</span>
+          </div>
+          <div style="display:flex;gap:6px;">
+            <button class="btn btn-sm" onclick="autoBlurSensitive()">Hassas Alanı Otomatik Kapat</button>
+            <button class="btn btn-sm btn-ghost" onclick="undoBlur()">Geri Al</button>
+            <button class="btn btn-sm btn-ghost" onclick="resetBlur()">Sıfırla</button>
+            <button class="btn btn-sm btn-primary" onclick="closeBlurModal(true)">Kaydet ve Dön</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ⌘K KOMUT PALETİ -->
+  <div class="backdrop" id="cmdModal" onclick="if(event.target.id==='cmdModal') closeCmd()">
+    <div class="modal-card" style="width:440px;" role="dialog" aria-label="Hızlı Komut Paleti">
+      <input id="cmdSearch" style="border:none;border-bottom:1px solid var(--border-hairline);padding:13px 16px;background:transparent;font-size:13.5px;outline:none;" placeholder="Komut ara... (ör. blur, gizlilik, kopyala, tema)" oninput="renderCmdList()" />
+      <div id="cmdList" style="padding:6px;display:flex;flex-direction:column;gap:2px;"></div>
+    </div>
+  </div>
+
+  <!-- GİZLİ DOSYA SEÇİCİ (Gerçek dosya yükleme desteği) -->
+  <input type="file" id="hiddenFileInput" multiple accept="image/*,.har,.json,.txt,.log,.curl" style="display:none" onchange="handleFiles(this.files)" />
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    /* =====================================================================
+       INLINE SVG İKON KÜTÜPHANESİ (Lucide çizgisinde — %100 sıfır bağımlılık)
+       ===================================================================== */
+    const ICONS = {
+      image: '<svg class="icon" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/></svg>',
+      activity: '<svg class="icon" viewBox="0 0 24 24"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>',
+      mouse: '<svg class="icon" viewBox="0 0 24 24"><path d="m4 4 7.1 17 2.5-7.4L21 11.1z"/></svg>',
+      file: '<svg class="icon" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>',
+      shield: '<svg class="icon" viewBox="0 0 24 24"><path d="M12 3l7 4v5c0 5-3.5 8-7 9-3.5-1-7-4-7-9V7l7-4z"/><path d="M9.5 12.2l1.8 1.8 3.6-3.8"/></svg>',
+      lock: '<svg class="icon icon-sm" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>',
+      chevron: '<svg class="icon icon-sm chevron" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg>',
+      upload: '<svg class="icon" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>',
+      spark: '<svg class="icon" viewBox="0 0 24 24"><path d="M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2z"/></svg>',
+      copy: '<svg class="icon icon-sm" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>',
+      check: '<svg class="icon icon-sm" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>',
+      alert: '<svg class="icon icon-sm" viewBox="0 0 24 24"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>',
+      eyeOff: '<svg class="icon icon-sm" viewBox="0 0 24 24"><path d="M17.9 17.9A10.1 10.1 0 0 1 12 20c-7 0-11-8-11-8a18.5 18.5 0 0 1 5.1-5.9"/><path d="M9.9 4.2A9.1 9.1 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.2 3.2"/><line x1="2" y1="2" x2="22" y2="22"/></svg>',
+      arrowRight: '<svg class="icon icon-sm" viewBox="0 0 24 24"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>',
+      send: '<svg class="icon icon-sm" viewBox="0 0 24 24"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>',
+      zip: '<svg class="icon icon-sm" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>'
+    };
+
+    /* =====================================================================
+       UYGULAMA DURUMU (STATE)
+       ===================================================================== */
+    const state = {
+      layout: 'sidepanel',      // 'sidepanel' | 'full'
+      appMode: 'web',           // 'empty' | 'web' | 'api'
+      step: 1,                  // 1: Kanıtlar, 2: Gizlilik, 3: Jira Taslağı
+      openGroup: 'screenshot',  // Akordeon: yalnızca 1 grup açık kalarak yalınlık korunur
+      draftView: 'rich',        // 'rich' | 'wiki' | 'md'
+      tone: 'standard',         // 'standard' | 'short' | 'dev' | 'en'
+      sessionRunning: true,
+      seconds: 14 * 60 + 22,
+      aiGenerating: false,
+      aiProgress: 0,
+      aiStage: '',
+      customImage: null,
+      blurRects: [],
+      included: { screenshot: true, errors: true, steps: true, env: true },
+      note: 'KAMPANYA50 kuponunu uygulayınca POST /api/cart/coupon 500 döndü ve sepet toplamı değişmedi.',
+      title: '[Ödeme] Kupon uygulandığında POST /api/cart/coupon 500 dönüyor ve sepet toplamı güncellenmiyor',
+      extraFiles: [],
+      redactions: [
+        { id: 'r1', cat: 'JWT Token', method: 'Authorization Header Kuralı', source: 'POST /api/cart/coupon', raw: 'Bearer eyJhbGciOiJIUzI1...9xKq', masked: 'Bearer [REDACTED:JWT_1]', included: true },
+        { id: 'r2', cat: 'E-posta', method: 'RFC E-posta Deseni', source: 'Request JSON body', raw: 'ahmet.ornek@test.internal', masked: '[REDACTED:EMAIL_1]', included: true },
+        { id: 'r3', cat: 'TCKN', method: '10-11. Hane Checksum', source: 'Profile API yanıtı', raw: '10000000146 (sentetik)', masked: '[REDACTED:TCKN_1]', included: true },
+        { id: 'r4', cat: 'CVV / Şifre', method: 'DOM Kayıt Anı Blokajı', source: 'Ödeme formu (Content Script)', raw: 'Hiç okunmadı', masked: '[KAYDEDİLMEDİ]', included: true }
+      ]
+    };
+
+    const presets = {
+      web: {
+        badge: 'Web',
+        screenshotName: 'checkout-error-500.png',
+        screenshotMeta: '1440×900 · 142 KB · Otomatik yakalandı',
+        errorsMeta: '2 kritik hata · 38 normal/statik istek otomatik gizlendi',
+        errors: [
+          { type: 'err', code: 'HTTP 500', title: 'POST /api/cart/coupon (412ms)', detail: 'NullPointerException: discountPolicy · traceId: tr-991a' },
+          { type: 'warn', code: 'CONSOLE', title: 'TypeError: Cannot read properties of undefined', detail: 'checkout.bundle.js:1842 — reading "finalTotal"' }
+        ],
+        stepsMeta: '4 anlamlı adım · 1 şifre/CVV alanı otomatik engellendi',
+        steps: [
+          { t: '14:20:03', text: '"Kupon Kodu" alanına "KAMPANYA50" girildi', safe: false },
+          { t: '14:20:05', text: 'CVV / Kart güvenlik alanı algılandı — değer okunmadı', safe: true },
+          { t: '14:20:06', text: '"Kuponu Uygula" butonuna tıklandı', safe: false },
+          { t: '14:20:07', text: 'Sunucu 500 hatası sonrası anlık kanıt paketi alındı', safe: false }
+        ],
+        envSummary: 'Chrome 131 · macOS 15 · https://shop.test.internal/checkout',
+        files: [
+          { name: 'environment.json', meta: 'Tarayıcı, ekran çözünürlüğü, URL · 1.2 KB' },
+          { name: 'network-errors-redacted.json', meta: 'Sadece başarısız istekler · 4.8 KB' }
+        ]
+      },
+      api: {
+        badge: 'Mobil & API',
+        screenshotName: 'android-checkout-freeze.png',
+        screenshotMeta: '1080×2400 · 218 KB · Yapıştırıldı (⌘V)',
+        errorsMeta: '1 API 500 + 1 Logcat Fatal · 136 bilgi satırı elendi',
+        errors: [
+          { type: 'err', code: 'HTTP 500', title: 'POST /v2/cart/coupon (Staging Gateway)', detail: '{"code":"ERR_CALC_NULL","traceId":"mob-441b"}' },
+          { type: 'warn', code: 'LOGCAT', title: 'Fatal Exception: CheckoutViewModel.kt:219', detail: 'JsonDataException: Required value "finalTotal" missing' }
+        ],
+        stepsMeta: 'Mobil & API kanıtlarından otomatik çıkarılan 3 adım',
+        steps: [
+          { t: '14:18:10', text: 'coupon-request.curl yüklendi ve otomatik ayrıştırıldı', safe: false },
+          { t: '14:18:12', text: 'Authorization Bearer token yerelde maskelendi', safe: true },
+          { t: '14:18:14', text: 'android-logcat.txt içinden 6 kritik crash satırı süzüldü', safe: false }
+        ],
+        envSummary: 'Android 15 · Pixel 8 · App v4.12.0 · gateway.test.internal',
+        files: [
+          { name: 'coupon-request.curl', meta: 'cURL komutu (token maskeli) · 1.6 KB' },
+          { name: 'android-logcat.txt', meta: 'Süzülmüş crash logu · 6.4 KB' }
+        ]
+      }
+    };
+
+    /* =====================================================================
+       CANVAS BLUR MOTORU (Geri Alınamaz Pikselizasyon + Örnek Ekran / Yüklenen Görsel)
+       ===================================================================== */
+    const canvas = document.getElementById('blurCanvas');
+    const ctx = canvas.getContext('2d');
+    let dragging = false, sx = 0, sy = 0, cx = 0, cy = 0;
+    let thumbDataUrl = '';
+
+    function drawSampleScreen() {
+      const w = canvas.width, h = canvas.height;
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillRect(0, 0, w, h);
+
+      // Tarayıcı üst barı
+      ctx.fillStyle = '#e2e8f0';
+      ctx.fillRect(0, 0, w, 38);
+      ['#ef4444', '#f59e0b', '#10b981'].forEach((c, i) => {
+        ctx.fillStyle = c; ctx.beginPath(); ctx.arc(20 + i * 16, 19, 5, 0, Math.PI * 2); ctx.fill();
+      });
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(78, 8, 420, 22);
+      ctx.fillStyle = '#475569';
+      ctx.font = '12px monospace';
+      ctx.fillText('https://shop.test.internal/checkout', 90, 23);
+
+      // Sol kart: Hassas müşteri verileri
+      ctx.fillStyle = '#ffffff';
+      ctx.strokeStyle = '#cbd5e1';
+      ctx.lineWidth = 1;
+      ctx.fillRect(28, 60, 410, 170);
+      ctx.strokeRect(28, 60, 410, 170);
+
+      ctx.fillStyle = '#0f172a';
+      ctx.font = 'bold 15px sans-serif';
+      ctx.fillText('Müşteri ve Kart Bilgileri (Örnek Ekran)', 44, 90);
+
+      ctx.fillStyle = '#334155';
+      ctx.font = '14px sans-serif';
+      ctx.fillText('Ad Soyad: Ahmet Örnek  ·  TCKN: 10000000146', 44, 126);
+      ctx.fillText('E-posta: ahmet.ornek@test.internal', 44, 154);
+      ctx.fillText('Kart: 4532 1100 2200 8910  ·  Bakiye: ₺42.850', 44, 182);
+
+      // İnce kesikli rehber (henüz blur yoksa kullanıcıya nerede hassas veri olduğunu fısıldar)
+      if (state.blurRects.length === 0) {
+        ctx.save();
+        ctx.setLineDash([5, 4]);
+        ctx.strokeStyle = '#d97706';
+        ctx.strokeRect(38, 106, 388, 88);
+        ctx.restore();
+        ctx.fillStyle = '#b45309';
+        ctx.font = '12px sans-serif';
+        ctx.fillText('↑ Bu hassas bölgeyi fareyle sürükleyip kapatabilirsin', 44, 214);
+      }
+
+      // Sağ kart: Sepet
+      ctx.fillStyle = '#ffffff';
+      ctx.strokeStyle = '#cbd5e1';
+      ctx.fillRect(458, 60, 274, 170);
+      ctx.strokeRect(458, 60, 274, 170);
+      ctx.fillStyle = '#0f172a';
+      ctx.font = 'bold 14px sans-serif';
+      ctx.fillText('Sipariş Özeti', 476, 90);
+      ctx.font = 'bold 24px sans-serif';
+      ctx.fillText('₺1.290,00', 476, 128);
+      ctx.fillStyle = '#4f46e5';
+      ctx.fillRect(476, 152, 160, 34);
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 13px sans-serif';
+      ctx.fillText('Kuponu Uygula', 508, 174);
+
+      // Alt hata bandı
+      ctx.fillStyle = '#fef2f2';
+      ctx.strokeStyle = '#dc2626';
+      ctx.lineWidth = 1.5;
+      ctx.fillRect(28, 252, 704, 92);
+      ctx.strokeRect(28, 252, 704, 92);
+      ctx.fillStyle = '#b91c1c';
+      ctx.font = 'bold 15px sans-serif';
+      ctx.fillText('Sunucu Hatası (500): Kupon kodu uygulanırken beklenmeyen bir hata oluştu.', 46, 288);
+      ctx.font = '13px monospace';
+      ctx.fillText('POST /api/cart/coupon -> NullPointerException (traceId: tr-991a)', 46, 318);
+    }
+
+    function applyPixelate(r) {
+      const x = Math.max(0, Math.round(r.x));
+      const y = Math.max(0, Math.round(r.y));
+      const w = Math.min(canvas.width - x, Math.round(r.w));
+      const h = Math.min(canvas.height - y, Math.round(r.h));
+      if (w < 6 || h < 6) return;
+      const step = 12;
+      const img = ctx.getImageData(x, y, w, h);
+      const d = img.data;
+      for (let py = 0; py < h; py += step) {
+        for (let px = 0; px < w; px += step) {
+          const i = (py * w + px) * 4;
+          const R = d[i], G = d[i + 1], B = d[i + 2];
+          for (let dy = 0; dy < step && py + dy < h; dy++) {
+            for (let dx = 0; dx < step && px + dx < w; dx++) {
+              const j = ((py + dy) * w + (px + dx)) * 4;
+              d[j] = R; d[j + 1] = G; d[j + 2] = B; d[j + 3] = 255;
+            }
+          }
+        }
+      }
+      ctx.putImageData(img, x, y);
+      ctx.strokeStyle = '#059669';
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(x, y, w, h);
+    }
+
+    function renderCanvas(preview) {
+      if (state.customImage) {
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        const scale = Math.min(canvas.width / state.customImage.width, canvas.height / state.customImage.height);
+        const dw = state.customImage.width * scale;
+        const dh = state.customImage.height * scale;
+        ctx.drawImage(state.customImage, (canvas.width - dw) / 2, (canvas.height - dh) / 2, dw, dh);
+      } else {
+        drawSampleScreen();
+      }
+      state.blurRects.forEach(applyPixelate);
+      if (preview) {
+        ctx.fillStyle = 'rgba(79, 70, 229, 0.2)';
+        ctx.strokeStyle = '#4f46e5';
+        ctx.lineWidth = 2;
+        ctx.fillRect(preview.x, preview.y, preview.w, preview.h);
+        ctx.strokeRect(preview.x, preview.y, preview.w, preview.h);
+      }
+      thumbDataUrl = canvas.toDataURL('image/png');
+      document.getElementById('modalBlurCount').textContent = `${state.blurRects.length} alan kalıcı blur`;
+      document.querySelectorAll('.js-thumb').forEach(img => { img.src = thumbDataUrl; });
+    }
+
+    function canvasPos(e) {
+      const rect = canvas.getBoundingClientRect();
+      return {
+        x: (e.clientX - rect.left) * (canvas.width / rect.width),
+        y: (e.clientY - rect.top) * (canvas.height / rect.height)
+      };
+    }
+    canvas.addEventListener('mousedown', e => { const p = canvasPos(e); dragging = true; sx = cx = p.x; sy = cy = p.y; });
+    canvas.addEventListener('mousemove', e => {
+      if (!dragging) return;
+      const p = canvasPos(e); cx = p.x; cy = p.y;
+      renderCanvas({ x: Math.min(sx, cx), y: Math.min(sy, cy), w: Math.abs(cx - sx), h: Math.abs(cy - sy) });
+    });
+    window.addEventListener('mouseup', () => {
+      if (!dragging) return;
+      dragging = false;
+      const r = { x: Math.min(sx, cx), y: Math.min(sy, cy), w: Math.abs(cx - sx), h: Math.abs(cy - sy) };
+      if (r.w > 10 && r.h > 8) {
+        state.blurRects.push(r);
+        renderCanvas();
+        showToast('Seçilen alan kalıcı olarak bulanıklaştırıldı');
+      } else {
+        renderCanvas();
+      }
+    });
+
+    function openBlurModal() {
+      document.getElementById('blurModal').classList.add('open');
+      renderCanvas();
+    }
+    function closeBlurModal(saved) {
+      document.getElementById('blurModal').classList.remove('open');
+      renderAll();
+      if (saved) showToast('Maskelenmiş ekran görüntüsü pakete kaydedildi');
+    }
+    function autoBlurSensitive() {
+      state.blurRects.push({ x: 38, y: 106, w: 388, h: 88 });
+      renderCanvas();
+      showToast('Müşteri ve kart bölgesi kalıcı olarak kapatıldı');
+    }
+    function undoBlur() { state.blurRects.pop(); renderCanvas(); }
+    function resetBlur() { state.blurRects = []; renderCanvas(); }
+
+    /* =====================================================================
+       JIRA VERİ ÜRETİCİ (Hem Okunaklı Kart Hem Ham Wiki/MD)
+       ===================================================================== */
+    function getDraftContent() {
+      const p = presets[state.appMode === 'api' ? 'api' : 'web'];
+      const map = {
+        standard: {
+          steps: [
+            'Ödeme ekranını aç ve sepette en az 1 ürün bulunduğunu doğrula.',
+            'Kupon kodu alanına "KAMPANYA50" değerini gir ve "Kuponu Uygula" butonuna tıkla.',
+            'Ağ yanıtını ve sepet toplamını gözlemle.'
+          ],
+          expected: 'Kupon indirimi sepet toplamına uygulanmalı veya geçersizse kontrollü 4xx doğrulama mesajı dönmelidir.',
+          actual: `POST /api/cart/coupon 500 Internal Server Error döndü (412ms). Sepet toplamı güncellenmedi. Testçi notu: "${state.note}"`,
+          triage: 'Backend API — discountPolicy null kontrolü (Kanıt #2)'
+        },
+        short: {
+          steps: ['Checkout ekranında "KAMPANYA50" kuponunu uygula.'],
+          expected: 'İndirim uygulanmalı veya 4xx uyarı dönmeli.',
+          actual: 'POST /api/cart/coupon 500 dönüyor, sepet toplamı güncellenmiyor.',
+          triage: 'Backend API (traceId: tr-991a)'
+        },
+        dev: {
+          steps: [
+            'POST /api/cart/coupon payload {"code":"KAMPANYA50","email":"[REDACTED:EMAIL_1]"} isteğini tetikle.',
+            '500 (NullPointerException: discountPolicy) sonrası checkout.bundle.js:1842 TypeError logunu incele.'
+          ],
+          expected: '200 OK { finalTotal } veya 422 VALIDATION_ERROR dönmeli; FE null-safe fallback uygulamalı.',
+          actual: 'HTTP 500 (412ms, traceId: tr-991a) + yakalanmamış FE TypeError.',
+          triage: 'Birincil: Backend NPE · İkincil: FE null guard eksikliği'
+        },
+        en: {
+          steps: [
+            'Open Checkout with at least 1 item in the cart.',
+            'Apply coupon code "KAMPANYA50" and inspect the network response.'
+          ],
+          expected: 'Discount is applied to cart total or a controlled 4xx validation error is returned.',
+          actual: 'POST /api/cart/coupon returned HTTP 500 (412ms, traceId: tr-991a) followed by FE TypeError on "finalTotal".',
+          triage: 'Backend API — NullPointerException on discountPolicy'
+        }
+      };
+      return { ...map[state.tone], env: p.envSummary };
+    }
+
+    function buildMarkup(fmt) {
+      const d = getDraftContent();
+      const activeGroups = Object.entries(state.included).filter(([, v]) => v).map(([k]) => k).length;
+      if (fmt === 'wiki') {
+        return [
+          `h2. ${state.title}`,
+          ``,
+          `||Alan||Değer||`,
+          `|*Ortam*|${d.env}|`,
+          `|*Önem / Triyaj*|Yüksek (S2) — ${d.triage}|`,
+          `|*Kanıt & Gizlilik*|${activeGroups} kanıt kategorisi · Yerel PII maskeleme (0 sızıntı)|`,
+          ``,
+          `h3. Yeniden Üretme Adımları`,
+          ...d.steps.map(s => `# ${s}`),
+          ``,
+          `h3. Beklenen / Gerçekleşen`,
+          `* *Beklenen:* ${d.expected}`,
+          `* *Gerçekleşen:* ${d.actual}`,
+          ``,
+          `{panel:title=Maskelenmiş Teknik Kanıt Özeti}`,
+          `{code:json}`,
+          `{`,
+          `  "endpoint": "POST /api/cart/coupon",`,
+          `  "status": 500,`,
+          `  "authorization": "Bearer [REDACTED:JWT_1]",`,
+          `  "customerEmail": "[REDACTED:EMAIL_1]",`,
+          `  "traceId": "tr-991a"`,
+          `}`,
+          `{code}`,
+          `{panel}`
+        ].join('\n');
+      }
+      return [
+        `## ${state.title}`,
+        ``,
+        `- **Ortam:** ${d.env}`,
+        `- **Önem / Triyaj:** Yüksek (S2) — ${d.triage}`,
+        `- **Gizlilik:** Yerel PII maskeleme (0 sızıntı)`,
+        ``,
+        `### Yeniden Üretme Adımları`,
+        ...d.steps.map((s, i) => `${i + 1}. ${s}`),
+        ``,
+        `### Beklenen / Gerçekleşen`,
+        `- **Beklenen:** ${d.expected}`,
+        `- **Gerçekleşen:** ${d.actual}`,
+        ``,
+        '```json',
+        '{ "endpoint": "POST /api/cart/coupon", "status": 500, "authorization": "Bearer [REDACTED:JWT_1]", "traceId": "tr-991a" }',
+        '```'
+      ].join('\n');
+    }
+
+    /* =====================================================================
+       RENDER — ANA GÖRÜNÜMLER
+       ===================================================================== */
+    function renderAll() {
+      const shell = document.getElementById('appShell');
+      shell.className = `shell layout-${state.layout}`;
+
+      const isEmpty = state.appMode === 'empty';
+      document.getElementById('stepperBar').style.display = isEmpty ? 'none' : 'grid';
+      document.getElementById('sessionPill').style.display = isEmpty ? 'none' : 'inline-flex';
+      document.getElementById('modeBadge').textContent = isEmpty ? 'Hazır' : presets[state.appMode].badge;
+
+      // Stepper durumları
+      const activePii = state.redactions.filter(r => r.included).length;
+      const activeCats = Object.values(state.included).filter(Boolean).length;
+      document.getElementById('sSub1').textContent = `${activeCats} kategori seçili`;
+      document.getElementById('sSub2').textContent = `${activePii} veri maskelendi`;
+      document.getElementById('sSub3').textContent = state.step === 3 ? 'İncelemeye hazır' : 'AI taslağı';
+
+      document.querySelectorAll('.step-btn').forEach(btn => {
+        const s = Number(btn.dataset.step);
+        btn.classList.toggle('active', s === state.step);
+        btn.classList.toggle('done', s < state.step);
+        const num = document.getElementById(`sNum${s}`);
+        num.innerHTML = s < state.step ? ICONS.check : String(s);
+      });
+
+      const main = document.getElementById('mainCol');
+      const footer = document.getElementById('footerBar');
+
+      if (isEmpty) {
+        main.innerHTML = renderEmptyOnboarding();
+        footer.innerHTML = `
+          <span style="font-size:12px;color:var(--text-muted);">Tüm veriler önce kendi tarayıcında işlenir</span>
+          <button class="btn btn-sm btn-primary" onclick="setAppMode('web')">Web Oturumunu Başlat ${ICONS.arrowRight}</button>`;
+      } else if (state.step === 1) {
+        main.innerHTML = renderStep1Capture();
+        footer.innerHTML = `
+          <span class="footer-status">${ICONS.shield} <span>${activePii} hassas veri yerelde korundu</span></span>
+          <div class="footer-btns">
+            <button class="btn btn-primary" onclick="goStep(2)">Gizliliği İncele ${ICONS.arrowRight}</button>
+          </div>`;
+      } else if (state.step === 2) {
+        main.innerHTML = renderStep2Privacy();
+        footer.innerHTML = `
+          <button class="btn btn-ghost" onclick="goStep(1)">← Kanıtlara Dön</button>
+          <div class="footer-btns">
+            <button class="btn" onclick="copyRaw()">AI'sız Ham Kopyala</button>
+            <button class="btn btn-primary" onclick="generateDraft()">${ICONS.spark} Onayla &amp; Taslak Üret</button>
+          </div>`;
+      } else {
+        main.innerHTML = renderStep3Draft();
+        footer.innerHTML = `
+          <button class="btn btn-ghost" onclick="goStep(2)">← Gizlilik</button>
+          <div class="footer-btns">
+            <button class="btn btn-sm" onclick="simulateZip()" title="Maskelenmiş kanıt paketi">${ICONS.zip} .zip</button>
+            <button class="btn btn-sm" onclick="simulatePat()">${ICONS.send} Jira PAT</button>
+            <button class="btn btn-safe" onclick="copyDraft()">${ICONS.copy} ${state.draftView === 'md' ? 'Markdown Kopyala' : 'Jira Wiki Kopyala'}</button>
+          </div>`;
+      }
+
+      renderInspector();
+      bindUploadDropzone();
+    }
+
+    function renderEmptyOnboarding() {
+      return `
+        <div class="onboarding">
+          <div>
+            <span class="tag tag-accent" style="margin-bottom:8px;">30 Saniyede Kanıtlı Bug Taslağı</span>
+            <h2>Ne toplandığını her an bil, kontrol sende kalsın.</h2>
+            <p>Web testi için oturumu başlat veya Mobil/API kanıtlarını (ekran görüntüsü, HAR, cURL, Logcat) doğrudan bırak.</p>
+          </div>
+
+          <div class="trust-grid">
+            <div class="trust-box">
+              <h4 style="color:var(--safe);">${ICONS.check} Otomatik Toplananlar</h4>
+              <ul>
+                <li>• Anlık ekran görüntüsü</li>
+                <li>• Tıklama &amp; sayfa adımları</li>
+                <li>• Yalnızca 4xx/5xx ağ &amp; Console hataları</li>
+                <li>• Tarayıcı / cihaz ortam bilgisi</li>
+              </ul>
+            </div>
+            <div class="trust-box">
+              <h4 style="color:var(--text-primary);">${ICONS.lock} Asla Kaydedilmeyenler</h4>
+              <ul>
+                <li>• Şifre, PIN, CVV ve OTP değerleri</li>
+                <li>• 200 OK statik resim/CSS istekleri</li>
+                <li>• Analytics &amp; arka plan gürültüsü</li>
+                <li>• Onayın olmadan hiçbir dış LLM çağrısı</li>
+              </ul>
+            </div>
+          </div>
+
+          <div style="display:flex;flex-wrap:wrap;gap:8px;">
+            <button class="btn btn-primary" style="flex:1;" onclick="setAppMode('web')">Canlı Web Oturumunu Başlat</button>
+            <button class="btn" style="flex:1;" onclick="setAppMode('api')">Mobil / API Dosyası ile Başla</button>
+          </div>
+        </div>`;
+    }
+
+    function renderStep1Capture() {
+      const p = presets[state.appMode];
+      const allFiles = [...p.files, ...state.extraFiles];
+      const blurTag = state.blurRects.length > 0
+        ? `<span class="tag tag-safe">${state.blurRects.length} alan gizlendi</span>`
+        : `<span class="tag tag-warn">Hassas veri içeriyor</span>`;
+
+      return `
+        <div class="guide-banner">
+          <span class="guide-icon">${ICONS.file}</span>
+          <div>
+            <div class="guide-title">Adım 1 · Toplanan Kanıtları Gözden Geçir</div>
+            <div class="guide-desc">Aşağıdaki 4 kategori otomatik derlendi. İçeriğini görmek için satıra tıkla, istemediğini anahtarla kapat veya yeni dosya ekle.</div>
+          </div>
+        </div>
+
+        <div class="section-head">
+          <span class="section-label">Pakete Dahil Edilen Kanıtlar</span>
+          <span style="font-size:11.5px;color:var(--text-muted);">Tıklayarak detayı aç</span>
+        </div>
+
+        <div class="manifest-list">
+          <!-- 1. EKRAN GÖRÜNTÜSÜ -->
+          <div class="manifest-item ${state.openGroup === 'screenshot' ? 'open' : ''} ${!state.included.screenshot ? 'disabled' : ''}">
+            <div class="manifest-row" onclick="toggleGroup('screenshot')">
+              <span class="m-icon accent">${ICONS.image}</span>
+              <div class="m-info">
+                <div class="m-title">Ekran Görüntüsü ${blurTag}</div>
+                <div class="m-sub">${p.screenshotName} · ${p.screenshotMeta}</div>
+              </div>
+              <div class="m-right">
+                <button class="switch ${state.included.screenshot ? 'on' : ''}" onclick="event.stopPropagation(); toggleInclude('screenshot')" aria-label="Ekran görüntüsünü dahil et"></button>
+                ${ICONS.chevron}
+              </div>
+            </div>
+            <div class="manifest-detail">
+              <div class="thumb-card">
+                <img class="thumb-preview js-thumb" src="${thumbDataUrl}" alt="Yakalanan ekran görüntüsü önizlemesi" onclick="openBlurModal()" />
+                <div style="flex:1;min-width:0;">
+                  <div style="font-size:12px;font-weight:600;">${state.blurRects.length > 0 ? 'Hassas bölge kapatıldı' : 'Müşteri/kart alanı görünür durumda'}</div>
+                  <div style="font-size:11.5px;color:var(--text-muted);margin:2px 0 8px;">Görsel üzerinde istediğin alanı kalıcı pikselizasyonla gizle.</div>
+                  <button class="btn btn-sm" onclick="openBlurModal()">${ICONS.eyeOff} Blur Editörünü Aç</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 2. AĞ & CONSOLE HATALARI -->
+          <div class="manifest-item ${state.openGroup === 'errors' ? 'open' : ''} ${!state.included.errors ? 'disabled' : ''}">
+            <div class="manifest-row" onclick="toggleGroup('errors')">
+              <span class="m-icon danger">${ICONS.activity}</span>
+              <div class="m-info">
+                <div class="m-title">Ağ &amp; Console Hataları <span class="tag tag-danger">${p.errors.length} hata</span></div>
+                <div class="m-sub">${p.errorsMeta}</div>
+              </div>
+              <div class="m-right">
+                <button class="switch ${state.included.errors ? 'on' : ''}" onclick="event.stopPropagation(); toggleInclude('errors')" aria-label="Hata loglarını dahil et"></button>
+                ${ICONS.chevron}
+              </div>
+            </div>
+            <div class="manifest-detail">
+              <div class="detail-list">
+                ${p.errors.map(e => `
+                  <div class="detail-row ${e.type}">
+                    <div style="min-width:0;">
+                      <div style="font-weight:600;display:flex;align-items:center;gap:6px;">
+                        <span class="tag ${e.type === 'err' ? 'tag-danger' : 'tag-warn'} mono">${e.code}</span>
+                        <span>${e.title}</span>
+                      </div>
+                      <div class="mono" style="color:var(--text-secondary);margin-top:3px;font-size:11px;">${e.detail}</div>
+                    </div>
+                  </div>`).join('')}
+              </div>
+            </div>
+          </div>
+
+          <!-- 3. KULLANICI ADIMLARI -->
+          <div class="manifest-item ${state.openGroup === 'steps' ? 'open' : ''} ${!state.included.steps ? 'disabled' : ''}">
+            <div class="manifest-row" onclick="toggleGroup('steps')">
+              <span class="m-icon">${ICONS.mouse}</span>
+              <div class="m-info">
+                <div class="m-title">Kullanıcı Adımları <span class="tag tag-neutral">${p.steps.length} adım</span></div>
+                <div class="m-sub">${p.stepsMeta}</div>
+              </div>
+              <div class="m-right">
+                <button class="switch ${state.included.steps ? 'on' : ''}" onclick="event.stopPropagation(); toggleInclude('steps')" aria-label="Kullanıcı adımlarını dahil et"></button>
+                ${ICONS.chevron}
+              </div>
+            </div>
+            <div class="manifest-detail">
+              <div class="detail-list">
+                ${p.steps.map(s => `
+                  <div class="detail-row ${s.safe ? 'safe' : ''}">
+                    <span class="mono tabular" style="color:var(--text-muted);font-size:11px;flex-shrink:0;">${s.t}</span>
+                    <span style="flex:1;">${s.safe ? ICONS.lock + ' ' : ''}${s.text}</span>
+                  </div>`).join('')}
+              </div>
+            </div>
+          </div>
+
+          <!-- 4. ORTAM & TOPLANAN DOSYALAR -->
+          <div class="manifest-item ${state.openGroup === 'env' ? 'open' : ''} ${!state.included.env ? 'disabled' : ''}">
+            <div class="manifest-row" onclick="toggleGroup('env')">
+              <span class="m-icon safe">${ICONS.file}</span>
+              <div class="m-info">
+                <div class="m-title">Ortam Bilgisi &amp; Dosyalar <span class="tag tag-neutral">${allFiles.length} dosya</span></div>
+                <div class="m-sub">${p.envSummary}</div>
+              </div>
+              <div class="m-right">
+                <button class="switch ${state.included.env ? 'on' : ''}" onclick="event.stopPropagation(); toggleInclude('env')" aria-label="Ortam ve dosyaları dahil et"></button>
+                ${ICONS.chevron}
+              </div>
+            </div>
+            <div class="manifest-detail">
+              <div class="detail-list">
+                ${allFiles.map((f, idx) => `
+                  <div class="detail-row">
+                    <div>
+                      <div class="mono" style="font-weight:600;">${f.name}</div>
+                      <div style="font-size:11px;color:var(--text-muted);">${f.meta}</div>
+                    </div>
+                    ${idx >= p.files.length ? `<button class="btn btn-sm btn-ghost" onclick="removeExtraFile(${idx - p.files.length})">Çıkar</button>` : `<span class="tag tag-neutral">Otomatik</span>`}
+                  </div>`).join('')}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- GERÇEK DOSYA SÜRÜKLE-BIRAK & ⌘V ŞERİDİ -->
+        <div class="upload-strip" id="uploadStrip" onclick="document.getElementById('hiddenFileInput').click()">
+          <div style="display:flex;align-items:center;gap:10px;">
+            <span class="m-icon">${ICONS.upload}</span>
+            <div class="upload-text">
+              <strong>Ek dosya veya ekran görüntüsü ekle</strong>
+              <span>PNG/JPG, .har, cURL veya Logcat sürükle-bırak ya da <span class="kbd">⌘V</span> yapıştır</span>
+            </div>
+          </div>
+          <span class="btn btn-sm">Dosya Seç</span>
+        </div>
+
+        <!-- OPSİYONEL KISA TESTÇİ NOTU -->
+        <div class="field-card">
+          <label class="field-label" for="noteInput">
+            <span>Gözlem Notun</span>
+            <span style="font-weight:450;color:var(--text-muted);">İsteğe bağlı · 1 cümle yeterli</span>
+          </label>
+          <textarea id="noteInput" class="textarea" rows="2" oninput="state.note=this.value; renderInspector()">${state.note}</textarea>
+        </div>
+      `;
+    }
+
+    function renderStep2Privacy() {
+      const activePii = state.redactions.filter(r => r.included).length;
+      return `
+        <div class="guide-banner safe">
+          <span class="guide-icon">${ICONS.shield}</span>
+          <div>
+            <div class="guide-title">Adım 2 · Gizlilik ve Yerel Maskeleme Onayı</div>
+            <div class="guide-desc">Hiçbir veri henüz yapay zekâya gönderilmedi. Aşağıdaki hassas veriler kendi bilgisayarında tutarlı etiketlere çevrildi — kontrol edip onayla.</div>
+          </div>
+        </div>
+
+        <div class="metric-grid">
+          <div class="metric-box">
+            <div class="metric-val tabular" style="color:var(--safe);">${activePii}</div>
+            <div class="metric-lbl">Maskelenen Metin</div>
+          </div>
+          <div class="metric-box">
+            <div class="metric-val tabular" style="color:${state.blurRects.length > 0 ? 'var(--safe)' : 'var(--warn)'};">${state.blurRects.length}</div>
+            <div class="metric-lbl">Blur Görsel Alanı</div>
+          </div>
+          <div class="metric-box">
+            <div class="metric-val" style="font-size:14px;padding-top:4px;color:var(--text-primary);">Kilitli</div>
+            <div class="metric-lbl">Onay olmadan gitmez</div>
+          </div>
+        </div>
+
+        ${state.blurRects.length === 0 && state.included.screenshot ? `
+          <div class="detail-row warn" style="align-items:center;">
+            <div style="display:flex;align-items:center;gap:8px;">
+              ${ICONS.alert}
+              <span>Ekran görüntüsünde henüz blur uygulanmadı. Hassas bilgi varsa kapatabilirsin.</span>
+            </div>
+            <button class="btn btn-sm" onclick="openBlurModal()">Blur Aç</button>
+          </div>` : ''}
+
+        <div class="section-head">
+          <span class="section-label">Maskeleme Dökümü (Ham → Güvenli)</span>
+          <span style="font-size:11.5px;color:var(--text-muted);">Deterministik · Yerel</span>
+        </div>
+
+        <div class="pii-card">
+          ${state.redactions.map(r => `
+            <div class="pii-row ${r.included ? '' : 'excluded'}">
+              <div class="pii-top">
+                <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                  <span class="tag tag-safe">${r.cat}</span>
+                  <span style="font-size:11.5px;color:var(--text-secondary);">${r.source}</span>
+                  <span style="font-size:11px;color:var(--text-muted);">· ${r.method}</span>
+                </div>
+                <button class="btn btn-sm btn-ghost" onclick="toggleRedaction('${r.id}')">${r.included ? 'Paketten Çıkar' : 'Geri Ekle'}</button>
+              </div>
+              <div class="pii-diff">
+                <span class="diff-old">${r.raw}</span>
+                <span style="color:var(--text-muted);">→</span>
+                <span class="diff-new">${r.masked}</span>
+              </div>
+            </div>`).join('')}
+        </div>
+      `;
+    }
+
+    function renderStep3Draft() {
+      const d = getDraftContent();
+      return `
+        <div class="ai-banner ${state.aiGenerating ? 'show' : ''}" id="aiBanner">
+          <div style="display:flex;justify-content:space-between;font-weight:600;">
+            <span>${state.aiStage || 'Taslak sentezleniyor...'}</span>
+            <span class="mono tabular">${state.aiProgress}%</span>
+          </div>
+          <div class="bar-track"><div class="bar-fill" style="width:${state.aiProgress}%"></div></div>
+        </div>
+
+        <div class="guide-banner">
+          <span class="guide-icon">${ICONS.spark}</span>
+          <div>
+            <div class="guide-title">Adım 3 · Jira Taslağını İncele ve Aktar</div>
+            <div class="guide-desc">Taslak yalnızca seçtiğin kanıtlardan üretildi. Önce okunabilir kartı kontrol et, istersen tonu tek tıkla değiştir ve Jira'ya aktar.</div>
+          </div>
+        </div>
+
+        <div class="field-card">
+          <label class="field-label" for="titleInput">
+            <span>Bug Başlığı</span>
+            <span class="tag tag-safe">PII Sızıntısı: 0</span>
+          </label>
+          <input id="titleInput" class="input" value="${state.title.replace(/"/g, '&quot;')}" oninput="state.title=this.value; renderInspector()" />
+          <div style="margin-top:10px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;">
+            <div class="chip-bar">
+              ${[['standard','Standart'],['short','Daha Kısa'],['dev','Teknik / Dev'],['en','İngilizce']].map(([k, lbl]) =>
+                `<button class="chip ${state.tone===k ? 'active' : ''}" onclick="setTone('${k}')">${lbl}</button>`
+              ).join('')}
+            </div>
+            <div class="seg">
+              <button class="${state.draftView==='rich' ? 'active' : ''}" onclick="setDraftView('rich')">Önizleme</button>
+              <button class="${state.draftView==='wiki' ? 'active' : ''}" onclick="setDraftView('wiki')">Jira DC Wiki</button>
+              <button class="${state.draftView==='md' ? 'active' : ''}" onclick="setDraftView('md')">Cloud MD</button>
+            </div>
+          </div>
+        </div>
+
+        ${state.draftView === 'rich' ? `
+          <div class="rich-preview">
+            <div style="display:flex;flex-wrap:wrap;gap:6px;">
+              <span class="tag tag-danger">Önem: Yüksek (S2)</span>
+              <span class="tag tag-warn">Olası Katman: ${d.triage}</span>
+              <span class="tag tag-neutral">${d.env}</span>
+            </div>
+
+            <div>
+              <div class="rich-h">Yeniden Üretme Adımları</div>
+              <ol class="rich-steps">
+                ${d.steps.map(s => `<li>${s}</li>`).join('')}
+              </ol>
+            </div>
+
+            <div class="compare-grid">
+              <div class="compare-box">
+                <div class="rich-h" style="color:var(--safe);">Beklenen Sonuç</div>
+                <div>${d.expected}</div>
+              </div>
+              <div class="compare-box actual">
+                <div class="rich-h" style="color:var(--danger);">Gerçekleşen Sonuç</div>
+                <div>${d.actual}</div>
+              </div>
+            </div>
+
+            <div class="detail-row warn">
+              <div style="display:flex;gap:8px;align-items:flex-start;">
+                ${ICONS.alert}
+                <div><strong>Eksik Kanıt Notu (Halüsinasyon Koruması):</strong> Kuponun geçerlilik tarihi kanıtlarda gözlemlenmedi; uydurulmadı, testçi doğrulaması önerilir.</div>
+              </div>
+            </div>
+          </div>
+        ` : `
+          <pre class="code-pre">${escapeHtml(buildMarkup(state.draftView))}</pre>
+        `}
+      `;
+    }
+
+    /* SAĞ SÜTUN: TAM EKRAN SPLIT-VIEW CANLI PAKET DENETÇİSİ */
+    function renderInspector() {
+      const col = document.getElementById('inspectorCol');
+      if (state.appMode === 'empty') {
+        col.innerHTML = `
+          <div class="section-label">Nasıl Çalışır? (3 Adım)</div>
+          <div class="detail-list">
+            <div class="detail-row"><div><strong>1. Otomatik Kanıt Toplama</strong><div style="color:var(--text-secondary);margin-top:2px;">Ekran görüntüsü, son adımlar ve yalnızca hatalı ağ/console kayıtları sessizce birikir.</div></div></div>
+            <div class="detail-row safe"><div><strong>2. Yerel Gizlilik Kapısı</strong><div style="color:var(--text-secondary);margin-top:2px;">Token, TCKN, IBAN ve e-posta bilgisayarından çıkmadan temizlenir; sen onaylamadan LLM'e gitmez.</div></div></div>
+            <div class="detail-row"><div><strong>3. Jira Data Center Aktarımı</strong><div style="color:var(--text-secondary);margin-top:2px;">Kanıta dayalı bug taslağı Wiki Markup olarak kopyalanır veya PAT ile doğrudan açılır.</div></div></div>
+          </div>`;
+        return;
+      }
+
+      const activeCats = Object.entries(state.included).filter(([, v]) => v);
+      const activePii = state.redactions.filter(r => r.included).length;
+      const p = presets[state.appMode];
+      col.innerHTML = `
+        <div style="display:flex;align-items:center;justify-content:space-between;">
+          <span class="section-label">Canlı Kanıt Paketi Özeti</span>
+          <span class="tag tag-safe">${activeCats.length}/4 kategori aktif</span>
+        </div>
+
+        <div style="display:flex;flex-direction:column;gap:8px;">
+          <div class="detail-row" style="align-items:center;">
+            <span style="color:var(--text-secondary);">Hedef Sağlayıcı</span>
+            <span class="mono" style="font-weight:600;">Azure OpenAI / Mock</span>
+          </div>
+          <div class="detail-row" style="align-items:center;">
+            <span style="color:var(--text-secondary);">Maskelenen Hassas Veri</span>
+            <span class="tag tag-safe">${activePii} metin · ${state.blurRects.length} görsel blur</span>
+          </div>
+          <div class="detail-row" style="align-items:center;">
+            <span style="color:var(--text-secondary);">Ortam</span>
+            <span style="font-size:11.5px;text-align:right;">${p.envSummary}</span>
+          </div>
+        </div>
+
+        ${state.included.screenshot ? `
+          <div>
+            <div class="section-label" style="margin-bottom:8px;">Ekran Görüntüsü Önizlemesi</div>
+            <img class="js-thumb" src="${thumbDataUrl}" alt="Paket ekran görüntüsü" onclick="openBlurModal()" style="width:100%;border-radius:var(--r-md);border:1px solid var(--border-subtle);cursor:pointer;" />
+          </div>` : ''}
+
+        <div>
+          <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
+            <span class="section-label">Canlı Jira DC Wiki Önizlemesi</span>
+            <button class="btn btn-sm btn-ghost" onclick="copyDraft()">${ICONS.copy} Kopyala</button>
+          </div>
+          <pre class="code-pre" style="max-height:260px;">${escapeHtml(buildMarkup('wiki'))}</pre>
+        </div>
+      `;
+    }
+
+    /* =====================================================================
+       ETKİLEŞİMLER & GERÇEK DOSYA / PANO DESTEĞİ
+       ===================================================================== */
+    function setLayout(l) {
+      state.layout = l;
+      document.getElementById('btnLayoutSide').classList.toggle('active', l === 'sidepanel');
+      document.getElementById('btnLayoutFull').classList.toggle('active', l === 'full');
+      renderAll();
+    }
+
+    function setAppMode(m) {
+      state.appMode = m;
+      document.getElementById('btnModeEmpty').classList.toggle('active', m === 'empty');
+      document.getElementById('btnModeWeb').classList.toggle('active', m === 'web');
+      document.getElementById('btnModeApi').classList.toggle('active', m === 'api');
+      if (m !== 'empty') {
+        state.step = 1;
+        state.openGroup = m === 'api' ? 'env' : 'screenshot';
+      }
+      renderAll();
+    }
+
+    function goStep(s) { state.step = s; renderAll(); }
+    function toggleGroup(g) { state.openGroup = state.openGroup === g ? '' : g; renderAll(); }
+    function toggleInclude(k) {
+      state.included[k] = !state.included[k];
+      renderAll();
+      showToast(state.included[k] ? 'Kanıt kategorisi pakete eklendi' : 'Kanıt kategorisi paketten çıkarıldı');
+    }
+    function toggleRedaction(id) {
+      const r = state.redactions.find(x => x.id === id);
+      if (r) { r.included = !r.included; renderAll(); }
+    }
+    function setTone(t) { state.tone = t; renderAll(); showToast('Taslak tonu güncellendi'); }
+    function setDraftView(v) { state.draftView = v; renderAll(); }
+
+    function generateDraft() {
+      state.step = 3;
+      state.aiGenerating = true;
+      state.aiProgress = 30;
+      state.aiStage = '1/3 · Yerel PII maskeleme doğrulandı...';
+      renderAll();
+      setTimeout(() => {
+        state.aiProgress = 72;
+        state.aiStage = '2/3 · Kanıtlardan yeniden üretme adımları çıkarılıyor...';
+        renderAll();
+      }, 420);
+      setTimeout(() => {
+        state.aiProgress = 100;
+        state.aiStage = '3/3 · Zod doğrulaması ve Jira Wiki biçimi hazır';
+        renderAll();
+      }, 900);
+      setTimeout(() => {
+        state.aiGenerating = false;
+        renderAll();
+        showToast('Kanıta dayalı Jira taslağı hazır');
+      }, 1350);
+    }
+
+    function handleFiles(files) {
+      if (!files || !files.length) return;
+      Array.from(files).forEach(file => {
+        if (file.type.startsWith('image/')) {
+          const reader = new FileReader();
+          reader.onload = ev => {
+            const img = new Image();
+            img.onload = () => {
+              state.customImage = img;
+              state.blurRects = [];
+              renderCanvas();
+              state.openGroup = 'screenshot';
+              renderAll();
+              showToast(`${file.name} ekran görüntüsü yüklendi — blur editöründe düzenleyebilirsin`);
+            };
+            img.src = ev.target.result;
+          };
+          reader.readAsDataURL(file);
+        } else {
+          state.extraFiles.push({
+            name: file.name,
+            meta: `${Math.max(1, Math.round(file.size / 1024))} KB · Kullanıcı ekledi (yerelde maskelenir)`
+          });
+          state.openGroup = 'env';
+          renderAll();
+          showToast(`${file.name} kanıt envanterine eklendi`);
+        }
+      });
+    }
+
+    function removeExtraFile(i) { state.extraFiles.splice(i, 1); renderAll(); }
+
+    function bindUploadDropzone() {
+      const dz = document.getElementById('uploadStrip');
+      if (!dz) return;
+      dz.ondragover = e => { e.preventDefault(); dz.classList.add('dragover'); };
+      dz.ondragleave = () => dz.classList.remove('dragover');
+      dz.ondrop = e => { e.preventDefault(); dz.classList.remove('dragover'); handleFiles(e.dataTransfer.files); };
+    }
+
+    window.addEventListener('paste', e => {
+      if (state.appMode === 'empty') return;
+      const items = e.clipboardData?.items || [];
+      const files = [];
+      for (const it of items) {
+        if (it.kind === 'file') files.push(it.getAsFile());
+      }
+      if (files.length) handleFiles(files);
+    });
+
+    function copyDraft() {
+      const fmt = state.draftView === 'md' ? 'md' : 'wiki';
+      const txt = buildMarkup(fmt);
+      if (navigator.clipboard) navigator.clipboard.writeText(txt).catch(() => {});
+      showToast(fmt === 'wiki' ? 'Jira Data Center Wiki Markup kopyalandı' : 'Jira Cloud Markdown kopyalandı');
+    }
+    function copyRaw() { showToast('AI çağrısı yapmadan maskelenmiş ham şablon kopyalandı'); }
+    function simulatePat() { showToast('Simülasyon: Bearer PAT ile QA-1482 taslak kaydı ve ekler oluşturuldu'); }
+    function simulateZip() { showToast('Simülasyon: qa-evidence-redacted.zip indirildi'); }
+
+    function toggleTheme() {
+      const html = document.documentElement;
+      const next = html.dataset.theme === 'dark' ? 'light' : 'dark';
+      html.dataset.theme = next;
+      document.getElementById('themeBtn').textContent = next === 'dark' ? 'Açık Tema' : 'Koyu Tema';
+    }
+    function toggleSession() {
+      state.sessionRunning = !state.sessionRunning;
+      document.getElementById('liveDot').classList.toggle('idle', !state.sessionRunning);
+      document.getElementById('sessionStateTxt').textContent = state.sessionRunning ? 'Kayıt' : 'Durdu';
+    }
+
+    /* Komut Paleti */
+    const cmds = [
+      { name: 'Görsel Blur Editörünü Aç', kbd: 'B', fn: openBlurModal },
+      { name: 'Adım 1: Kanıt Envanterine Git', kbd: '1', fn: () => goStep(1) },
+      { name: 'Adım 2: Gizlilik Kapısına Git', kbd: '2', fn: () => goStep(2) },
+      { name: 'Adım 3: AI ile Jira Taslağı Üret', kbd: '3', fn: generateDraft },
+      { name: 'Jira Data Center Wiki Kopyala', kbd: '⌘C', fn: copyDraft },
+      { name: 'Side Panel ↔ Tam Ekran Geçişi', kbd: 'L', fn: () => setLayout(state.layout === 'sidepanel' ? 'full' : 'sidepanel') },
+      { name: 'Açık / Koyu Tema Değiştir', kbd: 'T', fn: toggleTheme }
+    ];
+    function openCmd() {
+      document.getElementById('cmdModal').classList.add('open');
+      const inp = document.getElementById('cmdSearch');
+      inp.value = ''; renderCmdList(); inp.focus();
+    }
+    function closeCmd() { document.getElementById('cmdModal').classList.remove('open'); }
+    function renderCmdList() {
+      const q = document.getElementById('cmdSearch').value.toLowerCase();
+      const filtered = cmds.filter(c => c.name.toLowerCase().includes(q));
+      document.getElementById('cmdList').innerHTML = filtered.map((c, i) => `
+        <button class="btn btn-ghost" style="width:100%;justify-content:space-between;height:36px;" onclick="runCmd(${i})">
+          <span>${c.name}</span><span class="kbd">${c.kbd}</span>
+        </button>`).join('');
+      window._filteredCmds = filtered;
+    }
+    function runCmd(i) { closeCmd(); window._filteredCmds?.[i]?.fn(); }
+
+    window.addEventListener('keydown', e => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); openCmd(); }
+      else if (e.key === 'Escape') { closeCmd(); closeBlurModal(); }
+    });
+
+    setInterval(() => {
+      if (!state.sessionRunning || state.appMode === 'empty') return;
+      state.seconds++;
+      const m = String(Math.floor(state.seconds / 60)).padStart(2, '0');
+      const s = String(state.seconds % 60).padStart(2, '0');
+      document.getElementById('timerVal').textContent = `${m}:${s}`;
+    }, 1000);
+
+    function escapeHtml(str) {
+      return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    }
+
+    let toastT;
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.add('show');
+      clearTimeout(toastT);
+      toastT = setTimeout(() => el.classList.remove('show'), 2500);
+    }
+
+    // Başlangıç
+    renderCanvas();
+    renderAll();
+  </script>
+</body>
+</html>

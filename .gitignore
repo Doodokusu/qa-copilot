@@ -1,0 +1,28 @@
+# Bağımlılıklar & Build Çıktıları
+node_modules/
+dist/
+build/
+.output/
+.wxt/
+.turbo/
+storybook-static/
+
+# Test & Eval Çıktıları
+coverage/
+playwright-report/
+test-results/
+.promptfoo/
+
+# Ortam Değişkenleri & Gizli Anahtarlar (ASLA commit edilmez)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*pat*.json
+*secret*.json
+
+# İşletim Sistemi & IDE
+.DS_Store
+Thumbs.db
+*.log

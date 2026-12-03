@@ -1,0 +1,49 @@
+import { z } from 'zod';
+import type { RedactionCustomRule } from '@qa-copilot/core';
+
+export const RedactionCategorySchema = z.enum([
+  'HEADER_SECRET',
+  'JSON_SECRET',
+  'JWT',
+  'API_KEY',
+  'PRIVATE_KEY',
+  'TCKN',
+  'IBAN',
+  'CREDIT_CARD',
+  'EMAIL',
+  'PHONE_TR',
+  'CUSTOM',
+]);
+export type RedactionCategory = z.infer<typeof RedactionCategorySchema>;
+
+export const RedactionFindingSchema = z.object({
+  id: z.string().min(1),
+  category: RedactionCategorySchema,
+  placeholder: z.string().min(1),
+  location: z.string().min(1),
+  ruleName: z.string().min(1),
+  previewMasked: z.string().min(1),
+});
+export type RedactionFinding = z.infer<typeof RedactionFindingSchema>;
+
+export const RedactionReportSchema = z.object({
+  totalRedactions: z.number().int().nonnegative(),
+  byCategory: z.record(z.string(), z.number().int().nonnegative()),
+  findings: z.array(RedactionFindingSchema),
+});
+export type RedactionReport = z.infer<typeof RedactionReportSchema>;
+
+export interface RedactionOptions {
+  enableBuiltinTckn?: boolean;
+  enableBuiltinIban?: boolean;
+  enableBuiltinCreditCard?: boolean;
+  enableBuiltinJwt?: boolean;
+  enableBuiltinEmail?: boolean;
+  enableBuiltinPhoneTr?: boolean;
+  customRules?: RedactionCustomRule[];
+}
+
+export interface RedactionResult<T> {
+  sanitized: T;
+  report: RedactionReport;
+}

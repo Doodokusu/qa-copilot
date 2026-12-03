@@ -1,0 +1,49 @@
+{
+  "$schema": "./team-config.schema.json",
+  "version": "1.0.0",
+  "teamName": "QA Core Ekibi (Örnek)",
+  "notes": "Bu dosya ekip içinde güvenle paylaşılabilir. Jira PAT ve Bulut LLM API anahtarları ASLA bu dosyaya yazılmaz.",
+  "jira": {
+    "target": "data-center",
+    "baseUrl": "https://jira.kurum.internal",
+    "defaultProjectKey": "QA",
+    "defaultIssueType": "Bug",
+    "outputFormat": "wiki-markup",
+    "customFieldHints": {
+      "environment": "Ortam (Test / Staging / Pre-Prod)",
+      "severity": "Önem Derecesi"
+    }
+  },
+  "llm": {
+    "provider": "mock",
+    "mode": "serverless",
+    "maxImageWidthPx": 1600,
+    "maxLogChars": 12000
+  },
+  "capture": {
+    "ringBufferSteps": 50,
+    "ringBufferErrors": 30,
+    "ignoredDomains": [
+      "google-analytics.com",
+      "googletagmanager.com",
+      "doubleclick.net",
+      "hotjar.com"
+    ],
+    "ignoredExtensions": [".png", ".jpg", ".jpeg", ".gif", ".svg", ".woff", ".woff2", ".css", ".ico"]
+  },
+  "redaction": {
+    "enableBuiltinTckn": true,
+    "enableBuiltinIban": true,
+    "enableBuiltinCreditCard": true,
+    "enableBuiltinJwt": true,
+    "enableBuiltinEmail": true,
+    "enableBuiltinPhoneTr": true,
+    "customRules": [
+      {
+        "name": "MUSTERI_NO",
+        "pattern": "\\bM-[0-9]{8}\\b",
+        "placeholderPrefix": "CUSTOMER_ID"
+      }
+    ]
+  }
+}

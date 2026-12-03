@@ -1,0 +1,140 @@
+import { z } from 'zod';
+
+export const EvidenceChannelSchema = z.enum(['web', 'mobile', 'api']);
+export type EvidenceChannel = z.infer<typeof EvidenceChannelSchema>;
+
+export const UserStepActionSchema = z.enum([
+  'click',
+  'input',
+  'navigate',
+  'submit',
+  'sensitive-input-blocked',
+]);
+
+export const UserStepSchema = z.object({
+  id: z.string().min(1),
+  timestamp: z.string().min(1),
+  action: UserStepActionSchema,
+  label: z.string().min(1),
+  target: z.string().optional(),
+  url: z.string().optional(),
+  masked: z.boolean().optional(),
+});
+export type UserStep = z.infer<typeof UserStepSchema>;
+
+export const NetworkErrorSchema = z.object({
+  id: z.string().min(1),
+  timestamp: z.string().min(1),
+  method: z.string().min(1),
+  url: z.string().min(1),
+  status: z.number().int().min(0).max(599),
+  durationMs: z.number().nonnegative().optional(),
+  requestHeaders: z.record(z.string(), z.string()).optional(),
+  requestBody: z.string().optional(),
+  responseHeaders: z.record(z.string(), z.string()).optional(),
+  responseBody: z.string().optional(),
+  errorText: z.string().optional(),
+});
+export type NetworkError = z.infer<typeof NetworkErrorSchema>;
+
+export const ConsoleErrorSchema = z.object({
+  id: z.string().min(1),
+  timestamp: z.string().min(1),
+  level: z.enum(['error', 'warn']),
+  message: z.string().min(1),
+  source: z.string().optional(),
+  line: z.number().int().nonnegative().optional(),
+  stack: z.string().optional(),
+});
+export type ConsoleError = z.infer<typeof ConsoleErrorSchema>;
+
+export const EvidenceFileKindSchema = z.enum([
+  'screenshot',
+  'har',
+  'curl',
+  'logcat',
+  'crash-log',
+  'json',
+  'text',
+]);
+
+export const EvidenceFileSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().min(1),
+  mimeType: z.string().min(1),
+  sizeBytes: z.number().int().nonnegative(),
+  kind: EvidenceFileKindSchema,
+  contentText: z.string().optional(),
+  dataUrl: z.string().optional(),
+  blurredAreasCount: z.number().int().nonnegative().optional(),
+});
+export type EvidenceFile = z.infer<typeof EvidenceFileSchema>;
+
+export const EnvironmentInfoSchema = z.object({
+  platform: EvidenceChannelSchema,
+  os: z.string().optional(),
+  browser: z.string().optional(),
+  device: z.string().optional(),
+  appVersion: z.string().optional(),
+  url: z.string().optional(),
+  viewport: z.string().optional(),
+});
+export type EnvironmentInfo = z.infer<typeof EnvironmentInfoSchema>;
+
+export const EvidenceBundleSchema = z.object({
+  id: z.string().min(1),
+  createdAt: z.string().min(1),
+  channel: EvidenceChannelSchema,
+  environment: EnvironmentInfoSchema,
+  userNote: z.string().optional(),
+  steps: z.array(UserStepSchema),
+  networkErrors: z.array(NetworkErrorSchema),
+  consoleErrors: z.array(ConsoleErrorSchema),
+  files: z.array(EvidenceFileSchema),
+  noiseFilteredCount: z.number().int().nonnegative().default(0),
+});
+export type EvidenceBundle = z.infer<typeof EvidenceBundleSchema>;
+
+export const RedactionCustomRuleSchema = z.object({
+  name: z.string().min(1),
+  pattern: z.string().min(1),
+  placeholderPrefix: z.string().min(1),
+});
+export type RedactionCustomRule = z.infer<typeof RedactionCustomRuleSchema>;
+
+export const TeamConfigSchema = z.object({
+  $schema: z.string().optional(),
+  version: z.string().min(1),
+  teamName: z.string().min(1),
+  notes: z.string().optional(),
+  jira: z.object({
+    target: z.enum(['data-center', 'cloud']),
+    baseUrl: z.string().url(),
+    defaultProjectKey: z.string().min(1),
+    defaultIssueType: z.string().min(1),
+    outputFormat: z.enum(['wiki-markup', 'markdown']),
+    customFieldHints: z.record(z.string(), z.string()).optional(),
+  }),
+  llm: z.object({
+    provider: z.enum(['azure-openai', 'vertex-ai', 'aws-bedrock', 'mock']),
+    mode: z.enum(['serverless', 'gateway']),
+    maxImageWidthPx: z.number().int().positive().default(1600),
+    maxLogChars: z.number().int().positive().default(12000),
+  }),
+  capture: z.object({
+    ringBufferSteps: z.number().int().positive().default(50),
+    ringBufferErrors: z.number().int().positive().default(30),
+    ignoredDomains: z.array(z.string()),
+    ignoredExtensions: z.array(z.string()),
+  }),
+  redaction: z.object({
+    enableBuiltinTckn: z.boolean().default(true),
+    enableBuiltinIban: z.boolean().default(true),
+    enableBuiltinCreditCard: z.boolean().default(true),
+    enableBuiltinJwt: z.boolean().default(true),
+    enableBuiltinEmail: z.boolean().default(true),
+    enableBuiltinPhoneTr: z.boolean().default(true),
+    customRules: z.array(RedactionCustomRuleSchema).default([]),
+  }),
+});
+export type TeamConfig = z.infer<typeof TeamConfigSchema>;
