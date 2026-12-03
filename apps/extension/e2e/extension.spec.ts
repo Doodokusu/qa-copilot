@@ -33,6 +33,13 @@ test('Chrome MV3 eklentisi yüklenir, Service Worker canlı kayıt başlatır/du
     await panel.setViewportSize({ width: 420, height: 780 });
     await panel.goto(`chrome-extension://${extId}/sidepanel.html`);
 
+    // 2b. Self-host font MV3 CSP altında da yüklenir (uzak font yok; eklenti kaynağından servis edilir)
+    const loadedFonts = await panel.evaluate(async () => {
+      await document.fonts.ready;
+      return [...document.fonts].filter((f) => f.status === 'loaded').map((f) => f.family.replace(/["']/g, ''));
+    });
+    expect(loadedFonts).toContain('Inter Variable');
+
     // 3. İlk açılışta Canlı Kayıt düğmesi görünür ve 0 taşma / 0 WCAG AA ihlali
     const startBtn = panel.getByRole('button', { name: /Aktif Sekmede Kaydı Başlat/i });
     await expect(startBtn).toBeVisible();
