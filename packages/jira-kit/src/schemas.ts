@@ -71,6 +71,8 @@ export const JiraSubmissionPayloadSchema = z.object({
   projectKey: z.string().min(1),
   issueTypeName: z.string().min(1),
   findingRuleId: z.string().optional(),
+  /** Çift issue önleme anahtarı (ör. bundle id); Jira'da `qacp-<anahtar>` etiketi olarak damgalanır. */
+  idempotencyKey: z.string().min(1).max(200).optional(),
   issueBody: z.object({
     fields: z.record(z.string(), z.unknown()),
   }),
@@ -81,7 +83,8 @@ export const JiraSubmissionPayloadSchema = z.object({
 export type JiraSubmissionPayload = z.infer<typeof JiraSubmissionPayloadSchema>;
 
 export const JiraSubmissionResultSchema = z.object({
-  status: z.enum(['created', 'partial', 'failed']),
+  /** unknown: bağlantı koptu ve kaydın oluşup oluşmadığı doğrulanamadı; körlemesine tekrar denenmemeli. */
+  status: z.enum(['created', 'partial', 'failed', 'unknown']),
   issueKey: z.string().optional(),
   issueUrl: z.string().url().optional(),
   attachmentResults: z.array(

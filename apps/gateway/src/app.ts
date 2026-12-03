@@ -8,6 +8,7 @@ import {
   JiraRestClient,
   JiraSubmissionPayloadSchema,
   type JiraFetchLike,
+  type JiraSubmissionResult,
 } from '@qa-copilot/jira-kit';
 import { JiraTargetSchema } from '@qa-copilot/core';
 import { isAllowedJiraBaseUrl, type GatewayAuditEvent } from './security.js';
@@ -46,6 +47,15 @@ const RetryArtifactsBodySchema = BaseJiraBodySchema.extend({
   attachments: z.array(JiraAttachmentInputSchema).default([]),
   issueLinks: z.array(JiraIssueLinkInputSchema).default([]),
 });
+
+function unknownResult(): JiraSubmissionResult {
+  return {
+    status: 'unknown',
+    attachmentResults: [],
+    linkResults: [],
+    errorMessage: "Beklenmeyen hata; kaydın Jira'da oluşup oluşmadığı doğrulanamadı. Tekrar göndermeden önce Jira'da kontrol edin.",
+  };
+}
 
 /**
  * Opsiyonel İnce Kurumsal BFF (Hono — MIT).
@@ -184,11 +194,18 @@ export function createGatewayApp(options: GatewayAppOptions = {}) {
     const check = isAllowedJiraBaseUrl(parsed.data.baseUrl, allowedOrigins, urlOptions);
     if (!check.ok) return c.json({ error: check.reason }, 403);
 
-    const result = await makeClient(check.normalizedBaseUrl,
-      parsed.data.target,
-      pat,
-      parsed.data.email,
-    ).submitIssue(parsed.data.payload);
+    let result: JiraSubmissionResult;
+    try {
+      result = await makeClient(
+        check.normalizedBaseUrl,
+        parsed.data.target,
+        pat,
+        parsed.data.email,
+      ).submitIssue(parsed.data.payload);
+    } catch {
+      // Beklenmeyen hata: kaydın oluşup oluşmadığı bilinmiyor
+      result = unknownResult();
+    }
 
     audit({
       timestamp: new Date().toISOString(),
@@ -200,7 +217,7 @@ export function createGatewayApp(options: GatewayAppOptions = {}) {
       durationMs: Date.now() - started,
     });
 
-    return c.json(result, result.status === 'failed' ? 400 : 200);
+    return c.json(result, result.status === 'failed' ? 400 : result.status === 'unknown' ? 502 : 200);
   });
 
   app.post('/api/v1/jira/retry-artifacts', async (c) => {
@@ -214,22 +231,28 @@ export function createGatewayApp(options: GatewayAppOptions = {}) {
     const check = isAllowedJiraBaseUrl(parsed.data.baseUrl, allowedOrigins, urlOptions);
     if (!check.ok) return c.json({ error: check.reason }, 403);
 
-    const result = await makeClient(check.normalizedBaseUrl,
-      parsed.data.target,
-      pat,
-      parsed.data.email,
-    ).retryArtifacts(parsed.data.issueKey, parsed.data.attachments, parsed.data.issueLinks);
+    let result: JiraSubmissionResult;
+    try {
+      result = await makeClient(
+        check.normalizedBaseUrl,
+        parsed.data.target,
+        pat,
+        parsed.data.email,
+      ).retryArtifacts(parsed.data.issueKey, parsed.data.attachments, parsed.data.issueLinks);
+    } catch {
+      result = { ...unknownResult(), issueKey: parsed.data.issueKey };
+    }
 
     audit({
       timestamp: new Date().toISOString(),
       action: 'jira.retry-artifacts',
       targetOrigin: check.normalizedOrigin,
       issueKey: parsed.data.issueKey,
-      status: result.status === 'created' ? 'ok' : 'partial',
+      status: result.status === 'created' ? 'ok' : result.status === 'partial' ? 'partial' : 'error',
       durationMs: Date.now() - started,
     });
 
-    return c.json(result);
+    return c.json(result, result.status === 'unknown' ? 502 : 200);
   });
 
   return app;

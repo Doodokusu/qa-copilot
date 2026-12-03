@@ -252,6 +252,8 @@ export function JiraExportView({
       draft,
       resolved,
       findingRuleId: selectedRule?.id,
+      // Aynı bulgunun tekrar gönderilmesi (çift tıklama, kopan bağlantı) yeni issue açmasın
+      idempotencyKey: sanitizedBundle.id,
       attachments,
       issueLinks,
     });

@@ -21,6 +21,8 @@ export interface JiraClientConfig {
   pat: string; // Data Center: PAT | Cloud: API Token
   email?: string; // Yalnızca Jira Cloud Basic auth için
   fetchImpl?: JiraFetchLike;
+  /** Her istek için zaman aşımı (varsayılan 30 sn). */
+  timeoutMs?: number;
 }
 
 export interface JiraUserIdentity {
@@ -45,6 +47,21 @@ function decodeBase64ToBytes(b64: string): Uint8Array {
   throw new Error('Base64 çözücü (atob) bu ortamda bulunamadı.');
 }
 
+/** Jira etiketleri boşluk içeremez; yalnızca güvenli karakterler kalır. */
+function idempotencyLabel(key: string): string {
+  return `qacp-${key.replace(/[^A-Za-z0-9_.-]/g, '_').slice(0, 100)}`;
+}
+
+function withLabel(
+  issueBody: JiraSubmissionPayload['issueBody'],
+  label: string,
+): JiraSubmissionPayload['issueBody'] {
+  const existing = issueBody.fields['labels'];
+  const labels = Array.isArray(existing) ? existing.filter((l): l is string => typeof l === 'string') : [];
+  if (!labels.includes(label)) labels.push(label);
+  return { fields: { ...issueBody.fields, labels } };
+}
+
 /**
  * Jira Data Center REST API v2 (+ Cloud) İstemcisi.
  *
@@ -62,7 +79,10 @@ export class JiraRestClient {
 
   constructor(private readonly cfg: JiraClientConfig) {
     this.baseUrl = cfg.baseUrl.replace(/\/+$/, '');
-    this.fetchImpl = cfg.fetchImpl ?? fetch;
+    const baseFetch = cfg.fetchImpl ?? fetch;
+    const timeoutMs = cfg.timeoutMs ?? 30_000;
+    // Her istek zaman aşımına bağlıdır; dışarıdan sinyal verilmişse o korunur
+    this.fetchImpl = (input, init) => baseFetch(input, { ...init, signal: init?.signal ?? AbortSignal.timeout(timeoutMs) });
     this.authHeader =
       cfg.target === 'cloud' && cfg.email
         ? `Basic ${encodeBasicAuth(cfg.email, cfg.pat)}`
@@ -144,13 +164,46 @@ export class JiraRestClient {
     return parseCreateMetaDc9(projectKey, foundType.id, foundType.name ?? issueTypeName, allFields);
   }
 
-  /** 3 Fazlı aktarım: Issue oluştur -> Ekleri yükle -> Kayıtları bağla */
+  /**
+   * 3 Fazlı aktarım: Issue oluştur -> Ekleri yükle -> Kayıtları bağla.
+   *
+   * Çift issue önleme (idempotencyKey verilmişse): kayıt `qacp-<anahtar>` etiketiyle damgalanır;
+   * oluşturmadan önce aynı etiketli kayıt aranır, bağlantı koparsa/belirsiz 5xx gelirse yine JQL ile
+   * kurtarılır. Kontrol de yapılamazsa status=unknown döner (körlemesine tekrar denenmemeli).
+   */
   async submitIssue(payload: JiraSubmissionPayload): Promise<JiraSubmissionResult> {
-    const createRes = await this.fetchImpl(`${this.baseUrl}/rest/api/2/issue`, {
-      method: 'POST',
-      headers: this.jsonHeaders(),
-      body: JSON.stringify(payload.issueBody),
-    });
+    const label = payload.idempotencyKey ? idempotencyLabel(payload.idempotencyKey) : undefined;
+
+    if (label) {
+      const found = await this.findIssueByLabel(label);
+      if (found.kind === 'found') {
+        return this.retryArtifacts(found.key, payload.attachments, payload.issueLinks);
+      }
+    }
+    return this.createAndAttach(payload, label);
+  }
+
+  private async createAndAttach(
+    payload: JiraSubmissionPayload,
+    label: string | undefined,
+  ): Promise<JiraSubmissionResult> {
+    const body = label ? withLabel(payload.issueBody, label) : payload.issueBody;
+
+    let createRes: Response;
+    try {
+      createRes = await this.fetchImpl(`${this.baseUrl}/rest/api/2/issue`, {
+        method: 'POST',
+        headers: this.jsonHeaders(),
+        body: JSON.stringify(body),
+      });
+    } catch {
+      return this.recoverAfterAmbiguousCreate(payload, label);
+    }
+
+    // 5xx: sunucu/proxy kaydı oluşturduktan sonra da hata dönmüş olabilir
+    if (createRes.status >= 500) {
+      return this.recoverAfterAmbiguousCreate(payload, label);
+    }
 
     if (!createRes.ok) {
       let fieldErrors: Record<string, string> | undefined;
@@ -168,6 +221,11 @@ export class JiraRestClient {
         }
       } catch {
         // JSON gövde yoksa genel mesaj korunur
+      }
+
+      // `labels` oluşturma ekranında yoksa etiketsiz bir kez daha dene (kurtarma garantisi olmadan)
+      if (label && fieldErrors && 'labels' in fieldErrors) {
+        return this.createAndAttach(payload, undefined);
       }
 
       return JiraSubmissionResultSchema.parse({
@@ -193,6 +251,92 @@ export class JiraRestClient {
     return this.retryArtifacts(issueKey, payload.attachments, payload.issueLinks);
   }
 
+  private async recoverAfterAmbiguousCreate(
+    payload: JiraSubmissionPayload,
+    label: string | undefined,
+  ): Promise<JiraSubmissionResult> {
+    const unknown = (): JiraSubmissionResult =>
+      JiraSubmissionResultSchema.parse({
+        status: 'unknown',
+        attachmentResults: [],
+        linkResults: [],
+        errorMessage:
+          "Bağlantı koptu; kaydın Jira'da oluşup oluşmadığı kontrol edilemedi. Tekrar göndermeden önce Jira'da kontrol edin.",
+      });
+
+    if (!label) return unknown();
+
+    const found = await this.findIssueByLabel(label);
+    if (found.kind === 'found') {
+      return this.retryArtifacts(found.key, payload.attachments, payload.issueLinks);
+    }
+    if (found.kind === 'none') {
+      return JiraSubmissionResultSchema.parse({
+        status: 'failed',
+        attachmentResults: [],
+        linkResults: [],
+        errorMessage: 'Jira kaydı oluşturulamadı (bağlantı hatası). Güvenle tekrar deneyebilirsiniz.',
+      });
+    }
+    return unknown();
+  }
+
+  /** `labels = "qacp-…"` JQL araması; etiket yalnızca [A-Za-z0-9_.-] içerdiğinden JQL enjeksiyonu yoktur. */
+  private async findIssueByLabel(
+    label: string,
+  ): Promise<{ kind: 'found'; key: string } | { kind: 'none' } | { kind: 'error' }> {
+    try {
+      const jql = encodeURIComponent(`labels = "${label}" ORDER BY created ASC`);
+      const res = await this.fetchImpl(
+        `${this.baseUrl}/rest/api/2/search?jql=${jql}&fields=key&maxResults=1`,
+        { method: 'GET', headers: this.jsonHeaders() },
+      );
+      if (!res.ok) return { kind: 'error' };
+      const data = (await res.json()) as { issues?: Array<{ key?: string }> };
+      const key = data.issues?.[0]?.key;
+      return key ? { kind: 'found', key } : { kind: 'none' };
+    } catch {
+      return { kind: 'error' };
+    }
+  }
+
+  /** Issue üzerindeki mevcut ek (ad+boyut) ve link (tür+hedef) bilgisi; başarısız olursa boş döner (en iyi çaba). */
+  private async fetchExistingArtifacts(
+    issueKey: string,
+  ): Promise<{ attachments: Map<string, Set<number>>; links: Set<string> }> {
+    const empty = { attachments: new Map<string, Set<number>>(), links: new Set<string>() };
+    try {
+      const res = await this.fetchImpl(
+        `${this.baseUrl}/rest/api/2/issue/${encodeURIComponent(issueKey)}?fields=attachment,issuelinks`,
+        { method: 'GET', headers: this.jsonHeaders() },
+      );
+      if (!res.ok) return empty;
+      const data = (await res.json()) as {
+        fields?: {
+          attachment?: Array<{ filename?: string; size?: number }>;
+          issuelinks?: Array<{
+            type?: { name?: string };
+            inwardIssue?: { key?: string };
+            outwardIssue?: { key?: string };
+          }>;
+        };
+      };
+      for (const a of data.fields?.attachment ?? []) {
+        if (!a.filename || typeof a.size !== 'number') continue;
+        const sizes = empty.attachments.get(a.filename) ?? new Set<number>();
+        sizes.add(a.size);
+        empty.attachments.set(a.filename, sizes);
+      }
+      for (const l of data.fields?.issuelinks ?? []) {
+        const other = l.inwardIssue?.key ?? l.outwardIssue?.key;
+        if (l.type?.name && other) empty.links.add(`${l.type.name}|${other}`);
+      }
+      return empty;
+    } catch {
+      return empty;
+    }
+  }
+
   /**
    * Kısmi hata kurtarma: Var olan issueKey üzerine yalnızca başarısız ek ve bağlantıları gönderir
    * (mükerrer bug kaydı açmaz!).
@@ -205,9 +349,16 @@ export class JiraRestClient {
     const attachmentResults: JiraSubmissionResult['attachmentResults'] = [];
     const linkResults: JiraSubmissionResult['linkResults'] = [];
 
+    const existing = await this.fetchExistingArtifacts(issueKey);
+
     for (const att of attachments) {
       try {
         const bytes = decodeBase64ToBytes(att.base64Content);
+        // Aynı ad ve aynı boyutlu ek Jira'da zaten varsa tekrar yüklenmez (yinelenen ek yok)
+        if (existing.attachments.get(att.filename)?.has(bytes.byteLength)) {
+          attachmentResults.push({ filename: att.filename, ok: true });
+          continue;
+        }
         const copy = new Uint8Array(bytes.byteLength);
         copy.set(bytes);
         const form = new FormData();
@@ -239,6 +390,10 @@ export class JiraRestClient {
     }
 
     for (const link of issueLinks) {
+      if (existing.links.has(`${link.linkTypeName}|${link.targetIssueKey}`)) {
+        linkResults.push({ targetIssueKey: link.targetIssueKey, linkTypeName: link.linkTypeName, ok: true });
+        continue;
+      }
       try {
         const body =
           link.direction === 'inward'

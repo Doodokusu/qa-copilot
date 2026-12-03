@@ -510,6 +510,8 @@ export interface BuildSubmissionPayloadInput {
   draft: FindingReport;
   resolved: ResolvedJiraFormState;
   findingRuleId?: string | undefined;
+  /** Çift issue önleme anahtarı (bundle id önerilir). */
+  idempotencyKey?: string | undefined;
   attachments?: JiraAttachmentInput[];
   issueLinks?: JiraIssueLinkInput[];
 }
@@ -538,6 +540,7 @@ export function buildJiraSubmissionPayload(input: BuildSubmissionPayloadInput): 
     projectKey: input.projectKey,
     issueTypeName: input.resolved.issueTypeName,
     ...(input.findingRuleId ? { findingRuleId: input.findingRuleId } : {}),
+    ...(input.idempotencyKey ? { idempotencyKey: input.idempotencyKey } : {}),
     issueBody: { fields },
     attachments: input.attachments ?? [],
     issueLinks: input.issueLinks ?? [],
