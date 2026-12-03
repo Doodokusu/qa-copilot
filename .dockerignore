@@ -3,7 +3,8 @@
 .git
 .github
 docs
-evals
+evals/*
+!evals/package.json
 prototype
 *.log
 .env*

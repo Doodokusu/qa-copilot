@@ -57,6 +57,23 @@ export function responseHasGraphQlErrors(text: string): boolean {
   return hasGraphQlErrors(text);
 }
 
+/**
+ * 200 OK GraphQL errors[] tespitini gövde kırpmasından ÖNCE yapar; böylece 2 KB'den büyük
+ * yanıtlar kırpılıp geçersiz JSON'a dönüşmeden yakalanır, saklanan özet yine maxBodyChars ile sınırlıdır.
+ */
+export function inspectResponseBodyForErrors(
+  rawText: string,
+  isHttpError: boolean,
+  maxBodyChars: number,
+  maxInspectChars = 512_000,
+): { isError: boolean; responseBody?: string } {
+  let isError = isHttpError;
+  if (!isError && rawText.length <= maxInspectChars && responseHasGraphQlErrors(rawText)) {
+    isError = true;
+  }
+  return isError ? { isError: true, responseBody: rawText.slice(0, maxBodyChars) } : { isError: false };
+}
+
 /** İstek gövdesini metne çevirir: dosya içeriği ve ikili veri ASLA okunmaz, yalnızca özeti yazılır. */
 export function serializeRequestBody(body: unknown, maxChars: number): string | undefined {
   if (body === undefined || body === null) return undefined;

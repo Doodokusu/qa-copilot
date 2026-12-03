@@ -2,8 +2,13 @@
 import { spawn } from 'node:child_process';
 
 const port = 18787;
-const child = spawn('node', ['dist/server.js'], {
-  env: { ...process.env, PORT: String(port), JIRA_ALLOWED_ORIGINS: 'https://jira.example.test' },
+const child = spawn('node', ['dist/server.mjs'], {
+  env: {
+    ...process.env,
+    HOST: '127.0.0.1',
+    PORT: String(port),
+    JIRA_ALLOWED_ORIGINS: 'https://jira.example.test',
+  },
   stdio: ['ignore', 'inherit', 'inherit'],
 });
 

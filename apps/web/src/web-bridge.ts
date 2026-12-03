@@ -27,7 +27,7 @@ async function callGatewayJson<T>(
   path: string,
   pat: string,
   body: Record<string, unknown>,
-  allow400Body = false,
+  allowStructuredStatuses: readonly number[] = [],
 ): Promise<T> {
   const base = gatewayUrl.replace(/\/+$/, '');
   const res = await fetch(`${base}${path}`, {
@@ -39,11 +39,15 @@ async function callGatewayJson<T>(
     body: JSON.stringify(body),
   });
   const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
-  if (!res.ok && !(allow400Body && res.status === 400)) {
+  const isStructuredResult =
+    allowStructuredStatuses.includes(res.status) && typeof data.status === 'string';
+  if (!res.ok && !isStructuredResult) {
     const msg =
       typeof data.error === 'string' && data.error.length > 0
         ? data.error
-        : `Gateway isteği başarısız (HTTP ${res.status})`;
+        : typeof data.errorMessage === 'string' && data.errorMessage.length > 0
+          ? data.errorMessage
+          : `Gateway isteği başarısız (HTTP ${res.status})`;
     throw new Error(msg);
   }
   return data as T;
@@ -154,7 +158,7 @@ export function createWebHostBridge(): HostBridge {
             ...(conn.email ? { email: conn.email } : {}),
             payload,
           },
-          true,
+          [400, 502],
         );
         return JiraSubmissionResultSchema.parse(raw);
       }
@@ -174,14 +178,20 @@ export function createWebHostBridge(): HostBridge {
       const pat = requirePat();
       const gw = conn.gatewayUrl?.trim();
       if (gw) {
-        const raw = await callGatewayJson<unknown>(gw, '/api/v1/jira/retry-artifacts', pat, {
-          baseUrl: conn.baseUrl,
-          target: conn.target,
-          ...(conn.email ? { email: conn.email } : {}),
-          issueKey,
-          attachments,
-          issueLinks,
-        });
+        const raw = await callGatewayJson<unknown>(
+          gw,
+          '/api/v1/jira/retry-artifacts',
+          pat,
+          {
+            baseUrl: conn.baseUrl,
+            target: conn.target,
+            ...(conn.email ? { email: conn.email } : {}),
+            issueKey,
+            attachments,
+            issueLinks,
+          },
+          [400, 502],
+        );
         return JiraSubmissionResultSchema.parse(raw);
       }
       try {

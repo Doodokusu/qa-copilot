@@ -1,4 +1,4 @@
-import { filterNetworkRequests, type NoiseFilterOptions } from './noise-filter.js';
+import { filterNetworkRequests, hasGraphQlErrors, type NoiseFilterOptions } from './noise-filter.js';
 import type { ConsoleError, NetworkError } from './schemas.js';
 
 /** ANSI-C ($'...') kaçış dizisini çözer; i, ters eğik çizginin indeksidir. Çözülen metin ve yeni indeksi döner. */
@@ -305,7 +305,7 @@ export function parseHar(
     throw new Error('Geçersiz HAR JSON formatı.');
   }
 
-  const entries = parsed.log?.entries;
+  const entries = parsed?.log?.entries;
   if (!Array.isArray(entries)) {
     throw new Error('HAR dosyasında log.entries dizisi bulunamadı.');
   }
@@ -347,12 +347,18 @@ export function parseHar(
     if (cappedReq) item.requestBody = cappedReq;
 
     if (resHeaders) item.responseHeaders = resHeaders;
-    const cappedRes = cap(decodeHarContent(entry.response?.content));
+    const rawRes = decodeHarContent(entry.response?.content);
+    const hasRawGraphQlError =
+      item.status >= 200 && item.status < 400 && hasGraphQlErrors(rawRes);
+    const cappedRes = cap(rawRes);
     if (cappedRes) item.responseBody = cappedRes;
 
     if (item.status === 0) {
       const errorText = entry.response?._error ?? entry._error ?? entry._failureText ?? entry.response?.statusText;
       if (errorText) item.errorText = errorText;
+    } else if (hasRawGraphQlError && !hasGraphQlErrors(cappedRes)) {
+      // Kırpma sonrası JSON bozulsa bile 200 OK GraphQL hatası gürültü filtresinden kaçmasın
+      item.errorText = 'GraphQL errors';
     }
     return item;
   });

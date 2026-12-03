@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
+  AlertTriangle,
   ArrowLeft,
   CheckCircle2,
   Copy,
@@ -271,6 +272,8 @@ export function JiraExportView({
         onNotify(`${res.issueKey} oluşturuldu`);
       } else if (res.status === 'partial') {
         onNotify(`${res.issueKey} oluşturuldu; bazı ekler yüklenemedi`);
+      } else if (res.status === 'unknown') {
+        onNotify('Jira yanıtı belirsiz — mükerrer kayıt açmamak için önce Jira’yı kontrol et');
       } else {
         onNotify(res.errorMessage ?? 'Jira aktarımı başarısız');
       }
@@ -283,20 +286,66 @@ export function JiraExportView({
 
   async function handleRetryFailedArtifacts() {
     if (!bridge.jira || !result?.issueKey) return;
+    const prevResult = result;
     const failedAttNames = new Set(
-      result.attachmentResults.filter((r) => !r.ok).map((r) => r.filename),
+      prevResult.attachmentResults.filter((r) => !r.ok).map((r) => r.filename),
     );
-    const failedLinkKeys = new Set(
-      result.linkResults.filter((r) => !r.ok).map((r) => r.targetIssueKey),
+    const failedLinkSigs = new Set(
+      prevResult.linkResults
+        .filter((r) => !r.ok)
+        .map((r) => `${r.linkTypeName}|${r.targetIssueKey}`),
     );
     const retryAtts = lastAttachments.filter((a) => failedAttNames.has(a.filename));
-    const retryLnks = lastLinks.filter((l) => failedLinkKeys.has(l.targetIssueKey));
+    const retryLnks = lastLinks.filter((l) =>
+      failedLinkSigs.has(`${l.linkTypeName}|${l.targetIssueKey}`),
+    );
 
     setSubmitting(true);
     try {
-      const retried = await bridge.jira.retryArtifacts(conn, result.issueKey, retryAtts, retryLnks);
-      setResult(retried);
-      onNotify(retried.status === 'created' ? 'Tüm ekler tamamlandı' : 'Bazı ekler hâlâ başarısız');
+      const retried = await bridge.jira.retryArtifacts(
+        conn,
+        prevResult.issueKey!,
+        retryAtts,
+        retryLnks,
+      );
+      if (retried.status === 'unknown') {
+        setResult({
+          ...prevResult,
+          status: 'partial',
+          errorMessage:
+            retried.errorMessage ??
+            'Ek/bağlantı tekrar denemesi belirsiz sonuçlandı; Jira kaydını kontrol et.',
+        });
+        onNotify('Ek aktarımı belirsiz sonuçlandı; Jira kaydını kontrol et');
+        return;
+      }
+
+      // Önceden başarılı olan ek ve bağlantıları koruyarak yeni sonuçlarla birleştir
+      const attMap = new Map(prevResult.attachmentResults.map((a) => [a.filename, a]));
+      for (const a of retried.attachmentResults) attMap.set(a.filename, a);
+      const linkMap = new Map(
+        prevResult.linkResults.map((l) => [`${l.linkTypeName}|${l.targetIssueKey}`, l]),
+      );
+      for (const l of retried.linkResults) {
+        linkMap.set(`${l.linkTypeName}|${l.targetIssueKey}`, l);
+      }
+      const mergedAtts = [...attMap.values()];
+      const mergedLinks = [...linkMap.values()];
+      const stillFailed = mergedAtts.some((a) => !a.ok) || mergedLinks.some((l) => !l.ok);
+
+      setResult({
+        status: stillFailed ? 'partial' : 'created',
+        issueKey: prevResult.issueKey,
+        ...(prevResult.issueUrl ? { issueUrl: prevResult.issueUrl } : {}),
+        attachmentResults: mergedAtts,
+        linkResults: mergedLinks,
+        ...(retried.errorMessage ? { errorMessage: retried.errorMessage } : {}),
+      });
+      onNotify(stillFailed ? 'Bazı ek veya bağlantılar hâlâ başarısız' : 'Tüm ekler tamamlandı');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Ek tekrar denemesi başarısız oldu';
+      setResult({ ...prevResult, errorMessage: msg });
+      onNotify(msg);
     } finally {
       setSubmitting(false);
     }
@@ -311,7 +360,43 @@ export function JiraExportView({
     return true;
   }).length;
 
-  // Başarılı aktarım ekranı
+  const safeIssueUrl =
+    result?.issueUrl && /^https?:\/\//i.test(result.issueUrl) ? result.issueUrl : undefined;
+
+  // Belirsiz aktarım ekranı (status: 'unknown' — mükerrer bug kaydını önleyen kalıcı uyarı)
+  if (result && result.status === 'unknown') {
+    return (
+      <div className="qc-stack" style={{ maxWidth: 600, margin: '0 auto' }}>
+        <div className="qc-card qc-card-pad qc-stack" role="alert" style={{ gap: 14 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: 'var(--status-warn)', fontWeight: 600 }}>
+            <AlertTriangle size={18} aria-hidden="true" />
+            <span>Jira yanıtı alınamadı — kayıt oluşmuş olabilir.</span>
+          </div>
+          <p className="qc-row-meta" style={{ margin: 0, fontSize: 13 }}>
+            {result.errorMessage ??
+              'Bağlantı koptu veya zaman aşımına uğradı. Mükerrer kayıt açmamak için önce Jira projesini kontrol et.'}
+          </p>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+            <button
+              type="button"
+              className="qc-btn qc-btn-primary"
+              onClick={() => setResult(null)}
+            >
+              Jira&apos;yı Kontrol Ettim, Forma Dön
+            </button>
+            <button type="button" className="qc-btn" onClick={onBack}>
+              <ArrowLeft size={14} /> Bulguya Dön
+            </button>
+            <button type="button" className="qc-btn qc-btn-ghost" onClick={onStartNew}>
+              Yeni Kayıt
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // Başarılı veya kısmi aktarım ekranı
   if (result && (result.status === 'created' || result.status === 'partial')) {
     return (
       <div className="qc-stack" style={{ maxWidth: 600, margin: '0 auto' }}>
@@ -324,6 +409,12 @@ export function JiraExportView({
                 : `${result.issueKey} oluşturuldu; bazı ek veya bağlantılar tamamlanamadı.`}
             </span>
           </div>
+
+          {result.errorMessage && (
+            <div className="qc-field-error" role="alert">
+              {result.errorMessage}
+            </div>
+          )}
 
           {result.attachmentResults.length > 0 && (
             <div className="qc-detail-panel" style={{ marginTop: 0 }}>
@@ -338,10 +429,25 @@ export function JiraExportView({
             </div>
           )}
 
+          {result.linkResults.length > 0 && (
+            <div className="qc-detail-panel" style={{ marginTop: 0 }}>
+              {result.linkResults.map((l) => (
+                <div className="qc-detail-line" key={`${l.linkTypeName}|${l.targetIssueKey}`}>
+                  <span className="qc-mono">
+                    {l.linkTypeName} → {l.targetIssueKey}
+                  </span>
+                  <span className={`qc-pill ${l.ok ? 'is-safe' : 'is-danger'}`}>
+                    {l.ok ? 'Bağlandı' : l.error ?? 'Hata'}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-            {result.issueUrl && (
+            {safeIssueUrl && (
               <a
-                href={result.issueUrl}
+                href={safeIssueUrl}
                 target="_blank"
                 rel="noreferrer"
                 className="qc-btn qc-btn-primary"

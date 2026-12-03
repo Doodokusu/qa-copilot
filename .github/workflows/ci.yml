@@ -45,8 +45,26 @@ jobs:
       - name: Gateway smoke test (derlenmiş paket gerçekten başlıyor mu?)
         run: pnpm --filter @qa-copilot/gateway smoke
 
-      - name: Gateway Docker image build
-        run: docker build -f apps/gateway/Dockerfile -t qa-copilot-gateway .
+      - name: Gateway Docker image build & container smoke test
+        run: |
+          docker build -f apps/gateway/Dockerfile -t qa-copilot-gateway .
+          # Fail-closed kontrolü: JIRA_ALLOWED_ORIGINS olmadan konteyner başlamamalıdır
+          if docker run --rm qa-copilot-gateway >/dev/null 2>&1; then
+            echo "HATA: Gateway JIRA_ALLOWED_ORIGINS olmadan başlamamalıydı"
+            exit 1
+          fi
+          # Çalışma ve /health doğrulaması (ESM .mjs paketi)
+          CID=$(docker run -d --rm -p 127.0.0.1:18788:8787 -e JIRA_ALLOWED_ORIGINS=https://jira.example.test qa-copilot-gateway)
+          trap 'docker stop "$CID" >/dev/null 2>&1 || true' EXIT
+          for i in $(seq 1 20); do
+            if curl -sf http://127.0.0.1:18788/health | grep -q '"ok":true'; then
+              echo "docker smoke: /health OK"
+              exit 0
+            fi
+            sleep 0.5
+          done
+          docker logs "$CID"
+          exit 1
 
       - name: Install Playwright Chromium & run UI/UX + WCAG AA tests
         run: |

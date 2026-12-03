@@ -61,4 +61,23 @@ describe('parseHar — gerçek tarayıcı HAR kayıtları', () => {
     expect(res.truncatedErrors).toBe(0);
     expect(res.skippedEntries).toBe(1);
   });
+
+  it('pozitif: maxBodyChars üstündeki 200 OK GraphQL errors[] yanıtı kırpma öncesi yakalanır', () => {
+    const bigGraphQl = JSON.stringify({
+      data: { payload: 'x'.repeat(2000) },
+      errors: [{ message: 'Yetkisiz işlem' }],
+    });
+    const res = parseHar(
+      har([e({ response: { status: 200, content: { text: bigGraphQl } } })]),
+      {},
+      { maxBodyChars: 200 },
+    );
+    expect(res.errors).toHaveLength(1);
+    expect(res.errors[0]?.status).toBe(200);
+    expect(res.errors[0]?.errorText).toBe('GraphQL errors');
+  });
+
+  it('negatif: JSON "null" girdisi TypeError fırlatmak yerine anlaşılır HAR hatası verir', () => {
+    expect(() => parseHar('null')).toThrow('HAR dosyasında log.entries dizisi bulunamadı.');
+  });
 });

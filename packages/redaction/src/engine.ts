@@ -97,15 +97,34 @@ function isSensitiveJsonKey(key: string): boolean {
   return SENSITIVE_JSON_KEYS.has(key.toLowerCase()) || SENSITIVE_KEY_SUFFIX_RE.test(key);
 }
 
+const FULLY_REDACTED_RE = /^\[REDACTED:[A-Z0-9_]+_\d+\]$/i;
+const REDACTED_AUTH_HEADER_RE = /^(?:Bearer|Basic)\s+\[REDACTED:[A-Z0-9_]+_\d+\]$/i;
+
+function isAlreadyRedactedValue(val: string): boolean {
+  const trimmed = val.trim();
+  return FULLY_REDACTED_RE.test(trimmed) || REDACTED_AUTH_HEADER_RE.test(trimmed);
+}
+
 const PRIVATE_KEY_RE =
   /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z0-9 ]*PRIVATE KEY-----/g;
 const JWT_RE = /\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/g;
 const API_KEY_RE = /\b(?:AKIA[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9]{20,}|sk-[A-Za-z0-9_-]{20,})\b/g;
 /** Opak Bearer/Basic değeri; rakam, =+/ veya küçük→büyük harf geçişi şart ("Bearer authentication" gibi düz kelimeleri korur). */
 const AUTH_SCHEME_RE = /\b([Bb]earer|[Bb]asic)(\s+)(?=[A-Za-z0-9._~+/=-]*(?:\d|[=+/]|[a-z][A-Z]))([A-Za-z0-9._~+/=-]{8,})/g;
-/** password=xyz, password="my secret", api_key='abc', userPassword=xyz biçimi (tokenizer=fast eşleşmez). */
+/** cURL -u / --user kimlik bilgisi (yalnızca user:pass biçimi; "git push -u origin main" korunur). */
+const CURL_USER_RE =
+  /(^|[\s;|&])(-u|--user)(=|\s+)(?:'([^':\r\n]+:[^'\r\n]*)'|"([^":\r\n]+:[^"\r\n]*)"|([^\s;|&'":]+:[^\s;|&'"]*))/g;
+/** cURL -b / --cookie çerez değeri (yalnızca key=val biçimi; "git checkout -b feat" ve "-b cookies.txt" korunur). */
+const CURL_COOKIE_RE =
+  /(^|[\s;|&])(-b|--cookie)(=|\s+)(?:'([^'\r\n]*=[^'\r\n]*)'|"([^"\r\n]*=[^"\r\n]*)"|([^\s;|&'"]*=[^\s;|&'"]+))/g;
+/** cURL -H / --header hassas başlığı (X-Api-Key, Cookie, X-Custom-Auth vb.). */
+const CURL_HEADER_RE =
+  /(^|[\s;|&])(-H|--header)(=|\s+)(?:'([A-Za-z][A-Za-z0-9-]*)(\s*:\s*)([^'\r\n]+)'|"([A-Za-z][A-Za-z0-9-]*)(\s*:\s*)([^"\r\n]+)")/g;
+/** Satır başında ham HTTP hassas başlığı (yalnızca kesin HTTP başlık adları: Cookie, X-Api-Key vb.). */
+const RAW_SENSITIVE_HEADER_LINE_RE = /(^|[\r\n])([A-Za-z][A-Za-z0-9-]*)(\s*:\s*)([^\r\n]+)/g;
+/** password=xyz, password="my secret", password=\"escaped\", api_key='abc' (başta '\' olan çıplak eşleşmeyi reddeder ki JSON bozulmasın). */
 const KV_SECRET_RE = new RegExp(
-  `\\b([\\w.-]*(?:${SENSITIVE_KEY_SUFFIX}|pwd))=(?:"((?:[^"\\\\]|\\\\.)+)"|'((?:[^'\\\\]|\\\\.)+)'|([^&\\s"',;]+))`,
+  `\\b([\\w.-]*(?:${SENSITIVE_KEY_SUFFIX}|pwd))=(?:\\\\"([^"\\\\]+)\\\\"|"((?:[^"\\\\]|\\\\.)+)"|'((?:[^'\\\\]|\\\\.)+)'|([^&\\s"',;\\\\][^&\\s"',;]*))`,
   'gi',
 );
 /** Düz metne gömülü JSON: "password":"x" veya "pin": 1234 */
@@ -113,6 +132,9 @@ const EMBEDDED_JSON_SECRET_RE = new RegExp(
   `("(?:[\\w.-]*(?:${SENSITIVE_KEY_SUFFIX})|pwd|cvv|cvc|pin|otp|tckn|iban|ssn)"\\s*:\\s*)("(?:[^"\\\\]|\\\\.)*"|\\d+)`,
   'gi',
 );
+/** Kırpılmış / ham metin HAR içindeki {"name":"Cookie","value":"..."} çiftleri */
+const HAR_NV_PAIR_RE = /("name"\s*:\s*"([^"\\]+)"\s*,\s*"value"\s*:\s*")((?:[^"\\]|\\.)+)(")/gi;
+const HAR_VN_PAIR_RE = /("value"\s*:\s*")((?:[^"\\]|\\.)+)("\s*,\s*"name"\s*:\s*"([^"\\]+)")/gi;
 const TR_IBAN_RE = /\bTR\d{2}(?:\s?[0-9A-Za-z]{4}){5}\s?[0-9A-Za-z]{2}\b/gi;
 const CARD_CANDIDATE_RE = /\b(?:\d[\s-]?){13,19}\b/g;
 const TCKN_CANDIDATE_RE = /\b[1-9]\d{10}\b/g;
@@ -263,7 +285,7 @@ function redactUrlQueryInternal(url: string, vault: PlaceholderVault, location: 
       const val = safeDecode(pair.slice(eq + 1));
       const sensitiveKey =
         SENSITIVE_QUERY_KEYS.has(key.toLowerCase()) || SENSITIVE_KEY_SUFFIX_RE.test(key);
-      if (!sensitiveKey || val.trim().length === 0) return pair;
+      if (!sensitiveKey || val.trim().length === 0 || isAlreadyRedactedValue(val)) return pair;
       mutated = true;
       const placeholder = vault.redact(
         val,
@@ -302,16 +324,94 @@ function redactTextInternal(
     vault.redact(m, 'API_KEY', 'API_KEY', location, 'API Key Prefix'),
   );
 
-  // 3b. Opak Bearer/Basic token (JWT/API key zaten yer tutucuya döndüyse eşleşmez)
+  // 3b. Opak Bearer/Basic token, cURL -u/-b/-H ve satır başı ham HTTP hassas başlıkları
   out = out.replace(AUTH_SCHEME_RE, (_m, scheme: string, ws: string, tok: string) =>
     `${scheme}${ws}${vault.redact(tok, 'HEADER_SECRET', 'HEADER_SECRET', location, `${scheme} token`)}`,
   );
+  out = out.replace(
+    CURL_USER_RE,
+    (
+      m,
+      lead: string,
+      flag: string,
+      sep: string,
+      sq: string | undefined,
+      dq: string | undefined,
+      bare: string | undefined,
+    ) => {
+      const val = sq ?? dq ?? bare ?? '';
+      if (!val || val.includes('[REDACTED:')) return m;
+      const ph = vault.redact(val, 'HEADER_SECRET', 'HEADER_SECRET', location, 'cURL kimlik bilgisi (-u)');
+      if (sq !== undefined) return `${lead}${flag}${sep}'${ph}'`;
+      if (dq !== undefined) return `${lead}${flag}${sep}"${ph}"`;
+      return `${lead}${flag}${sep}${ph}`;
+    },
+  );
+  out = out.replace(
+    CURL_COOKIE_RE,
+    (
+      m,
+      lead: string,
+      flag: string,
+      sep: string,
+      sq: string | undefined,
+      dq: string | undefined,
+      bare: string | undefined,
+    ) => {
+      const val = sq ?? dq ?? bare ?? '';
+      if (!val || val.includes('[REDACTED:')) return m;
+      const ph = vault.redact(val, 'HEADER_SECRET', 'HEADER_SECRET', location, 'cURL çerez (-b)');
+      if (sq !== undefined) return `${lead}${flag}${sep}'${ph}'`;
+      if (dq !== undefined) return `${lead}${flag}${sep}"${ph}"`;
+      return `${lead}${flag}${sep}${ph}`;
+    },
+  );
+  out = out.replace(
+    CURL_HEADER_RE,
+    (
+      m,
+      lead: string,
+      flag: string,
+      sep: string,
+      sName: string | undefined,
+      sColon: string | undefined,
+      sVal: string | undefined,
+      dName: string | undefined,
+      dColon: string | undefined,
+      dVal: string | undefined,
+    ) => {
+      const name = sName ?? dName ?? '';
+      const colon = sColon ?? dColon ?? ': ';
+      const val = sVal ?? dVal ?? '';
+      if (!name || !isSensitiveHeaderName(name) || !val.trim() || val.includes('[REDACTED:')) return m;
+      const ph = vault.redact(val.trim(), 'HEADER_SECRET', 'HEADER_SECRET', location, `cURL başlığı (${name})`);
+      if (sName !== undefined) return `${lead}${flag}${sep}'${name}${colon}${ph}'`;
+      return `${lead}${flag}${sep}"${name}${colon}${ph}"`;
+    },
+  );
+  out = out.replace(
+    RAW_SENSITIVE_HEADER_LINE_RE,
+    (m, lead: string, name: string, colon: string, val: string) => {
+      if (!SENSITIVE_HEADER_KEYS.has(name.toLowerCase()) || !val.trim() || val.includes('[REDACTED:')) {
+        return m;
+      }
+      const ph = vault.redact(val.trim(), 'HEADER_SECRET', 'HEADER_SECRET', location, `HTTP başlığı (${name})`);
+      return `${lead}${name}${colon}${ph}`;
+    },
+  );
 
-  // 3c. key=value (tırnaklı veya çıplak) ve gömülü JSON sırları
+  // 3c. key=value (JSON-kaçışlı, tırnaklı veya çıplak), gömülü JSON ve kırpılmış HAR name/value sırları
   out = out.replace(
     KV_SECRET_RE,
-    (m, key: string, dq: string | undefined, sq: string | undefined, bare: string | undefined) => {
-      const val = dq ?? sq ?? bare ?? '';
+    (
+      m,
+      key: string,
+      escDq: string | undefined,
+      dq: string | undefined,
+      sq: string | undefined,
+      bare: string | undefined,
+    ) => {
+      const val = escDq ?? dq ?? sq ?? bare ?? '';
       if (!val || val.includes('[REDACTED:')) return m;
       const placeholder = vault.redact(
         val,
@@ -320,6 +420,7 @@ function redactTextInternal(
         location,
         `Anahtar=değer (${key})`,
       );
+      if (escDq !== undefined) return `${key}=\\"${placeholder}\\"`;
       if (dq !== undefined) return `${key}="${placeholder}"`;
       if (sq !== undefined) return `${key}='${placeholder}'`;
       return `${key}=${placeholder}`;
@@ -329,6 +430,30 @@ function redactTextInternal(
     if (val === '""' || val.includes('[REDACTED:')) return m;
     const raw = val.startsWith('"') ? val.slice(1, -1) : val;
     return `${head}"${vault.redact(raw, 'JSON_SECRET', 'JSON_SECRET', location, 'Gömülü JSON anahtarı')}"`;
+  });
+  out = out.replace(HAR_NV_PAIR_RE, (m, head: string, name: string, val: string, tail: string) => {
+    if ((!isSensitiveHeaderName(name) && !isSensitiveJsonKey(name)) || val.includes('[REDACTED:')) return m;
+    const isHdr = isSensitiveHeaderName(name);
+    const ph = vault.redact(
+      val,
+      isHdr ? 'HEADER_SECRET' : 'JSON_SECRET',
+      isHdr ? 'HEADER_SECRET' : 'JSON_SECRET',
+      location,
+      `HAR alanı (${name})`,
+    );
+    return `${head}${ph}${tail}`;
+  });
+  out = out.replace(HAR_VN_PAIR_RE, (m, head: string, val: string, tail: string, name: string) => {
+    if ((!isSensitiveHeaderName(name) && !isSensitiveJsonKey(name)) || val.includes('[REDACTED:')) return m;
+    const isHdr = isSensitiveHeaderName(name);
+    const ph = vault.redact(
+      val,
+      isHdr ? 'HEADER_SECRET' : 'JSON_SECRET',
+      isHdr ? 'HEADER_SECRET' : 'JSON_SECRET',
+      location,
+      `HAR alanı (${name})`,
+    );
+    return `${head}${ph}${tail}`;
   });
 
   // 4. Türkiye IBAN (Mod-97 checksum doğrulamalı)
@@ -397,13 +522,15 @@ function redactHeadersInternal(
   const sanitized: Record<string, string> = {};
   for (const [key, val] of Object.entries(headers)) {
     if (isSensitiveHeaderName(key)) {
-      sanitized[key] = vault.redact(
-        val,
-        'HEADER_SECRET',
-        'HEADER_SECRET',
-        `${location} (${key})`,
-        `Hassas HTTP Başlığı (${key})`,
-      );
+      sanitized[key] = isAlreadyRedactedValue(val)
+        ? val
+        : vault.redact(
+            val,
+            'HEADER_SECRET',
+            'HEADER_SECRET',
+            `${location} (${key})`,
+            `Hassas HTTP Başlığı (${key})`,
+          );
     } else {
       sanitized[key] = redactTextInternal(val, vault, options, `${location} (${key})`);
     }
@@ -424,17 +551,47 @@ function redactValueInternal(
     return value.map((item, idx) => redactValueInternal(item, vault, options, `${location}[${idx}]`));
   }
   if (value !== null && typeof value === 'object') {
+    const rec = value as Record<string, unknown>;
     const out: Record<string, unknown> = {};
-    for (const [key, val] of Object.entries(value as Record<string, unknown>)) {
+    // HAR headers/cookies/queryString nesneleri: { name: "Cookie", value: "..." }
+    const harName = typeof rec.name === 'string' ? rec.name : undefined;
+    const inCookiesArray = /(?:^|\.)cookies(?:\[\d+\])?$/i.test(location);
+    const harValueIsSensitive =
+      harName !== undefined &&
+      (inCookiesArray || isSensitiveHeaderName(harName) || isSensitiveJsonKey(harName));
+
+    for (const [key, val] of Object.entries(rec)) {
       const nextLoc = `${location}.${key}`;
-      if (isSensitiveJsonKey(key) && (typeof val === 'string' || typeof val === 'number')) {
-        out[key] = vault.redact(
-          String(val),
-          'JSON_SECRET',
-          'JSON_SECRET',
-          nextLoc,
-          `Hassas JSON Anahtarı (${key})`,
-        );
+      if (
+        key === 'value' &&
+        harValueIsSensitive &&
+        (typeof val === 'string' || typeof val === 'number') &&
+        String(val).trim().length > 0
+      ) {
+        const strVal = String(val);
+        if (isAlreadyRedactedValue(strVal)) {
+          out[key] = val;
+        } else {
+          const isHdr = inCookiesArray || (harName !== undefined && isSensitiveHeaderName(harName));
+          out[key] = vault.redact(
+            strVal,
+            isHdr ? 'HEADER_SECRET' : 'JSON_SECRET',
+            isHdr ? 'HEADER_SECRET' : 'JSON_SECRET',
+            `${location}(${harName})`,
+            `HAR alanı (${harName})`,
+          );
+        }
+      } else if (isSensitiveJsonKey(key) && (typeof val === 'string' || typeof val === 'number')) {
+        const strVal = String(val);
+        out[key] = isAlreadyRedactedValue(strVal)
+          ? val
+          : vault.redact(
+              strVal,
+              'JSON_SECRET',
+              'JSON_SECRET',
+              nextLoc,
+              `Hassas JSON Anahtarı (${key})`,
+            );
       } else {
         out[key] = redactValueInternal(val, vault, options, nextLoc);
       }

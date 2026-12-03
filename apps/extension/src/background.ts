@@ -82,7 +82,7 @@ async function callGatewayOrThrow<T>(
   path: string,
   pat: string,
   body: Record<string, unknown>,
-  allow400Body = false,
+  allowStructuredStatuses: readonly number[] = [],
 ): Promise<T> {
   const base = gatewayUrl.replace(/\/+$/, '');
   const res = await fetch(`${base}${path}`, {
@@ -94,11 +94,15 @@ async function callGatewayOrThrow<T>(
     body: JSON.stringify(body),
   });
   const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
-  if (!res.ok && !(allow400Body && res.status === 400)) {
+  const isStructuredResult =
+    allowStructuredStatuses.includes(res.status) && typeof data.status === 'string';
+  if (!res.ok && !isStructuredResult) {
     const msg =
       typeof data.error === 'string' && data.error.length > 0
         ? data.error
-        : `Gateway hatası (HTTP ${res.status})`;
+        : typeof data.errorMessage === 'string' && data.errorMessage.length > 0
+          ? data.errorMessage
+          : `Gateway hatası (HTTP ${res.status})`;
     throw new Error(msg);
   }
   return data as T;
@@ -418,7 +422,7 @@ chrome.runtime.onMessage.addListener((rawMsg: unknown, sender, sendResponse) => 
                 ...(msg.conn.email ? { email: msg.conn.email } : {}),
                 payload: msg.payload,
               },
-              true,
+              [400, 502],
             );
             return JiraSubmissionResultSchema.parse(raw);
           }
@@ -431,14 +435,20 @@ chrome.runtime.onMessage.addListener((rawMsg: unknown, sender, sendResponse) => 
         const res = await runJiraRpc(async (pat) => {
           const gw = msg.conn.gatewayUrl?.trim();
           if (gw) {
-            const raw = await callGatewayOrThrow(gw, '/api/v1/jira/retry-artifacts', pat, {
-              baseUrl: msg.conn.baseUrl,
-              target: msg.conn.target,
-              ...(msg.conn.email ? { email: msg.conn.email } : {}),
-              issueKey: msg.issueKey,
-              attachments: msg.attachments,
-              issueLinks: msg.issueLinks,
-            });
+            const raw = await callGatewayOrThrow(
+              gw,
+              '/api/v1/jira/retry-artifacts',
+              pat,
+              {
+                baseUrl: msg.conn.baseUrl,
+                target: msg.conn.target,
+                ...(msg.conn.email ? { email: msg.conn.email } : {}),
+                issueKey: msg.issueKey,
+                attachments: msg.attachments,
+                issueLinks: msg.issueLinks,
+              },
+              [400, 502],
+            );
             return JiraSubmissionResultSchema.parse(raw);
           }
           return makeJiraClient(msg.conn, pat).retryArtifacts(

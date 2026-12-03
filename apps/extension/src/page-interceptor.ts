@@ -10,9 +10,9 @@
 
 import {
   absoluteUrl,
+  inspectResponseBodyForErrors,
   isAbortError,
   readXhrBody,
-  responseHasGraphQlErrors,
   serializeRequestBody,
   shouldInspectForGraphQl,
   stackFromArgs,
@@ -130,35 +130,49 @@ import {
       const response = await origFetch(input, init);
       const durationMs = Math.round(performance.now() - started);
 
-      let isError = response.status >= 400;
-      let responseBody: string | undefined;
-
+      const isHttpError = response.status >= 400;
       const contentType = response.headers.get('content-type') ?? '';
-      if (isError || shouldInspectForGraphQl(method, url, contentType)) {
-        try {
-          const cloned = response.clone();
-          const text = (await cloned.text()).slice(0, MAX_BODY_CHARS);
-          if (!isError && responseHasGraphQlErrors(text)) {
-            isError = true;
-          }
-          if (isError) responseBody = text;
-        } catch {
-          // Body okunamazsa yalnızca durum koduyla devam et
-        }
-      }
+      const shouldReadBody = isHttpError || shouldInspectForGraphQl(method, url, contentType);
 
-      if (isError) {
-        postToContent('NETWORK_ERROR', {
-          id: `net-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-          timestamp: nowTime(),
-          method,
-          url,
-          status: response.status,
-          durationMs,
-          requestHeaders,
-          requestBody,
-          responseBody,
-        });
+      if (shouldReadBody) {
+        // Klonu senkron al ve yanıtı host uygulamaya HEMEN döndür (streaming/POST blokajı yok)
+        let cloned: Response | null = null;
+        try {
+          cloned = response.clone();
+        } catch {
+          cloned = null;
+        }
+
+        void (async () => {
+          let isError = isHttpError;
+          let responseBody: string | undefined;
+          if (cloned) {
+            try {
+              const rawText = await cloned.text();
+              const inspected = inspectResponseBodyForErrors(rawText, isHttpError, MAX_BODY_CHARS);
+              isError = inspected.isError;
+              responseBody = inspected.responseBody;
+            } catch {
+              // Gövde okunamazsa yalnızca durum koduyla devam et
+            }
+          }
+
+          if (isError) {
+            postToContent('NETWORK_ERROR', {
+              id: `net-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+              timestamp: nowTime(),
+              method,
+              url,
+              status: response.status,
+              durationMs,
+              requestHeaders,
+              requestBody,
+              responseBody,
+            });
+          } else {
+            postToContent('NOISE_FILTERED', 1);
+          }
+        })();
       } else {
         postToContent('NOISE_FILTERED', 1);
       }

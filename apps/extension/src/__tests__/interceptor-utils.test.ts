@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   absoluteUrl,
+  inspectResponseBodyForErrors,
   isAbortError,
   readXhrBody,
   serializeRequestBody,
@@ -51,6 +52,25 @@ describe('shouldInspectForGraphQl — her JSON yanıtı okunmaz (performans)', (
   it('negatif: GET JSON API, JSON olmayan içerik incelenmez', () => {
     expect(shouldInspectForGraphQl('GET', 'https://a.test/api/items', 'application/json')).toBe(false);
     expect(shouldInspectForGraphQl('POST', 'https://a.test/api', 'text/html')).toBe(false);
+  });
+});
+
+describe('inspectResponseBodyForErrors — kırpma öncesi GraphQL hata tespiti', () => {
+  it('pozitif: 2 KB üzerindeki 200 OK GraphQL errors[] yanıtı kırpılmadan yakalanır, özet 2000 karakterle sınırlanır', () => {
+    const bigGraphQl = JSON.stringify({
+      data: { items: 'a'.repeat(4000) },
+      errors: [{ message: 'Yetkisiz sorgu' }],
+    });
+    const res = inspectResponseBodyForErrors(bigGraphQl, false, 2000);
+    expect(res.isError).toBe(true);
+    expect(res.responseBody?.length).toBe(2000);
+  });
+
+  it('negatif: 2 KB üzerindeki hatasız 200 OK GraphQL yanıtı hata sayılmaz', () => {
+    const okGraphQl = JSON.stringify({ data: { items: 'a'.repeat(4000) } });
+    const res = inspectResponseBodyForErrors(okGraphQl, false, 2000);
+    expect(res.isError).toBe(false);
+    expect(res.responseBody).toBeUndefined();
   });
 });
 

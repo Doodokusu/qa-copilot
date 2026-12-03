@@ -176,4 +176,50 @@ describe('createEvidenceZip — son kapı ve güvenli dosya adları', () => {
     expect(has(zip['screenshot-redacted-1.jpg']!, 'GPSLatitude')).toBe(false);
     expect(has(zip['screenshot-redacted-2.png']!, 'Ahmet')).toBe(false);
   });
+
+  it('tırnaklı password="…" içeren bundle zip içinde GEÇERLİ JSON üretir ve ham cURL/HAR sırlarını sızdırmaz', () => {
+    const rawCurl = [
+      'curl -X POST https://api.test/pay',
+      ['-u', 'ops:TopSecret99'].join(' '),
+      `-b 'JSESSIONID=sess999'`,
+      `-H 'X-Api-Key: key-opaque-42'`,
+    ].join(' ');
+    const rawHar = JSON.stringify({
+      log: {
+        entries: [
+          {
+            request: {
+              headers: [
+                { name: 'Cookie', value: 'auth=harSecret88' },
+                { name: 'Content-Type', value: 'application/json' },
+              ],
+            },
+          },
+        ],
+      },
+    });
+    const b = bundle({
+      userNote: 'login with password="QuotedSecret77" failed',
+      files: [
+        { id: 'f1', name: 'request.curl', mimeType: 'text/plain', sizeBytes: rawCurl.length, kind: 'curl', contentText: rawCurl },
+        { id: 'f2', name: 'trace.har', mimeType: 'application/json', sizeBytes: rawHar.length, kind: 'har', contentText: rawHar },
+      ],
+    });
+    const { zip } = zipOf(b);
+
+    // Tüm .json dosyaları sözdizimsel olarak geçerli JSON kalmalıdır
+    for (const key of ['finding-report.json', 'evidence-bundle-redacted.json', 'redaction-audit.json']) {
+      expect(() => JSON.parse(strFromU8(zip[key]!)), `${key} geçerli JSON olmalı`).not.toThrow();
+    }
+    const audit = JSON.parse(strFromU8(zip['redaction-audit.json']!));
+    expect(audit.finalGateRedactions).toBe(0);
+
+    const allText = Object.values(zip).map((v) => strFromU8(v)).join('\n');
+    expect(allText).not.toContain('QuotedSecret77');
+    expect(allText).not.toContain('TopSecret99');
+    expect(allText).not.toContain('sess999');
+    expect(allText).not.toContain('key-opaque-42');
+    expect(allText).not.toContain('harSecret88');
+    expect(allText).toContain('application/json');
+  });
 });

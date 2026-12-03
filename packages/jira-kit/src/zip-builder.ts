@@ -1,6 +1,12 @@
 import { strToU8, zipSync } from 'fflate';
 import type { EvidenceBundle } from '@qa-copilot/core';
-import { redactText, type RedactionReport } from '@qa-copilot/redaction';
+import {
+  redactEvidenceBundle,
+  redactObject,
+  redactText,
+  type RedactionOptions,
+  type RedactionReport,
+} from '@qa-copilot/redaction';
 import { imageExtensionFromDataUrl, stripImageMetadata } from './image-metadata.js';
 import {
   formatFindingJson,
@@ -13,16 +19,22 @@ import type { BugDraft } from './schemas.js';
 function decodeBase64DataUrl(dataUrl: string): Uint8Array | null {
   const commaIdx = dataUrl.indexOf(',');
   if (commaIdx === -1) return null;
+  const header = dataUrl.slice(0, commaIdx);
+  if (!/;base64$/i.test(header)) return null;
   const base64 = dataUrl.slice(commaIdx + 1);
   if (!base64) return null;
 
   if (typeof atob === 'function') {
-    const binary = atob(base64);
-    const bytes = new Uint8Array(binary.length);
-    for (let i = 0; i < binary.length; i++) {
-      bytes[i] = binary.charCodeAt(i);
+    try {
+      const binary = atob(base64);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i++) {
+        bytes[i] = binary.charCodeAt(i);
+      }
+      return bytes;
+    } catch {
+      return null;
     }
-    return bytes;
   }
 
   return null;
@@ -31,25 +43,27 @@ function decodeBase64DataUrl(dataUrl: string): Uint8Array | null {
 export interface CreateEvidenceZipOptions {
   /** Opsiyonel Jira Data Center Wiki Markup dosyasını da arşive ekle (varsayılan: true) */
   includeJiraArtifacts?: boolean;
+  /** Son kapı maskeleme kuralları (varsa ekip customRules dahil) */
+  redactionOptions?: RedactionOptions;
 }
 
 /** Yol ayracı, `..` ve özel karakterleri temizler; boş kalırsa 'attachment' döner. */
 function safeAttachmentName(name: string): string {
   const base = name.split(/[\\/]/).pop() ?? '';
   const cleaned = base.replace(/[^a-zA-Z0-9._-]/g, '_').replace(/^\.+/, '');
-  return cleaned.length > 0 ? cleaned : 'attachment';
+  return cleaned.length > 0 ? cleaned.slice(0, 120) : 'attachment';
 }
 
 /** Aynı ad zaten varsa uzantıdan önce -2, -3 … ekler (sessiz ezme yok). */
 function uniqueEntryName(existing: Record<string, unknown>, path: string): string {
-  if (!(path in existing)) return path;
+  if (!Object.hasOwn(existing, path)) return path;
   const dot = path.lastIndexOf('.');
   const hasExt = dot > path.lastIndexOf('/');
   const stem = hasExt ? path.slice(0, dot) : path;
   const ext = hasExt ? path.slice(dot) : '';
   for (let n = 2; ; n++) {
     const candidate = `${stem}-${n}${ext}`;
-    if (!(candidate in existing)) return candidate;
+    if (!Object.hasOwn(existing, candidate)) return candidate;
   }
 }
 
@@ -58,10 +72,11 @@ function uniqueEntryName(existing: Record<string, unknown>, path: string): strin
  * (finding-report.md, finding-report.txt, finding-report.json, görsel, loglar, denetim özeti)
  * tarayıcı/Node uyumlu .zip arşivi olarak paketler.
  *
- * SON KAPI: arşive giren her metin dosyası yeniden `redactText`'ten geçer (idempotent; zaten
- * maskeli içerik değişmez). Ham veri yanlışlıkla verilse bile sızmaz; ek maskeleme sayısı
- * `redaction-audit.json` içinde `finalGateRedactions` olarak raporlanır. Görsellerin EXIF/metin
- * metadata'sı silinir; piksel içeriği maskeleme yakalama katmanının (blur) sorumluluğundadır.
+ * SON KAPI (yapısal + metin, JSON bozmadan):
+ * JSON.stringify ve biçimlendirmeden ÖNCE `redactEvidenceBundle` ve `redactObject` çalışır
+ * (idempotent; zaten maskelenmiş nesnelerde ek maskeleme 0 olur). Böylece hem yapısal
+ * başlık/query/HAR alanları kaçmaz hem de üretilen .json dosyaları asla sözdizimsel olarak bozulmaz.
+ * Görsellerin EXIF/metin metadata'sı silinir; piksel içeriği yakalama katmanının (blur) sorumluluğundadır.
  */
 export function createEvidenceZip(
   sanitizedBundle: EvidenceBundle,
@@ -70,23 +85,25 @@ export function createEvidenceZip(
   options: CreateEvidenceZipOptions = {},
 ): Uint8Array {
   const includeJira = options.includeJiraArtifacts !== false;
-  let finalGateRedactions = 0;
+  const redactOpts = options.redactionOptions;
 
-  const text = (content: string): Uint8Array => {
-    const gated = redactText(content);
-    finalGateRedactions += gated.report.totalRedactions;
-    return strToU8(gated.sanitized);
-  };
+  // Yapısal son kapı: JSON/biçimlendirme öncesinde hem bundle hem draft taranır (idempotent)
+  const gatedBundleRes = redactEvidenceBundle(sanitizedBundle, redactOpts);
+  const gatedDraftRes = redactObject(draft, redactOpts);
+  const gatedBundle = gatedBundleRes.sanitized;
+  const gatedDraft = gatedDraftRes.sanitized;
+  let finalGateRedactions =
+    gatedBundleRes.report.totalRedactions + gatedDraftRes.report.totalRedactions;
 
   const entries: Record<string, Uint8Array> = {
-    'finding-report.md': text(formatStandardMarkdown(draft)),
-    'finding-report.txt': text(formatPlainText(draft)),
-    'finding-report.json': text(formatFindingJson(draft)),
-    'evidence-bundle-redacted.json': text(
+    'finding-report.md': strToU8(formatStandardMarkdown(gatedDraft)),
+    'finding-report.txt': strToU8(formatPlainText(gatedDraft)),
+    'finding-report.json': strToU8(formatFindingJson(gatedDraft)),
+    'evidence-bundle-redacted.json': strToU8(
       JSON.stringify(
         {
-          ...sanitizedBundle,
-          files: sanitizedBundle.files.map(({ dataUrl: _omit, ...rest }) => rest),
+          ...gatedBundle,
+          files: gatedBundle.files.map(({ dataUrl: _omit, ...rest }) => rest),
         },
         null,
         2,
@@ -95,36 +112,44 @@ export function createEvidenceZip(
   };
 
   if (includeJira) {
-    entries['jira-wiki-markup.txt'] = text(formatJiraWikiMarkup(draft));
+    entries['jira-wiki-markup.txt'] = strToU8(formatJiraWikiMarkup(gatedDraft));
   }
 
-  if (sanitizedBundle.networkErrors.length > 0) {
-    entries['network-errors-redacted.json'] = text(JSON.stringify(sanitizedBundle.networkErrors, null, 2));
+  if (gatedBundle.networkErrors.length > 0) {
+    entries['network-errors-redacted.json'] = strToU8(
+      JSON.stringify(gatedBundle.networkErrors, null, 2),
+    );
   }
 
-  if (sanitizedBundle.consoleErrors.length > 0) {
-    const logText = sanitizedBundle.consoleErrors
+  if (gatedBundle.consoleErrors.length > 0) {
+    const logText = gatedBundle.consoleErrors
       .map((c) => `[${c.timestamp}] [${c.level.toUpperCase()}] ${c.message}${c.stack ? `\n${c.stack}` : ''}`)
       .join('\n\n');
-    entries['console-logs-redacted.txt'] = text(logText);
+    entries['console-logs-redacted.txt'] = strToU8(logText);
   }
 
   let shotIdx = 0;
-  for (const file of sanitizedBundle.files) {
+  for (const file of gatedBundle.files) {
     if (file.kind === 'screenshot' && file.dataUrl) {
       const bytes = decodeBase64DataUrl(file.dataUrl);
       if (bytes) {
         shotIdx++;
         const ext = imageExtensionFromDataUrl(file.dataUrl);
-        entries[uniqueEntryName(entries, `screenshot-redacted-${shotIdx}.${ext}`)] = stripImageMetadata(bytes);
+        entries[uniqueEntryName(entries, `screenshot-redacted-${shotIdx}.${ext}`)] =
+          stripImageMetadata(bytes);
       }
     } else if (file.contentText) {
-      entries[uniqueEntryName(entries, `attachments/${safeAttachmentName(file.name)}`)] = text(file.contentText);
+      const nameGate = redactText(file.name, redactOpts);
+      finalGateRedactions += nameGate.report.totalRedactions;
+      entries[uniqueEntryName(entries, `attachments/${safeAttachmentName(nameGate.sanitized)}`)] =
+        strToU8(file.contentText);
     }
   }
 
   // Denetim özeti en sonda yazılır: son kapının ek maskeleme sayısını içerir
-  entries['redaction-audit.json'] = strToU8(JSON.stringify({ ...report, finalGateRedactions }, null, 2));
+  entries['redaction-audit.json'] = strToU8(
+    JSON.stringify({ ...report, finalGateRedactions }, null, 2),
+  );
 
   return zipSync(entries, { level: 6 });
 }

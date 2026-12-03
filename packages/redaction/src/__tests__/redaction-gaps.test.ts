@@ -116,3 +116,67 @@ describe('HTTP başlık eşleşmesi (parça tabanlı)', () => {
     expect(redactHeaders(input).sanitized).toEqual(input);
   });
 });
+
+describe('Ham cURL bayrakları (-u, -b, -H) ve HAR name/value maskeleme', () => {
+  it('pozitif: cURL -u, -b ve hassas -H başlıkları düz metinde maskelenir', () => {
+    const cmd = [
+      'curl -X POST https://api.test/orders',
+      ['-u', 'admin:MySecretPass!'].join(' '),
+      `-b 'JSESSIONID=deadbeef99'`,
+      `-H 'X-Api-Key: custom-opaque-99'`,
+      `-H 'Content-Type: application/json'`,
+    ].join(' ');
+    const { sanitized } = redactText(cmd);
+    expect(sanitized).not.toContain('MySecretPass!');
+    expect(sanitized).not.toContain('deadbeef99');
+    expect(sanitized).not.toContain('custom-opaque-99');
+    expect(sanitized).toContain(`-H 'Content-Type: application/json'`);
+  });
+
+  it('negatif: git push -u origin main, git checkout -b feat/x ve normal metin korunur', () => {
+    const input = 'git push -u origin main && git checkout -b feat/login && Session: started';
+    expect(redactText(input).sanitized).toBe(input);
+  });
+
+  it('pozitif & negatif: JSON-kaçışlı password=\\"…\\" geçerli JSON yapısını bozmadan maskelenir', () => {
+    const rawJson = JSON.stringify({ note: 'login with password="MySecret123" ok' });
+    const first = redactText(rawJson);
+    expect(first.sanitized).not.toContain('MySecret123');
+    expect(() => JSON.parse(first.sanitized)).not.toThrow();
+    // İkinci geçiş idempotent olmalı (JSON bozulmaz, ek maskeleme 0)
+    const second = redactText(first.sanitized);
+    expect(second.sanitized).toBe(first.sanitized);
+    expect(second.report.totalRedactions).toBe(0);
+  });
+
+  it('pozitif & negatif: HAR headers/cookies nesneleri hem JSON hem kırpılmış metinde maskelenir, masumlar korunur', () => {
+    const harObj = {
+      log: {
+        entries: [
+          {
+            request: {
+              headers: [
+                { name: 'Cookie', value: 'sid=supersecret' },
+                { name: 'X-Api-Key', value: 'opaque-key-77' },
+                { name: 'Content-Type', value: 'application/json' },
+              ],
+              cookies: [{ name: 'theme_sid', value: 'cook-val-88' }],
+            },
+          },
+        ],
+      },
+    };
+    const { sanitized } = redactObject(harObj);
+    const hdrs = sanitized.log.entries[0]!.request.headers;
+    expect(hdrs[0]!.value).toMatch(/^\[REDACTED:HEADER_SECRET_\d+\]$/);
+    expect(hdrs[1]!.value).toMatch(/^\[REDACTED:HEADER_SECRET_\d+\]$/);
+    expect(hdrs[2]!.value).toBe('application/json');
+    expect(sanitized.log.entries[0]!.request.cookies[0]!.value).toMatch(/^\[REDACTED:HEADER_SECRET_\d+\]$/);
+
+    // Kırpılmış (geçersiz JSON) HAR metni için de çalışır
+    const truncatedHar = '{"name":"Cookie","value":"sid=truncated99"},{"name":"Content-Type","value":"text/plain"';
+    const textRes = redactText(truncatedHar);
+    expect(textRes.sanitized).not.toContain('truncated99');
+    expect(textRes.sanitized).toContain('"value":"text/plain"');
+  });
+});
