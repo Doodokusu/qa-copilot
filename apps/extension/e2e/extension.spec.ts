@@ -1,0 +1,62 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { chromium, expect, test } from '@playwright/test';
+import AxeBuilder from '@axe-core/playwright';
+
+const distPath = path.resolve(import.meta.dirname, '../dist');
+
+test('Chrome MV3 eklentisi yüklenir, Service Worker canlı kayıt başlatır/durdurur ve 420px Side Panel 0 WCAG ihlali verir', async () => {
+  expect(fs.existsSync(path.join(distPath, 'manifest.json')), 'apps/extension/dist derlenmiş olmalıdır').toBe(true);
+
+  const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'qa-copilot-mv3-'));
+  const context = await chromium.launchPersistentContext(userDataDir, {
+    channel: 'chromium',
+    headless: true,
+    args: [
+      `--disable-extensions-except=${distPath}`,
+      `--load-extension=${distPath}`,
+    ],
+  });
+
+  try {
+    // 1. MV3 Service Worker ayağa kalktı mı?
+    let [sw] = context.serviceWorkers();
+    if (!sw) {
+      sw = await context.waitForEvent('serviceworker', { timeout: 15_000 });
+    }
+    const extId = new URL(sw.url()).host;
+    expect(extId).toBeTruthy();
+
+    // 2. Side Panel sayfasını gerçek 420px genişlikte aç
+    const panel = await context.newPage();
+    await panel.setViewportSize({ width: 420, height: 780 });
+    await panel.goto(`chrome-extension://${extId}/sidepanel.html`);
+
+    // 3. İlk açılışta Canlı Kayıt düğmesi görünür ve 0 taşma / 0 WCAG AA ihlali
+    const startBtn = panel.getByRole('button', { name: /Aktif Sekmede Kaydı Başlat/i });
+    await expect(startBtn).toBeVisible();
+
+    const overflow = await panel.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    );
+    expect(overflow).toBeLessThanOrEqual(0);
+
+    const axeBefore = await new AxeBuilder({ page: panel }).withTags(['wcag2a', 'wcag2aa']).analyze();
+    expect(axeBefore.violations).toEqual([]);
+
+    // 4. Gerçek Background Service Worker üzerinden kaydı başlat (chrome.storage.session gidiş-gelişi!)
+    await startBtn.click();
+    await expect(panel.getByRole('button', { name: /Bug Yakala/i })).toBeVisible();
+
+    const axeRecording = await new AxeBuilder({ page: panel }).withTags(['wcag2a', 'wcag2aa']).analyze();
+    expect(axeRecording.violations).toEqual([]);
+
+    // 5. Kaydı durdur -> başlangıç durumuna dön
+    await panel.getByRole('button', { name: /Kaydı Durdur/i }).click();
+    await expect(startBtn).toBeVisible();
+  } finally {
+    await context.close();
+    fs.rmSync(userDataDir, { recursive: true, force: true });
+  }
+});

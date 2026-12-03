@@ -1,0 +1,90 @@
+#!/usr/bin/env node
+/**
+ * Chrome / Edge Manifest V3 Derleyici (Vite Programmatic API)
+ *
+ * Neden tek bir sade betik?
+ * - Side Panel (React + CSS) standart ES bundle olarak derlenir.
+ * - Background Service Worker (background.js) ES module olarak derlenir.
+ * - Content Script (content.js) ve MAIN world Page Interceptor (page-interceptor.js)
+ *   tek dosyalı, sıfır harici import'lu IIFE olarak derlenir (MV3 gereksinimi).
+ * Çıktı: apps/extension/dist/ (Chrome/Edge -> "Load unpacked" ile doğrudan yüklenir)
+ */
+
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { build } from 'vite';
+import react from '@vitejs/plugin-react';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const rootDir = path.resolve(__dirname, '..');
+const outDir = path.resolve(rootDir, 'dist');
+
+// 1. Side Panel React UI + public/manifest.json
+await build({
+  configFile: false,
+  root: rootDir,
+  base: './',
+  plugins: [react()],
+  publicDir: path.resolve(rootDir, 'public'),
+  build: {
+    outDir,
+    emptyOutDir: true,
+    rollupOptions: {
+      input: {
+        sidepanel: path.resolve(rootDir, 'sidepanel.html'),
+      },
+    },
+  },
+});
+
+// 2. MV3 Service Worker (background.js — tek dosya ES module)
+await build({
+  configFile: false,
+  root: rootDir,
+  publicDir: false,
+  build: {
+    outDir,
+    emptyOutDir: false,
+    lib: {
+      entry: path.resolve(rootDir, 'src/background.ts'),
+      formats: ['es'],
+      fileName: () => 'background.js',
+    },
+  },
+});
+
+// 3. Isolated Content Script (content.js — tek dosya IIFE)
+await build({
+  configFile: false,
+  root: rootDir,
+  publicDir: false,
+  build: {
+    outDir,
+    emptyOutDir: false,
+    lib: {
+      entry: path.resolve(rootDir, 'src/content.ts'),
+      name: 'QaCopilotContent',
+      formats: ['iife'],
+      fileName: () => 'content.js',
+    },
+  },
+});
+
+// 4. MAIN World Page Interceptor (page-interceptor.js — tek dosya IIFE)
+await build({
+  configFile: false,
+  root: rootDir,
+  publicDir: false,
+  build: {
+    outDir,
+    emptyOutDir: false,
+    lib: {
+      entry: path.resolve(rootDir, 'src/page-interceptor.ts'),
+      name: 'QaCopilotPageInterceptor',
+      formats: ['iife'],
+      fileName: () => 'page-interceptor.js',
+    },
+  },
+});
+
+console.log('✅ Chrome/Edge MV3 eklenti paketi hazır:', outDir);

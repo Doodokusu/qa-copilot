@@ -2,7 +2,9 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
+  Camera,
   Check,
+  Circle,
   Copy,
   Download,
   EyeOff,
@@ -10,6 +12,7 @@ import {
   Lock,
   Settings,
   ShieldCheck,
+  Square,
   Upload,
 } from 'lucide-react';
 import {
@@ -27,7 +30,7 @@ import {
   formatJiraWikiMarkup,
   type DraftTone,
 } from '@qa-copilot/jira-kit';
-import type { HostBridge, UiPreferences } from './host-bridge.js';
+import type { HostBridge, LiveSessionSnapshot, UiPreferences } from './host-bridge.js';
 import { createSampleEvidenceBundle, generateSampleScreenshotDataUrl } from './sample-data.js';
 import { BlurModal } from './components/BlurModal.js';
 import { SettingsView } from './components/SettingsView.js';
@@ -66,6 +69,15 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
   const [draftView, setDraftView] = useState<DraftViewMode>('preview');
   const [customTitle, setCustomTitle] = useState<string | null>(null);
 
+  // Canlı eklenti kayıt oturumu (yalnızca extension modunda aktiftir)
+  const [liveSession, setLiveSession] = useState<LiveSessionSnapshot>({
+    recording: false,
+    stepsCount: 0,
+    errorsCount: 0,
+    noiseFilteredCount: 0,
+  });
+  const [capturingLive, setCapturingLive] = useState(false);
+
   // Toast bildirimi
   const [toast, setToast] = useState<string | null>(null);
   const toastTimer = useRef<number | null>(null);
@@ -75,6 +87,53 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
     document.documentElement.setAttribute('data-theme', prefs.theme);
     bridge.savePreferences(prefs);
   }, [prefs, bridge]);
+
+  useEffect(() => {
+    if (bridge.mode !== 'extension') return;
+    bridge.getSessionState?.().then((snap) => setLiveSession(snap)).catch(() => {});
+    const unsubSession = bridge.subscribeSessionUpdates?.((snap) => setLiveSession(snap));
+    const unsubBug = bridge.subscribeBugCaptured?.((captured) => {
+      setBundle(captured);
+      setCustomTitle(null);
+      setStep(1);
+      setShowSettings(false);
+      notify('Anlık ekran görüntüsü ve loglar yakalandı');
+    });
+    return () => {
+      unsubSession?.();
+      unsubBug?.();
+    };
+  }, [bridge]);
+
+  async function handleStartLiveSession() {
+    if (!bridge.startSession) return;
+    const snap = await bridge.startSession();
+    setLiveSession(snap);
+    notify('Canlı kayıt başladı — normal testine devam edebilirsin');
+  }
+
+  async function handleStopLiveSession() {
+    if (!bridge.stopSession) return;
+    const snap = await bridge.stopSession();
+    setLiveSession(snap);
+    notify('Canlı kayıt durduruldu');
+  }
+
+  async function handleCaptureLiveBug() {
+    if (!bridge.captureBugNow) return;
+    setCapturingLive(true);
+    try {
+      const captured = await bridge.captureBugNow();
+      if (captured) {
+        setBundle(captured);
+        setCustomTitle(null);
+        setStep(1);
+        notify('Ekran görüntüsü, adımlar ve hatalar yakalandı');
+      }
+    } finally {
+      setCapturingLive(false);
+    }
+  }
 
   function notify(message: string) {
     setToast(message);
@@ -483,10 +542,67 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
           <section className="qc-onboarding" aria-labelledby="start-heading">
             <div>
               <h1 id="start-heading" className="qc-page-title">
-                Yeni bug kaydı oluştur
+                {bridge.mode === 'extension' && liveSession.recording
+                  ? 'Canlı test kaydı sürüyor'
+                  : 'Yeni bug kaydı oluştur'}
               </h1>
-              <p className="qc-page-sub">Ekran görüntüsü veya log bırak, gerisini biz hazırlayalım.</p>
+              <p className="qc-page-sub">
+                {bridge.mode === 'extension' && liveSession.recording
+                  ? 'Hata gördüğünde tek tıkla ekran görüntüsü ve logları yakala.'
+                  : bridge.mode === 'extension'
+                    ? 'Aktif sekmede sessiz kayıt başlat veya dosya bırak.'
+                    : 'Ekran görüntüsü veya log bırak, gerisini biz hazırlayalım.'}
+              </p>
             </div>
+
+            {bridge.mode === 'extension' && (
+              <div className="qc-card qc-card-pad qc-stack" style={{ gap: 12 }}>
+                {liveSession.recording ? (
+                  <>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontWeight: 600, fontSize: 13 }}>
+                        <span className="qc-dot-danger" style={{ marginTop: 0 }} aria-hidden="true" />
+                        <span>{liveSession.tabTitle || 'Aktif Sekme'}</span>
+                      </span>
+                      <span className="qc-pill qc-tabular">
+                        {liveSession.stepsCount} adım · {liveSession.errorsCount} hata
+                      </span>
+                    </div>
+                    {liveSession.tabUrl && (
+                      <div className="qc-row-meta qc-mono">{liveSession.tabUrl}</div>
+                    )}
+                    <div style={{ display: 'flex', gap: 8 }}>
+                      <button
+                        type="button"
+                        className="qc-btn qc-btn-primary"
+                        style={{ flex: 1 }}
+                        disabled={capturingLive}
+                        onClick={handleCaptureLiveBug}
+                      >
+                        <Camera size={15} /> {capturingLive ? 'Yakalanıyor...' : 'Bug Yakala (Alt+Shift+B)'}
+                      </button>
+                      <button
+                        type="button"
+                        className="qc-btn qc-btn-ghost"
+                        onClick={handleStopLiveSession}
+                        aria-label="Kaydı Durdur"
+                      >
+                        <Square size={14} /> Durdur
+                      </button>
+                    </div>
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    className="qc-btn qc-btn-primary"
+                    style={{ width: '100%' }}
+                    onClick={handleStartLiveSession}
+                  >
+                    <Circle size={13} /> Aktif Sekmede Kaydı Başlat
+                  </button>
+                )}
+              </div>
+            )}
 
             <div
               className={`qc-dropzone ${isDragOver ? 'is-dragover' : ''}`}

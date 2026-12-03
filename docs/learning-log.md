@@ -34,3 +34,13 @@ Bu dosya, **QA Exploratory Co-Pilot** projesini geliştirirken edindiğimiz tekn
 * **Canlı Yaşadığımız 2 Öğretici Yakalama:**
   1. **Lisans Kapısı `caniuse-lite` (`CC-BY-4.0`) Yakaladı:** `@vitejs/plugin-react` alt bağımlılığından gelen build-time tarayıcı veri tablosu otomatik raporlandı; yalnızca dev/build kapsamına notuyla izin verilerek `GPL/AGPL/BSL/SSPL/ELv2` yasağı korundu (114 paket, 0 ihlal).
   2. **`@axe-core/playwright` Gerçek Dark Mode Flash Bug'ını Yakaladı:** `.qc-btn` üzerindeki `transition: background 0.12s ease` kuralı, koyu temaya geçerken metin anında beyaz olduğu halde arka planı 120ms boyunca beyaz bırakıp `1.1:1` kontrast parlaması yaratıyordu. Otomatik test bu gözden kaçabilecek görsel hatayı anında buldu ve düzelttik.
+
+---
+
+## Giriş 4 — Dilim 3: Chrome / Edge MV3 Side Panel Eklentisi (`apps/extension`)
+
+* **Ne Kurduk?**
+  * Yalnızca **+1 yeni paket (`@types/chrome`, MIT)** ekleyerek mevcut `Vite + React` hattıyla tam çalışan Manifest V3 Side Panel eklentisi (`apps/extension/dist`) ürettik.
+  * **Minimum İzin & Sıfır Debugger Bandı:** `sidePanel`, `activeTab`, `storage`, `scripting` izinleriyle (global `<all_urls>` istemeden) yalnızca aktif test sekmesinde `MAIN` world (`page-interceptor.js`) ve `ISOLATED` world (`content.js`) enjeksiyonu; `chrome.tabs.captureVisibleTab` + `Alt+Shift+B` kısayolu.
+  * **Kayıt Anı Güvenliği & Halka Tampon:** `isSensitiveInput` ile `password`, `cc-*`, `one-time-code`, `cvv`, `otp`, `pin`, `tckn`, `iban` alanlarının değerleri asla okunmaz; `chrome.storage.session` ile MV3 Service Worker uyku kayıpları önlenir.
+* **Canlı Doğrulama:** `Playwright` persistent-context ile `apps/extension/dist` gerçek Chromium'a `--load-extension` olarak yüklendi; Service Worker, `chrome.storage.session` canlı kayıt akışı ve 420px Side Panel **0 WCAG AA ihlali + 0 taşma** ile geçti.

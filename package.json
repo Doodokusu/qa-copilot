@@ -10,9 +10,10 @@
   },
   "scripts": {
     "dev:web": "pnpm --filter @qa-copilot/web dev",
+    "build:ext": "pnpm --filter @qa-copilot/extension build",
     "typecheck": "pnpm -r --if-present typecheck",
     "test": "pnpm -r --if-present test",
-    "test:e2e": "pnpm --filter @qa-copilot/web test:e2e",
+    "test:e2e": "pnpm -r --if-present test:e2e",
     "build": "pnpm -r --if-present build",
     "license:check": "node scripts/check-licenses.mjs",
     "secrets:check": "gitleaks detect --source . --no-git --verbose"
