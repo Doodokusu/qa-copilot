@@ -50,6 +50,8 @@ test('Chrome MV3 eklentisi yüklenir, Service Worker canlı kayıt başlatır/du
     await expect(panel.getByRole('button', { name: /Bulgu Yakala/i })).toBeVisible();
     // Üst çubukta "Kayıt açık" göstergesi ve durdurma kontrolü görünür (Dalga 4.6)
     await expect(panel.getByText('Kayıt açık')).toBeVisible();
+    // Panel bu testte bir sekme olarak açık (chrome-extension://): yakalama yapılamaz ve bu SESSİZ olmamalı (Dalga 3.2)
+    await expect(panel.getByRole('status').filter({ hasText: 'Bu sayfada yakalama yapılamaz' })).toBeVisible();
 
     const axeRecording = await new AxeBuilder({ page: panel }).withTags(['wcag2a', 'wcag2aa']).analyze();
     expect(axeRecording.violations).toEqual([]);

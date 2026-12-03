@@ -9,8 +9,15 @@ import type {
 } from '@qa-copilot/jira-kit';
 import { PROVIDER_PRESETS, type LlmProviderId } from '@qa-copilot/llm-adapters';
 
+/** Canlı kaydın neden sınırlı olduğu (kayıt "açık" görünüp hiçbir şey yakalanmaması sessiz arıza olmasın). */
+export type CaptureLimitReason = 'no-host-permission' | 'restricted-page' | 'injection-failed';
+/** "Bulgu Yakala" sırasında ekran görüntüsü neden alınamadı. */
+export type ScreenshotIssue = 'background-tab' | 'capture-failed';
+
 export interface LiveSessionSnapshot {
   recording: boolean;
+  captureLimited?: CaptureLimitReason;
+  screenshotIssue?: ScreenshotIssue;
   tabTitle?: string;
   tabUrl?: string;
   stepsCount: number;

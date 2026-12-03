@@ -11,11 +11,13 @@ import {
   JiraRestClient,
   JiraSubmissionResultSchema,
 } from '@qa-copilot/jira-kit';
-import type { JiraConnectionSettings, LiveSessionSnapshot } from '@qa-copilot/ui';
+import type { JiraConnectionSettings, LiveSessionSnapshot, ScreenshotIssue } from '@qa-copilot/ui';
 import {
   DEFAULT_SESSION_DATA,
   CAPTURE_SETTINGS_KEY,
   canScreenshotTab,
+  classifyCaptureLimit,
+  isRestrictedUrl,
   pushRingItem,
   type ExtensionSessionData,
 } from './capture-guard.js';
@@ -135,6 +137,8 @@ function toSnapshot(data: ExtensionSessionData): LiveSessionSnapshot {
   if (data.tabTitle) snap.tabTitle = data.tabTitle;
   if (data.tabUrl) snap.tabUrl = data.tabUrl;
   if (data.startedAt) snap.startedAt = data.startedAt;
+  if (data.captureLimited) snap.captureLimited = data.captureLimited;
+  if (data.screenshotIssue) snap.screenshotIssue = data.screenshotIssue;
   return snap;
 }
 
@@ -164,6 +168,37 @@ async function injectCaptureScripts(tabId: number): Promise<void> {
   });
 }
 
+async function hasHostPermission(): Promise<boolean> {
+  try {
+    return await chrome.permissions.contains({ origins: ['https://*/*'] });
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Betik enjeksiyonunu dener ve sonucu oturuma yazar: başarısızsa NEDEN (izin yok, kısıtlı sayfa, enjeksiyon hatası)
+ * `captureLimited` olarak saklanır ve UI kısa bir yönlendirme gösterir; başarılıysa sınır temizlenir.
+ * Böylece kayıt "açık" görünüp hiçbir şey yakalanmaması sessiz bir arıza olmaz.
+ */
+async function injectAndReport(tabId: number | undefined, url: string | undefined): Promise<void> {
+  let injected = false;
+  if (tabId !== undefined && !isRestrictedUrl(url)) {
+    try {
+      await injectCaptureScripts(tabId);
+      injected = true;
+    } catch {
+      // neden aşağıda sınıflanır
+    }
+  }
+  const reason = classifyCaptureLimit({ url, hasHostPermission: await hasHostPermission(), injected });
+  await updateSession((s) => {
+    if (s.captureLimited === reason) return null;
+    const { captureLimited: _previous, ...rest } = s;
+    return reason ? { ...rest, captureLimited: reason } : rest;
+  });
+}
+
 async function startSession(): Promise<LiveSessionSnapshot> {
   const tab = await getActiveTab();
   const next: ExtensionSessionData = {
@@ -180,16 +215,10 @@ async function startSession(): Promise<LiveSessionSnapshot> {
 
   // Önce kayıt durumu yazılır, SONRA script enjekte edilir: aksi halde sayfanın ilk olayları
   // recording=false görüp düşerdi.
-  const saved = await updateSession(() => next);
-
-  if (tab?.id !== undefined && /^https?:\/\//i.test(tab.url ?? '')) {
-    try {
-      await injectCaptureScripts(tab.id);
-    } catch {
-      // Kısıtlı sayfalarda (chrome:// vb.) yalnızca ekran görüntüsü ile devam edilir
-    }
-  }
-  return toSnapshot(saved);
+  await updateSession(() => next);
+  await injectAndReport(tab?.id, tab?.url);
+  // Enjeksiyon sonucu (captureLimited) da yansısın diye güncel durum okunur
+  return toSnapshot(await updateSession(() => null));
 }
 
 async function stopSession(): Promise<LiveSessionSnapshot> {
@@ -203,15 +232,24 @@ async function captureBugNow(): Promise<EvidenceBundle | null> {
     session.tabId !== undefined ? await chrome.tabs.get(session.tabId).catch(() => null) : null;
   const tab = sessionTab ?? (await getActiveTab());
   let screenshotDataUrl: string | undefined;
+  let screenshotIssue: ScreenshotIssue | undefined;
 
   // captureVisibleTab pencerenin GÖRÜNÜR sekmesini çeker: kayıtlı sekme arka plandaysa görüntü alınmaz
   if (tab?.windowId !== undefined && canScreenshotTab(tab)) {
     try {
       screenshotDataUrl = await chrome.tabs.captureVisibleTab(tab.windowId, { format: 'png' });
     } catch {
-      // Kısıtlı sekme veya izin yoksa ekran görüntüsüz devam eder
+      screenshotIssue = 'capture-failed'; // kısıtlı sekme veya izin yok
     }
+  } else {
+    screenshotIssue = tab && tab.active === false ? 'background-tab' : 'capture-failed';
   }
+  // Nedeni oturuma yaz (UI kısa bir yönlendirme gösterir); başarıda önceki sorun temizlenir
+  await updateSession((s) => {
+    if (s.screenshotIssue === screenshotIssue) return null;
+    const { screenshotIssue: _previous, ...rest } = s;
+    return screenshotIssue ? { ...rest, screenshotIssue } : rest;
+  });
 
   const files: EvidenceBundle['files'] = [];
   if (screenshotDataUrl) {
@@ -290,11 +328,7 @@ chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
     });
 
     if (changeInfo.status === 'complete' && session.recording && session.tabId === tabId) {
-      try {
-        await injectCaptureScripts(tabId);
-      } catch {
-        // Yoksay
-      }
+      await injectAndReport(tabId, tab.url ?? session.tabUrl);
     }
   })();
 });

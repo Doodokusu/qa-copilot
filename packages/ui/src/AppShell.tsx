@@ -37,6 +37,7 @@ import {
 } from '@qa-copilot/jira-kit';
 import { buildCopyableByoChatPrompt, parseByoChatResponse } from '@qa-copilot/llm-adapters';
 import type { HostBridge, LiveSessionSnapshot, UiPreferences } from './host-bridge.js';
+import { captureLimitMessage, screenshotIssueMessage } from './capture-hints.js';
 import { ingestEvidenceText, newEvidenceId } from './ingest.js';
 import { createSampleEvidenceBundle, generateSampleScreenshotDataUrl } from './sample-data.js';
 import { BlurModal } from './components/BlurModal.js';
@@ -753,6 +754,14 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
               <div className="qc-card qc-card-pad qc-stack" style={{ gap: 12 }}>
                 {liveSession.recording ? (
                   <>
+                    {(liveSession.captureLimited || liveSession.screenshotIssue) && (
+                      <div className="qc-inline-alert" role="status">
+                        <span>
+                          {captureLimitMessage(liveSession.captureLimited) ||
+                            screenshotIssueMessage(liveSession.screenshotIssue)}
+                        </span>
+                      </div>
+                    )}
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
                       <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontWeight: 600, fontSize: 13 }}>
                         <span className="qc-dot-danger" style={{ marginTop: 0 }} aria-hidden="true" />

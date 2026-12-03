@@ -1,4 +1,5 @@
 import type { ConsoleError, NetworkError, UserStep } from '@qa-copilot/core';
+import type { CaptureLimitReason, ScreenshotIssue } from '@qa-copilot/ui';
 
 export interface InputFieldMeta {
   type?: string | undefined;
@@ -123,6 +124,32 @@ export function describeClickTarget(info: ClickTargetInfo): string {
   return ident ? `${info.tag}#${ident}` : info.tag;
 }
 
+const RESTRICTED_URL_RE = /^(?:chrome|chrome-extension|edge|about|file|view-source|devtools|moz-extension):/i;
+
+/** Betik enjekte edilemeyen kısıtlı adresler (tarayıcı sayfaları, eklenti sayfaları, yerel dosyalar). */
+export function isRestrictedUrl(url: string | undefined): boolean {
+  return url !== undefined && RESTRICTED_URL_RE.test(url);
+}
+
+/**
+ * Kayıt başladı ama yakalama çalışmıyorsa nedenini sınıflar; UI kısa bir yönlendirme gösterir.
+ * Enjeksiyon başarılıysa sınır yoktur (undefined).
+ */
+export function classifyCaptureLimit(input: {
+  url: string | undefined;
+  hasHostPermission: boolean;
+  injected: boolean;
+}): CaptureLimitReason | undefined {
+  if (input.injected) return undefined;
+  if (isRestrictedUrl(input.url)) return 'restricted-page';
+  return input.hasHostPermission ? 'injection-failed' : 'no-host-permission';
+}
+
+/** Kısıtlı sayfada izin vermek enjeksiyonu mümkün kılmaz; kullanıcıya boşuna izin penceresi gösterme. */
+export function shouldRequestHostPermission(url: string | undefined): boolean {
+  return !isRestrictedUrl(url);
+}
+
 const NAV_LABEL_MAX = 80;
 
 /**
@@ -187,6 +214,8 @@ export function pushRingItem<T>(items: readonly T[], nextItem: T, maxSize: numbe
 
 export interface ExtensionSessionData {
   recording: boolean;
+  captureLimited?: CaptureLimitReason;
+  screenshotIssue?: ScreenshotIssue;
   tabId?: number;
   tabTitle?: string;
   tabUrl?: string;

@@ -6,3 +6,4 @@ export * from './components/BlurModal.js';
 export * from './components/DynamicFieldInput.js';
 export * from './components/JiraExportView.js';
 export * from './components/SettingsView.js';
+export * from './capture-hints.js';

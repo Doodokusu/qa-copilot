@@ -1,5 +1,5 @@
 import { TeamConfigSchema, resolveCaptureSettings, type EvidenceBundle, type TeamConfig } from '@qa-copilot/core';
-import { CAPTURE_SETTINGS_KEY } from './capture-guard.js';
+import { CAPTURE_SETTINGS_KEY, shouldRequestHostPermission } from './capture-guard.js';
 import type {
   JiraAttachmentInput,
   JiraCreateMetaSnapshot,
@@ -81,6 +81,23 @@ function mirrorCaptureSettings(config: TeamConfig): void {
     void chrome.storage.local.set({ [CAPTURE_SETTINGS_KEY]: resolveCaptureSettings(config.capture) });
   } catch {
     // chrome.storage yoksa (test/önizleme) sessizce geç
+  }
+}
+
+/**
+ * Kayıt başlarken (kullanıcı tıklamasıyla) isteğe bağlı site iznini ister. Aksi halde başka sekmeye/origin'e
+ * geçince betik enjekte edilemez. Kısıtlı sayfada (eklenti/chrome://) izin istenmez. Reddedilirse kayıt yine
+ * başlar; arka plan nedeni `captureLimited` olarak bildirir.
+ */
+async function ensureHostPermission(): Promise<void> {
+  try {
+    const origins = ['https://*/*', 'http://localhost/*'];
+    if (await chrome.permissions.contains({ origins })) return;
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    if (!shouldRequestHostPermission(tab?.url)) return;
+    await chrome.permissions.request({ origins });
+  } catch {
+    // izin API'si yoksa veya reddedilirse sessizce devam; neden arka planda sınıflanır
   }
 }
 
@@ -238,6 +255,7 @@ export function createExtensionHostBridge(): HostBridge {
     },
 
     async startSession(): Promise<LiveSessionSnapshot> {
+      await ensureHostPermission();
       try {
         const res = await sendRuntimeMessage<LiveSessionSnapshot>({ type: 'START_SESSION' });
         return res ?? { ...EMPTY_SNAPSHOT, recording: true };
