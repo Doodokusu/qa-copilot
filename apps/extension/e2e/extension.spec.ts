@@ -56,6 +56,17 @@ test('Chrome MV3 eklentisi yüklenir, Service Worker canlı kayıt başlatır/du
     const axeRecording = await new AxeBuilder({ page: panel }).withTags(['wcag2a', 'wcag2aa']).analyze();
     expect(axeRecording.violations).toEqual([]);
 
+    // 4b. Kalıcılık (Dalga 3.3): yakalanan bulgu IndexedDB'ye yazılır, panel yenilenince geri gelir, "Yeni Kayıt" atar
+    await panel.getByRole('button', { name: /Bulgu Yakala/i }).click();
+    const stepper = panel.getByRole('navigation', { name: 'Bulgu kaydı adımları' });
+    await expect(stepper).toBeVisible();
+    await panel.reload();
+    await expect(stepper).toBeVisible();
+    await expect(panel.getByText('Son yakalanan bulgu geri yüklendi')).toBeVisible();
+    await panel.getByRole('button', { name: 'Yeni Kayıt' }).click();
+    await panel.reload();
+    await expect(stepper).toHaveCount(0); // atılan bulgu yenilemede geri gelmez
+
     // 5. Üst çubuktan kaydı durdur -> başlangıç durumuna dön
     await panel.getByRole('button', { name: 'Canlı kaydı durdur' }).click();
     await expect(startBtn).toBeVisible();

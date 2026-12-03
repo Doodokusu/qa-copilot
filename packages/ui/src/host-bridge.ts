@@ -75,6 +75,10 @@ export interface HostBridge {
   startSession?(): Promise<LiveSessionSnapshot>;
   stopSession?(): Promise<LiveSessionSnapshot>;
   captureBugNow?(): Promise<EvidenceBundle | null>;
+  /** Panel kapalıyken (kısayol) veya önceki oturumda yakalanan SON bulgu; yoksa null. */
+  loadPendingBundle?(): Promise<EvidenceBundle | null>;
+  /** "Yeni kayıt": saklanan bulguyu ve tamponu atar. */
+  clearPendingBundle?(): Promise<void>;
   subscribeSessionUpdates?(listener: (snapshot: LiveSessionSnapshot) => void): () => void;
   subscribeBugCaptured?(listener: (bundle: EvidenceBundle) => void): () => void;
 

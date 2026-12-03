@@ -1,4 +1,4 @@
-import type { ConsoleError, NetworkError, UserStep } from '@qa-copilot/core';
+import type { ConsoleError, EvidenceBundle, NetworkError, UserStep } from '@qa-copilot/core';
 import type { CaptureLimitReason, ScreenshotIssue } from '@qa-copilot/ui';
 
 export interface InputFieldMeta {
@@ -163,6 +163,38 @@ export function planInjection(changeInfo: {
   if (changeInfo.status === 'loading') return { inject: true, immediate: true };
   if (changeInfo.status === 'complete') return { inject: true, immediate: false };
   return { inject: false, immediate: false };
+}
+
+/** Canlı oturum verisinden bulgu paketi üretir (kısayol ve panel yakalamasında aynı yol; oturum verisi kopyalanır). */
+export function buildBundleFromSession(input: {
+  session: Pick<ExtensionSessionData, 'steps' | 'networkErrors' | 'consoleErrors' | 'noiseFilteredCount'> & {
+    tabUrl?: string | undefined;
+  };
+  browser: string;
+  /** Güncel sekme URL'i; yoksa oturumun tabUrl'i kullanılır. */
+  url?: string | undefined;
+  viewport?: string | undefined;
+  files: EvidenceBundle['files'];
+  now: Date;
+  idSuffix: string;
+}): EvidenceBundle {
+  const url = input.url ?? input.session.tabUrl;
+  return {
+    id: `ext-${input.now.getTime()}-${input.idSuffix}`,
+    createdAt: input.now.toISOString(),
+    channel: 'web',
+    environment: {
+      platform: 'web',
+      browser: input.browser,
+      ...(url ? { url } : {}),
+      ...(input.viewport ? { viewport: input.viewport } : {}),
+    },
+    steps: [...input.session.steps],
+    networkErrors: [...input.session.networkErrors],
+    consoleErrors: [...input.session.consoleErrors],
+    files: input.files,
+    noiseFilteredCount: input.session.noiseFilteredCount,
+  };
 }
 
 const NAV_LABEL_MAX = 80;

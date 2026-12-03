@@ -1,4 +1,10 @@
-import { TeamConfigSchema, resolveCaptureSettings, type EvidenceBundle, type TeamConfig } from '@qa-copilot/core';
+import {
+  EvidenceBundleSchema,
+  TeamConfigSchema,
+  resolveCaptureSettings,
+  type EvidenceBundle,
+  type TeamConfig,
+} from '@qa-copilot/core';
 import { CAPTURE_SETTINGS_KEY, shouldRequestHostPermission } from './capture-guard.js';
 import type {
   JiraAttachmentInput,
@@ -278,6 +284,24 @@ export function createExtensionHostBridge(): HostBridge {
         return await sendRuntimeMessage<EvidenceBundle | null>({ type: 'CAPTURE_BUG_NOW' });
       } catch {
         return null;
+      }
+    },
+
+    async loadPendingBundle(): Promise<EvidenceBundle | null> {
+      try {
+        const res = await sendRuntimeMessage<unknown>({ type: 'GET_PENDING_BUNDLE' });
+        const parsed = EvidenceBundleSchema.safeParse(res);
+        return parsed.success ? parsed.data : null; // AGENTS.md §2: şemadan geçmeden state'e girmez
+      } catch {
+        return null;
+      }
+    },
+
+    async clearPendingBundle(): Promise<void> {
+      try {
+        await sendRuntimeMessage<boolean>({ type: 'CLEAR_PENDING_BUNDLE' });
+      } catch {
+        // arka plan yanıt vermezse yerel durum yine temizlenir
       }
     },
 

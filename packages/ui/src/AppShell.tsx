@@ -157,6 +157,24 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
     setExpanded(null);
   }
 
+  // Panel kapalıyken (kısayol) veya önceki oturumda yakalanan son bulgu geri yüklenir; canlı bulgu varsa ezilmez
+  useEffect(() => {
+    if (!bridge.loadPendingBundle) return;
+    let cancelled = false;
+    bridge
+      .loadPendingBundle()
+      .then((restored) => {
+        if (cancelled || !restored) return;
+        setBundle((prev) => prev ?? restored);
+        notify('Son yakalanan bulgu geri yüklendi');
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [bridge]);
+
   useEffect(() => {
     if (bridge.mode !== 'extension') return;
     bridge.getSessionState?.().then((snap) => setLiveSession(snap)).catch(() => {});
@@ -626,6 +644,7 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
               className="qc-btn qc-btn-sm qc-btn-ghost"
               onClick={() => {
                 setBundle(null);
+                void bridge.clearPendingBundle?.(); // saklanan bulgu da atılır; yenilemede geri gelmesin
                 resetDraftOverrides();
                 setStep(1);
               }}

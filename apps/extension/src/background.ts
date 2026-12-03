@@ -1,4 +1,5 @@
 import { validateIncomingMessage } from './message-guard.js';
+import { createBundleStore, createIndexedDbKv } from './bundle-store.js';
 import { createSerialUpdater } from './session-updater.js';
 import {
   isNoisyNetworkRequest,
@@ -15,6 +16,7 @@ import type { JiraConnectionSettings, LiveSessionSnapshot, ScreenshotIssue } fro
 import {
   DEFAULT_SESSION_DATA,
   CAPTURE_SETTINGS_KEY,
+  buildBundleFromSession,
   canScreenshotTab,
   classifyCaptureLimit,
   isRestrictedUrl,
@@ -68,6 +70,32 @@ async function saveSession(data: ExtensionSessionData): Promise<LiveSessionSnaps
  * bekledikten sonra güncel durumu okur.
  */
 const updateSession = createSerialUpdater<ExtensionSessionData>(loadSession, saveSession);
+
+/**
+ * Yakalanan SON bulgu IndexedDB'de saklanır: panel kapalıyken kısayolla yakalanan bulgu, panel kapanması,
+ * tarayıcı yeniden başlaması veya sekme yenilenmesi sonrasında da kaybolmaz.
+ */
+const bundleStore = createBundleStore(createIndexedDbKv());
+
+/** Yeni kayıt başlarken, henüz bulguya dönüşmemiş (ve saklanan bulgusu olmayan) oturum verisi kaybolmasın. */
+async function preserveUnsavedSession(prev: ExtensionSessionData): Promise<void> {
+  const hasData = prev.steps.length + prev.networkErrors.length + prev.consoleErrors.length > 0;
+  if (!hasData) return;
+  try {
+    if ((await bundleStore.loadLatest()) !== null) return; // saklanan bir bulgu var: üzerine yazma
+    await bundleStore.save(
+      buildBundleFromSession({
+        session: prev,
+        browser: navigator.userAgent.includes('Edg/') ? 'Edge' : 'Chrome',
+        files: [],
+        now: new Date(),
+        idSuffix: 'prev',
+      }),
+    );
+  } catch {
+    // saklama en iyi çabadır
+  }
+}
 
 async function loadSessionPat(): Promise<string | null> {
   const res = await chrome.storage.session.get(JIRA_PAT_SESSION_KEY);
@@ -222,6 +250,7 @@ async function startSession(): Promise<LiveSessionSnapshot> {
 
   // Önce kayıt durumu yazılır, SONRA script enjekte edilir: aksi halde sayfanın ilk olayları
   // recording=false görüp düşerdi.
+  await preserveUnsavedSession(await updateSession(() => null));
   await updateSession(() => next);
   await injectAndReport(tab?.id, tab?.url);
   // Enjeksiyon sonucu (captureLimited) da yansısın diye güncel durum okunur
@@ -271,22 +300,22 @@ async function captureBugNow(): Promise<EvidenceBundle | null> {
     });
   }
 
-  const bundle: EvidenceBundle = {
-    id: `ext-${Date.now()}`,
-    createdAt: new Date().toISOString(),
-    channel: 'web',
-    environment: {
-      platform: 'web',
-      browser: navigator.userAgent.includes('Edg/') ? 'Edge' : 'Chrome',
-      ...(tab?.url ? { url: tab.url } : session.tabUrl ? { url: session.tabUrl } : {}),
-      ...(tab?.width && tab?.height ? { viewport: `${tab.width}×${tab.height}` } : {}),
-    },
-    steps: session.steps,
-    networkErrors: session.networkErrors,
-    consoleErrors: session.consoleErrors,
+  const bundle = buildBundleFromSession({
+    session,
+    browser: navigator.userAgent.includes('Edg/') ? 'Edge' : 'Chrome',
+    url: tab?.url,
+    viewport: tab?.width && tab?.height ? `${tab.width}×${tab.height}` : undefined,
     files,
-    noiseFilteredCount: session.noiseFilteredCount,
-  };
+    now: new Date(),
+    idSuffix: Math.random().toString(36).slice(2, 6),
+  });
+
+  // Panel kapalı olsa bile kaybolmasın: önce sakla, sonra yayınla (saklama en iyi çaba)
+  try {
+    await bundleStore.save(bundle);
+  } catch {
+    // kota/IndexedDB hatası yakalamayı engellemez; bulgu yine panele iletilir
+  }
 
   broadcast({ type: 'BUG_CAPTURED', payload: bundle });
   return bundle;
@@ -311,11 +340,12 @@ async function runJiraRpc<T>(fn: (pat: string) => Promise<T>): Promise<JiraRpcRe
   }
 }
 
-// Kısayol desteği: Alt+Shift+B -> Anlık Bug Yakala
-chrome.commands?.onCommand?.addListener((command) => {
-  if (command === 'capture-bug') {
-    void captureBugNow();
-  }
+// Kısayol desteği: Alt+Shift+B -> paneli aç + anlık bulgu yakala
+chrome.commands?.onCommand?.addListener((command, tab) => {
+  if (command !== 'capture-bug') return;
+  // sidePanel.open yalnızca kullanıcı hareketi geçerliyken çalışır: HİÇBİR await'ten önce çağrılır
+  if (tab?.windowId !== undefined) chrome.sidePanel?.open?.({ windowId: tab.windowId }).catch(() => {});
+  void captureBugNow();
 });
 
 // Sayfa yeniden yüklendiğinde kayıt hâlâ aktifse script'leri tekrar bağla
@@ -367,6 +397,23 @@ chrome.runtime.onMessage.addListener((rawMsg: unknown, sender, sendResponse) => 
       }
       case 'CAPTURE_BUG_NOW': {
         sendResponse(await captureBugNow());
+        return;
+      }
+      case 'GET_PENDING_BUNDLE': {
+        sendResponse(await bundleStore.loadLatest().catch(() => null));
+        return;
+      }
+      case 'CLEAR_PENDING_BUNDLE': {
+        // "Yeni kayıt": saklanan bulgu ve henüz bulguya dönüşmemiş tampon birlikte atılır (eski oturum geri gelmesin)
+        await bundleStore.clear().catch(() => undefined);
+        await updateSession((s) => ({
+          ...s,
+          steps: [],
+          networkErrors: [],
+          consoleErrors: [],
+          noiseFilteredCount: 0,
+        }));
+        sendResponse(true);
         return;
       }
       case 'PUSH_USER_STEP': {

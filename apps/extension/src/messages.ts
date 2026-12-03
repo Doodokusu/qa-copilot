@@ -11,6 +11,8 @@ export type ExtensionRequestMessage =
   | { type: 'START_SESSION' }
   | { type: 'STOP_SESSION' }
   | { type: 'CAPTURE_BUG_NOW' }
+  | { type: 'GET_PENDING_BUNDLE' }
+  | { type: 'CLEAR_PENDING_BUNDLE' }
   | { type: 'PUSH_USER_STEP'; payload: UserStep }
   | { type: 'PUSH_CONSOLE_ERROR'; payload: ConsoleError }
   | { type: 'PUSH_NETWORK_ERROR'; payload: NetworkError }
