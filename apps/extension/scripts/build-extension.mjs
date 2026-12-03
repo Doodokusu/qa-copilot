@@ -101,3 +101,28 @@ for (const file of ['content.js', 'page-interceptor.js']) {
     );
   }
 }
+
+// 6. Side Panel bundle bütçesi: açılış süresi için JS/CSS/font toplamları sınırlıdır. Aşılırsa build başarısız olur;
+//    önce neyin büyüdüğünü bul (yeni bağımlılık? tüm font alt kümeleri?), bütçeyi yükseltmek son çaredir.
+//    Ölçülen (2026-12): JS ≈ 446 KB, CSS ≈ 17 KB, font ≈ 189 KB. Bütçe ≈ %25 pay bırakır.
+const BUDGETS = {
+  js: Number(process.env.QA_BUDGET_JS_BYTES ?? 560_000),
+  css: Number(process.env.QA_BUDGET_CSS_BYTES ?? 30_000),
+  font: Number(process.env.QA_BUDGET_FONT_BYTES ?? 240_000),
+};
+const assetsDir = path.join(outDir, 'assets');
+const sumBy = (re) =>
+  fs
+    .readdirSync(assetsDir)
+    .filter((f) => re.test(f))
+    .reduce((n, f) => n + fs.statSync(path.join(assetsDir, f)).size, 0);
+const measured = { js: sumBy(/^sidepanel-.*\.js$/), css: sumBy(/\.css$/), font: sumBy(/\.woff2$/) };
+const over = Object.entries(BUDGETS).filter(([k, limit]) => measured[k] > limit);
+console.log(
+  `Bundle bütçesi: JS ${measured.js}/${BUDGETS.js}, CSS ${measured.css}/${BUDGETS.css}, font ${measured.font}/${BUDGETS.font} bayt`,
+);
+if (over.length > 0) {
+  throw new Error(
+    `Side Panel bundle bütçesi aşıldı: ${over.map(([k]) => `${k} ${measured[k]} > ${BUDGETS[k]}`).join(', ')}`,
+  );
+}
