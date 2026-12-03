@@ -38,7 +38,15 @@ export function BlurModal({ imageDataUrl, onClose, onSave }: BlurModalProps) {
   const [draftRect, setDraftRect] = useState<BlurRect | null>(null);
   const dragStart = useRef<{ x: number; y: number } | null>(null);
 
-  // Odak yönetimi: açılışta modal içine odaklan, Escape ile kapat, Tab ile odak hapsi kur, kapanışta eski odağı geri ver
+  // onClose çoğu zaman satır içi bir fonksiyondur (her render'da yeni kimlik). Efekt ona bağlanırsa üst bileşenin
+  // her yeniden render'ında (ör. toast kapanışı) odak yeniden Kapat düğmesine sıçrar: güncel değeri ref'te tut.
+  const onCloseRef = useRef(onClose);
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
+
+  // Odak yönetimi: açılışta modal içine odaklan, Escape ile kapat, Tab ile odak hapsi kur, kapanışta eski odağı geri ver.
+  // Yalnızca modal açılırken/kapanırken çalışır (bağımlılık yok).
   useEffect(() => {
     const previouslyFocused = document.activeElement as HTMLElement | null;
     closeBtnRef.current?.focus();
@@ -46,7 +54,7 @@ export function BlurModal({ imageDataUrl, onClose, onSave }: BlurModalProps) {
     function onKeyDown(e: KeyboardEvent) {
       if (e.key === 'Escape') {
         e.preventDefault();
-        onClose();
+        onCloseRef.current();
         return;
       }
       if (e.key === 'Tab' && modalRef.current) {
@@ -71,7 +79,7 @@ export function BlurModal({ imageDataUrl, onClose, onSave }: BlurModalProps) {
       document.removeEventListener('keydown', onKeyDown);
       previouslyFocused?.focus?.();
     };
-  }, [onClose]);
+  }, []);
 
   useEffect(() => {
     const img = new Image();

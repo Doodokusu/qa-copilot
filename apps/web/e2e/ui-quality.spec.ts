@@ -191,3 +191,27 @@ test.describe('Sistem Tema Tercihi (prefers-color-scheme: dark)', () => {
     await assertWcagAA(page, 'prefers-color-scheme dark / İlk Açılış');
   });
 });
+
+test.describe('BlurModal odak kararlılığı', () => {
+  test.use({ viewport: { width: 1280, height: 840 } });
+
+  test('Üst bileşen yeniden render olunca (toast kapanışı) odak Kapat düğmesine geri sıçramaz', async ({ page }) => {
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Örnek vakayla dene' }).click();
+    await expect(page.locator('.qc-toast')).toHaveCount(1); // toast açık: kapanınca AppShell yeniden render olur
+
+    await page.getByRole('button', { name: 'Blur Aç' }).click();
+    await expect(page.getByRole('dialog')).toBeVisible();
+    const closeBtn = page.getByRole('button', { name: 'Kapat', exact: true });
+    await expect(closeBtn).toBeFocused(); // açılışta odak modal içinde
+
+    await page.keyboard.press('Tab'); // odağı Kapat'tan uzaklaştır
+    await expect(closeBtn).not.toBeFocused();
+    const movedTo = await page.evaluate(() => document.activeElement?.textContent?.trim() ?? '');
+
+    await expect(page.locator('.qc-toast')).toHaveCount(0, { timeout: 5000 }); // yeniden render gerçekleşti
+    await expect(closeBtn, 'yeniden render odağı kullanıcıdan çalmamalı').not.toBeFocused();
+    const after = await page.evaluate(() => document.activeElement?.textContent?.trim() ?? '');
+    expect(after).toBe(movedTo);
+  });
+});
