@@ -16,18 +16,64 @@ const LAYER_LABEL_TR: Record<BugDraft['suspectedLayer'], string> = {
   unknown: 'İnceleme Gerekli',
 };
 
+const JIRA_SUMMARY_MAX = 255;
+
+/** Satır sonlarını tek boşluğa indirir (tablo hücresi, başlık ve liste öğesi tek satır kalsın). */
+function flattenLines(text: string): string {
+  return text.replace(/\s*[\r\n]+\s*/g, ' ').trim();
+}
+
+/** Jira summary kuralları: tek satır, en fazla 255 karakter. */
+export function normalizeSummary(text: string): string {
+  const flat = flattenLines(text).replace(/[ \t]{2,}/g, ' ');
+  return flat.length > JIRA_SUMMARY_MAX ? `${flat.slice(0, JIRA_SUMMARY_MAX - 1)}…` : flat;
+}
+
+/**
+ * Jira Wiki Markup için güvenilmeyen (kanıt / LLM) metni kaçışlar:
+ * makro ({code}), bağlantı/etiket ([~user], [x|url]), görsel (!url!) ve tablo (|) sözdizimi etkisizleşir.
+ * Yalnızca güvenlik açısından anlamlı karakterler kaçışlanır; sade metin okunur kalır.
+ */
+export function escapeWikiInline(text: string): string {
+  return flattenLines(text).replace(/[\\{}[\]|!]/g, (m) => `\\${m}`);
+}
+
+/** Wiki {code} bloğunu içerikten kapatmayı engeller. */
+function neutralizeWikiMacroClose(text: string): string {
+  return text.replace(/\{(code|noformat)(?=[:}])/gi, '{ $1');
+}
+
+/**
+ * Markdown için güvenilmeyen metni kaçışlar: bağlantı (`](`) ve görsel (`![`) sözdizimi, ters tırnak ve HTML (<).
+ * Masum köşeli parantezler ([WEB], [REDACTED:EMAIL_1]) olduğu gibi kalır.
+ */
+export function escapeMarkdownInline(text: string): string {
+  return flattenLines(text)
+    .replace(/\\/g, '\\\\')
+    .replace(/`/g, '\\`')
+    .replace(/!\[/g, '!\\[')
+    .replace(/\]\(/g, ']\\(')
+    .replace(/</g, '&lt;');
+}
+
+/** İçerikteki en uzun ters tırnak dizisinden uzun bir çit üretir. */
+function markdownFence(content: string): string {
+  const longest = Math.max(0, ...(content.match(/`+/g) ?? []).map((r) => r.length));
+  return '`'.repeat(Math.max(3, longest + 1));
+}
+
 /**
  * Araç-agnostik standart Markdown bulgu raporu (GitHub Issues, Linear, Azure DevOps,
  * Notion, Slack/Teams veya genel raporlama için).
  */
 export function formatStandardMarkdown(draft: BugDraft): string {
   const lines: string[] = [
-    `## ${draft.title}`,
+    `## ${escapeMarkdownInline(draft.title)}`,
     '',
     `- **Bulgu Türü:** ${FINDING_CATEGORY_LABELS[draft.findingCategory]}`,
-    `- **Ortam:** ${draft.environmentSummary}`,
+    `- **Ortam:** ${escapeMarkdownInline(draft.environmentSummary)}`,
     `- **Önem Derecesi:** ${SEVERITY_LABEL_TR[draft.severity]}`,
-    `- **Ön Triyaj:** ${LAYER_LABEL_TR[draft.suspectedLayer]} — ${draft.triageReasoning}`,
+    `- **Ön Triyaj:** ${LAYER_LABEL_TR[draft.suspectedLayer]} — ${escapeMarkdownInline(draft.triageReasoning)}`,
     `- **Gizlilik:** Yerel PII maskeleme uygulandı (${draft.redactionsApplied} öğe temizlendi)`,
     '',
   ];
@@ -35,35 +81,36 @@ export function formatStandardMarkdown(draft: BugDraft): string {
   if (draft.preconditions.length > 0) {
     lines.push('### Ön Koşullar');
     for (const p of draft.preconditions) {
-      lines.push(`- ${p}`);
+      lines.push(`- ${escapeMarkdownInline(p)}`);
     }
     lines.push('');
   }
 
   lines.push('### Yeniden Üretme Adımları');
   draft.stepsToReproduce.forEach((step, idx) => {
-    lines.push(`${idx + 1}. ${step}`);
+    lines.push(`${idx + 1}. ${escapeMarkdownInline(step)}`);
   });
   lines.push('');
 
   lines.push('### Beklenen / Gerçekleşen');
-  lines.push(`- **Beklenen:** ${draft.expectedResult}`);
-  lines.push(`- **Gerçekleşen:** ${draft.actualResult}`);
+  lines.push(`- **Beklenen:** ${escapeMarkdownInline(draft.expectedResult)}`);
+  lines.push(`- **Gerçekleşen:** ${escapeMarkdownInline(draft.actualResult)}`);
 
   if (draft.missingInformation.length > 0) {
     lines.push('');
     lines.push('> **Doğrulanması Önerilen Noktalar:**');
     for (const m of draft.missingInformation) {
-      lines.push(`> - ${m}`);
+      lines.push(`> - ${escapeMarkdownInline(m)}`);
     }
   }
 
   if (draft.technicalEvidenceJson) {
     lines.push('');
     lines.push('### Maskelenmiş Teknik Kanıt Özeti');
-    lines.push('```json');
+    const fence = markdownFence(draft.technicalEvidenceJson);
+    lines.push(`${fence}json`);
     lines.push(draft.technicalEvidenceJson);
-    lines.push('```');
+    lines.push(fence);
   }
 
   return lines.join('\n');
@@ -124,13 +171,13 @@ export function formatFindingJson(draft: BugDraft): string {
  */
 export function formatJiraWikiMarkup(draft: BugDraft): string {
   const lines: string[] = [
-    `h2. ${draft.title}`,
+    `h2. ${escapeWikiInline(draft.title)}`,
     '',
     '||Alan||Değer||',
     `|*Bulgu Türü*|${FINDING_CATEGORY_LABELS[draft.findingCategory]}|`,
-    `|*Ortam*|${draft.environmentSummary}|`,
+    `|*Ortam*|${escapeWikiInline(draft.environmentSummary)}|`,
     `|*Önem Derecesi*|${SEVERITY_LABEL_TR[draft.severity]}|`,
-    `|*Ön Triyaj*|${LAYER_LABEL_TR[draft.suspectedLayer]} — ${draft.triageReasoning}|`,
+    `|*Ön Triyaj*|${LAYER_LABEL_TR[draft.suspectedLayer]} — ${escapeWikiInline(draft.triageReasoning)}|`,
     `|*Gizlilik*|Yerel PII maskeleme uygulandı (${draft.redactionsApplied} öğe temizlendi)|`,
     '',
   ];
@@ -138,26 +185,26 @@ export function formatJiraWikiMarkup(draft: BugDraft): string {
   if (draft.preconditions.length > 0) {
     lines.push('h3. Ön Koşullar');
     for (const p of draft.preconditions) {
-      lines.push(`* ${p}`);
+      lines.push(`* ${escapeWikiInline(p)}`);
     }
     lines.push('');
   }
 
   lines.push('h3. Yeniden Üretme Adımları');
   for (const step of draft.stepsToReproduce) {
-    lines.push(`# ${step}`);
+    lines.push(`# ${escapeWikiInline(step)}`);
   }
   lines.push('');
 
   lines.push('h3. Beklenen / Gerçekleşen');
-  lines.push(`* *Beklenen:* ${draft.expectedResult}`);
-  lines.push(`* *Gerçekleşen:* ${draft.actualResult}`);
+  lines.push(`* *Beklenen:* ${escapeWikiInline(draft.expectedResult)}`);
+  lines.push(`* *Gerçekleşen:* ${escapeWikiInline(draft.actualResult)}`);
 
   if (draft.missingInformation.length > 0) {
     lines.push('');
     lines.push('{panel:title=Doğrulanması Önerilen Noktalar}');
     for (const m of draft.missingInformation) {
-      lines.push(`* ${m}`);
+      lines.push(`* ${escapeWikiInline(m)}`);
     }
     lines.push('{panel}');
   }
@@ -166,7 +213,7 @@ export function formatJiraWikiMarkup(draft: BugDraft): string {
     lines.push('');
     lines.push('{panel:title=Maskelenmiş Teknik Kanıt Özeti}');
     lines.push('{code:json}');
-    lines.push(draft.technicalEvidenceJson);
+    lines.push(neutralizeWikiMacroClose(draft.technicalEvidenceJson));
     lines.push('{code}');
     lines.push('{panel}');
   }

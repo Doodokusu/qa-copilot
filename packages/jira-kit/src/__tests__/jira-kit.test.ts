@@ -91,14 +91,16 @@ describe('@qa-copilot/jira-kit — Araç-Agnostik Bulgu Formatları, Jira Wiki &
     expect(cloudMd).toBe(stdMd);
 
     // Jira DC Wiki
-    expect(wiki).toContain('h2. [WEB] POST /api/cart/coupon HTTP 500 hatası');
+    // Wiki'de [WEB] bir sayfa bağlantısı sayılır; kaçışlanmış olması doğru davranıştır
+    expect(wiki).toContain('h2. \\[WEB\\] POST /api/cart/coupon HTTP 500 hatası');
     expect(wiki).toContain('||Alan||Değer||');
     expect(wiki).toContain('{code:json}');
 
     for (const out of [stdMd, plain, json, wiki]) {
       expect(out).not.toContain('ahmet@test.internal');
       expect(out).not.toContain('sample-value-for-test');
-      expect(out).toContain('[REDACTED:EMAIL_1]');
+      // Wiki'de köşeli parantezler kaçışlanır (\[...\]); yer tutucunun kendisi her formatta bulunmalı
+      expect(out).toContain('REDACTED:EMAIL_1');
     }
   });
 

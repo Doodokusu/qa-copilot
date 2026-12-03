@@ -9,7 +9,7 @@ import type {
   JiraProjectProfile,
   JiraTarget,
 } from '@qa-copilot/core';
-import { formatJiraCloudMarkdown, formatJiraWikiMarkup } from './formatters.js';
+import { formatJiraCloudMarkdown, formatJiraWikiMarkup, normalizeSummary } from './formatters.js';
 import {
   JiraSubmissionPayloadSchema,
   type FindingReport,
@@ -518,7 +518,7 @@ export function buildJiraSubmissionPayload(input: BuildSubmissionPayloadInput): 
   const fields: Record<string, unknown> = {
     project: { key: input.projectKey },
     issuetype: { name: input.resolved.issueTypeName },
-    summary: input.draft.title,
+    summary: normalizeSummary(input.draft.title),
     description:
       input.target === 'data-center'
         ? formatJiraWikiMarkup(input.draft)

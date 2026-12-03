@@ -113,7 +113,8 @@ for (const vp of [
       // Jira Wiki önizlemesi 0 PII sızıntısı verir
       await page.getByRole('button', { name: /Jira Wiki \/ Markdown önizle/i }).click();
       const wikiText = await page.locator('pre.qc-code').innerText();
-      expect(wikiText).toContain('h2. [WEB] POST /api/cart/coupon HTTP 500 hatası');
+      // Wiki'de [WEB] sayfa bağlantısı sayılır; kaçışlanmış olması doğru davranıştır
+      expect(wikiText).toContain('h2. \\[WEB\\] POST /api/cart/coupon HTTP 500 hatası');
       expect(wikiText).not.toContain('10000000146');
       expect(wikiText).not.toContain('ahmet.ornek@test.internal');
 

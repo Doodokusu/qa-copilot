@@ -1,3 +1,4 @@
+import { normalizeSummary } from './formatters.js';
 import type { EvidenceBundle, FindingCategory } from '@qa-copilot/core';
 import type { RedactionReport } from '@qa-copilot/redaction';
 import {
@@ -163,7 +164,7 @@ export function buildDraftFromBundle(
       : undefined;
 
   const candidate: BugDraft = {
-    title: baseTitle,
+    title: normalizeSummary(baseTitle),
     findingCategory: category,
     severity,
     suspectedLayer: layer,
