@@ -57,6 +57,32 @@ Efor: S = birkaç saat, M = yarım-bir gün, L = birkaç gün. Her madde spec-fi
 | 5.5 | Eval: "kötü LLM" fixture'ları, gate'leri zip/Jira payload/özet çıktısına genişlet, promptfoo'yu üretim prompt'una bağla | M |
 | 5.6 | Prompt delimiter regex (`/<\s*\/?\s*UNTRUSTED_EVIDENCE[^>]*>/gi`, sıfır genişlikli karakter), BYO-Chat'e `redactText` ve ilk dengeli JSON'u çıkarma | S |
 
+## Dalga 6 — Tasarım altyapısı ve UI cilası (tasarım ajanı analizinden)
+Kaynak: UI analiz ajanı (36 ekran görüntüsü, 420/1280 × Light/Dark) + araç/skill araştırma ajanı. Bulgular bağımsız doğrulandı (font, footer, toast, token değerleri, Storybook referansları).
+
+**Yapıldı ✅**
+| Madde | Sonuç |
+| :--- | :--- |
+| Font | `tokens.css` Inter/JetBrains Mono adını yazıyordu ama hiçbiri yüklenmiyordu. Self-host (OFL-1.1), yalnızca latin + latin-ext; web ve eklentide e2e ile doğrulandı |
+| Bileşen test altyapısı | happy-dom + Testing Library (jest-dom 6). jsdom reddedildi: alt bağımlılığı `lru-cache` BlueOak-1.0.0 (izinli liste dışı) |
+| Bundle bütçesi | Side Panel JS/CSS/font bütçesi build'i düşürür; negatif durum doğrulandı |
+| Jira footer / toast / hedefler | Footer 1+1 eylem; toast footer üstünde; link, seg ve stepper ≥ 32px; ölçüm tabanlı e2e |
+| Tipografi ölçeği | 6 kademe, 35 CSS + 10 inline boyut taşındı; tasarım lint testi |
+| Koyu tema | `--text-muted` artık `--text-secondary`'den ayrı (≥ 4.5:1) |
+| Stepper | Tamamlanan adım ekran okuyucuya "(tamamlandı)" der |
+| `SKILL.md` + docs | §4–12 eklendi (token envanteri, tipografi, klavye/odak, hareket, 420px, test piramidi, bütçe, harici araç sınırı); Storybook referansları gerçeğe uyduruldu |
+
+**Karar: Storybook** şimdilik eklenmedi (planda "Sonra"). Gerekçe: bileşen testi daha acil, 11.0.2 bir gün önce çıkmıştı ve React 19/Vite 6 uyumu ile lisans ağacı doğrulanamadı. **Piksel görsel regresyon** da bilinçli olarak yok: baseline işletim sistemine özgü; ölçüm tabanlı testler tercih edildi.
+
+**Açık kalanlar**
+- Marka/kimlik: ayırt edici tek bir imza öğesi (anayasa gereği vurgu rengiyle değil tipografi/şekil diliyle) ve ilk açılış ekranı
+- 1280px düzeni: iki kolonlu ilk açılış, zengin Paket Özeti, stepper hizası
+- Tek bir State (boş/hata/yükleniyor) bileşeni ve skeleton; tooltip/"?" ipucu bileşeni (AGENTS.md §4.3)
+- Hareket (`--dur-*`) ve boşluk (`--space-*`) token'ları; z-index katman token'ı
+- Odak halkası çift halka deseni; koyu tema odak görünürlüğü gözle doğrulanmadı
+- Checkbox satırının tamamını tıklanabilir yapma (16px kutu)
+- Bileşen testi kapsamı yalnızca BlurModal; SettingsView (Switch vs Checkbox kuralı) ve JiraExportView durumları eklenmeli
+
 ### Dalga 5 sonrası bilinen sınırlar
 - 5.2: Sağlayıcı zaman aşımı (`AbortSignal.timeout`), kullanıcı iptali, 429/5xx yeniden deneme ve kesilmiş çıktı (`length`/`max_tokens`/`MAX_TOKENS`) kontrolleri tüm 6 HTTP sağlayıcıda mock-fetch ile doğrulandı; canlı bulut API anahtarlarıyla ağ testi CI dışında isteğe bağlıdır.
 - 5.4: Jira Cloud REST API v3 (`/rest/api/3/...`, Basic Auth, ADF v1 description, proje kapsamlı `/search/jql` + `/search` fallback) kapsamlı mock-fetch ve ADF ağaç doğrulayıcıyla test edildi; gerçek Atlassian Cloud tenant'ı üzerinde canlı deneme henüz yapılmadı.

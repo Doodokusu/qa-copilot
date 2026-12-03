@@ -83,7 +83,7 @@ Seçim kriterleri: **%100 izin verici açık kaynak (permissive OSS)**, **tip g�
 | **Kanıt Paketleme** | **fflate** | MIT | Ultra hafif (~8KB), tarayıcı içi `.zip` üretimi. |
 | **Çoklu Bulut LLM SDK** | **Vercel AI SDK (`vercel/ai`)** (`@ai-sdk/azure`, `@ai-sdk/google-vertex`, `@ai-sdk/amazon-bedrock`) | Apache-2.0 | Tek ortak arayüzle 3 kurumsal bulut sağlayıcısı + Zod structured output; sağlayıcı boilerplate'ini sıfırlar. |
 | **Opsiyonel Gateway (BFF)** | **Node.js 22 LTS + Hono** | MIT | Web Standard `fetch` tabanlı, minimum boilerplate, tek Docker imajı ile kurum içi kolay kurulum. |
-| **Birim, E2E & UI Test** | **Vitest** + **Playwright** + **Storybook** | MIT / Apache-2.0 | PII birim testleri, gerçek Chrome MV3 E2E testleri ve izole bileşen görsel doğrulaması. |
+| **Birim, Bileşen, E2E & UI Test** | **Vitest** + **Testing Library (happy-dom)** + **Playwright** (+ axe-core) | MIT / Apache-2.0 | PII birim testleri, bileşen (klavye/odak/semantik) testleri, gerçek Chrome MV3 E2E ve ölçüm tabanlı düzen testleri. **Storybook şimdilik kullanılmıyor** (planda "Sonra": bileşen testleri oturduktan sonra değerlendirilecek). |
 | **LLM Eval Hattı** | **Promptfoo (`promptfoo/promptfoo`)** | MIT | Deklaratif eval, Azure/Vertex/Bedrock karşılaştırma matrisi, dahili red-teaming ve CI/CD kapısı. |
 
 ### 2.1. Açık Kaynak ve Sıfır Lisans/Telif Riski Politikası

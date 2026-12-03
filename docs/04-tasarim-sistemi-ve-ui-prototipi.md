@@ -51,7 +51,7 @@ v2 prototip değerlendirmesinde tespit edilen yönlendirme ve görsel kargaşa r
 
 Tasarımın kalitesi öznel beğeniye bırakılmaz; repo içi tasarım skill'i (`.agents/skills/qa-copilot-design/SKILL.md`) ve 4 açık kaynak test katmanıyla doğrulanır:
 1. **Tasarım Öz-Denetim Skill'i:** `pbakaus/impeccable` (Apache-2.0) ve `frontend-design` prensiplerinden uyarlanan `clarify` (anlaşılırlık), `distill` (yalınlaştırma), `critique` (ilk kullanıcı gözüyle eleştiri) ve `polish` (görsel tutarlılık) kontrol listesi.
-2. **Görsel Regresyon & Taşma (`Playwright` + `Storybook`):** 420px ve 1280px genişliklerinde yatay taşma, sıkışan buton ve piksel kayması testi.
+2. **Düzen & Taşma (`Playwright` ölçüm testleri):** 420px ve 1280px genişliklerinde yatay taşma, sıkışan/çok satıra kırılan buton, toast–footer çakışması ve dokunma hedefi boyutu **ölçülür** (`apps/web/e2e/ui-layout.spec.ts`). Piksel karşılaştırması bilinçli olarak kullanılmıyor: baseline işletim sistemi ve font render farkına bağlı olduğundan CI'da kararsız. Storybook şimdilik yok (planda "Sonra").
 3. **Erişilebilirlik & Kontrast (`@axe-core/playwright`):** WCAG 2.1 AA kontrast, etiket ve klavye odak sırası doğrulaması (0 kritik ihlal).
 4. **UX & Tepki Hızı (`Lighthouse CI`) + Canlı Chrome Denetimi (`Chrome DevTools MCP`):** Accessibility ≥ 95 hedefi ve gerçek tarayıcıda canlı ekran görüntüsüyle görsel doğrulama.
 

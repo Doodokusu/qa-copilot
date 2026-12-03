@@ -34,7 +34,7 @@ Bu skill, açık kaynak tasarım mühendisliği pratiklerinden (`impeccable` ve 
 4. **Progresif Açıklama (Progressive Disclosure):**
    * Görsel blur editörü, ham JSON/log gövdesi ve detaylı maskeleme farkı (diff) ana ekranı boğmaz; kullanıcı incelemek istediğinde odaklı çekmece/modal olarak açılır.
 5. **5 Zorunlu Durum:**
-   * Her ekran mutlaka **Boş (İlk Açılış), Aktif/Dolu, Yükleniyor, Hata/Yedek ve Maskelendi** durumlarıyla tasarlanır ve Storybook'ta doğrulanır.
+   * Her ekran mutlaka **Boş (İlk Açılış), Aktif/Dolu, Yükleniyor, Hata/Yedek ve Maskelendi** durumlarıyla tasarlanır ve bileşen testi ile e2e'de (bkz. §10) doğrulanır. Storybook şimdilik yoktur.
 
 ---
 
@@ -54,3 +54,91 @@ Bir ekran veya bileşen tamamlandı sayılmadan önce şu 4 denetimden geçirilm
 4. **`POLISH & VERIFY` (Otomatik Test Doğrulaması):**
    * Sabit hex renk yok; yalnızca `tokens.css` değişkenleri kullanıldı (Light & Dark doğrulandı).
    * `Playwright` (`420px` ve `1280px` viewport) + `@axe-core/playwright` (WCAG 2.1 AA kontrast, `aria-label`, klavye navigasyonu) 0 kritik ihlalle geçti.
+   * `pnpm --filter @qa-copilot/ui test` (bileşen testleri + `design-tokens.test.ts` tasarım lint'i) ve `pnpm build && pnpm test:e2e` (ölçüm tabanlı düzen testleri dahil) yeşil. **e2e derlenmiş paketi sunar; kaynağı değiştirdiysen önce `pnpm build`.**
+
+---
+
+## 4. Token Envanteri ve Kurallar (`packages/ui/src/styles/tokens.css`)
+
+| Grup | Token'lar | Ne için |
+| :--- | :--- | :--- |
+| Yüzey | `--bg-canvas`, `--bg-surface`, `--bg-subtle`, `--bg-hover` | Sayfa zemini, kart, hafif vurgu, hover |
+| Kenarlık | `--border-subtle`, `--border-strong` | Kart/ayraç çizgisi, form kontrol çerçevesi |
+| Metin | `--text-primary`, `--text-secondary`, `--text-muted` | Ana metin, açıklama, en sönük meta. Koyu temada `secondary` ile `muted` **ayrı** değerdedir (hiyerarşi korunur) |
+| Aksiyon | `--action-primary-bg`, `-hover`, `-fg` | Sayfadaki TEK baskın birincil buton |
+| Anlamlı | `--status-safe/danger/warn` (+ `-soft`, `-border`) | Yalnızca gerçek hata, uyarı ve gizlilik onayı |
+| Kontrol | `--switch-off-*`, `--focus-ring`, `--backdrop`, `--canvas-overlay`, `--canvas-stroke` | Switch kapalı hali, odak halkası, modal arka planı, blur seçimi |
+| Şekil | `--radius-sm/md/lg/pill`, `--shadow-sm`, `--shadow-modal` | Köşe ve gölge |
+| Tipografi | `--font-sans`, `--font-mono`, `--fs-2xs … --fs-xl` | Bkz. §5 |
+| Yerleşim | `--footer-h` | Sabit alt çubuk yüksekliği payı; toast buna göre konumlanır |
+
+* **Kural:** Yeni değer gerekiyorsa önce `tokens.css`'e (Light **ve** Dark) token ekle, sonra kullan. `ui.css` ve bileşenlerde sabit hex/rgb ya da ham `font-size` yazılmaz; `design-tokens.test.ts` bunu otomatik denetler ve ihlal eden satırı gösterir.
+
+---
+
+## 5. Tipografi ve Font
+
+* **Fontlar:** gövde `Inter Variable`, yalnızca maskelenmiş değerler/kod/kimlik için `JetBrains Mono Variable`. İkisi de **self-host** (`fonts.css`, OFL-1.1) ve yalnızca `latin` + `latin-ext` alt kümelerini yükler (Türkçe: ş, ğ, İ, ı, ö, ü, ç). Uzak font/CDN isteği **yasaktır** (MV3). Yeni font adı yalnızca `tokens.css`'te geçer.
+* **Ölçek (6 kademe):** `--fs-2xs` 11 (yalnızca rozet/sayaç rakamı) · `--fs-xs` 12 (meta, alt başlık) · `--fs-sm` 13 (gövde ve açıklama; Side Panel'de **minimum**) · `--fs-md` 14 (ana metin) · `--fs-lg` 15 (bölüm başlığı) · `--fs-xl` 18 (sayfa başlığı). Yarım piksel ara değer (12.5px vb.) eklenmez; en yakın kademeyi kullan.
+* Font gerçekten yükleniyor mu `apps/web/e2e/fonts.spec.ts` ile doğrulanır (`document.fonts.check` bilinmeyen aileler için de `true` döndüğünden `FontFace` durumuna bakılır).
+
+---
+
+## 6. Klavye, Odak ve Ekran Okuyucu
+
+* Odak halkası `--focus-ring` ile global `:focus-visible` kuralından gelir. **`outline: none` yazma**; özel bir bileşende halka kırpılıyorsa `outline-offset` ile çöz.
+* Tüm eylemler klavyeyle erişilebilir ve **gerçek `<button>`** olur (gizli `<input>` içeren `<label>` değil).
+* **Modal/diyalog:** `role="dialog"` + `aria-modal="true"`; açılışta odak diyalog içine girer, `Escape` kapatır, `Tab`/`Shift+Tab` diyalog içinde sarar, kapanınca odak açan öğeye döner. **Odak efektini yalnızca açılış/kapanışa bağla:** `onClose` çoğu zaman satır içi (her render'da yeni kimlik) olduğundan `ref`'te tut, efekt bağımlılığına koyma (aksi halde üst bileşen her yeniden render olduğunda odak çalınır; `BlurModal.test.tsx` bunu korur).
+* Bildirimler kalıcı bir `aria-live` bölgesinde gösterilir; hata mesajı geçici toast'a değil, satır içi `role="alert"` alanına yazılır.
+* Stepper: `<ol>`, geçerli adım `aria-current="step"`, tamamlanan adım ekran okuyucuya "(tamamlandı)" der (yalnızca renk/ikonla anlatma).
+
+---
+
+## 7. Hareket
+
+* Yalnızca CSS `transition` (≤ 200ms). Hareket kütüphanesi (`motion`, `framer-motion` vb.) **eklenmez**. Hareket tek başına bilgi taşımaz.
+* `prefers-reduced-motion: reduce` kuralı `ui.css` içindedir; yeni animasyon eklerken `transform`/`opacity` dışındakini de bastırdığını doğrula.
+
+---
+
+## 8. İkon
+
+* Yalnızca `lucide-react`. İkon-only butonlarda `aria-label`, dekoratif ikonlarda `aria-hidden="true"`.
+
+---
+
+## 9. 420px Side Panel Yerleşim Kuralları
+
+* Yatay taşma yok. Sabit alt çubukta **en fazla 1 birincil + 1 ikincil** eylem vardır ve hiçbiri çok satıra kırılmaz (≤ 44px yükseklik). Üçüncü bir yol gerekiyorsa sayfa içine, ilgili cümlenin içine bağlantı olarak koy (`.qc-text-link`).
+* Alt çubuk `--footer-h` içine sığar; toast her zaman alt çubuğun **üstünde** durur ve ekran genişliğine sığar.
+* Dokunma hedefi ≥ 32px: bağımsız eylemler `.qc-link-btn`, segmentli kontroller ve stepper öğeleri bu yüksekliği korur. Cümle içi bağlantı için `.qc-text-link` kullan (satır yüksekliğini bozmaz).
+* Uzun URL/metin satır kırar; kartı taşırmaz.
+
+---
+
+## 10. Test Piramidi (hangi durumda hangisi yazılır)
+
+| Katman | Araç | Ne için | Nerede |
+| :--- | :--- | :--- | :--- |
+| Saf mantık | Vitest (node) | Ayrıştırıcılar, ipucu metinleri, tercih doğrulama | `packages/ui/src/__tests__/*.test.ts` |
+| **Bileşen** | Vitest + happy-dom + Testing Library | Klavye, odak, semantik (modal, switch vs checkbox, durumlar). Dosya başına `// @vitest-environment happy-dom` | `packages/ui/src/__tests__/*.test.tsx` |
+| Tasarım lint | Vitest (dosya tarama) | Tipografi ölçeği, sabit renk yasağı | `design-tokens.test.ts` |
+| Erişilebilirlik | Playwright + axe | WCAG 2.1 AA (420 / 1280, Light / Dark) | `apps/web/e2e/ui-quality.spec.ts` |
+| **Düzen (ölçüm)** | Playwright | Footer eylem sayısı, kırılma, toast çakışması, dokunma hedefi | `apps/web/e2e/ui-layout.spec.ts` |
+| Font | Playwright | Fontlar gerçekten yükleniyor, uzak istek yok | `apps/web/e2e/fonts.spec.ts` |
+
+* **Piksel karşılaştırması (`toHaveScreenshot`) kullanılmaz:** baseline işletim sistemi ve font render farkına bağlıdır; CI'da kararsızdır. Düzen sorunları **ölçümle** yakalanır.
+* **Hata düzeltirken önce başarısız testi yaz.** Bileşen testinin gerçekten hatayı yakaladığını, hatalı koda geçici dönerek (mutasyon kontrolü) doğrula.
+* Storybook yoktur; gerekirse bileşen testleri oturduktan sonra değerlendirilir.
+
+---
+
+## 11. Bundle Bütçesi
+
+* Side Panel: JS ≤ 560 KB, CSS ≤ 30 KB, font ≤ 240 KB; sayfaya enjekte edilen betikler ≤ 30 KB (`apps/extension/scripts/build-extension.mjs`, aşılırsa build düşer). Aşılırsa önce neyin büyüdüğünü bul (yeni bağımlılık? tüm font alt kümeleri?); bütçeyi yükseltmek son çaredir.
+
+---
+
+## 12. Harici Araç Sınırı
+
+* Figma gibi ticari/SaaS tasarım araçları repoya **bağımlılık, token senkronu veya CI adımı olarak eklenmez** (AGENTS.md §1). Penpot (MPL-2.0, self-host) ve Excalidraw (MIT) yalnızca repo dışı çizim araçları olarak kullanılabilir; çıktıları kaynak gerçek (`tokens.css`) yerine geçmez.
