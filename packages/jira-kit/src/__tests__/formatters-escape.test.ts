@@ -130,3 +130,31 @@ describe('Özet / başlık normalizasyonu (Jira summary kuralları)', () => {
     expect(withNet.title.length).toBeLessThanOrEqual(255);
   });
 });
+
+describe('Taslak metni — yanıt alınamayan istek (status 0)', () => {
+  const base: EvidenceBundle = {
+    id: 'b', createdAt: '2026-12-03T18:00:00.000Z', channel: 'api',
+    environment: { platform: 'api', browser: 'curl' },
+    steps: [], networkErrors: [], consoleErrors: [], files: [], noiseFilteredCount: 0,
+  };
+  const report = { totalRedactions: 0, byCategory: {}, findings: [] };
+
+  it('status 0: başlık ve gerçekleşen sonuçta "HTTP 0" yerine "yanıt alınamadı" yazar', () => {
+    const d = buildDraftFromBundle(
+      { ...base, networkErrors: [{ id: 'n1', timestamp: '1', method: 'POST', url: 'https://a.test/x', status: 0, errorText: 'cURL isteği: yanıt bilinmiyor' }] },
+      report,
+    );
+    expect(d.title).toBe('[API] POST /x yanıt alınamadı');
+    expect(d.actualResult).toContain('yanıt alınamadı');
+    expect(`${d.title} ${d.actualResult} ${d.triageReasoning}`).not.toContain('HTTP 0');
+  });
+
+  it('negatif: gerçek HTTP durum kodlarında mevcut metin değişmez', () => {
+    const d = buildDraftFromBundle(
+      { ...base, networkErrors: [{ id: 'n1', timestamp: '1', method: 'POST', url: 'https://a.test/x', status: 500 }] },
+      report,
+    );
+    expect(d.title).toBe('[API] POST /x HTTP 500 hatası');
+    expect(d.triageReasoning).toContain('HTTP 500 döndü');
+  });
+});

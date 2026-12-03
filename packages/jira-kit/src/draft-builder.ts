@@ -37,7 +37,7 @@ function inferLayerSeverityCategory(bundle: EvidenceBundle): {
       layer: 'backend',
       severity: 'high',
       category: isRegressionHint ? 'regression' : bundle.channel === 'api' ? 'api-integration' : 'functional',
-      reasoning: `${serverErr.method} ${serverErr.url} isteği HTTP ${serverErr.status} döndü (${serverErr.id}).`,
+      reasoning: `${serverErr.method} ${serverErr.url} isteği ${statusClause(serverErr.status)} (${serverErr.id}).`,
     };
   }
 
@@ -47,7 +47,7 @@ function inferLayerSeverityCategory(bundle: EvidenceBundle): {
       layer: 'backend',
       severity: 'medium',
       category: isRegressionHint ? 'regression' : bundle.channel === 'api' ? 'api-integration' : 'functional',
-      reasoning: `${clientErr.method} ${clientErr.url} isteği HTTP ${clientErr.status} döndü (${clientErr.id}).`,
+      reasoning: `${clientErr.method} ${clientErr.url} isteği ${statusClause(clientErr.status)} (${clientErr.id}).`,
     };
   }
 
@@ -73,6 +73,11 @@ function inferLayerSeverityCategory(bundle: EvidenceBundle): {
  * Maskelenmiş EvidenceBundle paketinden LLM çağrısı gerektirmeden (deterministik / Mock mod)
  * araç-agnostik bir FindingReport / BugDraft üretir.
  */
+/** status 0: yanıt alınamadı (ağ hatası / zaman aşımı / yanıtı bilinmeyen cURL); diğerleri HTTP kodu. */
+function statusClause(status: number): string {
+  return status === 0 ? 'yanıt alınamadı' : `HTTP ${status} döndü`;
+}
+
 export function buildDraftFromBundle(
   sanitizedBundle: EvidenceBundle,
   report: RedactionReport,
@@ -88,7 +93,7 @@ export function buildDraftFromBundle(
   ];
 
   const baseTitle = firstNet
-    ? `[${sanitizedBundle.channel.toUpperCase()}] ${firstNet.method} ${safePath(firstNet.url)} HTTP ${firstNet.status} hatası`
+    ? `[${sanitizedBundle.channel.toUpperCase()}] ${firstNet.method} ${safePath(firstNet.url)} ${firstNet.status === 0 ? 'yanıt alınamadı' : `HTTP ${firstNet.status} hatası`}`
     : firstCon
       ? `[${sanitizedBundle.channel.toUpperCase()}] ${firstCon.message.slice(0, 72)}`
       : sanitizedBundle.userNote?.trim()
@@ -107,7 +112,7 @@ export function buildDraftFromBundle(
   const actualParts: string[] = [];
   if (firstNet) {
     actualParts.push(
-      `${firstNet.method} ${safePath(firstNet.url)} isteği HTTP ${firstNet.status} döndü${firstNet.durationMs ? ` (${firstNet.durationMs}ms)` : ''}.`,
+      `${firstNet.method} ${safePath(firstNet.url)} isteği ${statusClause(firstNet.status)}${firstNet.durationMs ? ` (${firstNet.durationMs}ms)` : ''}.`,
     );
   }
   if (firstCon) {

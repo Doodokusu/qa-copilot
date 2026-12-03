@@ -1,0 +1,130 @@
+import { parseCurl, parseHar, parseLogcat, type ConsoleError, type EvidenceBundle, type NetworkError } from '@qa-copilot/core';
+
+type EvidenceFile = EvidenceBundle['files'][number];
+
+/** Pakete giren ham dosya metni üst sınırı; gerçek boyut `sizeBytes`'ta korunur. */
+const MAX_FILE_TEXT_CHARS = 200_000;
+
+export interface IngestResult {
+  networkErrors: NetworkError[];
+  consoleErrors: ConsoleError[];
+  files: EvidenceFile[];
+  noiseFilteredCount: number;
+  /** Kullanıcıya gösterilecek tek satırlık sonuç. */
+  notice: string;
+  level: 'ok' | 'warn';
+}
+
+let idCounter = 0;
+/** Aynı milisaniyede bile çakışmayan kimlik (Date.now() tek başına çakışırdı). */
+export function newEvidenceId(prefix: string): string {
+  const rand =
+    typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+      ? crypto.randomUUID().slice(0, 8)
+      : `${(idCounter++).toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+  return `${prefix}-${rand}`;
+}
+
+function capFileText(text: string): string {
+  return text.length <= MAX_FILE_TEXT_CHARS
+    ? text
+    : `${text.slice(0, MAX_FILE_TEXT_CHARS)}\n…[kırpıldı: ${text.length - MAX_FILE_TEXT_CHARS} karakter]`;
+}
+
+function reason(err: unknown): string {
+  return err instanceof Error ? err.message : String(err);
+}
+
+/**
+ * Yüklenen dosya veya yapıştırılan metni (cURL, HAR, Logcat/iOS log, düz metin) sınıflandırıp ayrıştırır.
+ * Saf fonksiyondur: state'e dokunmaz; sonuç bileşende pakete birleştirilir. Ayrıştırma hataları
+ * sessizce yutulmaz; neden `notice` içinde bildirilir ve içerik düz metin kanıtı olarak eklenir.
+ */
+export function ingestEvidenceText(text: string, filename: string, sizeBytes: number): IngestResult {
+  const trimmed = text.trim();
+  const empty: IngestResult = {
+    networkErrors: [],
+    consoleErrors: [],
+    files: [],
+    noiseFilteredCount: 0,
+    notice: '',
+    level: 'ok',
+  };
+  if (!trimmed) return { ...empty, notice: `${filename || 'İçerik'} boş; eklenmedi`, level: 'warn' };
+
+  const asFile = (kind: EvidenceFile['kind'], name: string, mimeType: string): EvidenceFile => ({
+    id: newEvidenceId('file'),
+    name: filename || name,
+    mimeType,
+    sizeBytes,
+    kind,
+    contentText: capFileText(trimmed),
+  });
+  const failures: string[] = [];
+
+  if (/^curl\s/i.test(trimmed)) {
+    try {
+      const parsed = parseCurl(trimmed);
+      const warn = parsed.warnings?.join('; ');
+      return {
+        ...empty,
+        networkErrors: [
+          {
+            id: newEvidenceId('curl'),
+            timestamp: new Date().toTimeString().slice(0, 8),
+            method: parsed.method,
+            url: parsed.url,
+            // Yanıt bilinmiyor: 500 uydurmak yerine 0 + açıklama (gerçek durumu kullanıcı düzeltir)
+            status: 0,
+            errorText: 'cURL isteği: yanıt bilinmiyor',
+            requestHeaders: parsed.headers,
+            ...(parsed.body ? { requestBody: parsed.body } : {}),
+          },
+        ],
+        files: [asFile('curl', 'request.curl', 'text/plain')],
+        notice: warn ? `cURL ayrıştırıldı; ${warn}` : 'cURL isteği ayrıştırıldı',
+        level: warn ? 'warn' : 'ok',
+      };
+    } catch (err) {
+      failures.push(`cURL ayrıştırılamadı (${reason(err)})`);
+    }
+  }
+
+  if (filename.toLowerCase().endsWith('.har') || trimmed.includes('"entries"')) {
+    try {
+      const har = parseHar(trimmed);
+      const extras = [
+        har.truncatedErrors > 0 ? `${har.truncatedErrors} hata sınır nedeniyle alınmadı` : '',
+        har.skippedEntries > 0 ? `${har.skippedEntries} bozuk girdi atlandı` : '',
+      ].filter(Boolean);
+      return {
+        ...empty,
+        networkErrors: har.errors,
+        noiseFilteredCount: har.filteredCount,
+        files: [asFile('har', 'trace.har', 'application/json')],
+        notice: `HAR ayrıştırıldı (${har.errors.length} hata, ${har.filteredCount} normal istek elendi${extras.length ? `; ${extras.join('; ')}` : ''})`,
+        level: extras.length > 0 ? 'warn' : 'ok',
+      };
+    } catch (err) {
+      failures.push(`HAR okunamadı (${reason(err)})`);
+    }
+  }
+
+  const { errors: logErrors, filteredLines } = parseLogcat(trimmed);
+  if (logErrors.length > 0) {
+    return {
+      ...empty,
+      consoleErrors: logErrors,
+      noiseFilteredCount: filteredLines,
+      files: [asFile('logcat', 'device-log.txt', 'text/plain')],
+      notice: `Log ayrıştırıldı (${logErrors.length} hata satırı)`,
+    };
+  }
+
+  return {
+    ...empty,
+    files: [asFile('text', 'pasted-evidence.txt', 'text/plain')],
+    notice: failures.length > 0 ? `${failures.join('; ')}; düz metin olarak eklendi` : `${filename || 'Metin kanıtı'} eklendi`,
+    level: failures.length > 0 ? 'warn' : 'ok',
+  };
+}

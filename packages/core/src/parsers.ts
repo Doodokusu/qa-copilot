@@ -211,20 +211,28 @@ interface HarHeader {
   value: string;
 }
 
+interface HarContent {
+  text?: string;
+  encoding?: string;
+}
+
 interface HarEntry {
   startedDateTime?: string;
   time?: number;
+  _error?: string;
+  _failureText?: string;
   request?: {
     method?: string;
     url?: string;
     headers?: HarHeader[];
-    postData?: { text?: string };
+    postData?: { text?: string; params?: Array<{ name?: string; value?: string }> };
   };
   response?: {
-    status?: number;
+    status?: unknown;
     statusText?: string;
+    _error?: string;
     headers?: HarHeader[];
-    content?: { text?: string };
+    content?: HarContent;
   };
 }
 
@@ -237,18 +245,64 @@ function headerListToMap(headers?: HarHeader[]): Record<string, string> | undefi
   return map;
 }
 
+/** HAR içerik metnini çözer: base64 → UTF-8; geçersiz base64 ham kalır, ikili içerik özetlenir. */
+function decodeHarContent(content?: HarContent): string | undefined {
+  const text = content?.text;
+  if (!text) return undefined;
+  if (content.encoding !== 'base64') return text;
+  let binary: string;
+  try {
+    binary = atob(text);
+  } catch {
+    return text;
+  }
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+  } catch {
+    return `[ikili içerik: ${bytes.length} bayt]`;
+  }
+}
+
+function truncateText(text: string, max: number): string {
+  return text.length <= max ? text : `${text.slice(0, max)}\n…[kırpıldı: ${text.length - max} karakter]`;
+}
+
+export interface HarLimits {
+  /** Döndürülecek en fazla hata sayısı (en son N tutulur; halka tampon ile aynı mantık). Varsayılan 100. */
+  maxErrors?: number;
+  /** İstek/yanıt gövdesi başına en fazla karakter. Varsayılan 50.000. */
+  maxBodyChars?: number;
+}
+
+export interface HarParseResult {
+  errors: NetworkError[];
+  filteredCount: number;
+  /** Sınır yüzünden dışarıda bırakılan hata sayısı. */
+  truncatedErrors: number;
+  /** Bozuk (null, url'siz) olduğu için atlanan girdi sayısı. */
+  skippedEntries: number;
+}
+
 /**
  * HAR 1.2 JSON içeriğini ayrıştırır, gürültüyü eler ve ilgili hatalı ağ isteklerini döndürür.
+ * Bozuk girdiler atlanır (tüm HAR düşmez), status şemaya (0..599) uydurulur, base64 gövdeler çözülür,
+ * Chrome'un _error alanı errorText olur ve gövde/hata sayısı sınırlanır.
  */
 export function parseHar(
   rawJson: string,
   options: NoiseFilterOptions = {},
-): { errors: NetworkError[]; filteredCount: number } {
+  limits: HarLimits = {},
+): HarParseResult {
+  const maxErrors = limits.maxErrors ?? 100;
+  const maxBodyChars = limits.maxBodyChars ?? 50_000;
+
   let parsed: { log?: { entries?: HarEntry[] } };
   try {
-    parsed = JSON.parse(rawJson) as { log?: { entries?: HarEntry[] } };
+    parsed = JSON.parse(rawJson) as typeof parsed;
   } catch {
-    throw new Error('HAR dosyası geçerli JSON formatında değil.');
+    throw new Error('Geçersiz HAR JSON formatı.');
   }
 
   const entries = parsed.log?.entries;
@@ -256,34 +310,57 @@ export function parseHar(
     throw new Error('HAR dosyasında log.entries dizisi bulunamadı.');
   }
 
-  // Bozuk girdiler (null, url'siz) tüm HAR'ı düşürmesin; geçersiz status şemayı bozmasın (0..599)
-  const validStatus = (n: unknown): number =>
-    typeof n === 'number' && Number.isInteger(n) && n >= 0 && n <= 599 ? n : 0;
+  const toStatus = (n: unknown): number => {
+    const num = typeof n === 'string' && /^\d{1,3}$/.test(n.trim()) ? Number(n) : n;
+    return typeof num === 'number' && Number.isInteger(num) && num >= 0 && num <= 599 ? num : 0;
+  };
+  const cap = (text: string | undefined) => (text === undefined ? undefined : truncateText(text, maxBodyChars));
 
-  const normalized: NetworkError[] = entries
+  const valid = entries
     .map((entry, idx) => ({ entry, idx }))
-    .filter(({ entry }) => entry && typeof entry === 'object' && typeof entry.request?.url === 'string' && entry.request.url.length > 0)
-    .map(({ entry, idx }) => {
-      const reqHeaders = headerListToMap(entry.request?.headers);
-      const resHeaders = headerListToMap(entry.response?.headers);
-      const item: NetworkError = {
-        id: `har-${idx + 1}`,
-        timestamp: entry.startedDateTime ?? new Date(0).toISOString(),
-        method: (entry.request?.method ?? 'GET').toUpperCase(),
-        url: entry.request?.url ?? '',
-        status: validStatus(entry.response?.status),
-      };
-      if (typeof entry.time === 'number' && entry.time >= 0) item.durationMs = Math.round(entry.time);
-      if (reqHeaders) item.requestHeaders = reqHeaders;
-      if (entry.request?.postData?.text) item.requestBody = entry.request.postData.text;
-      if (resHeaders) item.responseHeaders = resHeaders;
-      if (entry.response?.content?.text) item.responseBody = entry.response.content.text;
-      if (item.status === 0 && entry.response?.statusText) item.errorText = entry.response.statusText;
-      return item;
-    });
+    .filter(
+      ({ entry }) =>
+        entry && typeof entry === 'object' && typeof entry.request?.url === 'string' && entry.request.url.length > 0,
+    );
+  const skippedEntries = entries.length - valid.length;
+
+  const normalized: NetworkError[] = valid.map(({ entry, idx }) => {
+    const reqHeaders = headerListToMap(entry.request?.headers);
+    const resHeaders = headerListToMap(entry.response?.headers);
+    const item: NetworkError = {
+      id: `har-${idx + 1}`,
+      timestamp: entry.startedDateTime ?? new Date(0).toISOString(),
+      method: (entry.request?.method ?? 'GET').toUpperCase(),
+      url: entry.request?.url ?? '',
+      status: toStatus(entry.response?.status),
+    };
+    if (typeof entry.time === 'number' && entry.time >= 0) item.durationMs = Math.round(entry.time);
+    if (reqHeaders) item.requestHeaders = reqHeaders;
+
+    const postData = entry.request?.postData;
+    const reqBody =
+      postData?.text ||
+      (postData?.params && postData.params.length > 0
+        ? postData.params.map((p) => `${encodeURIComponent(p.name ?? '')}=${encodeURIComponent(p.value ?? '')}`).join('&')
+        : undefined);
+    const cappedReq = cap(reqBody);
+    if (cappedReq) item.requestBody = cappedReq;
+
+    if (resHeaders) item.responseHeaders = resHeaders;
+    const cappedRes = cap(decodeHarContent(entry.response?.content));
+    if (cappedRes) item.responseBody = cappedRes;
+
+    if (item.status === 0) {
+      const errorText = entry.response?._error ?? entry._error ?? entry._failureText ?? entry.response?.statusText;
+      if (errorText) item.errorText = errorText;
+    }
+    return item;
+  });
 
   const { kept, filteredCount } = filterNetworkRequests(normalized, options);
-  return { errors: kept, filteredCount };
+  const truncatedErrors = Math.max(0, kept.length - maxErrors);
+  const errors = truncatedErrors > 0 ? kept.slice(kept.length - maxErrors) : kept;
+  return { errors, filteredCount, truncatedErrors, skippedEntries };
 }
 
 /**

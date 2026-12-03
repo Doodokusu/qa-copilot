@@ -18,9 +18,6 @@ import {
 import {
   EvidenceBundleSchema,
   FINDING_CATEGORY_LABELS,
-  parseCurl,
-  parseHar,
-  parseLogcat,
   type EvidenceBundle,
   type FindingCategory,
   type TeamConfig,
@@ -38,6 +35,7 @@ import {
 } from '@qa-copilot/jira-kit';
 import { buildCopyableByoChatPrompt, parseByoChatResponse } from '@qa-copilot/llm-adapters';
 import type { HostBridge, LiveSessionSnapshot, UiPreferences } from './host-bridge.js';
+import { ingestEvidenceText, newEvidenceId } from './ingest.js';
 import { createSampleEvidenceBundle, generateSampleScreenshotDataUrl } from './sample-data.js';
 import { BlurModal } from './components/BlurModal.js';
 import { JiraExportView } from './components/JiraExportView.js';
@@ -261,7 +259,7 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
               files: [
                 ...base.files.filter((f) => f.kind !== 'screenshot'),
                 {
-                  id: `shot-${Date.now()}`,
+                  id: newEvidenceId('shot'),
                   name: file.name,
                   mimeType: file.type,
                   sizeBytes: file.size,
@@ -289,92 +287,23 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
   }
 
   function ingestTextContent(text: string, filename: string, sizeBytes: number) {
-    const trimmed = text.trim();
-    if (!trimmed) return;
-
+    // Ayrıştırma saf fonksiyonda yapılır; hatalar/uyarılar kullanıcıya bildirilir (sessiz düşme yok)
+    const result = ingestEvidenceText(text, filename, sizeBytes);
+    if (result.files.length === 0) {
+      notify(result.notice);
+      return;
+    }
     setBundle((prev) => {
       const base = prev ?? ensureBundle('api');
-      const next: EvidenceBundle = {
+      return {
         ...base,
-        networkErrors: [...base.networkErrors],
-        consoleErrors: [...base.consoleErrors],
-        files: [...base.files],
+        networkErrors: [...base.networkErrors, ...result.networkErrors],
+        consoleErrors: [...base.consoleErrors, ...result.consoleErrors],
+        files: [...base.files, ...result.files],
+        noiseFilteredCount: base.noiseFilteredCount + result.noiseFilteredCount,
       };
-
-      if (/^curl\s/i.test(trimmed)) {
-        try {
-          const parsed = parseCurl(trimmed);
-          next.networkErrors.push({
-            id: `curl-${Date.now()}`,
-            timestamp: new Date().toTimeString().slice(0, 8),
-            method: parsed.method,
-            url: parsed.url,
-            status: 500,
-            requestHeaders: parsed.headers,
-            ...(parsed.body ? { requestBody: parsed.body } : {}),
-          });
-          next.files.push({
-            id: `file-${Date.now()}`,
-            name: filename || 'request.curl',
-            mimeType: 'text/plain',
-            sizeBytes,
-            kind: 'curl',
-            contentText: trimmed,
-          });
-          notify('cURL isteği ayrıştırıldı');
-          return next;
-        } catch {
-          // Düz dosya olarak ekle
-        }
-      }
-
-      if (filename.toLowerCase().endsWith('.har') || trimmed.includes('"entries"')) {
-        try {
-          const { errors, filteredCount } = parseHar(trimmed);
-          next.networkErrors.push(...errors);
-          next.noiseFilteredCount += filteredCount;
-          next.files.push({
-            id: `file-${Date.now()}`,
-            name: filename || 'trace.har',
-            mimeType: 'application/json',
-            sizeBytes,
-            kind: 'har',
-            contentText: trimmed,
-          });
-          notify(`HAR ayrıştırıldı (${errors.length} hata, ${filteredCount} normal istek elendi)`);
-          return next;
-        } catch {
-          // Düz dosya olarak ekle
-        }
-      }
-
-      const { errors: logErrors, filteredLines } = parseLogcat(trimmed);
-      if (logErrors.length > 0) {
-        next.consoleErrors.push(...logErrors);
-        next.noiseFilteredCount += filteredLines;
-        next.files.push({
-          id: `file-${Date.now()}`,
-          name: filename || 'device-log.txt',
-          mimeType: 'text/plain',
-          sizeBytes,
-          kind: 'logcat',
-          contentText: trimmed,
-        });
-        notify(`Log ayrıştırıldı (${logErrors.length} hata satırı)`);
-        return next;
-      }
-
-      next.files.push({
-        id: `file-${Date.now()}`,
-        name: filename || 'pasted-evidence.txt',
-        mimeType: 'text/plain',
-        sizeBytes,
-        kind: 'text',
-        contentText: trimmed,
-      });
-      notify(`${filename || 'Metin kanıtı'} eklendi`);
-      return next;
     });
+    notify(result.notice);
     setStep(1);
   }
 
