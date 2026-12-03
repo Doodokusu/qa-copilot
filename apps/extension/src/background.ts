@@ -1,5 +1,10 @@
 import { validateIncomingMessage } from './message-guard.js';
-import { isNoisyNetworkRequest, type EvidenceBundle } from '@qa-copilot/core';
+import {
+  isNoisyNetworkRequest,
+  resolveCaptureSettings,
+  type CaptureSettings,
+  type EvidenceBundle,
+} from '@qa-copilot/core';
 import {
   JiraCreateMetaSnapshotSchema,
   JiraRestClient,
@@ -8,8 +13,7 @@ import {
 import type { JiraConnectionSettings, LiveSessionSnapshot } from '@qa-copilot/ui';
 import {
   DEFAULT_SESSION_DATA,
-  MAX_RING_ERRORS,
-  MAX_RING_STEPS,
+  CAPTURE_SETTINGS_KEY,
   pushRingItem,
   type ExtensionSessionData,
 } from './capture-guard.js';
@@ -27,6 +31,18 @@ const JIRA_PAT_SESSION_KEY = 'qa_copilot_jira_pat_session_v1';
 chrome.runtime.onInstalled.addListener(() => {
   chrome.sidePanel?.setPanelBehavior?.({ openPanelOnActionClick: true }).catch(() => {});
 });
+
+// Takım yakalama ayarları (team-config.capture): panel yazar, arka plan okur; değişince önbellek düşer
+let cachedCaptureSettings: CaptureSettings | null = null;
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === 'local' && changes[CAPTURE_SETTINGS_KEY]) cachedCaptureSettings = null;
+});
+async function getCaptureSettings(): Promise<CaptureSettings> {
+  if (cachedCaptureSettings) return cachedCaptureSettings;
+  const res = await chrome.storage.local.get(CAPTURE_SETTINGS_KEY);
+  cachedCaptureSettings = resolveCaptureSettings(res[CAPTURE_SETTINGS_KEY]);
+  return cachedCaptureSettings;
+}
 
 async function loadSession(): Promise<ExtensionSessionData> {
   const res = await chrome.storage.session.get(SESSION_KEY);
@@ -284,7 +300,7 @@ chrome.runtime.onMessage.addListener((rawMsg: unknown, sender, sendResponse) => 
         if (!s.recording) return;
         await saveSession({
           ...s,
-          steps: pushRingItem(s.steps, msg.payload, MAX_RING_STEPS),
+          steps: pushRingItem(s.steps, msg.payload, (await getCaptureSettings()).ringBufferSteps),
         });
         return;
       }
@@ -293,20 +309,26 @@ chrome.runtime.onMessage.addListener((rawMsg: unknown, sender, sendResponse) => 
         if (!s.recording) return;
         await saveSession({
           ...s,
-          consoleErrors: pushRingItem(s.consoleErrors, msg.payload, MAX_RING_ERRORS),
+          consoleErrors: pushRingItem(s.consoleErrors, msg.payload, (await getCaptureSettings()).ringBufferErrors),
         });
         return;
       }
       case 'PUSH_NETWORK_ERROR': {
         const s = await loadSession();
         if (!s.recording) return;
-        if (isNoisyNetworkRequest(msg.payload)) {
+        const capture = await getCaptureSettings();
+        if (
+          isNoisyNetworkRequest(msg.payload, {
+            ignoredDomains: capture.ignoredDomains,
+            ignoredExtensions: capture.ignoredExtensions,
+          })
+        ) {
           await saveSession({ ...s, noiseFilteredCount: s.noiseFilteredCount + 1 });
           return;
         }
         await saveSession({
           ...s,
-          networkErrors: pushRingItem(s.networkErrors, msg.payload, MAX_RING_ERRORS),
+          networkErrors: pushRingItem(s.networkErrors, msg.payload, capture.ringBufferErrors),
         });
         return;
       }

@@ -1,4 +1,5 @@
-import { TeamConfigSchema, type EvidenceBundle, type TeamConfig } from '@qa-copilot/core';
+import { TeamConfigSchema, resolveCaptureSettings, type EvidenceBundle, type TeamConfig } from '@qa-copilot/core';
+import { CAPTURE_SETTINGS_KEY } from './capture-guard.js';
 import type {
   JiraAttachmentInput,
   JiraCreateMetaSnapshot,
@@ -74,6 +75,15 @@ async function ensureHostOriginPermission(targetUrl: string): Promise<void> {
  * packages/ui içindeki ortak bileşenler bu köprü üzerinden canlı kayıt, ekran görüntüsü
  * ve izole oturum PAT'i ile (CORS olmadan) Jira aktarımı yapar.
  */
+/** Arka plan (service worker) localStorage'a erişemez: doğrulanmış yakalama ayarları chrome.storage.local'a yansıtılır. */
+function mirrorCaptureSettings(config: TeamConfig): void {
+  try {
+    void chrome.storage.local.set({ [CAPTURE_SETTINGS_KEY]: resolveCaptureSettings(config.capture) });
+  } catch {
+    // chrome.storage yoksa (test/önizleme) sessizce geç
+  }
+}
+
 export function createExtensionHostBridge(): HostBridge {
   const jira: JiraHostBridge = {
     async hasSessionPat(): Promise<boolean> {
@@ -201,6 +211,7 @@ export function createExtensionHostBridge(): HostBridge {
         const raw = window.localStorage.getItem(TEAM_CONFIG_KEY);
         if (!raw) return null;
         const parsed = TeamConfigSchema.safeParse(JSON.parse(raw));
+        if (parsed.success) mirrorCaptureSettings(parsed.data); // eski kayıtlar için de arka planı senkronla
         return parsed.success ? parsed.data : null;
       } catch {
         return null;
@@ -211,6 +222,7 @@ export function createExtensionHostBridge(): HostBridge {
       const validated = TeamConfigSchema.parse(config);
       try {
         window.localStorage.setItem(TEAM_CONFIG_KEY, JSON.stringify(validated));
+        mirrorCaptureSettings(validated);
       } catch {
         // Yoksay
       }

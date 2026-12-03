@@ -74,3 +74,28 @@ describe('ingestEvidenceText — dosya/pano içeriğinin sınıflandırılması'
     expect(r.level).toBe('warn');
   });
 });
+
+describe('ingestEvidenceText — takım yakalama ayarları (team-config.capture)', () => {
+  const entries = [
+    harEntry({ request: { method: 'GET', url: 'https://analytics.kurum.internal/ping' }, response: { status: 500 } }),
+    harEntry({ request: { method: 'GET', url: 'https://api.kurum.internal/orders' }, response: { status: 500 } }),
+  ];
+
+  it('pozitif: takımın ignoredDomains listesi HAR’da uygulanır', () => {
+    const r = ingestEvidenceText(har(entries), 't.har', 100, { noise: { ignoredDomains: ['analytics.kurum.internal'] } });
+    expect(r.networkErrors.map((e) => e.url)).toEqual(['https://api.kurum.internal/orders']);
+    expect(r.noiseFilteredCount).toBe(1);
+  });
+
+  it('negatif: ayar verilmezse varsayılan liste kullanılır; kurum alan adı elenmez', () => {
+    const r = ingestEvidenceText(har(entries), 't.har', 100);
+    expect(r.networkErrors).toHaveLength(2);
+  });
+
+  it('pozitif: harLimits.maxErrors uygulanır ve bildirimde belirtilir', () => {
+    const many = Array.from({ length: 5 }, (_, i) => harEntry({ request: { method: 'GET', url: `https://a.test/${i}` } }));
+    const r = ingestEvidenceText(har(many), 't.har', 100, { harLimits: { maxErrors: 2 } });
+    expect(r.networkErrors).toHaveLength(2);
+    expect(r.notice).toMatch(/3 hata sınır nedeniyle alınmadı/);
+  });
+});

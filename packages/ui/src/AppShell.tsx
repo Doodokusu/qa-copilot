@@ -16,6 +16,7 @@ import {
   Upload,
 } from 'lucide-react';
 import {
+  DEFAULT_CAPTURE_SETTINGS,
   EvidenceBundleSchema,
   FINDING_CATEGORY_LABELS,
   type EvidenceBundle,
@@ -288,7 +289,15 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
 
   function ingestTextContent(text: string, filename: string, sizeBytes: number) {
     // Ayrıştırma saf fonksiyonda yapılır; hatalar/uyarılar kullanıcıya bildirilir (sessiz düşme yok)
-    const result = ingestEvidenceText(text, filename, sizeBytes);
+    const result = ingestEvidenceText(
+      text,
+      filename,
+      sizeBytes,
+      // Takımın yakalama ayarları (ignoredDomains/ignoredExtensions) HAR ayrıştırmaya da uygulanır
+      teamConfig?.capture
+        ? { noise: { ignoredDomains: teamConfig.capture.ignoredDomains, ignoredExtensions: teamConfig.capture.ignoredExtensions } }
+        : {},
+    );
     if (result.files.length === 0) {
       notify(result.notice);
       return;
@@ -381,11 +390,12 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
         maxImageWidthPx: 1600,
         maxLogChars: 12000,
       },
-      capture: {
-        ringBufferSteps: 50,
-        ringBufferErrors: 30,
-        ignoredDomains: ['google-analytics.com'],
-        ignoredExtensions: ['.png', '.css', '.woff2'],
+      // Mevcut takım ayarı varsa korunur (dışa aktarma ayarları sessizce sıfırlamasın)
+      capture: teamConfig?.capture ?? {
+        ringBufferSteps: DEFAULT_CAPTURE_SETTINGS.ringBufferSteps,
+        ringBufferErrors: DEFAULT_CAPTURE_SETTINGS.ringBufferErrors,
+        ignoredDomains: DEFAULT_CAPTURE_SETTINGS.ignoredDomains,
+        ignoredExtensions: DEFAULT_CAPTURE_SETTINGS.ignoredExtensions,
       },
       redaction: {
         enableBuiltinTckn: prefs.enableTckn,

@@ -153,5 +153,8 @@ export const DEFAULT_SESSION_DATA: ExtensionSessionData = {
   noiseFilteredCount: 0,
 };
 
+/** Takım yakalama ayarlarının (doğrulanmış CaptureSettings) saklandığı chrome.storage.local anahtarı. */
+export const CAPTURE_SETTINGS_KEY = 'qa_copilot_capture_settings_v1';
+
 export const MAX_RING_STEPS = 50;
 export const MAX_RING_ERRORS = 30;

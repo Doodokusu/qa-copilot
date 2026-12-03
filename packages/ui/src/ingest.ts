@@ -1,9 +1,24 @@
-import { parseCurl, parseHar, parseLogcat, type ConsoleError, type EvidenceBundle, type NetworkError } from '@qa-copilot/core';
+import {
+  parseCurl,
+  parseHar,
+  parseLogcat,
+  type ConsoleError,
+  type EvidenceBundle,
+  type HarLimits,
+  type NetworkError,
+  type NoiseFilterOptions,
+} from '@qa-copilot/core';
 
 type EvidenceFile = EvidenceBundle['files'][number];
 
 /** Pakete giren ham dosya metni üst sınırı; gerçek boyut `sizeBytes`'ta korunur. */
 const MAX_FILE_TEXT_CHARS = 200_000;
+
+export interface IngestOptions {
+  /** team-config.capture: ignoredDomains / ignoredExtensions */
+  noise?: NoiseFilterOptions;
+  harLimits?: HarLimits;
+}
 
 export interface IngestResult {
   networkErrors: NetworkError[];
@@ -40,7 +55,12 @@ function reason(err: unknown): string {
  * Saf fonksiyondur: state'e dokunmaz; sonuç bileşende pakete birleştirilir. Ayrıştırma hataları
  * sessizce yutulmaz; neden `notice` içinde bildirilir ve içerik düz metin kanıtı olarak eklenir.
  */
-export function ingestEvidenceText(text: string, filename: string, sizeBytes: number): IngestResult {
+export function ingestEvidenceText(
+  text: string,
+  filename: string,
+  sizeBytes: number,
+  options: IngestOptions = {},
+): IngestResult {
   const trimmed = text.trim();
   const empty: IngestResult = {
     networkErrors: [],
@@ -92,7 +112,7 @@ export function ingestEvidenceText(text: string, filename: string, sizeBytes: nu
 
   if (filename.toLowerCase().endsWith('.har') || trimmed.includes('"entries"')) {
     try {
-      const har = parseHar(trimmed);
+      const har = parseHar(trimmed, options.noise ?? {}, options.harLimits ?? {});
       const extras = [
         har.truncatedErrors > 0 ? `${har.truncatedErrors} hata sınır nedeniyle alınmadı` : '',
         har.skippedEntries > 0 ? `${har.skippedEntries} bozuk girdi atlandı` : '',
