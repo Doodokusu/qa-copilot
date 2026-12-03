@@ -52,7 +52,8 @@ pnpm build:ext
 # Chrome/Edge'de: chrome://extensions -> Geliştirici Modu -> "Paketlenmemiş öğe yükle" -> apps/extension/dist seç
 
 # 4. (Opsiyonel) Web Paneli için Kurumsal Jira CORS/SSRF BFF Gateway'ini başlat (http://localhost:8787)
-ALLOWED_JIRA_ORIGINS="https://jira.kurum.internal" pnpm dev:gateway
+# JIRA_ALLOWED_ORIGINS zorunludur (boşsa gateway başlamaz). Web paneli farklı origin'deyse CORS_ORIGIN ver.
+JIRA_ALLOWED_ORIGINS="https://jira.kurum.internal" CORS_ORIGIN="http://localhost:4173" pnpm dev:gateway
 ```
 
 ---

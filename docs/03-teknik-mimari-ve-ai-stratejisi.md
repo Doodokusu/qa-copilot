@@ -247,7 +247,7 @@ Kurumsal Jira kurulumlarında farklı projeler (`PAY`, `MOB`, vb.) ve farklı bu
    * Kısmi hata kurtarma (`retryArtifacts`): Kayıt açılıp ek/link başarısız olursa yeni mükerrer issue açmadan yalnızca başarısız ek/link tekrar denenir. HTTP 400 sunucu/ScriptRunner doğrulama hataları alan bazlı (`fieldErrors`) olarak UI'da ilgili input altında gösterilir.
 4. **Opsiyonel İnce Kurumsal BFF Gateway (`apps/gateway` — Hono, MIT):**
    * Chrome/Edge Eklentisi Service Worker üzerinden `optional_host_permissions` ile CORS'suz konuşurken; Standalone Web Paneli için **stateless Hono Gateway** (`POST /api/v1/jira/{myself|createmeta|issues|retry-artifacts}`) sağlar.
-   * **Güvenlik:** `ALLOWED_JIRA_ORIGINS` beyaz listesi + özel/loopback/metadata IP'lerine karşı SSRF engeli (`apps/gateway/src/security.ts`), sıfır PAT depolama/loglama ve yalnızca metadata içeren denetim izi (`GatewayAuditEvent`).
+   * **Güvenlik:** `JIRA_ALLOWED_ORIGINS` zorunlu beyaz listesi (boşsa fail-closed) + ham IP/IPv6, userinfo, sorgu/parça ve http'ye karşı SSRF engeli, `redirect: manual`, zaman aşımı ve gövde sınırı (`apps/gateway/src/security.ts`), sıfır PAT depolama/loglama ve yalnızca metadata içeren denetim izi (`GatewayAuditEvent`).
    * **PAT İzolasyonu:** Web Paneli'nde yalnızca RAM closure değişkeninde, Chrome/Edge Eklentisi'nde yalnızca uçucu `chrome.storage.session` içinde tutulur; tarayıcı kapanınca otomatik silinir.
 
 ---

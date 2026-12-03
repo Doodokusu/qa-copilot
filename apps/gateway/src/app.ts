@@ -1,4 +1,5 @@
 import { Hono } from 'hono';
+import { bodyLimit } from 'hono/body-limit';
 import { cors } from 'hono/cors';
 import { z } from 'zod';
 import {
@@ -13,7 +14,14 @@ import { isAllowedJiraBaseUrl, type GatewayAuditEvent } from './security.js';
 
 export interface GatewayAppOptions {
   allowedJiraOrigins?: string[];
+  /** Verilmezse CORS kapalıdır (yalnızca aynı origin). */
   corsOrigin?: string;
+  /** Yalnızca geliştirme: http:// Jira adreslerine izin verir. */
+  allowInsecureHttp?: boolean;
+  /** İstek gövdesi üst sınırı (varsayılan 25 MB). */
+  bodyLimitBytes?: number;
+  /** Jira'ya giden her isteğin zaman aşımı (varsayılan 30 sn). */
+  requestTimeoutMs?: number;
   fetchImpl?: JiraFetchLike;
   onAudit?: (event: GatewayAuditEvent) => void;
 }
@@ -48,12 +56,29 @@ export function createGatewayApp(options: GatewayAppOptions = {}) {
   const allowedOrigins = options.allowedJiraOrigins ?? [];
   const audit = options.onAudit ?? (() => {});
 
+  const timeoutMs = options.requestTimeoutMs ?? 30_000;
+  const baseFetch: JiraFetchLike = options.fetchImpl ?? fetch;
+  /** Redirect takip edilmez (SSRF atlatma) ve her istek zaman aşımına bağlıdır. */
+  const guardedFetch: JiraFetchLike = (input, init) =>
+    baseFetch(input, { ...init, redirect: 'manual', signal: AbortSignal.timeout(timeoutMs) });
+  const urlOptions = options.allowInsecureHttp ? { allowInsecureHttp: true } : {};
+
+  if (options.corsOrigin) {
+    app.use(
+      '*',
+      cors({
+        origin: options.corsOrigin,
+        allowHeaders: ['Content-Type', 'X-Jira-Pat'],
+        allowMethods: ['GET', 'POST', 'OPTIONS'],
+      }),
+    );
+  }
+
   app.use(
     '*',
-    cors({
-      origin: options.corsOrigin ?? '*',
-      allowHeaders: ['Content-Type', 'X-Jira-Pat'],
-      allowMethods: ['GET', 'POST', 'OPTIONS'],
+    bodyLimit({
+      maxSize: options.bodyLimitBytes ?? 25 * 1024 * 1024,
+      onError: (c) => c.json({ error: 'İstek gövdesi çok büyük.' }, 413),
     }),
   );
 
@@ -72,7 +97,7 @@ export function createGatewayApp(options: GatewayAppOptions = {}) {
       target,
       pat,
       ...(email ? { email } : {}),
-      ...(options.fetchImpl ? { fetchImpl: options.fetchImpl } : {}),
+      fetchImpl: guardedFetch,
     });
   }
 
@@ -84,11 +109,11 @@ export function createGatewayApp(options: GatewayAppOptions = {}) {
     const parsed = BaseJiraBodySchema.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.json({ error: 'Geçersiz istek gövdesi.' }, 400);
 
-    const check = isAllowedJiraBaseUrl(parsed.data.baseUrl, allowedOrigins);
+    const check = isAllowedJiraBaseUrl(parsed.data.baseUrl, allowedOrigins, urlOptions);
     if (!check.ok) return c.json({ error: check.reason }, 403);
 
     try {
-      const user = await makeClient(parsed.data.baseUrl, parsed.data.target, pat, parsed.data.email).verifyConnection();
+      const user = await makeClient(check.normalizedBaseUrl, parsed.data.target, pat, parsed.data.email).verifyConnection();
       audit({
         timestamp: new Date().toISOString(),
         action: 'jira.myself',
@@ -117,12 +142,11 @@ export function createGatewayApp(options: GatewayAppOptions = {}) {
     const parsed = CreateMetaBodySchema.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.json({ error: 'Geçersiz createmeta isteği.' }, 400);
 
-    const check = isAllowedJiraBaseUrl(parsed.data.baseUrl, allowedOrigins);
+    const check = isAllowedJiraBaseUrl(parsed.data.baseUrl, allowedOrigins, urlOptions);
     if (!check.ok) return c.json({ error: check.reason }, 403);
 
     try {
-      const meta = await makeClient(
-        parsed.data.baseUrl,
+      const meta = await makeClient(check.normalizedBaseUrl,
         parsed.data.target,
         pat,
         parsed.data.email,
@@ -157,11 +181,10 @@ export function createGatewayApp(options: GatewayAppOptions = {}) {
     const parsed = SubmitIssueBodySchema.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.json({ error: 'Geçersiz Jira aktarım paketi.' }, 400);
 
-    const check = isAllowedJiraBaseUrl(parsed.data.baseUrl, allowedOrigins);
+    const check = isAllowedJiraBaseUrl(parsed.data.baseUrl, allowedOrigins, urlOptions);
     if (!check.ok) return c.json({ error: check.reason }, 403);
 
-    const result = await makeClient(
-      parsed.data.baseUrl,
+    const result = await makeClient(check.normalizedBaseUrl,
       parsed.data.target,
       pat,
       parsed.data.email,
@@ -188,11 +211,10 @@ export function createGatewayApp(options: GatewayAppOptions = {}) {
     const parsed = RetryArtifactsBodySchema.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.json({ error: 'Geçersiz tekrar deneme isteği.' }, 400);
 
-    const check = isAllowedJiraBaseUrl(parsed.data.baseUrl, allowedOrigins);
+    const check = isAllowedJiraBaseUrl(parsed.data.baseUrl, allowedOrigins, urlOptions);
     if (!check.ok) return c.json({ error: check.reason }, 403);
 
-    const result = await makeClient(
-      parsed.data.baseUrl,
+    const result = await makeClient(check.normalizedBaseUrl,
       parsed.data.target,
       pat,
       parsed.data.email,
