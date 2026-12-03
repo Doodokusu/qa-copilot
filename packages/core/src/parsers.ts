@@ -172,53 +172,121 @@ export function parseHar(
   return { errors: kept, filteredCount };
 }
 
-const LOGCAT_ERROR_RE =
-  /(?:\s[EF]\/|^[EF]\/|FATAL EXCEPTION|Exception:|Error:|SIGABRT|EXC_BAD_ACCESS|CrashReport)/i;
-const STACK_LINE_RE = /^\s*(?:at\s+|Caused by:|\.\.\.\s+\d+\s+more|#\d+\s+0x)/i;
+/**
+ * Logcat satırı: threadtime ("12-03 14:18:03.450  1024  1055 E Tag: msg"), brief ("E/Tag( 1234): msg"),
+ * tag ("E/Tag: msg") ve bunların karışık biçimleri. Boşlukla ayrılmış "E Tag:" biçimi yalnızca zaman damgası
+ * veya PID/TID varsa tanınır; aksi halde "I think: ..." gibi sıradan cümleler seviye sanılırdı.
+ */
+const LOGCAT_LINE_RE =
+  /^(?:(\d{2}-\d{2})\s+(\d{2}:\d{2}:\d{2})(?:\.(\d{1,6}))?\s+)?(?:(\d+)\s+(\d+)\s+)?([VDIWEFA])(\/|\s+)([^\s:(]+)(?:\(\s*\d+\))?:\s?(.*)$/;
+const ERROR_LEVELS = new Set(['E', 'F', 'A']);
+/** Seviyesi bilinmeyen (ön eksiz) satırlar için çökme/hata göstergeleri. */
+const UNPREFIXED_ERROR_RE =
+  /(?:FATAL EXCEPTION|^[\w.$]+(?:Exception|Error)\b|\b(?:Exception|Error):|SIGABRT|SIGSEGV|EXC_BAD_ACCESS|Exception Type:|CrashReport|Terminating app due to uncaught exception)/i;
+const STACK_LINE_RE = /^(?:at\s+|Caused by:|\.\.\.\s+\d+\s+more|#\d+\s+0x|\d+\s+\S+\s+0x[0-9a-fA-F]+)/i;
+const EXCEPTION_SUMMARY_RE = /^[\w.$]+(?:Exception|Error)(?::|\s|$)/;
+const IOS_HEADER_RE = /^(?:Exception Codes|Termination Reason|Triggered by Thread|Crashed Thread):/i;
+
+interface ParsedLogLine {
+  timestamp?: string;
+  level?: string;
+  tag?: string;
+  text: string;
+}
+
+function parseLogLine(rawLine: string): ParsedLogLine {
+  const m = LOGCAT_LINE_RE.exec(rawLine);
+  if (m) {
+    const [, date, hms, ms, pid, , level, sep, tag, text] = m;
+    const hasContext = Boolean(date) || Boolean(pid);
+    if (sep === '/' || hasContext) {
+      const timestamp = date && hms ? `${date} ${hms}${ms ? `.${ms.padEnd(3, '0').slice(0, 3)}` : ''}` : undefined;
+      return { ...(timestamp ? { timestamp } : {}), level: level!, tag: tag!, text: text ?? '' };
+    }
+  }
+  return { text: rawLine };
+}
 
 /**
- * Android Logcat veya iOS Crash log metninden yalnızca hata/crash satırlarını ve stack trace
- * bağlamını ayıklar; bilgilendirici (I/D/V) gürültü satırlarını eler.
+ * Android Logcat (threadtime/brief) veya iOS crash raporundan yalnızca hata/crash bloklarını ve stack
+ * trace'lerini ayıklar. Seviye biliniyorsa yalnızca E/F/A hata sayılır (I/D/V/W satırında "Error:" geçse de değil);
+ * seviye bilinmiyorsa (ham metin, iOS) metin göstergeleri kullanılır. Stack satırlarındaki ön ek soyulur.
  */
 export function parseLogcat(raw: string): { errors: ConsoleError[]; filteredLines: number } {
-  const lines = raw.split(/\r?\n/);
   const errors: ConsoleError[] = [];
   let filteredLines = 0;
+
   let current: ConsoleError | null = null;
   let stackBuffer: string[] = [];
+  let currentTag: string | undefined;
+  let currentFatal = false;
+  let currentHasSummary = false;
 
   const flush = () => {
     if (!current) return;
-    if (stackBuffer.length > 0) {
-      current.stack = stackBuffer.join('\n');
-    }
+    if (stackBuffer.length > 0) current.stack = stackBuffer.join('\n');
     errors.push(current);
     current = null;
     stackBuffer = [];
+    currentTag = undefined;
+    currentFatal = false;
+    currentHasSummary = false;
   };
 
-  for (const rawLine of lines) {
-    const line = rawLine.trim();
-    if (!line) {
-      flush();
+  for (const rawLine of raw.split(/\r?\n/)) {
+    if (!rawLine.trim()) {
+      // Boş satır: stack toplanmışsa blok biter (iOS thread blokları arasında)
+      if (current && stackBuffer.length > 0) flush();
       continue;
     }
 
-    if (current && STACK_LINE_RE.test(rawLine)) {
-      stackBuffer.push(line);
+    const parsed = parseLogLine(rawLine);
+    const text = parsed.text.trim();
+    const isErrorLevel = parsed.level !== undefined && ERROR_LEVELS.has(parsed.level);
+    const levelAllowsContinuation = parsed.level === undefined || isErrorLevel;
+
+    if (current && levelAllowsContinuation && STACK_LINE_RE.test(text)) {
+      stackBuffer.push(text);
       continue;
     }
 
-    if (LOGCAT_ERROR_RE.test(line)) {
+    // FATAL EXCEPTION grubu: aynı etiketli sonraki E satırları aynı hataya aittir
+    if (current && currentFatal && isErrorLevel && parsed.tag === currentTag) {
+      if (!currentHasSummary && EXCEPTION_SUMMARY_RE.test(text)) {
+        current.message = `${current.message} | ${text}`;
+        currentHasSummary = true;
+      }
+      continue;
+    }
+
+    // iOS crash başlığı bağlamı ve çöken thread başlığı
+    if (current && parsed.level === undefined) {
+      if (IOS_HEADER_RE.test(text)) {
+        current.message = `${current.message} | ${text}`;
+        continue;
+      }
+      if (/^Thread \d+ Crashed:?$/i.test(text)) {
+        stackBuffer.push(text);
+        continue;
+      }
+      if (/^Thread \d+(?: name:.*)?:?$/i.test(text) && stackBuffer.length === 0) {
+        continue; // çökmeyen thread başlığı: bloğu bozmadan atla
+      }
+    }
+
+    const isError = parsed.level !== undefined ? isErrorLevel : UNPREFIXED_ERROR_RE.test(text);
+    if (isError) {
       flush();
-      const timeMatch = line.match(/^(\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}\.\d{3})/);
       current = {
         id: `log-${errors.length + 1}`,
-        timestamp: timeMatch?.[1] ?? '00:00:00',
+        timestamp: parsed.timestamp ?? '00:00:00',
         level: 'error',
-        message: line,
+        message: parsed.tag ? `${parsed.tag}: ${text}` : text,
         source: 'device-log',
       };
+      currentTag = parsed.tag;
+      currentFatal = /FATAL EXCEPTION/.test(text);
+      currentHasSummary = false;
     } else {
       flush();
       filteredLines++;
