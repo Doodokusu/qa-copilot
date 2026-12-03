@@ -16,7 +16,7 @@ Efor: S = birkaç saat, M = yarım-bir gün, L = birkaç gün. Her madde spec-fi
 | 1.7 | Hassas alan: tıklama etiketinde ham `innerText` okuma yasağı (contenteditable, textarea, ekrandaki değerler); `pin/otp` alt dizge yanlış pozitifleri; `passcode/ccv/token/ssn/...` eksikleri | extension | S |
 | 1.8 | Şema doğrulaması çalışma zamanında yok (AGENTS.md §2): mesaj sınırlarında `safeParse`, `sender.id` kontrolü, `setBundle` öncesi parse, tercihler için Zod | extension, ui, core | M |
 
-## Dalga 2 — Yakalama doğruluğu (çekirdek değer)
+## Dalga 2 — Yakalama doğruluğu (çekirdek değer) ✅ TAMAMLANDI (6/6)
 | # | Madde | Efor |
 |---|---|---|
 | 2.1 | Logcat: `threadtime`/`brief` biçimleri, seviye `E/F` harfinden, stack satırları, iOS crash frame'leri; gerçek fixture'lar | M |
@@ -56,6 +56,14 @@ Efor: S = birkaç saat, M = yarım-bir gün, L = birkaç gün. Her madde spec-fi
 | 5.4 | Jira Cloud: e-posta zorunlu (Basic), ADF/uygun description biçimi, en az bir sahte-fetch testi | M |
 | 5.5 | Eval: "kötü LLM" fixture'ları, gate'leri zip/Jira payload/özet çıktısına genişlet, promptfoo'yu üretim prompt'una bağla | M |
 | 5.6 | Prompt delimiter regex (`/<\s*\/?\s*UNTRUSTED_EVIDENCE[^>]*>/gi`, sıfır genişlikli karakter), BYO-Chat'e `redactText` ve ilk dengeli JSON'u çıkarma | S |
+
+### Dalga 2 sonrası bilinen sınırlar
+- 2.1: Logcat'te `W` (uyarı) satırları hâlâ elenir; tek bir iOS crash raporu tek hata üretir (birden çok crash içeren dosya test edilmedi).
+- 2.2: Windows `cmd` biçimli ("Copy as cURL (cmd)", `^` kaçışlı) komutlar desteklenmiyor; `-d @dosya` okunamaz, yalnızca uyarı verir.
+- 2.3: HAR varsayılan sınırları 100 hata / 50.000 karakter gövde; `FileReader.readAsText` büyük dosyada ana iş parçacığını hâlâ tıkayabilir (Worker'a alınmadı).
+- 2.4: `console.warn` ve iframe içi olaylar yakalanmıyor; `content.js`/`page-interceptor.js` için 30 KB build bekçisi eklendi.
+- 2.5: Eklenti ayarları panel açılana kadar eşzamanlanmaz (ilk kez team-config içe aktarmadan önce varsayılanlar geçerli).
+- 2.6: SPA gezintisi `history` sarmalayıcısı sayfa betiği tarafından geçersiz kılınabilir; `storage.session` okuma-yazma yarışı Dalga 3.4'te giderilecek (tabUrl güncellemesi yazıcı sayısını artırdı).
 
 ### Dalga 1 sonrası bilinen sınırlar
 - 1.2: DNS rebinding korunmuyor (allowlist'teki host güvenilir sayılır); gateway kimlik doğrulaması yok, yalnızca `127.0.0.1` dinleme.
