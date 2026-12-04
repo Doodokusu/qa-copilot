@@ -82,7 +82,7 @@ Bir ekran veya bileşen tamamlandı sayılmadan önce şu 4 denetimden geçirilm
 
 ## 5. Tipografi ve Font
 
-* **Fontlar:** gövde `Inter Variable`, yalnızca maskelenmiş değerler/kod/kimlik için `JetBrains Mono Variable`. İkisi de **self-host** (`fonts.css`, OFL-1.1) ve yalnızca `latin` + `latin-ext` alt kümelerini yükler (Türkçe: ş, ğ, İ, ı, ö, ü, ç). Uzak font/CDN isteği **yasaktır** (MV3). Yeni font adı yalnızca `tokens.css`'te geçer.
+* **Fontlar:** gövde `IBM Plex Sans Variable`, yalnızca maskelenmiş değerler/kod/kimlik için `JetBrains Mono Variable`. İkisi de **self-host** (`fonts.css`, OFL-1.1) ve yalnızca `latin` + `latin-ext` alt kümelerini yükler (Türkçe: ş, ğ, İ, ı, ö, ü, ç). Uzak font/CDN isteği **yasaktır** (MV3). Yeni font adı yalnızca `tokens.css`'te geçer.
 * **Ölçek (6 kademe):** `--fs-2xs` 11 (yalnızca rozet/sayaç rakamı) · `--fs-xs` 12 (meta, alt başlık) · `--fs-sm` 13 (gövde ve açıklama; Side Panel'de **minimum**) · `--fs-md` 14 (ana metin) · `--fs-lg` 15 (bölüm başlığı) · `--fs-xl` 18 (sayfa başlığı). Yarım piksel ara değer (12.5px vb.) eklenmez; en yakın kademeyi kullan.
 * Font gerçekten yükleniyor mu `apps/web/e2e/fonts.spec.ts` ile doğrulanır (`document.fonts.check` bilinmeyen aileler için de `true` döndüğünden `FontFace` durumuna bakılır).
 

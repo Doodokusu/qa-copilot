@@ -80,7 +80,7 @@ Tüm `packages/ui` bileşenleri ve [interaktif prototip](../prototype/index.html
 
 ### 3.2. Tipografi & Ölçü Token'ları (Açık Kaynak Fontlar — SIL OFL 1.1)
 
-* **UI Fontu (`--font-sans`):** `'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif`
+* **UI Fontu (`--font-sans`):** `'IBM Plex Sans Variable', 'IBM Plex Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif`
 * **Kod / Log / Jira Wiki Fontu (`--font-mono`):** `'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace`
 * **Sayısal Hizalama:** Zaman damgaları (`14:20:08`), HTTP durumları (`500`) ve yanıt süreleri (`412ms`) mutlaka `font-variant-numeric: tabular-nums` ile çizilir; böylece zaman çizelgesi sütunları jilet gibi hizalı kalır.
 * **Yazı Boyutu Ölçeği:**

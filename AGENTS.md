@@ -25,7 +25,7 @@ Bu repo **kâr amacı gütmeyen, %100 açık kaynak ve öğretici** bir QA Explo
 ## 4. UI / UX & "Zero-Confusion" Tasarım Kuralları
 UI değişikliği yapmadan önce `.agents/skills/qa-copilot-design/SKILL.md` dosyasını oku ve şu 5 kurala uy:
 1. **Tek Odak:** Her ekranda tek bir birincil görev ve tek baskın birincil buton bulunur.
-2. **Renk Disiplini:** Arayüzün %90'ı sakin monokrom nötr yüzeylerdir; sabit hex renk yazmak yasaktır (yalnızca `tokens.css` değişkenleri kullanılır).
+2. **Renk Disiplini:** Yüzeyler sakin ve nötrdür; **tek bir vurgu rengi** (`--accent`, petrol yeşili) yalnızca birincil eylem, aktif durum (canlı kayıt, geçerli adım) ve seçimde kullanılır. Hata kırmızısı ve güvenli yeşili yalnızca anlam taşıdığında görünür; süs amaçlı renk yoktur. Sabit hex renk yazmak yasaktır (yalnızca `tokens.css` değişkenleri kullanılır).
 3. **Banner Yığını Yasak:** Üst üste gelen bilgi/uyarı kutuları yerine 5–8 kelimelik yalın yönlendirme veya `?` ipucu kullanılır.
 4. **Doğru Kontrol Seçimi:** `Switch` yalnızca anında değişen ayarlar, `Checkbox` ise pakete öğe seçimi içindir.
 5. **Akış ↔ Ayar Ayrımı:** Günlük test akışı (`Yakala → Kontrol Et → Aktar`) ile teknik yapılandırma (`Ayarlar`) birbirinden %100 ayrı tutulur.

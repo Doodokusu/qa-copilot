@@ -38,7 +38,7 @@ test('Chrome MV3 eklentisi yüklenir, Service Worker canlı kayıt başlatır/du
       await document.fonts.ready;
       return [...document.fonts].filter((f) => f.status === 'loaded').map((f) => f.family.replace(/["']/g, ''));
     });
-    expect(loadedFonts).toContain('Inter Variable');
+    expect(loadedFonts).toContain('IBM Plex Sans Variable');
 
     // 3. İlk açılışta Canlı Kayıt düğmesi görünür ve 0 taşma / 0 WCAG AA ihlali
     const startBtn = panel.getByRole('button', { name: /Aktif Sekmede Kaydı Başlat/i });

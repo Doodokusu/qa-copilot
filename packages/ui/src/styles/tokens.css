@@ -6,48 +6,63 @@
 
 :root {
   color-scheme: light;
-  --bg-canvas: #f9fafb;
+  --bg-canvas: #f5f8fa;
   --bg-surface: #ffffff;
-  --bg-subtle: #f3f4f6;
-  --bg-hover: #eaecef;
+  --bg-subtle: #edf2f5;
+  --bg-hover: #e2eaef;
 
-  --border-subtle: #e5e7eb;
-  --border-strong: #d1d5db;
+  --border-subtle: #dde4ea;
+  --border-strong: #c3cfd9;
 
-  --text-primary: #111827;
-  --text-secondary: #4b5563;
-  --text-muted: #525c6b;
+  --text-primary: #17232f;
+  --text-secondary: #4a5a69;
+  --text-muted: #5c6b79;
+
+  /* Tek vurgu rengi (petrol yeşili): birincil eylem, aktif durum (canlı kayıt, geçerli adım), seçim */
+  --accent: #007c85;
+  --accent-hover: #006a72;
+  --accent-fg: #ffffff;
+  --accent-soft: #e1f3f4;
+  --accent-border: #a9d9dc;
+  --accent-strong: #00545b; /* accent-soft üzerinde metin: ≥ 7:1 */
+
+  /* Doku: ince nokta ızgarası, gizleme çizgi deseni, sıcak vurgu yıkaması */
+  --grid-dot: rgba(23, 35, 47, 0.075);
+  --redact-a: #17232f;
+  --redact-b: #2b3c4b;
+  --hero-wash: linear-gradient(180deg, var(--accent-soft), var(--bg-surface) 64%);
+
 
   /* Tek baskın birincil aksiyon (monokrom mürekkep) */
-  --action-primary-bg: #111827;
-  --action-primary-hover: #1f2937;
-  --action-primary-fg: #ffffff;
+  --action-primary-bg: var(--accent);
+  --action-primary-hover: var(--accent-hover);
+  --action-primary-fg: var(--accent-fg);
 
   /* Switch kapalı durumu (WCAG 1.4.11 ≥ 3:1 bileşen kontrastı) */
-  --switch-off-bg: #e5e7eb;
-  --switch-off-border: #6b7280;
-  --switch-off-thumb: #374151;
+  --switch-off-bg: #e2eaef;
+  --switch-off-border: #6b7d8c;
+  --switch-off-thumb: #3b4a58;
 
   /* Canvas seçim katmanı (BlurModal sabit renk yasağı uyumu) */
-  --canvas-overlay: rgba(17, 24, 39, 0.25);
-  --canvas-stroke: #111827;
+  --canvas-overlay: rgba(23, 35, 47, 0.25);
+  --canvas-stroke: #17232f;
 
   /* Anlamlı renkler: yalnızca gerçek hata ve gizlilik onayında kullanılır */
-  --status-safe: #047857;
-  --status-safe-soft: #ecfdf5;
-  --status-safe-border: #a7f3d0;
+  --status-safe: var(--accent-strong);
+  --status-safe-soft: var(--accent-soft);
+  --status-safe-border: var(--accent-border);
 
-  --status-danger: #b91c1c;
-  --status-danger-soft: #fef2f2;
-  --status-danger-border: #fecaca;
+  --status-danger: #b4232a;
+  --status-danger-soft: #fdf1f1;
+  --status-danger-border: #f3c4c6;
 
   --status-warn: #92400e;
   --status-warn-soft: #fffbeb;
   --status-warn-border: #fde68a;
 
-  --focus-ring: #111827;
+  --focus-ring: #17232f;
   --focus-ring-gap: #ffffff;
-  --backdrop: rgba(17, 24, 39, 0.55);
+  --backdrop: rgba(23, 35, 47, 0.55);
 
   /* Boşluk ölçeği (4px tabanlı) */
   --space-1: 4px;
@@ -89,44 +104,53 @@
   --radius-lg: 12px;
   --radius-pill: 999px;
 
-  --shadow-sm: 0 1px 2px rgba(17, 24, 39, 0.05);
-  --shadow-modal: 0 24px 64px -12px rgba(17, 24, 39, 0.28);
+  --shadow-sm: 0 1px 0 rgba(23, 35, 47, 0.04), 0 8px 18px -14px rgba(23, 35, 47, 0.32);
+  --shadow-modal: 0 24px 64px -12px rgba(23, 35, 47, 0.3);
 
-  --font-sans: 'Inter Variable', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-sans: 'IBM Plex Sans Variable', 'IBM Plex Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   --font-mono: 'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 
 html[data-theme='dark'],
 [data-theme='dark'] {
   color-scheme: dark;
-  --bg-canvas: #0c0e12;
-  --bg-surface: #14171f;
-  --bg-subtle: #1c202b;
-  --bg-hover: #252a38;
+  --bg-canvas: #0a1218;
+  --bg-surface: #111b24;
+  --bg-subtle: #182530;
+  --bg-hover: #213140;
 
-  --border-subtle: #252a36;
-  --border-strong: #374151;
+  --border-subtle: #1f2e3b;
+  --border-strong: #34495a;
 
-  --text-primary: #f3f4f6;
-  --text-secondary: #9ca3af;
-  --text-muted: #8b95a5; /* --text-secondary'den bir kademe sönük; ≥ 4.5:1 (yüzey/subtle üzerinde) */
+  --text-primary: #eaf1f5;
+  --text-secondary: #9db0be;
+  --text-muted: #8a9dab;
 
-  --action-primary-bg: #f3f4f6;
-  --action-primary-hover: #e5e7eb;
-  --action-primary-fg: #111827;
+  --accent: #4fd1da;
+  --accent-hover: #6fdce3;
+  --accent-fg: #04282b;
+  --accent-soft: rgba(79, 209, 218, 0.13);
+  --accent-border: rgba(79, 209, 218, 0.36);
+  --accent-strong: #8fe6eb;
+  --grid-dot: rgba(234, 241, 245, 0.06);
+ /* --text-secondary'den bir kademe sönük; ≥ 4.5:1 (yüzey/subtle üzerinde) */
+
+  --action-primary-bg: var(--accent);
+  --action-primary-hover: var(--accent-hover);
+  --action-primary-fg: var(--accent-fg);
 
   /* Switch kapalı durumu (koyu yüzeyde ≥ 3:1 bileşen kontrastı) */
-  --switch-off-bg: #1f2430;
-  --switch-off-border: #8b95a5;
-  --switch-off-thumb: #d1d5db;
+  --switch-off-bg: #182530;
+  --switch-off-border: #8a9dab;
+  --switch-off-thumb: #c3cfd9;
 
   /* Canvas seçim katmanı */
-  --canvas-overlay: rgba(243, 244, 246, 0.22);
-  --canvas-stroke: #f3f4f6;
+  --canvas-overlay: rgba(234, 241, 245, 0.22);
+  --canvas-stroke: #eaf1f5;
 
-  --status-safe: #34d399;
-  --status-safe-soft: rgba(16, 185, 129, 0.12);
-  --status-safe-border: rgba(52, 211, 153, 0.32);
+  --status-safe: var(--accent-strong);
+  --status-safe-soft: var(--accent-soft);
+  --status-safe-border: var(--accent-border);
 
   --status-danger: #f87171;
   --status-danger-soft: rgba(239, 68, 68, 0.12);
@@ -136,8 +160,8 @@ html[data-theme='dark'],
   --status-warn-soft: rgba(245, 158, 11, 0.12);
   --status-warn-border: rgba(251, 191, 36, 0.32);
 
-  --focus-ring: #f3f4f6;
-  --focus-ring-gap: #0c0e12;
+  --focus-ring: #eaf1f5;
+  --focus-ring-gap: #0a1218;
   --backdrop: rgba(0, 0, 0, 0.72);
 
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);

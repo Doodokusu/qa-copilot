@@ -76,7 +76,7 @@ Seçim kriterleri: **%100 izin verici açık kaynak (permissive OSS)**, **tip g�
 | **Dil & Doğrulama** | **TypeScript 5.x (strict)** + **Zod** | Apache-2.0 / MIT | Hem LLM structured output doğrulaması hem `team-config.json` / mesajlaşma şemaları için tek gerçeklik kaynağı. |
 | **Monorepo & Build** | **pnpm workspaces** | MIT | Hızlı bağımlılık kurulumu, ortak paketlerin (`@qa-copilot/*`) sıfır sürtünmeyle tüketimi ve dahili `pnpm licenses list` denetimi. |
 | **Ortak UI & Tasarım Sistemi** | **React 19 + Vite + Tailwind CSS + shadcn/ui (Radix UI) + Lucide + cmdk + sonner** | MIT / ISC | Kodu doğrudan repoda yaşar (vendor lock-in yok); 400px Side Panel ve 1280px Web düzenine tam uyum; yüksek erişilebilirlik. |
-| **Tipografi (Açık Fontlar)** | **Inter** + **JetBrains Mono** | SIL OFL 1.1 | Telifsiz, ücretsiz açık fontlar; UI metinleri ve JSON/log/Jira Wiki blokları için net hiyerarşi. |
+| **Tipografi (Açık Fontlar)** | **IBM Plex Sans** + **JetBrains Mono** | SIL OFL 1.1 | Telifsiz, ücretsiz açık fontlar; UI metinleri ve JSON/log/Jira Wiki blokları için net hiyerarşi. |
 | **Durum & Yerel Depolama** | **Zustand** + **idb** *(veya saf Dexie.js)* | MIT / ISC *(Apache-2.0)* | `chrome.storage.local` kota sınırına takılmadan son 20 oturumu, ekran görüntülerini ve taslakları tamamen yerelde saklama. |
 | **Chrome / Edge Eklentisi** | **Manifest V3 — WXT (`wxt-dev/wxt`)** | MIT | Side Panel API, Content Script HMR ve tek komutla `unpacked` dağıtım çıktısı. |
 | **Görsel Blur & İşaretleme** | **HTML5 `<canvas>` (sıfır harici bağımlılık)** | Web Standard | Kırmızı çerçeve, ok ve **geri alınamaz pikselizasyon/blur** maskelemesi; EXIF/metadata temizleme. |
