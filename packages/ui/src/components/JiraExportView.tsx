@@ -33,6 +33,7 @@ import {
 import type { HostBridge, UiPreferences } from '../host-bridge.js';
 import { DEFAULT_JIRA_PROJECT_PROFILES } from '../default-jira-profiles.js';
 import { DynamicFieldInput } from './DynamicFieldInput.js';
+import { StateView } from './StateView.js';
 
 export interface JiraExportViewProps {
   bridge: HostBridge;
@@ -631,8 +632,19 @@ export function JiraExportView({
               </span>
             </div>
 
-            {resolved.visibleRequiredFields.length === 0 ? (
-              <div className="qc-row-meta">Bu proje ve bulgu türü için ek zorunlu alan yok.</div>
+            {loadingMeta && !createMeta ? (
+              <StateView
+                variant="loading"
+                title="Canlı Jira alanları yükleniyor"
+                description="Proje şeması okunuyor..."
+                lines={3}
+              />
+            ) : resolved.visibleRequiredFields.length === 0 ? (
+              <StateView
+                variant="empty"
+                title="Ek zorunlu alan yok"
+                description="Bu proje ve bulgu türü için doğrudan devam edebilirsin."
+              />
             ) : (
               resolved.visibleRequiredFields.map((field) => (
                 <DynamicFieldInput

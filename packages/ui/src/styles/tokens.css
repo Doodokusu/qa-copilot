@@ -46,7 +46,31 @@
   --status-warn-border: #fde68a;
 
   --focus-ring: #111827;
+  --focus-ring-gap: #ffffff;
   --backdrop: rgba(17, 24, 39, 0.55);
+
+  /* Boşluk ölçeği (4px tabanlı) */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+
+  /* Hareket token'ları (SKILL.md §7: yalnızca ≤ 200ms CSS transition) */
+  --dur-fast: 120ms;
+  --dur-base: 160ms;
+  --dur-ease: cubic-bezier(0.2, 0, 0, 1);
+
+  /* Katman (z-index) ölçeği */
+  --z-bar: 20;
+  --z-tooltip: 40;
+  --z-modal: 60;
+  --z-toast: 80;
+
+  /* İçerik hiza rayı: üst bar, stepper, ana gövde ve alt bar aynı dikey eksende hizalanır */
+  --container-max: 1004px;
 
   /* Tipografi ölçeği: 6 kademe. Yeni boyut gerekiyorsa mevcut kademeyi kullan; ara değer (12.5px gibi) ekleme.
      Side Panel'de gövde/açıklama en az --fs-sm (13px). --fs-2xs yalnızca rozet/sayaç rakamları içindir. */
@@ -113,6 +137,7 @@ html[data-theme='dark'],
   --status-warn-border: rgba(251, 191, 36, 0.32);
 
   --focus-ring: #f3f4f6;
+  --focus-ring-gap: #0c0e12;
   --backdrop: rgba(0, 0, 0, 0.72);
 
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);

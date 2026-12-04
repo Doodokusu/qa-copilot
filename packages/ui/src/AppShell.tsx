@@ -41,8 +41,10 @@ import { captureLimitMessage, screenshotIssueMessage } from './capture-hints.js'
 import { ingestEvidenceText, newEvidenceId } from './ingest.js';
 import { createSampleEvidenceBundle, generateSampleScreenshotDataUrl } from './sample-data.js';
 import { BlurModal } from './components/BlurModal.js';
+import { HelpTip } from './components/HelpTip.js';
 import { JiraExportView } from './components/JiraExportView.js';
 import { SettingsView } from './components/SettingsView.js';
+import { StateView } from './components/StateView.js';
 
 export interface AppShellProps {
   bridge: HostBridge;
@@ -56,6 +58,22 @@ function isMacPlatform(): boolean {
   if (typeof navigator === 'undefined') return false;
   return /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent);
 }
+
+/**
+ * Checkbox satırının herhangi bir boş yerine veya açıklamasına tıklanınca seçimi tersler;
+ * içindeki buton/bağlantı/girdi/etiket tıklamalarına müdahale etmez (çift tetiklenme yok).
+ */
+function handleSelectableRowClick(e: React.MouseEvent<HTMLDivElement>, toggle: () => void): void {
+  const target = e.target as HTMLElement | null;
+  if (target?.closest('button, a, input, label, textarea, select, [role="button"]')) return;
+  toggle();
+}
+
+const CHANNEL_LABEL_TR: Record<'web' | 'mobile' | 'api', string> = {
+  web: 'Web',
+  mobile: 'Mobil',
+  api: 'API',
+};
 
 function createEmptyBundle(channel: 'web' | 'mobile' | 'api' = 'api'): EvidenceBundle {
   return {
@@ -613,55 +631,68 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
         }}
       />
 
-      {/* 1. YALIN ÜST ÇUBUK (Teknik yapılandırma rozetleri yok; canlı kayıt aktifse göstergesi + durdurma) */}
+      {/* 1. YALIN ÜST ÇUBUK — Teknik Çalışma Tezgâhı marka mührü + aynı hiza rayı */}
       <header className="qc-header">
-        <div className="qc-brand">
-          <span className="qc-brand-mark" aria-hidden="true">
-            <ShieldCheck size={14} />
-          </span>
-          <span>QA Co-Pilot</span>
-        </div>
+        <div className="qc-header-inner">
+          <div className="qc-brand">
+            <span className="qc-brand-mark" aria-hidden="true">
+              <svg width="14" height="14" viewBox="0 0 16 16" fill="none">
+                <path
+                  d="M2.5 5.5V3.5C2.5 2.95 2.95 2.5 3.5 2.5H5.5M10.5 2.5H12.5C13.05 2.5 13.5 2.95 13.5 3.5V5.5M13.5 10.5V12.5C13.5 13.05 13.05 13.5 12.5 13.5H10.5M5.5 13.5H3.5C2.95 13.5 2.5 13.05 2.5 12.5V10.5"
+                  stroke="currentColor"
+                  strokeWidth="1.6"
+                  strokeLinecap="round"
+                />
+                <circle cx="8" cy="8" r="2.1" fill="currentColor" />
+              </svg>
+            </span>
+            <span>QA Co-Pilot</span>
+            <span className="qc-brand-stamp" aria-hidden="true">
+              tezgâh
+            </span>
+          </div>
 
-        <div className="qc-header-actions">
-          {bridge.mode === 'extension' && liveSession.recording && (
-            <span className="qc-rec-bar">
-              <span className="qc-dot-danger" style={{ marginTop: 0 }} aria-hidden="true" />
-              <span>Kayıt açık</span>
+          <div className="qc-header-actions">
+            {bridge.mode === 'extension' && liveSession.recording && (
+              <span className="qc-rec-bar">
+                <span className="qc-dot-danger" style={{ marginTop: 0 }} aria-hidden="true" />
+                <span>Kayıt açık</span>
+                <button
+                  type="button"
+                  className="qc-link-btn"
+                  style={{ color: 'inherit', fontSize: 'var(--fs-xs)' }}
+                  aria-label="Canlı kaydı durdur"
+                  onClick={handleStopLiveSession}
+                >
+                  Durdur
+                </button>
+              </span>
+            )}
+            {bundle && !showSettings && (
               <button
                 type="button"
-                className="qc-link-btn"
-                style={{ color: 'inherit', fontSize: 'var(--fs-xs)' }}
-                aria-label="Canlı kaydı durdur"
-                onClick={handleStopLiveSession}
+                className="qc-btn qc-btn-sm qc-btn-ghost"
+                onClick={() => {
+                  setBundle(null);
+                  void bridge.clearPendingBundle?.(); // saklanan bulgu da atılır; yenilemede geri gelmesin
+                  resetDraftOverrides();
+                  setStep(1);
+                }}
               >
-                Durdur
+                Yeni Kayıt
               </button>
-            </span>
-          )}
-          {bundle && !showSettings && (
+            )}
             <button
               type="button"
               className="qc-btn qc-btn-sm qc-btn-ghost"
-              onClick={() => {
-                setBundle(null);
-                void bridge.clearPendingBundle?.(); // saklanan bulgu da atılır; yenilemede geri gelmesin
-                resetDraftOverrides();
-                setStep(1);
-              }}
+              aria-label="Ayarlar"
+              aria-pressed={showSettings}
+              onClick={() => setShowSettings((prev) => !prev)}
             >
-              Yeni Kayıt
+              <Settings size={15} />
+              <span>Ayarlar</span>
             </button>
-          )}
-          <button
-            type="button"
-            className="qc-btn qc-btn-sm qc-btn-ghost"
-            aria-label="Ayarlar"
-            aria-pressed={showSettings}
-            onClick={() => setShowSettings((prev) => !prev)}
-          >
-            <Settings size={15} />
-            <span>Ayarlar</span>
-          </button>
+          </div>
         </div>
       </header>
 
@@ -753,123 +784,176 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
             onNotify={notify}
           />
         ) : !bundle ? (
-          /* İLK AÇILIŞ — TEK ODAK, SIFIR KAFA KARIŞIKLIĞI */
+          /* İLK AÇILIŞ — TEKNİK ÇALIŞMA TEZGÂHI (420px tek kolon / 1280px iki kolon) */
           <section className="qc-onboarding" aria-labelledby="start-heading">
-            <div>
-              <h1 id="start-heading" className="qc-page-title">
-                {bridge.mode === 'extension' && liveSession.recording
-                  ? 'Canlı test kaydı sürüyor'
-                  : 'Yeni bulgu kaydı oluştur'}
-              </h1>
-              <p className="qc-page-sub">
-                {bridge.mode === 'extension' && liveSession.recording
-                  ? 'Hata gördüğünde tek tıkla ekran görüntüsü ve logları yakala.'
-                  : bridge.mode === 'extension'
-                    ? 'Aktif sekmede sessiz kayıt başlat veya dosya bırak.'
-                    : 'Ekran görüntüsü veya log bırak, gerisini biz hazırlayalım.'}
-              </p>
-            </div>
+            <div className="qc-onboarding-main">
+              <div>
+                <h1 id="start-heading" className="qc-page-title">
+                  {bridge.mode === 'extension' && liveSession.recording
+                    ? 'Canlı test kaydı sürüyor'
+                    : 'Yeni bulgu kaydı oluştur'}
+                </h1>
+                <p className="qc-page-sub">
+                  {bridge.mode === 'extension' && liveSession.recording
+                    ? 'Hata gördüğünde tek tıkla ekran görüntüsü ve logları yakala.'
+                    : bridge.mode === 'extension'
+                      ? 'Aktif sekmede sessiz kayıt başlat veya dosya bırak.'
+                      : 'Ekran görüntüsü veya log bırak, gerisini biz hazırlayalım.'}
+                </p>
+              </div>
 
-            {bridge.mode === 'extension' && (
-              <div className="qc-card qc-card-pad qc-stack" style={{ gap: 12 }}>
-                {liveSession.recording ? (
-                  <>
-                    {(liveSession.captureLimited || liveSession.screenshotIssue) && (
-                      <div className="qc-inline-alert" role="status">
-                        <span>
-                          {captureLimitMessage(liveSession.captureLimited) ||
-                            screenshotIssueMessage(liveSession.screenshotIssue)}
+              {bridge.mode === 'extension' && (
+                <div className="qc-card qc-card-pad qc-stack" style={{ gap: 12 }}>
+                  {liveSession.recording ? (
+                    <>
+                      {(liveSession.captureLimited || liveSession.screenshotIssue) && (
+                        <div className="qc-inline-alert" role="status">
+                          <span>
+                            {captureLimitMessage(liveSession.captureLimited) ||
+                              screenshotIssueMessage(liveSession.screenshotIssue)}
+                          </span>
+                        </div>
+                      )}
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontWeight: 600, fontSize: 'var(--fs-sm)' }}>
+                          <span className="qc-dot-danger" style={{ marginTop: 0 }} aria-hidden="true" />
+                          <span>{liveSession.tabTitle || 'Aktif Sekme'}</span>
+                        </span>
+                        <span className="qc-pill qc-tabular">
+                          {liveSession.stepsCount} adım · {liveSession.errorsCount} hata
                         </span>
                       </div>
-                    )}
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontWeight: 600, fontSize: 'var(--fs-sm)' }}>
-                        <span className="qc-dot-danger" style={{ marginTop: 0 }} aria-hidden="true" />
-                        <span>{liveSession.tabTitle || 'Aktif Sekme'}</span>
-                      </span>
-                      <span className="qc-pill qc-tabular">
-                        {liveSession.stepsCount} adım · {liveSession.errorsCount} hata
-                      </span>
-                    </div>
-                    {liveSession.tabUrl && (
-                      <div className="qc-row-meta qc-mono">{liveSession.tabUrl}</div>
-                    )}
-                    <div style={{ display: 'flex', gap: 8 }}>
-                      <button
-                        type="button"
-                        className="qc-btn qc-btn-primary"
-                        style={{ flex: 1 }}
-                        disabled={capturingLive}
-                        onClick={handleCaptureLiveBug}
-                      >
-                        <Camera size={15} /> {capturingLive ? 'Yakalanıyor...' : 'Bulgu Yakala (Alt+Shift+B)'}
-                      </button>
-                      <button
-                        type="button"
-                        className="qc-btn qc-btn-ghost"
-                        onClick={handleStopLiveSession}
-                        aria-label="Kaydı Durdur"
-                      >
-                        <Square size={14} /> Durdur
-                      </button>
-                    </div>
-                  </>
-                ) : (
-                  <button
-                    type="button"
-                    className="qc-btn qc-btn-primary"
-                    style={{ width: '100%' }}
-                    onClick={handleStartLiveSession}
-                  >
-                    <Circle size={13} /> Aktif Sekmede Kaydı Başlat
-                  </button>
-                )}
-              </div>
-            )}
+                      {liveSession.tabUrl && (
+                        <div className="qc-row-meta qc-mono">{liveSession.tabUrl}</div>
+                      )}
+                      <div style={{ display: 'flex', gap: 8 }}>
+                        <button
+                          type="button"
+                          className="qc-btn qc-btn-primary"
+                          style={{ flex: 1 }}
+                          disabled={capturingLive}
+                          onClick={handleCaptureLiveBug}
+                        >
+                          <Camera size={15} /> {capturingLive ? 'Yakalanıyor...' : 'Bulgu Yakala (Alt+Shift+B)'}
+                        </button>
+                        <button
+                          type="button"
+                          className="qc-btn qc-btn-ghost"
+                          onClick={handleStopLiveSession}
+                          aria-label="Kaydı Durdur"
+                        >
+                          <Square size={14} /> Durdur
+                        </button>
+                      </div>
+                    </>
+                  ) : (
+                    <button
+                      type="button"
+                      className="qc-btn qc-btn-primary"
+                      style={{ width: '100%' }}
+                      onClick={handleStartLiveSession}
+                    >
+                      <Circle size={13} /> Aktif Sekmede Kaydı Başlat
+                    </button>
+                  )}
+                </div>
+              )}
 
-            <div
-              className={`qc-dropzone ${isDragOver ? 'is-dragover' : ''}`}
-              role="button"
-              tabIndex={0}
-              onClick={() => fileInputRef.current?.click()}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === ' ') {
+              <div
+                className={`qc-dropzone ${isDragOver ? 'is-dragover' : ''}`}
+                role="button"
+                tabIndex={0}
+                onClick={() => fileInputRef.current?.click()}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    fileInputRef.current?.click();
+                  }
+                }}
+                onDragOver={(e) => {
                   e.preventDefault();
-                  fileInputRef.current?.click();
-                }
-              }}
-              onDragOver={(e) => {
-                e.preventDefault();
-                setIsDragOver(true);
-              }}
-              onDragLeave={() => setIsDragOver(false)}
-              onDrop={(e) => {
-                e.preventDefault();
-                setIsDragOver(false);
-                handleIngestFiles(e.dataTransfer.files);
-              }}
-            >
-              <span className="qc-dropzone-icon" aria-hidden="true">
-                <Upload size={18} />
-              </span>
-              <span className="qc-dropzone-title">
-                Dosya seç, buraya bırak veya {pasteShortcut} ile yapıştır
-              </span>
-              <span className="qc-dropzone-hint">Ekran görüntüsü (PNG/JPG), ağ kaydı (HAR), cURL veya mobil log</span>
+                  setIsDragOver(true);
+                }}
+                onDragLeave={() => setIsDragOver(false)}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  setIsDragOver(false);
+                  handleIngestFiles(e.dataTransfer.files);
+                }}
+              >
+                <span className="qc-dropzone-kicker" aria-hidden="true">
+                  KANIT TEZGÂHI · YEREL
+                </span>
+                <span className="qc-dropzone-icon" aria-hidden="true">
+                  <Upload size={18} />
+                </span>
+                <span className="qc-dropzone-title">
+                  Dosya seç, buraya bırak veya {pasteShortcut} ile yapıştır
+                </span>
+                <span className="qc-dropzone-hint">Ekran görüntüsü (PNG/JPG), ağ kaydı (HAR), cURL veya mobil log</span>
+              </div>
+
+              <div style={{ display: 'flex', justifyContent: 'center' }}>
+                <button type="button" className="qc-btn" onClick={startWithSample}>
+                  Örnek vakayla dene
+                </button>
+              </div>
+
+              <div className="qc-steps-hint">1. Yakala · 2. Gizliliği kontrol et · 3. Paylaş</div>
+
+              <div className="qc-trust-line">
+                <Lock size={13} aria-hidden="true" />
+                <span>Hassas veriler bilgisayarından çıkmadan otomatik maskelenir.</span>
+              </div>
             </div>
 
-            <div style={{ display: 'flex', justifyContent: 'center' }}>
-              <button type="button" className="qc-btn" onClick={startWithSample}>
-                Örnek vakayla dene
-              </button>
-            </div>
-
-            <div className="qc-steps-hint">1. Yakala · 2. Gizliliği kontrol et · 3. Paylaş</div>
-
-            <div className="qc-trust-line">
-              <Lock size={13} aria-hidden="true" />
-              <span>Hassas veriler bilgisayarından çıkmadan otomatik maskelenir.</span>
-            </div>
+            <aside className="qc-onboarding-aside" aria-label="Çalışma tezgâhı özeti">
+              <div className="qc-card qc-card-pad qc-stack" style={{ gap: 14 }}>
+                <h2 className="qc-section-kicker" style={{ margin: 0 }}>
+                  Nasıl işler?
+                </h2>
+                <ol className="qc-workbench-list">
+                  <li className="qc-workbench-step">
+                    <span className="qc-workbench-idx" aria-hidden="true">
+                      01
+                    </span>
+                    <div>
+                      <div className="qc-row-title">Kanıtı topla</div>
+                      <div className="qc-row-meta">Ekran görüntüsü, ağ kaydı, cURL veya cihaz logu ekle.</div>
+                    </div>
+                  </li>
+                  <li className="qc-workbench-step">
+                    <span className="qc-workbench-idx" aria-hidden="true">
+                      02
+                    </span>
+                    <div>
+                      <div className="qc-row-title">Gizliliği doğrula</div>
+                      <div className="qc-row-meta">Hassas alanları görsel blur ve yerel kurallarla temizle.</div>
+                    </div>
+                  </li>
+                  <li className="qc-workbench-step">
+                    <span className="qc-workbench-idx" aria-hidden="true">
+                      03
+                    </span>
+                    <div>
+                      <div className="qc-row-title">Raporu paylaş</div>
+                      <div className="qc-row-meta">Markdown, düz metin, JSON veya maskelenmiş .zip indir.</div>
+                    </div>
+                  </li>
+                </ol>
+                <div className="qc-aside-sub">
+                  <span className="qc-section-kicker" style={{ margin: 0 }}>
+                    Kabul edilen biçimler
+                  </span>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 4 }}>
+                    <span className="qc-pill qc-mono">PNG/JPG</span>
+                    <span className="qc-pill qc-mono">HAR</span>
+                    <span className="qc-pill qc-mono">cURL</span>
+                    <span className="qc-pill qc-mono">Logcat / iOS</span>
+                  </div>
+                </div>
+              </div>
+            </aside>
           </section>
         ) : (
           /* AKTİF 3 ADIMLI AKIŞ */
@@ -885,7 +969,14 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
 
                   <div className="qc-card">
                     {/* Ekran görüntüsü */}
-                    <div className={`qc-list-row ${!selected.screenshot ? 'is-unchecked' : ''}`}>
+                    <div
+                      className={`qc-list-row is-selectable ${!selected.screenshot ? 'is-unchecked' : ''}`}
+                      onClick={(e) =>
+                        handleSelectableRowClick(e, () =>
+                          setSelected((s) => ({ ...s, screenshot: !s.screenshot })),
+                        )
+                      }
+                    >
                       <input
                         id="chk-screenshot"
                         type="checkbox"
@@ -927,7 +1018,14 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
                     </div>
 
                     {/* Hata kayıtları */}
-                    <div className={`qc-list-row ${!selected.errors ? 'is-unchecked' : ''}`}>
+                    <div
+                      className={`qc-list-row is-selectable ${!selected.errors ? 'is-unchecked' : ''}`}
+                      onClick={(e) =>
+                        handleSelectableRowClick(e, () =>
+                          setSelected((s) => ({ ...s, errors: !s.errors })),
+                        )
+                      }
+                    >
                       <input
                         id="chk-errors"
                         type="checkbox"
@@ -983,7 +1081,14 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
                     </div>
 
                     {/* Kullanıcı adımları */}
-                    <div className={`qc-list-row ${!selected.steps ? 'is-unchecked' : ''}`}>
+                    <div
+                      className={`qc-list-row is-selectable ${!selected.steps ? 'is-unchecked' : ''}`}
+                      onClick={(e) =>
+                        handleSelectableRowClick(e, () =>
+                          setSelected((s) => ({ ...s, steps: !s.steps })),
+                        )
+                      }
+                    >
                       <input
                         id="chk-steps"
                         type="checkbox"
@@ -1031,7 +1136,14 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
                     </div>
 
                     {/* Ortam & Ek Dosyalar */}
-                    <div className={`qc-list-row ${!selected.files ? 'is-unchecked' : ''}`}>
+                    <div
+                      className={`qc-list-row is-selectable ${!selected.files ? 'is-unchecked' : ''}`}
+                      onClick={(e) =>
+                        handleSelectableRowClick(e, () =>
+                          setSelected((s) => ({ ...s, files: !s.files })),
+                        )
+                      }
+                    >
                       <input
                         id="chk-files"
                         type="checkbox"
@@ -1141,7 +1253,14 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
               {step === 2 && redactionResult && (
                 <>
                   <div>
-                    <h1 className="qc-page-title">Temizlenen hassas verileri kontrol et</h1>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                      <h1 className="qc-page-title">Temizlenen hassas verileri kontrol et</h1>
+                      <HelpTip
+                        label="Yerel gizlilik kontrolü hakkında"
+                        text="Tüm maskeleme tarayıcında tamamlanır; paylaşılan raporda yalnızca güvenli etiketler yer alır."
+                        align="end"
+                      />
+                    </div>
                     <p className="qc-page-sub">Hiçbir veri dışarı gönderilmedi; maskeleme tarayıcında tamamlandı.</p>
                   </div>
 
@@ -1156,9 +1275,11 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
 
                   <div className="qc-card">
                     {redactionResult.report.findings.length === 0 ? (
-                      <div className="qc-list-row">
-                        <span className="qc-row-meta">Seçili kanıtlarda maskelenecek metin bulunmadı.</span>
-                      </div>
+                      <StateView
+                        variant="empty"
+                        title="Maskelenecek hassas metin bulunmadı"
+                        description="Seçili kanıtlarda hassas veri tespit edilmedi; bir sonraki adıma geçebilirsin."
+                      />
                     ) : (
                       redactionResult.report.findings.map((f) => (
                         <div className="qc-list-row" key={f.id}>
@@ -1383,14 +1504,24 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
               )}
             </div>
 
-            {/* GENİŞ EKRAN SAĞ ÖZET PANELİ (Sakin, sessiz canlı özet) */}
+            {/* GENİŞ EKRAN SAĞ ÖZET PANELİ (Sakin, zengin canlı paket özeti) */}
             <aside className="qc-aside" aria-label="Paket Özeti">
               <div className="qc-card qc-card-pad">
                 <h2 className="qc-section-kicker">Paket Özeti</h2>
                 <div className="qc-kv-row">
+                  <span style={{ color: 'var(--text-secondary)' }}>Kanal</span>
+                  <span style={{ fontWeight: 600 }}>{CHANNEL_LABEL_TR[bundle.channel]}</span>
+                </div>
+                <div className="qc-kv-row">
                   <span style={{ color: 'var(--text-secondary)' }}>Seçili kanıt</span>
                   <span className="qc-tabular" style={{ fontWeight: 600 }}>
-                    {selectedCount} kategori
+                    {selectedCount}/4 kategori
+                  </span>
+                </div>
+                <div className="qc-kv-row">
+                  <span style={{ color: 'var(--text-secondary)' }}>Yakalanan kayıt</span>
+                  <span className="qc-tabular" style={{ fontWeight: 600 }}>
+                    {activeErrorCount} hata · {bundle.steps.length} adım
                   </span>
                 </div>
                 <div className="qc-kv-row">
@@ -1409,6 +1540,15 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
                   <span style={{ color: 'var(--text-secondary)' }}>Bulgu türü</span>
                   <span style={{ fontWeight: 600 }}>
                     {draft ? FINDING_CATEGORY_LABELS[draft.findingCategory] : 'Genel'}
+                  </span>
+                </div>
+                <div className="qc-aside-sub">
+                  <span className="qc-row-meta" style={{ marginTop: 0 }}>
+                    {step === 1
+                      ? 'Sıradaki: Gizlilik kontrolü'
+                      : step === 2
+                        ? 'Sıradaki: Bulgu kaydını oluştur'
+                        : 'Kopyalamaya veya .zip indirmeye hazır'}
                   </span>
                 </div>
               </div>

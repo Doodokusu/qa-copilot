@@ -68,15 +68,51 @@ describe('renk disiplini (AGENTS.md §4.2): sabit hex/rgb yalnızca tokens.css i
 });
 
 describe('klavye odağı', () => {
-  it('global :focus-visible kuralı tüm etkileşimli öğeleri kapsar (a, button, input, select, textarea, [tabindex])', () => {
-    const block = /([^{}]*:focus-visible[^{}]*)\{[^}]*--focus-ring[^}]*\}/.exec(uiCss);
+  it('global :focus-visible kuralı tüm etkileşimli öğeleri kapsar (a, button, input, select, textarea, [tabindex]) ve çift halka kullanır', () => {
+    const block = /([^{}]*:focus-visible[^{}]*)\{([^}]*--focus-ring[^}]*)\}/.exec(uiCss);
     expect(block, ':focus-visible kuralı --focus-ring kullanmalı').not.toBeNull();
     for (const sel of ['a', 'button', 'input', 'select', 'textarea', '[tabindex]']) {
       expect(block![1], `${sel}:focus-visible eksik`).toContain(`${sel}:focus-visible`);
     }
+    expect(block![2], 'çift halkalı odak için --focus-ring-gap kullanılmalı').toContain('--focus-ring-gap');
+    expect(tokensCss.match(/--focus-ring-gap:/g)?.length).toBeGreaterThanOrEqual(2); // Light + Dark
   });
 
   it('outline: none kullanılmaz (odak göstergesi kaybolmasın)', () => {
     expect(lines(uiCss).filter(({ text }) => /outline:\s*none/.test(text))).toEqual([]);
+  });
+});
+
+describe('boşluk, hareket ve katman (z-index) tokenları', () => {
+  it('boşluk ölçeği (--space-*) artan sırada tanımlıdır', () => {
+    const spaces = ['1', '2', '3', '4', '5', '6', '8'].map((k) => {
+      const m = new RegExp(`--space-${k}:\\s*([0-9.]+)px`).exec(tokensCss);
+      expect(m, `--space-${k} tanımlı olmalı`).not.toBeNull();
+      return Number(m![1]);
+    });
+    expect([...spaces].sort((a, b) => a - b)).toEqual(spaces);
+    expect(new Set(spaces).size).toBe(spaces.length);
+  });
+
+  it('hareket süreleri (--dur-fast, --dur-base) tanımlı ve ≤ 200ms (SKILL.md §7)', () => {
+    for (const key of ['fast', 'base']) {
+      const m = new RegExp(`--dur-${key}:\\s*([0-9]+)ms`).exec(tokensCss);
+      expect(m, `--dur-${key} tanımlı olmalı`).not.toBeNull();
+      expect(Number(m![1])).toBeLessThanOrEqual(200);
+    }
+    expect(tokensCss).toContain('--dur-ease:');
+  });
+
+  it('katman (z-index) tokenları artan sırada tanımlı ve ui.css ham sayısal z-index içermez', () => {
+    const layers = ['bar', 'tooltip', 'modal', 'toast'].map((k) => {
+      const m = new RegExp(`--z-${k}:\\s*([0-9]+)`).exec(tokensCss);
+      expect(m, `--z-${k} tanımlı olmalı`).not.toBeNull();
+      return Number(m![1]);
+    });
+    expect([...layers].sort((a, b) => a - b)).toEqual(layers);
+    expect(new Set(layers).size).toBe(layers.length);
+
+    const rawZ = lines(uiCss).filter(({ text }) => /z-index:\s*\d+/.test(text));
+    expect(rawZ, `ham sayısal z-index: ${JSON.stringify(rawZ)}`).toEqual([]);
   });
 });

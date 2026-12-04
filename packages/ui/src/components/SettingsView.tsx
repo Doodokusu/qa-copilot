@@ -3,6 +3,7 @@ import { ArrowLeft, Download, Upload } from 'lucide-react';
 import { TeamConfigSchema, type TeamConfig } from '@qa-copilot/core';
 import { PROVIDER_PRESETS, type LlmProviderId } from '@qa-copilot/llm-adapters';
 import type { HostBridge, UiPreferences } from '../host-bridge.js';
+import { HelpTip } from './HelpTip.js';
 
 export interface SettingsViewProps {
   bridge: HostBridge;
@@ -181,11 +182,19 @@ export function SettingsView({
       </div>
 
       {/* Yerel Hassas Veri Maskeleme Kuralları */}
-      <div className="qc-card">
-        <div className="qc-list-row" style={{ background: 'var(--bg-subtle)' }}>
+      <div className="qc-card has-popover">
+        <div
+          className="qc-list-row"
+          style={{ background: 'var(--bg-subtle)', alignItems: 'center', justifyContent: 'space-between' }}
+        >
           <span className="qc-section-kicker" style={{ margin: 0 }}>
             Yerel Hassas Veri Maskeleme
           </span>
+          <HelpTip
+            label="Yerel maskeleme hakkında"
+            text="Veriler paylaşım öncesinde bu kurallarla tarayıcında temizlenir."
+            align="end"
+          />
         </div>
 
         {(

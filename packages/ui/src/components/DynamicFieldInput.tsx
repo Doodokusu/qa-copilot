@@ -105,12 +105,7 @@ export function DynamicFieldInput({ field, value, error, onChange }: DynamicFiel
         const selectedArr = Array.isArray(value) ? value : [];
         if (field.options && field.options.length > 0) {
           return (
-            <div
-              className="qc-check-group"
-              role="group"
-              aria-labelledby={`${inputId}-lbl`}
-              aria-describedby={hasErr ? errId : undefined}
-            >
+            <div className="qc-check-group">
               {field.options.map((opt) => {
                 const checked = selectedArr.includes(opt.value);
                 const optId = `${inputId}-${opt.value}`;

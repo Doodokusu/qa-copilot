@@ -33,8 +33,10 @@ input:focus-visible,
 textarea:focus-visible,
 select:focus-visible,
 [tabindex]:focus-visible {
+  /* Çift halkalı odak deseni: iç boşluk halkası koyu/açık her yüzeyde kontrastı korur */
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
+  box-shadow: 0 0 0 2px var(--focus-ring-gap);
 }
 
 .qc-mono {
@@ -59,25 +61,34 @@ select:focus-visible,
 
 .qc-header {
   height: 52px;
-  padding: 0 16px;
+  padding: 0 var(--space-4);
   background: var(--bg-surface);
   border-bottom: 1px solid var(--border-subtle);
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
   position: sticky;
   top: 0;
-  z-index: 20;
+  z-index: var(--z-bar);
+}
+
+.qc-header-inner {
+  width: 100%;
+  max-width: var(--container-max);
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
 }
 
 .qc-brand {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   font-weight: 650;
   font-size: var(--fs-md);
   letter-spacing: -0.015em;
+  min-width: 0;
 }
 
 .qc-brand-mark {
@@ -89,6 +100,26 @@ select:focus-visible,
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  flex-shrink: 0;
+}
+
+.qc-brand-stamp {
+  display: none;
+  font-family: var(--font-mono);
+  font-size: var(--fs-2xs);
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  padding-left: var(--space-2);
+  border-left: 1px solid var(--border-subtle);
+  white-space: nowrap;
+}
+
+@media (min-width: 600px) {
+  .qc-brand-stamp {
+    display: inline-block;
+  }
 }
 
 .qc-header-actions {
@@ -101,18 +132,18 @@ select:focus-visible,
 .qc-stepper {
   background: var(--bg-surface);
   border-bottom: 1px solid var(--border-subtle);
-  padding: 8px 16px;
+  padding: var(--space-2) var(--space-4);
 }
 
 .qc-stepper-inner {
-  max-width: 1020px;
+  max-width: var(--container-max);
   margin: 0 auto;
   padding: 0;
   list-style: none;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
 }
 
 .qc-stepper-li {
@@ -181,25 +212,32 @@ select:focus-visible,
 .qc-main {
   flex: 1;
   width: 100%;
-  max-width: 1052px;
+  max-width: calc(var(--container-max) + var(--space-4) * 2);
   margin: 0 auto;
-  padding: 20px 16px 96px;
+  padding: var(--space-5) var(--space-4) 96px;
 }
 
 .qc-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 20px;
+  gap: var(--space-5);
   align-items: start;
 }
 
 @media (min-width: 960px) {
+  .qc-header,
+  .qc-stepper,
+  .qc-footer {
+    padding-left: var(--space-6);
+    padding-right: var(--space-6);
+  }
   .qc-main {
-    padding: 28px 24px 96px;
+    max-width: calc(var(--container-max) + var(--space-6) * 2);
+    padding: var(--space-6) var(--space-6) 96px;
   }
   .qc-grid.has-aside {
     grid-template-columns: minmax(0, 1fr) 320px;
-    gap: 24px;
+    gap: var(--space-6);
   }
 }
 
@@ -225,28 +263,94 @@ select:focus-visible,
 }
 
 /* ============================================================================
-   İLK AÇILIŞ (ZERO-CONFUSION BAŞLANGIÇ)
+   İLK AÇILIŞ — TEKNİK ÇALIŞMA TEZGÂHI (420px tek kolon / 1280px iki kolon)
    ============================================================================ */
 .qc-onboarding {
   max-width: 520px;
-  margin: 32px auto 0;
+  margin: var(--space-6) auto 0;
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: var(--space-4);
+}
+
+.qc-onboarding-main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.qc-onboarding-aside {
+  display: none;
+}
+
+@media (min-width: 960px) {
+  .qc-onboarding {
+    max-width: var(--container-max);
+    margin: var(--space-4) auto 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 320px;
+    gap: var(--space-6);
+    align-items: start;
+  }
+
+  .qc-onboarding-aside {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+  }
+}
+
+.qc-workbench-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.qc-workbench-step {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+}
+
+.qc-workbench-idx {
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--text-muted);
+  padding-top: 2px;
+  flex-shrink: 0;
 }
 
 .qc-dropzone {
+  position: relative;
   border: 1.5px dashed var(--border-strong);
   border-radius: var(--radius-lg);
   background: var(--bg-surface);
-  padding: 36px 20px;
+  padding: var(--space-8) var(--space-5);
   text-align: center;
   cursor: pointer;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 10px;
-  transition: border-color 0.15s ease;
+  gap: var(--space-3);
+  transition: border-color var(--dur-base) var(--dur-ease);
+}
+
+.qc-dropzone-kicker {
+  font-family: var(--font-mono);
+  font-size: var(--fs-2xs);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  padding: 2px var(--space-2);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--bg-subtle);
 }
 
 .qc-dropzone:hover,
@@ -297,6 +401,14 @@ select:focus-visible,
   box-shadow: var(--shadow-sm);
 }
 
+.qc-card.has-popover {
+  overflow: visible;
+}
+
+.qc-card.has-popover > .qc-list-row:first-child {
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+}
+
 .qc-card-pad {
   padding: 16px;
 }
@@ -306,7 +418,15 @@ select:focus-visible,
   border-bottom: 1px solid var(--border-subtle);
   display: flex;
   align-items: flex-start;
-  gap: 12px;
+  gap: var(--space-3);
+}
+
+.qc-list-row.is-selectable {
+  cursor: pointer;
+}
+
+.qc-list-row.is-selectable:hover {
+  background: var(--bg-hover);
 }
 
 .qc-list-row:last-child {
@@ -583,7 +703,7 @@ select:focus-visible,
   cursor: pointer;
   padding: 0;
   flex-shrink: 0;
-  transition: background 0.15s ease, border-color 0.15s ease;
+  transition: background var(--dur-base) var(--dur-ease), border-color var(--dur-base) var(--dur-ease);
 }
 
 .qc-switch::after {
@@ -595,7 +715,7 @@ select:focus-visible,
   height: 17px;
   border-radius: 50%;
   background: var(--switch-off-thumb);
-  transition: transform 0.15s ease, background 0.15s ease;
+  transition: transform var(--dur-base) var(--dur-ease), background var(--dur-base) var(--dur-ease);
 }
 
 .qc-switch[aria-checked='true'] {
@@ -749,12 +869,12 @@ select:focus-visible,
   right: 0;
   background: var(--bg-surface);
   border-top: 1px solid var(--border-subtle);
-  padding: 12px 16px;
-  z-index: 20;
+  padding: var(--space-3) var(--space-4);
+  z-index: var(--z-bar);
 }
 
 .qc-footer-inner {
-  max-width: 1020px;
+  max-width: var(--container-max);
   margin: 0 auto;
   display: flex;
   align-items: center;
@@ -786,8 +906,8 @@ select:focus-visible,
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 16px;
-  z-index: 60;
+  padding: var(--space-4);
+  z-index: var(--z-modal);
 }
 
 .qc-modal {
@@ -844,12 +964,12 @@ select:focus-visible,
 .qc-toast-region {
   position: fixed;
   /* Sabit alt çubuğun (≈ 64-72px) HER ZAMAN üstünde kalır ve ekran genişliğine sığar */
-  bottom: calc(var(--footer-h) + 12px);
-  left: 16px;
-  right: 16px;
+  bottom: calc(var(--footer-h) + var(--space-3));
+  left: var(--space-4);
+  right: var(--space-4);
   display: flex;
   justify-content: center;
-  z-index: 80;
+  z-index: var(--z-toast);
   pointer-events: none;
 }
 
@@ -945,6 +1065,140 @@ select:focus-visible,
   align-items: center;
   justify-content: space-between;
   gap: 10px;
+}
+
+/* ============================================================================
+   ORTAK DURUM (StateView: boş / hata / yükleniyor + skeleton) & ? İPUCU (HelpTip)
+   ============================================================================ */
+.qc-state {
+  padding: var(--space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.qc-state.is-error {
+  background: var(--status-danger-soft);
+  border: 1px solid var(--status-danger-border);
+  border-radius: var(--radius-md);
+  color: var(--status-danger);
+}
+
+.qc-state-title {
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: inherit;
+}
+
+.qc-state-desc {
+  font-size: var(--fs-xs);
+  color: var(--text-secondary);
+}
+
+.qc-state.is-error .qc-state-desc {
+  color: inherit;
+}
+
+.qc-skeleton-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+@keyframes qc-pulse {
+  0%,
+  100% {
+    opacity: 0.9;
+  }
+  50% {
+    opacity: 0.45;
+  }
+}
+
+.qc-skeleton-line {
+  height: 12px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-subtle);
+  animation: qc-pulse 1.4s ease-in-out infinite;
+}
+
+.qc-skeleton-line.is-short {
+  width: 58%;
+}
+
+.qc-skeleton-line.is-med {
+  width: 82%;
+}
+
+.qc-helptip {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.qc-helptip-btn {
+  min-width: 32px;
+  min-height: 32px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  color: var(--text-secondary);
+  border-radius: var(--radius-md);
+}
+
+.qc-helptip-btn:hover {
+  color: var(--text-primary);
+  background: var(--bg-subtle);
+}
+
+.qc-helptip-glyph {
+  width: 18px;
+  height: 18px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-strong);
+  font-size: var(--fs-2xs);
+  font-weight: 650;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+}
+
+.qc-helptip-popover {
+  position: absolute;
+  top: calc(100% + var(--space-1));
+  left: 0;
+  width: min(260px, calc(100vw - 40px));
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-strong);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font-size: var(--fs-xs);
+  font-weight: 400;
+  line-height: 1.45;
+  box-shadow: var(--shadow-modal);
+  z-index: var(--z-tooltip);
+  text-transform: none;
+  letter-spacing: normal;
+}
+
+.qc-helptip-popover.is-align-end {
+  left: auto;
+  right: 0;
+}
+
+.qc-aside-sub {
+  margin-top: var(--space-3);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--border-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
 }
 
 @media (prefers-reduced-motion: reduce) {
