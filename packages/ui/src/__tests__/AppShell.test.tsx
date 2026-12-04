@@ -155,21 +155,58 @@ describe('AppShell — eklenti: canlı kayıt, sekme bağlamı ve yakalama sonra
     customBundle?: import('@qa-copilot/core').EvidenceBundle,
   ) {
     let captured = false;
+    let shotSeq = 0;
+    let sessionShots: import('@qa-copilot/core').EvidenceFile[] = [];
     let bugListener: ((b: import('@qa-copilot/core').EvidenceBundle) => void) | null = null;
+    let shotListener:
+      | ((ev: { file: import('@qa-copilot/core').EvidenceFile; target: 'session' | 'bundle' }) => void)
+      | null = null;
     const base = makeWebBridge().bridge;
     const focusRecordedTab = vi.fn().mockResolvedValue(undefined);
+    const savePendingBundle = vi.fn(async () => undefined);
+    const captureScreenshot = vi.fn(async (opts?: { addToSession?: boolean }) => {
+      shotSeq += 1;
+      const file: import('@qa-copilot/core').EvidenceFile = {
+        id: `live-shot-${shotSeq}`,
+        name: `ekran-${shotSeq}.png`,
+        mimeType: 'image/png',
+        sizeBytes: 68,
+        kind: 'screenshot',
+        dataUrl: `${IMG}#${shotSeq}`,
+        blurredAreasCount: 0,
+      };
+      if (opts?.addToSession !== false) sessionShots = [...sessionShots, file];
+      return { file };
+    });
+    const removeSessionScreenshot = vi.fn(async (id: string) => {
+      sessionShots = sessionShots.filter((s) => s.id !== id);
+      return sessionShots;
+    });
     const bridge: HostBridge = {
       ...base,
       mode: 'extension',
-      getSessionState: vi.fn(async () => (captured && afterCapture ? afterCapture : initial)),
+      getSessionState: vi.fn(async () => ({
+        ...(captured && afterCapture ? afterCapture : initial),
+        screenshotsCount: sessionShots.length,
+      })),
       startSession: vi.fn(async () => initial),
       stopSession: vi.fn(async () => ({ ...initial, recording: false })),
+      captureScreenshot,
+      loadSessionScreenshots: vi.fn(async () => sessionShots),
+      removeSessionScreenshot,
       captureBugNow: vi.fn(async () => {
         captured = true;
-        return customBundle ?? createSampleEvidenceBundle(IMG);
+        if (customBundle) return customBundle;
+        const sample = createSampleEvidenceBundle(IMG);
+        return sessionShots.length > 0
+          ? { ...sample, files: [...sessionShots, ...sample.files.filter((f) => f.kind !== 'screenshot')] }
+          : sample;
       }),
       loadPendingBundle: vi.fn(async () => null),
-      clearPendingBundle: vi.fn(async () => undefined),
+      savePendingBundle,
+      clearPendingBundle: vi.fn(async () => {
+        sessionShots = [];
+      }),
       subscribeSessionUpdates: () => () => {},
       subscribeBugCaptured: (fn) => {
         bugListener = fn;
@@ -177,14 +214,29 @@ describe('AppShell — eklenti: canlı kayıt, sekme bağlamı ve yakalama sonra
           bugListener = null;
         };
       },
+      subscribeScreenshotCaptured: (fn) => {
+        shotListener = fn;
+        return () => {
+          shotListener = null;
+        };
+      },
       focusRecordedTab,
     };
     return {
       bridge,
       focusRecordedTab,
+      captureScreenshot,
+      removeSessionScreenshot,
+      savePendingBundle,
       emitBugCaptured: (b: import('@qa-copilot/core').EvidenceBundle) => {
         captured = true;
         bugListener?.(b);
+      },
+      emitScreenshotCaptured: (
+        file: import('@qa-copilot/core').EvidenceFile,
+        target: 'session' | 'bundle',
+      ) => {
+        shotListener?.({ file, target });
       },
     };
   }
@@ -196,10 +248,55 @@ describe('AppShell — eklenti: canlı kayıt, sekme bağlamı ve yakalama sonra
     expect(focusRecordedTab).toHaveBeenCalledTimes(1);
   });
 
-  it('yakalama sonrası ekran görüntüsü alınamadıysa neden Adım 1’de satır içi görünür kalır', async () => {
-    const { bridge } = makeExtensionBridge(live(), live({ screenshotIssue: 'background-tab' }));
+  it('canlı kayıtta birden fazla ekran görüntüsü kayıt ekranından çıkmadan toplanır ve "Bulguyu incele" ile Adım 1’e taşınır', async () => {
+    const { bridge, captureScreenshot, removeSessionScreenshot, emitScreenshotCaptured } =
+      makeExtensionBridge(live());
     render(<AppShell bridge={bridge} />);
-    await userEvent.click(await screen.findByRole('button', { name: /Bulgu yakala/ }));
+
+    const addShotBtn = await screen.findByRole('button', { name: /Ekran görüntüsü ekle/ });
+    await userEvent.click(addShotBtn);
+    await userEvent.click(addShotBtn);
+    expect(captureScreenshot).toHaveBeenCalledTimes(2);
+    // Kayıt ekranından çıkılmaz (stepper henüz görünmez), 2/8 önizleme şeridi görünür
+    expect(screen.queryByRole('navigation', { name: 'Bulgu kaydı adımları' })).toBeNull();
+    expect(screen.getByText('2/8')).toBeInTheDocument();
+
+    // 1. kareyi kaldır -> 1/8, ardından kısayol yayınıyla 2. kareyi tekrar ekle
+    await userEvent.click(screen.getByRole('button', { name: 'Ekran görüntüsü 1 kaldır' }));
+    expect(removeSessionScreenshot).toHaveBeenCalledWith('live-shot-1');
+    expect(await screen.findByText('1/8')).toBeInTheDocument();
+
+    emitScreenshotCaptured(
+      {
+        id: 'shortcut-shot-1',
+        name: 'kisayol.png',
+        mimeType: 'image/png',
+        sizeBytes: 68,
+        kind: 'screenshot',
+        dataUrl: `${IMG}#sc`,
+        blurredAreasCount: 0,
+      },
+      'session',
+    );
+    expect(await screen.findByText('2/8')).toBeInTheDocument();
+
+    // Şimdi "Bulguyu incele" -> Adım 1’de iki görsel de hazır ve "+ Görüntü çek" 3. görseli ekler
+    await userEvent.click(screen.getByRole('button', { name: /Bulguyu incele/ }));
+    expect(await screen.findByRole('navigation', { name: 'Bulgu kaydı adımları' })).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: '+ Görüntü çek' }));
+    expect(await screen.findByText(/Ekran Görüntüleri \(2\)|Ekran Görüntüleri \(3\)/)).toBeInTheDocument();
+  });
+
+  it('yakalama sonrası ekran görüntüsü alınamadıysa neden Adım 1’de satır içi görünür kalır', async () => {
+    const noShotBundle = { ...createSampleEvidenceBundle(IMG), files: [] };
+    const { bridge } = makeExtensionBridge(
+      live(),
+      live({ screenshotIssue: 'background-tab' }),
+      noShotBundle,
+    );
+    render(<AppShell bridge={bridge} />);
+    await userEvent.click(await screen.findByRole('button', { name: /Bulguyu incele/ }));
     expect(await screen.findByText('Ekran görüntüsü alınamadı; sekme arka planda.')).toBeInTheDocument();
     expect(screen.getByRole('navigation', { name: 'Bulgu kaydı adımları' })).toBeInTheDocument();
   });
@@ -207,7 +304,7 @@ describe('AppShell — eklenti: canlı kayıt, sekme bağlamı ve yakalama sonra
   it('sorun yoksa yakalama sonrası uyarı çıkmaz', async () => {
     const { bridge } = makeExtensionBridge(live(), live());
     render(<AppShell bridge={bridge} />);
-    await userEvent.click(await screen.findByRole('button', { name: /Bulgu yakala/ }));
+    await userEvent.click(await screen.findByRole('button', { name: /Bulguyu incele/ }));
     await screen.findByRole('navigation', { name: 'Bulgu kaydı adımları' });
     expect(screen.queryByText(/Ekran görüntüsü alınamadı/)).toBeNull();
   });
@@ -218,7 +315,7 @@ describe('AppShell — eklenti: canlı kayıt, sekme bağlamı ve yakalama sonra
       live({ tabContext: 'background', screenshotIssue: 'background-tab' }),
     );
     render(<AppShell bridge={bridge} />);
-    await screen.findByRole('button', { name: /Bulgu yakala/ });
+    await screen.findByRole('button', { name: /Bulguyu incele/ });
 
     const bundle = { ...createSampleEvidenceBundle(IMG), id: 'shortcut-bundle-1', files: [] };
     emitBugCaptured(bundle);
@@ -236,7 +333,7 @@ describe('AppShell — eklenti: canlı kayıt, sekme bağlamı ve yakalama sonra
     );
 
     render(<AppShell bridge={bridge} />);
-    await userEvent.click(await screen.findByRole('button', { name: /Bulgu yakala/ }));
+    await userEvent.click(await screen.findByRole('button', { name: /Bulguyu incele/ }));
     expect(await screen.findByText('Ekran görüntüsü alınamadı; sekme arka planda.')).toBeInTheDocument();
 
     // Geç gelen aynı ID'li yayın resetDraftOverrides ile uyarıyı silmemeli
@@ -612,7 +709,7 @@ describe('AppShell — ekran görüntüsü AI’ya yalnızca kullanıcı onayıy
     expect(await screen.findByRole('checkbox', { name: 'Ekran görüntüsünü de gönder' })).not.toBeChecked();
   });
 
-  it('yeni ekran görüntüsü yüklendiğinde eski görsele verilen rıza yeni görsele taşınmaz', async () => {
+  it('yeni ekran görüntüsü yüklendiğinde öncekini silmeden ekler ve eski görsele verilen rıza yeni görsele taşınmaz', async () => {
     setup('openai');
     await openStep3();
     const checkbox = await screen.findByRole('checkbox', { name: 'Ekran görüntüsünü de gönder' });
@@ -626,8 +723,18 @@ describe('AppShell — ekran görüntüsü AI’ya yalnızca kullanıcı onayıy
     await userEvent.upload(fileInput, newImage);
     await screen.findByText('yeni-ekran.png eklendi');
 
+    // Eski ekran görüntüsü korunur; Adım 1'de 2 görsel listelenir
+    expect(screen.getByText('Ekran Görüntüleri (2)')).toBeInTheDocument();
+
+    // Adım 2'de çoklu görsel gizlilik özeti ve her kare için ayrı Alan gizle bulunur
+    await userEvent.click(screen.getAllByRole('button', { name: /Kontrol Et/ })[0]!);
+    expect(screen.getByText('Görsel gizliliği (2 görsel)')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Görsel 2: alan gizle' })).toBeInTheDocument();
+
     await openStep3();
-    expect(await screen.findByRole('checkbox', { name: 'Ekran görüntüsünü de gönder' })).not.toBeChecked();
+    expect(
+      await screen.findByRole('checkbox', { name: 'Ekran görüntülerini de gönder (2)' }),
+    ).not.toBeChecked();
   });
 });
 

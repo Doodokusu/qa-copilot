@@ -65,7 +65,8 @@ test('Chrome MV3 eklentisi yüklenir, Service Worker canlı kayıt başlatır/du
 
     // 4. Gerçek Background Service Worker üzerinden kaydı başlat (chrome.storage.session gidiş-gelişi!)
     await startBtn.click();
-    await expect(panel.getByRole('button', { name: /Bulgu Yakala/i })).toBeVisible();
+    await expect(panel.getByRole('button', { name: /Ekran görüntüsü ekle/i })).toBeVisible();
+    await expect(panel.getByRole('button', { name: /Bulguyu incele/i })).toBeVisible();
     // Üst çubukta "Kayıt açık" göstergesi ve durdurma kontrolü görünür (Dalga 4.6)
     await expect(panel.getByText('Kayıt açık')).toBeVisible();
     // Panel bu testte bir sekme olarak açık (chrome-extension://): yakalama yapılamaz ve bu SESSİZ olmamalı (Dalga 3.2)
@@ -95,7 +96,7 @@ test('Chrome MV3 eklentisi yüklenir, Service Worker canlı kayıt başlatır/du
     expect(axeRecording.violations).toEqual([]);
 
     // 4b. Kalıcılık (Dalga 3.3): yakalanan bulgu IndexedDB'ye yazılır, panel yenilenince geri gelir, "Yeni Kayıt" atar
-    await panel.getByRole('button', { name: /Bulgu Yakala/i }).click();
+    await panel.getByRole('button', { name: /Bulguyu incele/i }).click();
     const stepper = panel.getByRole('navigation', { name: 'Bulgu kaydı adımları' });
     await expect(stepper).toBeVisible();
     // 4a. Üst çubuk en kalabalık durumda (kayıt açık + bulgu var) hiçbir genişlikte kırılmaz, çakışmaz, kaymaz
@@ -163,19 +164,19 @@ test('kayıtlı sekme kapanınca panel bilgilendirilir ve yakalama başka sekmen
     const recorded = await context.newPage();
     await recorded.goto(`chrome-extension://${extId}/sidepanel.html`);
     await recorded.getByRole('button', { name: /Aktif Sekmede Kaydı Başlat/i }).click();
-    await expect(recorded.getByRole('button', { name: /Bulgu yakala/i })).toBeVisible();
+    await expect(recorded.getByRole('button', { name: /Bulguyu incele/i })).toBeVisible();
 
     // Sekme B: kullanıcının panelini/aktif sekmesini temsil eder (başka bir sayfa)
     const other = await context.newPage();
     await other.goto(`chrome-extension://${extId}/sidepanel.html?diger-sekme`);
-    await expect(other.getByRole('button', { name: /Bulgu yakala/i })).toBeVisible();
+    await expect(other.getByRole('button', { name: /Bulguyu incele/i })).toBeVisible();
 
     // Kayıtlı sekme kapanır: panel hemen kısa bir yönlendirme gösterir
     await recorded.close();
     await expect(other.getByRole('status').filter({ hasText: 'Kayıtlı sekme kapandı' })).toBeVisible();
 
     // Yakalama yine de çalışır ama B'nin görüntüsü/adresi pakete GİRMEZ: ekran görüntüsü yok
-    await other.getByRole('button', { name: /Bulgu yakala/i }).click();
+    await other.getByRole('button', { name: /Bulguyu incele/i }).click();
     await expect(other.getByRole('navigation', { name: 'Bulgu kaydı adımları' })).toBeVisible();
     await expect(other.getByText('Henüz ekran görüntüsü eklenmedi.')).toBeVisible();
     await expect(other.locator('.qc-thumb-row img, .qc-thumb')).toHaveCount(0);
@@ -211,7 +212,7 @@ test('başka sekmeye geçince kayıtlı sekme "arka planda" görünür, "Sekmeye
     const recorded = await context.newPage();
     await recorded.goto(`chrome-extension://${extId}/sidepanel.html`);
     await recorded.getByRole('button', { name: /Aktif Sekmede Kaydı Başlat/i }).click();
-    await expect(recorded.getByRole('button', { name: /Bulgu yakala/i })).toBeVisible();
+    await expect(recorded.getByRole('button', { name: /Bulguyu incele/i })).toBeVisible();
     await expect.poll(badge).toBe('●'); // kayıt açık: canlı işaret
 
     // Başka sekme (kullanıcının paneli) açılınca kayıtlı sekme arka plana düşer
@@ -230,6 +231,80 @@ test('başka sekmeye geçince kayıtlı sekme "arka planda" görünür, "Sekmeye
     // Kayıt durunca rozet temizlenir
     await recorded.getByRole('button', { name: 'Kaydı Durdur' }).click();
     await expect.poll(badge).toBe('');
+  } finally {
+    await context.close();
+    fs.rmSync(userDataDir, { recursive: true, force: true });
+  }
+});
+
+test('canlı kayıtta birden fazla ekran görüntüsü kayıt ekranından çıkmadan toplanır, yenilemede korunur ve Adım 1-3 galeriye taşınır', async () => {
+  const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'qa-copilot-mv3-multi-'));
+  const context = await chromium.launchPersistentContext(userDataDir, {
+    channel: 'chromium',
+    headless: true,
+    args: [`--disable-extensions-except=${distPath}`, `--load-extension=${distPath}`],
+  });
+  try {
+    let [sw] = context.serviceWorkers();
+    if (!sw) sw = await context.waitForEvent('serviceworker', { timeout: 15_000 });
+    const extId = new URL(sw.url()).host;
+
+    // Headless testte araç çubuğu tıklaması (activeTab) yapılmadığından yalnızca Chromium'un captureVisibleTab API'si
+    // sabit PNG döner; arka plan mantığı, mesaj doğrulama, IndexedDB kalıcılığı ve panel akışı %100 gerçek çalışır.
+    const TINY_PNG =
+      'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+    await sw.evaluate((dataUrl) => {
+      chrome.tabs.captureVisibleTab = (() => Promise.resolve(dataUrl)) as typeof chrome.tabs.captureVisibleTab;
+    }, TINY_PNG);
+
+    const panel = await context.newPage();
+    await panel.setViewportSize({ width: 420, height: 780 });
+    await panel.goto(`chrome-extension://${extId}/sidepanel.html`);
+
+    // 1. Kaydı başlat ve 2 ekran görüntüsü ekle — kayıt ekranından ÇIKMAMALI
+    await panel.getByRole('button', { name: /Aktif Sekmede Kaydı Başlat/i }).click();
+    const addShotBtn = panel.getByRole('button', { name: /Ekran görüntüsü ekle/i });
+    await expect(addShotBtn).toBeVisible();
+
+    await addShotBtn.click();
+    await expect(panel.getByText('1/8', { exact: true })).toBeVisible();
+    await expect(panel.getByRole('navigation', { name: 'Bulgu kaydı adımları' })).toHaveCount(0);
+
+    await addShotBtn.click();
+    await expect(panel.getByText('2/8', { exact: true })).toBeVisible();
+    await expect(panel.getByRole('navigation', { name: 'Bulgu kaydı adımları' })).toHaveCount(0);
+
+    // 2. Panel yenilendiğinde IndexedDB'deki 2 görsel geri gelir
+    await panel.reload();
+    await expect(panel.getByText('2/8', { exact: true })).toBeVisible();
+
+    // 3. "Bulguyu incele" -> Adım 1'de 2 görsel görünür; "+ Görüntü çek" 3. kareyi ekler ve yenilemede korunur
+    await panel.getByRole('button', { name: /Bulguyu incele/i }).click();
+    await expect(panel.getByText('Ekran Görüntüleri (2)')).toBeVisible();
+    await expect(panel.locator('.qc-thumb-row')).toHaveCount(2);
+
+    await panel.getByRole('button', { name: '+ Görüntü çek' }).click();
+    await expect(panel.getByText('Ekran Görüntüleri (3)')).toBeVisible();
+    await expect(panel.locator('.qc-thumb-row')).toHaveCount(3);
+
+    await panel.reload();
+    await expect(panel.getByText('Ekran Görüntüleri (3)')).toBeVisible();
+
+    // 4. Adım 2 ve Adım 3 galeri doğrulaması + 0 WCAG ihlali
+    await panel.getByRole('contentinfo').getByRole('button', { name: /Kontrol Et/i }).click();
+    await expect(panel.getByText('Görsel gizliliği (3 görsel)')).toBeVisible();
+
+    await panel.getByRole('button', { name: /Bulgu Kaydını Hazırla/i }).click();
+    await expect(panel.getByText('1 / 3')).toBeVisible();
+    await panel.getByRole('button', { name: 'Ekran görüntüsü 2 / 3' }).click();
+    await expect(panel.getByText('2 / 3')).toBeVisible();
+
+    const overflow = await panel.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    );
+    expect(overflow).toBeLessThanOrEqual(0);
+    const axe = await new AxeBuilder({ page: panel }).withTags(['wcag2a', 'wcag2aa']).analyze();
+    expect(axe.violations).toEqual([]);
   } finally {
     await context.close();
     fs.rmSync(userDataDir, { recursive: true, force: true });

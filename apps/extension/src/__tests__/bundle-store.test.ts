@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import type { EvidenceBundle } from '@qa-copilot/core';
-import { createBundleStore, type KeyValueStore } from '../bundle-store.js';
+import { MAX_BUNDLE_SCREENSHOTS, type EvidenceBundle, type EvidenceFile } from '@qa-copilot/core';
+import {
+  createBundleStore,
+  createSessionScreenshotsStore,
+  type KeyValueStore,
+} from '../bundle-store.js';
 import { buildBundleFromSession } from '../capture-guard.js';
 
 function memoryKv(initial: Record<string, unknown> = {}): KeyValueStore & { data: Map<string, unknown> } {
@@ -98,5 +102,61 @@ describe('buildBundleFromSession — oturumdan bulgu paketi', () => {
     expect(buildBundleFromSession(base).environment.url).toBe('https://old.test/');
     const none = buildBundleFromSession({ ...base, session: { ...session, tabUrl: undefined } });
     expect('url' in none.environment).toBe(false);
+  });
+});
+
+describe('createSessionScreenshotsStore — canlı oturum çoklu ekran görüntüsü tamponu', () => {
+  const shot = (id: string): EvidenceFile => ({
+    id,
+    name: `${id}.png`,
+    mimeType: 'image/png',
+    sizeBytes: 12,
+    kind: 'screenshot',
+    dataUrl: 'data:image/png;base64,AAAA',
+    blurredAreasCount: 0,
+  });
+
+  it('pozitif: birden fazla ekran görüntüsünü sırayla biriktirir ve eşzamanlı yazmalarda kayıp vermez', async () => {
+    const store = createSessionScreenshotsStore(memoryKv());
+    await Promise.all([store.append(shot('s1')), store.append(shot('s2')), store.append(shot('s3'))]);
+    const loaded = await store.loadAll();
+    expect(loaded.map((f) => f.id)).toEqual(['s1', 's2', 's3']);
+  });
+
+  it('pozitif: üst sınırda (MAX_BUNDLE_SCREENSHOTS) yeni kareyi reddeder ve öncekileri korur', async () => {
+    const store = createSessionScreenshotsStore(memoryKv());
+    for (let i = 1; i <= MAX_BUNDLE_SCREENSHOTS; i++) {
+      const res = await store.append(shot(`s${i}`));
+      expect(res.added).toBe(true);
+    }
+    const overflow = await store.append(shot('s-overflow'));
+    expect(overflow.added).toBe(false);
+    expect(overflow.files).toHaveLength(MAX_BUNDLE_SCREENSHOTS);
+  });
+
+  it('pozitif: remove belirli kareyi kaldırır, son kare çıkınca anahtarı temizler; clear tümünü siler', async () => {
+    const kv = memoryKv();
+    const store = createSessionScreenshotsStore(kv);
+    await store.append(shot('s1'));
+    await store.append(shot('s2'));
+    const afterOne = await store.remove('s1');
+    expect(afterOne.map((f) => f.id)).toEqual(['s2']);
+    const afterAll = await store.remove('s2');
+    expect(afterAll).toEqual([]);
+    expect(kv.data.size).toBe(0);
+
+    await store.append(shot('s3'));
+    await store.clear();
+    expect(await store.loadAll()).toEqual([]);
+  });
+
+  it('negatif (AGENTS.md §2): şemaya uymayan veya dizi olmayan bozuk kayıt reddedilir ve temizlenir', async () => {
+    const kv1 = memoryKv({ session_screenshots_v1: 'bozuk' });
+    expect(await createSessionScreenshotsStore(kv1).loadAll()).toEqual([]);
+    expect(kv1.data.size).toBe(0);
+
+    const kv2 = memoryKv({ session_screenshots_v1: [{ id: '', kind: 'screenshot' }] });
+    expect(await createSessionScreenshotsStore(kv2).loadAll()).toEqual([]);
+    expect(kv2.data.size).toBe(0);
   });
 });

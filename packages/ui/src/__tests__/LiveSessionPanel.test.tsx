@@ -3,12 +3,26 @@ import '@testing-library/jest-dom/vitest';
 import { act, cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { EvidenceFile } from '@qa-copilot/core';
 import { LiveSessionPanel } from '../components/LiveSessionPanel.js';
 import type { LiveSessionSnapshot } from '../host-bridge.js';
 
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
+});
+
+const IMG =
+  'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+
+const shot = (id: string): EvidenceFile => ({
+  id,
+  name: `${id}.png`,
+  mimeType: 'image/png',
+  sizeBytes: 68,
+  kind: 'screenshot',
+  dataUrl: IMG,
+  blurredAreasCount: 0,
 });
 
 const base: LiveSessionSnapshot = {
@@ -18,26 +32,38 @@ const base: LiveSessionSnapshot = {
   stepsCount: 3,
   errorsCount: 1,
   noiseFilteredCount: 12,
+  screenshotsCount: 0,
   startedAt: '2026-12-04T10:00:00.000Z',
 };
 
 function setup(
   over: Partial<LiveSessionSnapshot> = {},
-  props: { capturing?: boolean; withFocus?: boolean } = {},
+  props: {
+    capturing?: boolean;
+    withFocus?: boolean;
+    withMulti?: boolean;
+    screenshots?: EvidenceFile[];
+    maxScreenshots?: number;
+  } = {},
 ) {
   const onCapture = vi.fn();
+  const onCaptureScreenshot = vi.fn();
+  const onRemoveScreenshot = vi.fn();
   const onStop = vi.fn();
   const onFocusTab = vi.fn();
   render(
     <LiveSessionPanel
       session={{ ...base, ...over }}
+      screenshots={props.screenshots}
+      maxScreenshots={props.maxScreenshots}
       capturing={props.capturing ?? false}
+      {...(props.withMulti === false ? {} : { onCaptureScreenshot, onRemoveScreenshot })}
       onCapture={onCapture}
       onStop={onStop}
       {...(props.withFocus === false ? {} : { onFocusTab })}
     />,
   );
-  return { onCapture, onStop, onFocusTab };
+  return { onCapture, onCaptureScreenshot, onRemoveScreenshot, onStop, onFocusTab };
 }
 
 describe('LiveSessionPanel — aktif kayıt', () => {
@@ -63,11 +89,11 @@ describe('LiveSessionPanel — aktif kayıt', () => {
     expect(screen.getByText('00:47')).toBeInTheDocument();
   });
 
-  it('sayaçları (adım, hata, elenen) etiketleriyle gösterir', () => {
-    setup();
+  it('sayaçları (adım, hata, görsel) etiketleriyle gösterir', () => {
+    setup({ screenshotsCount: 2 });
     const stats = screen.getByRole('list', { name: 'Kayıt sayaçları' });
     const items = within(stats).getAllByRole('listitem').map((li) => li.textContent);
-    expect(items).toEqual(['3adım', '1hata', '12elenen']);
+    expect(items).toEqual(['3adım', '1hata', '2görsel']);
   });
 
   it('sekme başlığı yoksa "Aktif Sekme" der', () => {
@@ -79,17 +105,38 @@ describe('LiveSessionPanel — aktif kayıt', () => {
     expect(screen.getByText('Aktif Sekme')).toBeInTheDocument();
   });
 
-  it('tek birincil eylem var: Bulgu yakala (kısayolu yazar) ve onCapture çağırır', async () => {
+  it('görsel yokken tek birincil eylem "Ekran görüntüsü ekle"dir (kısayolu yazar); en az 1 görsel olunca birincil eylem "Bulguyu incele"ye geçer', async () => {
     vi.useRealTimers();
-    const { onCapture } = setup();
-    const primaries = screen
+    const { onCaptureScreenshot, onCapture } = setup();
+    let primaries = screen
       .getAllByRole('button')
       .filter((b) => b.className.includes('qc-btn-primary'));
     expect(primaries).toHaveLength(1);
-    expect(primaries[0]).toHaveTextContent('Bulgu yakala');
+    expect(primaries[0]).toHaveTextContent('Ekran görüntüsü ekle');
     expect(primaries[0]).toHaveTextContent('Alt+Shift+B');
     await userEvent.click(primaries[0]!);
+    expect(onCaptureScreenshot).toHaveBeenCalledTimes(1);
+
+    await userEvent.click(screen.getByRole('button', { name: /Bulguyu incele/ }));
     expect(onCapture).toHaveBeenCalledTimes(1);
+
+    // En az 1 görsel biriktiğinde baskın birincil eylem "Bulguyu incele" olur (her zaman TEK birincil buton)
+    cleanup();
+    const second = setup({}, { screenshots: [shot('s1'), shot('s2')] });
+    primaries = screen
+      .getAllByRole('button')
+      .filter((b) => b.className.includes('qc-btn-primary'));
+    expect(primaries).toHaveLength(1);
+    expect(primaries[0]).toHaveTextContent('Bulguyu incele');
+    expect(screen.getByText('2/8')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Ekran görüntüsü 1 kaldır' }));
+    expect(second.onRemoveScreenshot).toHaveBeenCalledWith('s1');
+  });
+
+  it('görsel üst sınırına ulaşılınca "Ekran görüntüsü ekle" devre dışı kalır', () => {
+    setup({}, { screenshots: [shot('s1'), shot('s2')], maxScreenshots: 2 });
+    const btn = screen.getByRole('button', { name: /En fazla 2 görsel eklendi/ });
+    expect(btn).toBeDisabled();
   });
 
   it('yakalama sürerken birincil düğme devre dışı ve "Yakalanıyor…" der', () => {
@@ -157,7 +204,7 @@ describe('LiveSessionPanel — aktif kayıt', () => {
     vi.useRealTimers();
     vi.stubGlobal('navigator', { platform: 'MacIntel', userAgent: '' });
     setup();
-    expect(screen.getByRole('button', { name: /Bulgu yakala/ })).toHaveTextContent('⌥⇧B');
+    expect(screen.getByRole('button', { name: /Ekran görüntüsü ekle/ })).toHaveTextContent('⌥⇧B');
     vi.unstubAllGlobals();
   });
 });

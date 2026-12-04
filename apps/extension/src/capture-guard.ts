@@ -272,6 +272,7 @@ export interface ExtensionSessionData {
   networkErrors: NetworkError[];
   consoleErrors: ConsoleError[];
   noiseFilteredCount: number;
+  screenshotsCount: number;
 }
 
 export const DEFAULT_SESSION_DATA: ExtensionSessionData = {
@@ -280,6 +281,7 @@ export const DEFAULT_SESSION_DATA: ExtensionSessionData = {
   networkErrors: [],
   consoleErrors: [],
   noiseFilteredCount: 0,
+  screenshotsCount: 0,
 };
 
 /** Bulgu yakalanacak sekmenin kararı. */

@@ -1,4 +1,4 @@
-import type { ConsoleError, EvidenceBundle, NetworkError, UserStep } from '@qa-copilot/core';
+import type { ConsoleError, EvidenceBundle, EvidenceFile, NetworkError, UserStep } from '@qa-copilot/core';
 import type {
   JiraAttachmentInput,
   JiraIssueLinkInput,
@@ -15,8 +15,12 @@ export type ExtensionRequestMessage =
   | { type: 'GET_SESSION_STATE' }
   | { type: 'START_SESSION' }
   | { type: 'STOP_SESSION' }
+  | { type: 'CAPTURE_SCREENSHOT'; addToSession?: boolean }
+  | { type: 'GET_SESSION_SCREENSHOTS' }
+  | { type: 'REMOVE_SESSION_SCREENSHOT'; id: string }
   | { type: 'CAPTURE_BUG_NOW' }
   | { type: 'GET_PENDING_BUNDLE' }
+  | { type: 'SAVE_PENDING_BUNDLE'; payload: EvidenceBundle }
   | { type: 'CLEAR_PENDING_BUNDLE' }
   | { type: 'FOCUS_RECORDED_TAB' }
   | { type: 'PUSH_USER_STEP'; payload: UserStep }
@@ -66,7 +70,8 @@ export type JiraRpcResponse<T> = { ok: true; data: T } | { ok: false; error: str
 
 export type ExtensionBroadcastMessage =
   | { type: 'SESSION_UPDATED'; payload: LiveSessionSnapshot }
-  | { type: 'BUG_CAPTURED'; payload: EvidenceBundle };
+  | { type: 'BUG_CAPTURED'; payload: EvidenceBundle }
+  | { type: 'SCREENSHOT_CAPTURED'; payload: EvidenceFile; target: 'session' | 'bundle' };
 
 export interface PageBridgeEvent {
   source: 'qa-copilot-page';

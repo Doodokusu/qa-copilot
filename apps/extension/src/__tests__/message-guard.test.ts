@@ -92,4 +92,33 @@ describe('validateIncomingMessage — gönderici ve payload doğrulaması', () =
       expect(validateIncomingMessage({ type }, fromPage, RUNTIME).ok, `page:${type}`).toBe(false);
     }
   });
+
+  it('çoklu ekran görüntüsü ve paket saklama mesajları yalnızca panelden ve geçerli şemayla kabul edilir', () => {
+    const validBundle = {
+      id: 'ext-1',
+      createdAt: '2026-12-04T10:00:00.000Z',
+      channel: 'web',
+      environment: { platform: 'web' },
+      steps: [],
+      networkErrors: [],
+      consoleErrors: [],
+      files: [],
+      noiseFilteredCount: 0,
+    };
+
+    expect(validateIncomingMessage({ type: 'CAPTURE_SCREENSHOT', addToSession: true }, fromPanel, RUNTIME).ok).toBe(true);
+    expect(validateIncomingMessage({ type: 'GET_SESSION_SCREENSHOTS' }, fromPanel, RUNTIME).ok).toBe(true);
+    expect(validateIncomingMessage({ type: 'REMOVE_SESSION_SCREENSHOT', id: 'shot-1' }, fromPanel, RUNTIME).ok).toBe(true);
+    expect(validateIncomingMessage({ type: 'SAVE_PENDING_BUNDLE', payload: validBundle }, fromPanel, RUNTIME).ok).toBe(true);
+
+    // Negatif: sayfa bağlamı hiçbirini gönderemez
+    expect(validateIncomingMessage({ type: 'CAPTURE_SCREENSHOT' }, fromPage, RUNTIME).ok).toBe(false);
+    expect(validateIncomingMessage({ type: 'GET_SESSION_SCREENSHOTS' }, fromPage, RUNTIME).ok).toBe(false);
+    expect(validateIncomingMessage({ type: 'REMOVE_SESSION_SCREENSHOT', id: 'shot-1' }, fromPage, RUNTIME).ok).toBe(false);
+    expect(validateIncomingMessage({ type: 'SAVE_PENDING_BUNDLE', payload: validBundle }, fromPage, RUNTIME).ok).toBe(false);
+
+    // Negatif: geçersiz kimlik veya bozuk bulgu paketi panelden gelse de reddedilir
+    expect(validateIncomingMessage({ type: 'REMOVE_SESSION_SCREENSHOT', id: '   ' }, fromPanel, RUNTIME).ok).toBe(false);
+    expect(validateIncomingMessage({ type: 'SAVE_PENDING_BUNDLE', payload: { id: '' } }, fromPanel, RUNTIME).ok).toBe(false);
+  });
 });

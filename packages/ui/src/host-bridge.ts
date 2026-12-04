@@ -1,4 +1,4 @@
-import type { EvidenceBundle, JiraTarget, TeamConfig } from '@qa-copilot/core';
+import type { EvidenceBundle, EvidenceFile, JiraTarget, TeamConfig } from '@qa-copilot/core';
 import type {
   BugDraft,
   DraftTone,
@@ -36,7 +36,15 @@ export interface LiveSessionSnapshot {
   stepsCount: number;
   errorsCount: number;
   noiseFilteredCount: number;
+  /** Canlı oturumda biriktirilmiş ekran görüntüsü sayısı (IndexedDB deposuyla senkron). */
+  screenshotsCount?: number;
   startedAt?: string;
+}
+
+export interface CaptureScreenshotResult {
+  file: EvidenceFile | null;
+  issue?: ScreenshotIssue | undefined;
+  limitReached?: boolean | undefined;
 }
 
 export interface JiraConnectionSettings {
@@ -144,15 +152,26 @@ export interface HostBridge {
   getSessionState?(): Promise<LiveSessionSnapshot>;
   startSession?(): Promise<LiveSessionSnapshot>;
   stopSession?(): Promise<LiveSessionSnapshot>;
+  /** Kayıtlı sekmeden tek kare ekran görüntüsü çeker; addToSession=true ise oturum tamponuna ekler. */
+  captureScreenshot?(options?: { addToSession?: boolean }): Promise<CaptureScreenshotResult>;
+  /** Canlı oturumda biriktirilmiş ekran görüntülerini IndexedDB'den yükler. */
+  loadSessionScreenshots?(): Promise<EvidenceFile[]>;
+  /** Canlı oturumdaki belirli bir ekran görüntüsünü kaldırır ve güncel listeyi döner. */
+  removeSessionScreenshot?(id: string): Promise<EvidenceFile[]>;
   captureBugNow?(): Promise<EvidenceBundle | null>;
   /** Kayıtlı sekmeyi öne getirir (arka plandaysa "Sekmeye dön"). */
   focusRecordedTab?(): Promise<void>;
   /** Panel kapalıyken (kısayol) veya önceki oturumda yakalanan SON bulgu; yoksa null. */
   loadPendingBundle?(): Promise<EvidenceBundle | null>;
+  /** Açık paketteki yerel düzenlemeleri (yeni görsel, silme, blur) IndexedDB'ye yansıtır. */
+  savePendingBundle?(bundle: EvidenceBundle): Promise<void>;
   /** "Yeni kayıt": saklanan bulguyu ve tamponu atar. */
   clearPendingBundle?(): Promise<void>;
   subscribeSessionUpdates?(listener: (snapshot: LiveSessionSnapshot) => void): () => void;
   subscribeBugCaptured?(listener: (bundle: EvidenceBundle) => void): () => void;
+  subscribeScreenshotCaptured?(
+    listener: (event: { file: EvidenceFile; target: 'session' | 'bundle' }) => void,
+  ): () => void;
 
   // Ekip Yapılandırması, Canlı LLM & Opsiyonel Jira Aktarım Köprüsü
   loadTeamConfig?(): TeamConfig | null;

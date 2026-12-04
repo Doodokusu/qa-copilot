@@ -370,4 +370,43 @@ describe('JiraExportView — zorunluluğu yalnızca Jira belirler', () => {
     expect(await screen.findByText(/Öncelik \(priority\): Öncelik geçersiz\./, { selector: 'span' })).toBeInTheDocument();
     expect(screen.queryByText(/HTTP 400/)).toBeNull();
   });
+
+  it('çoklu ekran görüntüsünü benzersiz adlarla Jira eklerine ekler', async () => {
+    const IMG =
+      'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+    const multiBundle: EvidenceBundle = {
+      ...BUNDLE,
+      files: [
+        { id: 's1', name: 'ekran.png', mimeType: 'image/png', sizeBytes: 68, kind: 'screenshot', dataUrl: IMG, blurredAreasCount: 0 },
+        { id: 's2', name: 'ekran.png', mimeType: 'image/png', sizeBytes: 68, kind: 'screenshot', dataUrl: IMG, blurredAreasCount: 1 },
+      ],
+    };
+    const { bridge, jira } = makeBridge({
+      hasPat: true,
+      projects: [{ key: 'QA', name: 'Kalite' }],
+      issueTypes: ISSUE_TYPES,
+      createMeta: meta([]),
+    });
+    const { sanitized, report } = redactEvidenceBundle(multiBundle);
+    const draft = buildDraftFromBundle(sanitized, report);
+    render(
+      <JiraExportView
+        bridge={bridge}
+        prefs={{ ...DEFAULT_UI_PREFERENCES, showJiraExport: true, jiraBaseUrl: 'https://jira.test', jiraProjectKey: 'QA' }}
+        sanitizedBundle={sanitized}
+        redactionReport={report}
+        draft={draft}
+        onBack={vi.fn()}
+        onOpenSettings={vi.fn()}
+        onStartNew={vi.fn()}
+        onNotify={vi.fn()}
+      />,
+    );
+    expect(await screen.findByLabelText('Tüm ekran görüntüleri (2 adet)')).toBeChecked();
+    await userEvent.click(within(footer()).getByRole('button', { name: /Jira Kaydı Oluştur/ }));
+    await waitFor(() => expect(jira.submitIssue).toHaveBeenCalledTimes(1));
+    const attachments = jira.submitIssue.mock.calls[0]![1].attachments as Array<{ filename: string }>;
+    expect(attachments.map((a) => a.filename)).toContain('ekran.png');
+    expect(attachments.map((a) => a.filename)).toContain('ekran-2.png');
+  });
 });

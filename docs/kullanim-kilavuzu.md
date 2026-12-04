@@ -31,10 +31,10 @@ Her bulgu aynı 3 sakin adımdan geçer: **`1. Yakala → 2. Kontrol Et → 3. B
 4. Normal testini yap:
    * Yan paneli kapatsan bile araç çubuğundaki simgede canlı kayıt işareti (`●`) veya yakalanan hata sayısı görünür.
    * Başka bir sekmeye geçersen panelde **Sekmeye dön** kısayolu çıkar; kayıtlı sekme kapansa bile başka bir sekmenin verisi pakete karıştırılmaz.
-5. Bir hata gördüğünde paneldeki **Bulgu Yakala** düğmesine tıkla veya klavye kısayolunu kullan:
+5. Farklı adımlarda veya hata anında paneldeki **Ekran görüntüsü ekle** düğmesine tıkla ya da klavye kısayolunu kullan (kayıt ekranından çıkmadan en fazla `8` kare biriktirebilirsin; hazır olunca **Bulguyu incele** ile tüm kareleri Adım 1'e taşırsın):
    * **macOS:** `⌥⇧B`
    * **Windows / Linux:** `Alt+Shift+B`
-   * *(Kısayol çakışıyorsa Chrome'da `chrome://extensions/shortcuts` sayfasından değiştirebilirsin.)*
+   * *(Kısayol çakışıyorsa Chrome'da `chrome://extensions/shortcuts` sayfasından değiştirebilirsin. Adım 1'deyken de **+ Görüntü çek** veya kısayolla mevcut pakete ek kare ekleyebilirsin.)*
    * *Not:* Kayıtlı sekme arka plandaysa tarayıcı güvenlik kuralı gereği ekran görüntüsü alınamaz; ancak adımlar ve hatalar yine de yakalanır ve panelde nedeni gösterilir.
 
 #### B) Mobil, API veya Dosya ile Kanıt Ekleme (Web Paneli & Eklenti)

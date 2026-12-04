@@ -41,7 +41,7 @@
         "default": "Alt+Shift+B",
         "mac": "Alt+Shift+B"
       },
-      "description": "Aktif sekmeden anlık ekran görüntüsü ve hata kanıtlarını yakala"
+      "description": "Kayıtlı sekmeden ekran görüntüsü ekle veya anlık bulgu yakala"
     }
   }
 }

@@ -1,4 +1,5 @@
-import { Camera, Lock, Square } from 'lucide-react';
+import { MAX_BUNDLE_SCREENSHOTS, type EvidenceFile } from '@qa-copilot/core';
+import { ArrowRight, Camera, Lock, Square, X } from 'lucide-react';
 import { captureLimitMessage, screenshotIssueMessage, tabContextMessage } from '../capture-hints.js';
 import type { LiveSessionSnapshot } from '../host-bridge.js';
 import { captureShortcutAriaLabel, captureShortcutLabel } from '../platform.js';
@@ -6,8 +7,17 @@ import { useElapsed } from './LiveBadge.js';
 
 export interface LiveSessionPanelProps {
   session: LiveSessionSnapshot;
-  /** Yakalama sürüyorsa birincil düğme devre dışı kalır. */
+  /** Canlı oturumda biriktirilen ekran görüntüleri (varsa önizleme şeridinde gösterilir). */
+  screenshots?: EvidenceFile[] | undefined;
+  /** Tek oturumda toplanabilecek en fazla ekran görüntüsü. */
+  maxScreenshots?: number | undefined;
+  /** Yakalama veya paketleme sürüyorsa ilgili düğmeler devre dışı kalır. */
   capturing: boolean;
+  /** Kayıttan çıkmadan anlık ekran görüntüsü ekler (birden fazla kez çağrılabilir). */
+  onCaptureScreenshot?: (() => void) | undefined;
+  /** Toplanan bir ekran görüntüsünü oturum tamponundan kaldırır. */
+  onRemoveScreenshot?: ((id: string) => void) | undefined;
+  /** Biriken ekran görüntüleri, adımlar ve hatalarla Adım 1'e (incelemeye) geçer. */
   onCapture: () => void;
   onStop: () => void;
   /** Kayıtlı sekme arka plandayken "Sekmeye dön" eylemi; verilmezse yalnızca ipucu görünür. */
@@ -15,10 +25,20 @@ export interface LiveSessionPanelProps {
 }
 
 /**
- * Canlı kaydın "ne oluyor?" ekranı: durum, süre, izlenen sekme ve sayaçlar.
- * Tek birincil eylem "Bulgu yakala"; durdurma ikincildir.
+ * Canlı kaydın "ne oluyor?" ekranı: durum, süre, izlenen sekme, sayaçlar ve toplanan görseller.
+ * Tek baskın birincil eylem: görsel yokken "Ekran görüntüsü ekle", en az 1 görsel varken "Bulguyu incele".
  */
-export function LiveSessionPanel({ session, capturing, onCapture, onStop, onFocusTab }: LiveSessionPanelProps) {
+export function LiveSessionPanel({
+  session,
+  screenshots = [],
+  maxScreenshots = MAX_BUNDLE_SCREENSHOTS,
+  capturing,
+  onCaptureScreenshot,
+  onRemoveScreenshot,
+  onCapture,
+  onStop,
+  onFocusTab,
+}: LiveSessionPanelProps) {
   const elapsed = useElapsed(session.startedAt);
   // Banner yığını yok: tek yönlendirme. Sekme arka plandaysa bu en önemlisidir.
   const background = session.tabContext === 'background';
@@ -27,6 +47,10 @@ export function LiveSessionPanel({ session, capturing, onCapture, onStop, onFocu
     : captureLimitMessage(session.captureLimited) || screenshotIssueMessage(session.screenshotIssue);
   const shortcut = captureShortcutLabel();
   const shortcutAria = captureShortcutAriaLabel();
+  const shotCount = screenshots.length > 0 ? screenshots.length : (session.screenshotsCount ?? 0);
+  const limitReached = shotCount >= maxScreenshots;
+  const hasShots = shotCount > 0;
+  const multiMode = Boolean(onCaptureScreenshot);
 
   return (
     <section className="qc-live-panel" aria-label="Canlı kayıt">
@@ -69,22 +93,82 @@ export function LiveSessionPanel({ session, capturing, onCapture, onStop, onFocu
             <span>hata</span>
           </li>
           <li>
-            <b className="qc-tabular">{session.noiseFilteredCount}</b>
-            <span>elenen</span>
+            <b className="qc-tabular">{shotCount}</b>
+            <span>görsel</span>
           </li>
         </ul>
+
+        {screenshots.length > 0 && (
+          <div className="qc-live-shots" aria-label="Toplanan ekran görüntüleri">
+            <div className="qc-live-shots-head">
+              <span>Eklenen ekran görüntüleri</span>
+              <span className="qc-tabular">
+                {screenshots.length}/{maxScreenshots}
+              </span>
+            </div>
+            <ul className="qc-shot-strip">
+              {screenshots.map((shot, idx) => (
+                <li key={shot.id} className="qc-shot-tile">
+                  {shot.dataUrl && (
+                    <img src={shot.dataUrl} alt={`Ekran görüntüsü ${idx + 1}`} decoding="async" />
+                  )}
+                  <span className="qc-shot-idx qc-tabular" aria-hidden="true">
+                    {idx + 1}
+                  </span>
+                  {onRemoveScreenshot && (
+                    <button
+                      type="button"
+                      className="qc-shot-remove"
+                      aria-label={`Ekran görüntüsü ${idx + 1} kaldır`}
+                      onClick={() => onRemoveScreenshot(shot.id)}
+                    >
+                      <X size={11} aria-hidden="true" />
+                    </button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
       </div>
+
+      {multiMode && (
+        <button
+          type="button"
+          className={`qc-btn qc-btn-lg qc-live-shot-btn ${!hasShots ? 'qc-btn-primary' : ''}`}
+          disabled={capturing || limitReached}
+          onClick={onCaptureScreenshot}
+        >
+          <Camera size={17} aria-hidden="true" />
+          <span>
+            {capturing
+              ? 'Yakalanıyor...'
+              : limitReached
+                ? `En fazla ${maxScreenshots} görsel eklendi`
+                : 'Ekran görüntüsü ekle'}
+          </span>
+          {!capturing && !limitReached && (
+            <kbd
+              className={`qc-kbd ${hasShots ? 'qc-kbd-quiet' : ''}`}
+              {...(shortcutAria ? { 'aria-label': shortcutAria } : {})}
+            >
+              {shortcut}
+            </kbd>
+          )}
+        </button>
+      )}
 
       <div className="qc-live-actions">
         <button
           type="button"
-          className="qc-btn qc-btn-primary qc-btn-lg"
+          className={`qc-btn qc-btn-lg qc-live-review-btn ${!multiMode || hasShots ? 'qc-btn-primary' : ''}`}
           disabled={capturing}
           onClick={onCapture}
         >
-          <Camera size={17} aria-hidden="true" />
-          <span>{capturing ? 'Yakalanıyor...' : 'Bulgu yakala'}</span>
-          {!capturing && (
+          {!multiMode && <Camera size={17} aria-hidden="true" />}
+          <span>{capturing && !multiMode ? 'Yakalanıyor...' : 'Bulguyu incele'}</span>
+          {multiMode && <ArrowRight size={15} aria-hidden="true" />}
+          {!multiMode && !capturing && (
             <kbd className="qc-kbd" {...(shortcutAria ? { 'aria-label': shortcutAria } : {})}>
               {shortcut}
             </kbd>

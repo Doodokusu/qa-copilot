@@ -80,4 +80,43 @@ describe('EvidenceCard', () => {
     rerender(<EvidenceCard screenshot={shot()} facts={{ network: 0, console: 0, steps: 0 }} />);
     expect(screen.queryByRole('button', { name: 'Görselde alan gizle' })).toBeNull();
   });
+
+  it('çoklu ekran görüntüsünde galeri seçicisi gösterir, aktif kareyi değiştirir ve onHideAreas’a aktif görselin ID’sini iletir', async () => {
+    const onHideAreas = vi.fn();
+    const s1 = shot({ id: 'shot-a', name: 'bir.png', blurredAreasCount: 0 });
+    const s2 = shot({ id: 'shot-b', name: 'iki.png', blurredAreasCount: 2, dataUrl: `${IMG}#2` });
+    const s3 = shot({ id: 'shot-c', name: 'uc.png', blurredAreasCount: 0, dataUrl: `${IMG}#3` });
+
+    const { rerender } = render(
+      <EvidenceCard
+        screenshots={[s1, s2, s3]}
+        facts={{ network: 1, console: 0, steps: 2 }}
+        onHideAreas={onHideAreas}
+      />,
+    );
+
+    expect(screen.getByText('1 / 3')).toBeInTheDocument();
+    expect(screen.getByText('Görselde gizlenen alan yok')).toBeInTheDocument();
+    const group = screen.getByRole('group', { name: 'Ekran görüntüsü seçimi' });
+    const thumbs = within(group).getAllByRole('button');
+    expect(thumbs).toHaveLength(3);
+    expect(thumbs[0]).toHaveAttribute('aria-pressed', 'true');
+
+    // 2. görsele geç -> gizlenen alan rozeti güncellenir ve onHideAreas 'shot-b' ile çağrılır
+    await userEvent.click(thumbs[1]!);
+    expect(screen.getByText('2 / 3')).toBeInTheDocument();
+    expect(thumbs[1]).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByText('2 alan gizlendi')).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'Yakalanan ekran görüntüsü 2 / 3' })).toHaveAttribute('src', s2.dataUrl);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Gizlenen alanları düzenle' }));
+    expect(onHideAreas).toHaveBeenCalledWith('shot-b');
+
+    // Liste küçülünce aktif indeks güvenle sınırlanır (çökmez)
+    rerender(
+      <EvidenceCard screenshots={[s1]} facts={{ network: 1, console: 0, steps: 2 }} onHideAreas={onHideAreas} />,
+    );
+    expect(screen.queryByRole('group', { name: 'Ekran görüntüsü seçimi' })).toBeNull();
+    expect(screen.getByRole('img', { name: 'Yakalanan ekran görüntüsü' })).toHaveAttribute('src', s1.dataUrl);
+  });
 });

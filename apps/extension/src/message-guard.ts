@@ -1,4 +1,4 @@
-import { ConsoleErrorSchema, NetworkErrorSchema, UserStepSchema } from '@qa-copilot/core';
+import { ConsoleErrorSchema, EvidenceBundleSchema, NetworkErrorSchema, UserStepSchema } from '@qa-copilot/core';
 import type { ExtensionRequestMessage } from './messages.js';
 
 /** AGENTS.md §2: gelen her mesaj Zod şemasından geçmeden işlenmez. */
@@ -25,8 +25,12 @@ const PANEL_ONLY_TYPES = new Set([
   'GET_SESSION_STATE',
   'START_SESSION',
   'STOP_SESSION',
+  'CAPTURE_SCREENSHOT',
+  'GET_SESSION_SCREENSHOTS',
+  'REMOVE_SESSION_SCREENSHOT',
   'CAPTURE_BUG_NOW',
   'GET_PENDING_BUNDLE',
+  'SAVE_PENDING_BUNDLE',
   'CLEAR_PENDING_BUNDLE',
   'FOCUS_RECORDED_TAB',
   'JIRA_HAS_PAT',
@@ -87,6 +91,19 @@ export function validateIncomingMessage(raw: unknown, sender: SenderLike, runtim
     case 'INCREMENT_NOISE': {
       const n = typeof msg.count === 'number' && Number.isFinite(msg.count) ? Math.trunc(msg.count) : 1;
       return { ok: true, msg: { type: 'INCREMENT_NOISE', count: Math.min(MAX_NOISE_INCREMENT, Math.max(1, n)) } };
+    }
+    case 'REMOVE_SESSION_SCREENSHOT': {
+      const id = (raw as { id?: unknown }).id;
+      if (typeof id !== 'string' || id.trim().length === 0) {
+        return { ok: false, reason: 'Geçersiz ekran görüntüsü kimliği.' };
+      }
+      return { ok: true, msg: { type: 'REMOVE_SESSION_SCREENSHOT', id } };
+    }
+    case 'SAVE_PENDING_BUNDLE': {
+      const parsed = EvidenceBundleSchema.safeParse(msg.payload);
+      return parsed.success
+        ? { ok: true, msg: { type: 'SAVE_PENDING_BUNDLE', payload: parsed.data } }
+        : { ok: false, reason: 'Geçersiz bulgu paketi.' };
     }
     default:
       // Panel mesajları: gövde şekli ilgili işleyicide kullanılır; tür beyaz listede olmalı

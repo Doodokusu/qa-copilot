@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import type { EvidenceFile } from '@qa-copilot/core';
 import { EyeOff } from 'lucide-react';
 import { StateView } from './StateView.js';
@@ -9,51 +10,89 @@ export interface EvidenceFacts {
 }
 
 export interface EvidenceCardProps {
-  /** Maskelenmiş paketteki ekran görüntüsü (görsel blur zaten işlenmiş hâlde). */
+  /** Tek ekran görüntüsü (geriye dönük uyumluluk). */
   screenshot?: EvidenceFile | undefined;
+  /** Maskelenmiş paketteki tüm ekran görüntüleri (görsel blur zaten işlenmiş hâlde). */
+  screenshots?: EvidenceFile[] | undefined;
   facts: EvidenceFacts;
-  /** Verilirse görselin yanında "Alan gizle" eylemi sunulur (kalıcı görsel gizleme). */
-  onHideAreas?: (() => void) | undefined;
+  /** Verilirse aktif görselin yanında "Alan gizle" eylemi sunulur (kalıcı görsel gizleme). */
+  onHideAreas?: ((fileId: string) => void) | undefined;
 }
 
 /**
- * Bulgunun kanıtı: gerçek ekran görüntüsü, kaç alanın gizlendiği ve olay sayaçları.
- * Burada gösterilen görsel, Jira'ya ve .zip'e giden görselle aynıdır.
+ * Bulgunun kanıtı: gerçek ekran görüntüsü (tek veya çoklu galeri), kaç alanın gizlendiği ve olay sayaçları.
+ * Burada gösterilen görseller, Jira'ya ve .zip'e giden görsellerle aynıdır.
  */
-export function EvidenceCard({ screenshot, facts, onHideAreas }: EvidenceCardProps) {
-  const blurred = screenshot?.blurredAreasCount ?? 0;
-  const hasImage = Boolean(screenshot?.dataUrl);
+export function EvidenceCard({ screenshot, screenshots, facts, onHideAreas }: EvidenceCardProps) {
+  const shots = (screenshots ?? (screenshot ? [screenshot] : [])).filter((s) => Boolean(s.dataUrl));
+  const [activeIndex, setActiveIndex] = useState(0);
+  const safeIdx = Math.min(activeIndex, Math.max(0, shots.length - 1));
+  const activeShot = shots[safeIdx];
+  const blurred = activeShot?.blurredAreasCount ?? 0;
+  const hasImage = Boolean(activeShot?.dataUrl);
 
   return (
     <div className="qc-card qc-evidence">
       <div className="qc-evidence-head">
-        <h2 className="qc-h2">Kanıt</h2>
+        <div className="qc-evidence-title">
+          <h2 className="qc-h2">Kanıt</h2>
+          {shots.length > 1 && (
+            <span className="qc-evidence-count qc-tabular" aria-label={`${shots.length} ekran görüntüsünden ${safeIdx + 1}. görsel`}>
+              {safeIdx + 1} / {shots.length}
+            </span>
+          )}
+        </div>
         {hasImage && (
           <span className={`qc-evidence-note ${blurred > 0 ? 'is-hidden' : ''}`}>
             {blurred > 0 ? `${blurred} alan gizlendi` : 'Görselde gizlenen alan yok'}
           </span>
         )}
-        {hasImage && onHideAreas && (
+        {hasImage && onHideAreas && activeShot && (
           <button
             type="button"
             className="qc-btn qc-btn-sm qc-evidence-action"
             aria-label={blurred > 0 ? 'Gizlenen alanları düzenle' : 'Görselde alan gizle'}
-            onClick={onHideAreas}
+            onClick={() => onHideAreas(activeShot.id)}
           >
             <EyeOff size={14} aria-hidden="true" /> {blurred > 0 ? 'Alanı düzenle' : 'Alan gizle'}
           </button>
         )}
       </div>
 
-      {hasImage ? (
-        <figure className="qc-evidence-figure">
-          <img
-            className="qc-evidence-img"
-            src={screenshot!.dataUrl}
-            alt="Yakalanan ekran görüntüsü"
-            decoding="async"
-          />
-        </figure>
+      {hasImage && activeShot ? (
+        <>
+          <figure className="qc-evidence-figure">
+            <img
+              className="qc-evidence-img"
+              src={activeShot.dataUrl}
+              alt={
+                shots.length > 1
+                  ? `Yakalanan ekran görüntüsü ${safeIdx + 1} / ${shots.length}`
+                  : 'Yakalanan ekran görüntüsü'
+              }
+              decoding="async"
+            />
+          </figure>
+          {shots.length > 1 && (
+            <div className="qc-evidence-thumbs" role="group" aria-label="Ekran görüntüsü seçimi">
+              {shots.map((shot, idx) => (
+                <button
+                  key={shot.id}
+                  type="button"
+                  className="qc-evidence-thumb"
+                  aria-pressed={idx === safeIdx}
+                  aria-label={`Ekran görüntüsü ${idx + 1} / ${shots.length}`}
+                  onClick={() => setActiveIndex(idx)}
+                >
+                  <img src={shot.dataUrl} alt="" decoding="async" />
+                  <span className="qc-shot-idx qc-tabular" aria-hidden="true">
+                    {idx + 1}
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
+        </>
       ) : (
         <StateView
           variant="empty"

@@ -385,3 +385,51 @@ test.describe('Tasarım hizalama ve sunum bekçisi (Dalga 10: 320px, 420px, 1280
     });
   }
 });
+
+test.describe('Çoklu ekran görüntüsü düzeni (320px, 420px, 1280px)', () => {
+  const TINY_PNG_B64 =
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+
+  for (const width of [320, 420, 1280]) {
+    test(`${width}px: çoklu görsel Adım 1-3'te taşma üretmez, galeri seçicisi çalışır`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 840 });
+      await page.goto('/');
+      await page.getByRole('button', { name: 'Örnek vakayla dene' }).click();
+
+      await page.evaluate((b64) => {
+        const bin = atob(b64);
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        const dt = new DataTransfer();
+        dt.items.add(new File([bytes], 'hata-adim-2.png', { type: 'image/png' }));
+        dt.items.add(new File([bytes], 'hata-adim-3.png', { type: 'image/png' }));
+        const input = document.querySelector<HTMLInputElement>('input[type="file"][accept="image/*"]')!;
+        input.files = dt.files;
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+      }, TINY_PNG_B64);
+
+      await expect(page.getByText('Ekran Görüntüleri (3)')).toBeVisible();
+      await expect(page.locator('.qc-thumb-row')).toHaveCount(3);
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth),
+        `Adım 1 çoklu görsel @ ${width}px`,
+      ).toBeLessThanOrEqual(0);
+
+      await page.getByRole('contentinfo').getByRole('button', { name: /Kontrol Et/i }).click();
+      await expect(page.getByText('Görsel gizliliği (3 görsel)')).toBeVisible();
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth),
+        `Adım 2 çoklu görsel @ ${width}px`,
+      ).toBeLessThanOrEqual(0);
+
+      await page.getByRole('button', { name: /Bulgu Kaydını Hazırla/i }).click();
+      await expect(page.getByText('1 / 3')).toBeVisible();
+      await page.getByRole('button', { name: 'Ekran görüntüsü 3 / 3' }).click();
+      await expect(page.getByText('3 / 3')).toBeVisible();
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth),
+        `Adım 3 çoklu görsel @ ${width}px`,
+      ).toBeLessThanOrEqual(0);
+    });
+  }
+});

@@ -1,12 +1,18 @@
 import { validateIncomingMessage } from './message-guard.js';
-import { createBundleStore, createIndexedDbKv } from './bundle-store.js';
+import {
+  createBundleStore,
+  createIndexedDbKv,
+  createSessionScreenshotsStore,
+} from './bundle-store.js';
 import { createSerialUpdater } from './session-updater.js';
 import {
+  MAX_BUNDLE_SCREENSHOTS,
   interpretGatewayResponse,
   isNoisyNetworkRequest,
   resolveCaptureSettings,
   type CaptureSettings,
   type EvidenceBundle,
+  type EvidenceFile,
 } from '@qa-copilot/core';
 import {
   JiraCreateMetaSnapshotSchema,
@@ -15,7 +21,12 @@ import {
   JiraRestClient,
   JiraSubmissionResultSchema,
 } from '@qa-copilot/jira-kit';
-import type { JiraConnectionSettings, LiveSessionSnapshot, ScreenshotIssue } from '@qa-copilot/ui';
+import type {
+  CaptureScreenshotResult,
+  JiraConnectionSettings,
+  LiveSessionSnapshot,
+  ScreenshotIssue,
+} from '@qa-copilot/ui';
 import { runLlmDraftGeneration, runLlmSessionSummary } from '@qa-copilot/ui/llm-runtime';
 import {
   DEFAULT_SESSION_DATA,
@@ -105,11 +116,15 @@ const updateSession = createSerialUpdater<ExtensionSessionData>(loadSession, sav
  * Yakalanan SON bulgu IndexedDB'de saklanır: panel kapalıyken kısayolla yakalanan bulgu, panel kapanması,
  * tarayıcı yeniden başlaması veya sekme yenilenmesi sonrasında da kaybolmaz.
  */
-const bundleStore = createBundleStore(createIndexedDbKv());
+const idbKv = createIndexedDbKv();
+const bundleStore = createBundleStore(idbKv);
+const sessionShotsStore = createSessionScreenshotsStore(idbKv);
 
 /** Yeni kayıt başlarken, henüz bulguya dönüşmemiş (ve saklanan bulgusu olmayan) oturum verisi kaybolmasın. */
 async function preserveUnsavedSession(prev: ExtensionSessionData): Promise<void> {
-  const hasData = prev.steps.length + prev.networkErrors.length + prev.consoleErrors.length > 0;
+  const prevShots = await sessionShotsStore.loadAll().catch(() => []);
+  const hasData =
+    prev.steps.length + prev.networkErrors.length + prev.consoleErrors.length + prevShots.length > 0;
   if (!hasData) return;
   try {
     if ((await bundleStore.loadLatest()) !== null) return; // saklanan bir bulgu var: üzerine yazma
@@ -117,7 +132,7 @@ async function preserveUnsavedSession(prev: ExtensionSessionData): Promise<void>
       buildBundleFromSession({
         session: prev,
         browser: navigator.userAgent.includes('Edg/') ? 'Edge' : 'Chrome',
-        files: [],
+        files: prevShots,
         now: new Date(),
         idSuffix: 'prev',
       }),
@@ -200,6 +215,7 @@ function toSnapshot(data: ExtensionSessionData): LiveSessionSnapshot {
     stepsCount: data.steps.length,
     errorsCount: data.networkErrors.length + data.consoleErrors.length,
     noiseFilteredCount: data.noiseFilteredCount,
+    screenshotsCount: data.screenshotsCount,
   };
   if (data.tabTitle) snap.tabTitle = data.tabTitle;
   if (data.tabUrl) snap.tabUrl = data.tabUrl;
@@ -291,6 +307,7 @@ async function startSession(): Promise<LiveSessionSnapshot> {
   // Önce kayıt durumu yazılır, SONRA script enjekte edilir: aksi halde sayfanın ilk olayları
   // recording=false görüp düşerdi.
   await preserveUnsavedSession(await updateSession(() => null));
+  await sessionShotsStore.clear().catch(() => undefined);
   await updateSession(() => next);
   await injectAndReport(tab?.id, tab?.url);
   // Enjeksiyon sonucu (captureLimited) da yansısın diye güncel durum okunur
@@ -301,17 +318,24 @@ async function stopSession(): Promise<LiveSessionSnapshot> {
   return toSnapshot(await updateSession((current) => ({ ...current, recording: false })));
 }
 
-async function captureBugNow(): Promise<EvidenceBundle | null> {
-  const session = await updateSession(() => null); // bekleyen yazmalardan sonra güncel durum
+async function resolveSessionTab(session: ExtensionSessionData) {
   // Kanıtlar kaydedilen sekmeye aittir; kullanıcı başka sekmeye geçtiyse onun URL'i/ekranı karışmasın
   const sessionTab =
     session.tabId !== undefined ? await chrome.tabs.get(session.tabId).catch(() => null) : null;
   // Kayıtlı sekme kapandıysa aktif sekmeye DÜŞÜLMEZ (iki sekmenin kanıtı karışmasın)
-  const decision = resolveCaptureTab(
+  return resolveCaptureTab(
     session.tabId,
     sessionTab,
     session.tabId === undefined ? await getActiveTab() : null,
   );
+}
+
+async function captureVisibleTabFile(session: ExtensionSessionData): Promise<{
+  file: EvidenceFile | null;
+  issue?: ScreenshotIssue | undefined;
+  tab: chrome.tabs.Tab | null;
+}> {
+  const decision = await resolveSessionTab(session);
   const tab = decision.kind === 'recorded' || decision.kind === 'active' ? decision.tab : null;
   let screenshotDataUrl: string | undefined;
   let screenshotIssue: ScreenshotIssue | undefined;
@@ -328,6 +352,7 @@ async function captureBugNow(): Promise<EvidenceBundle | null> {
   } else {
     screenshotIssue = tab && tab.active === false ? 'background-tab' : 'capture-failed';
   }
+
   // Nedeni oturuma yaz (UI kısa bir yönlendirme gösterir); başarıda önceki sorun temizlenir
   await updateSession((s) => {
     if (s.screenshotIssue === screenshotIssue) return null;
@@ -335,17 +360,74 @@ async function captureBugNow(): Promise<EvidenceBundle | null> {
     return screenshotIssue ? { ...rest, screenshotIssue } : rest;
   });
 
+  if (!screenshotDataUrl) {
+    return { file: null, issue: screenshotIssue, tab };
+  }
+
+  const now = new Date();
+  const suffix = Math.random().toString(36).slice(2, 6);
+  const file: EvidenceFile = {
+    id: `shot-${now.getTime()}-${suffix}`,
+    name: `tab-capture-${now.toTimeString().slice(0, 8).replace(/:/g, '-')}.png`,
+    mimeType: 'image/png',
+    sizeBytes: Math.round((screenshotDataUrl.length * 3) / 4),
+    kind: 'screenshot',
+    dataUrl: screenshotDataUrl,
+    blurredAreasCount: 0,
+  };
+  return { file, tab };
+}
+
+async function captureScreenshotNow(addToSession = true): Promise<CaptureScreenshotResult> {
+  if (addToSession) {
+    const existing = await sessionShotsStore.loadAll().catch(() => []);
+    if (existing.length >= MAX_BUNDLE_SCREENSHOTS) {
+      return { file: null, limitReached: true };
+    }
+  }
+  const session = await updateSession(() => null);
+  const { file, issue } = await captureVisibleTabFile(session);
+  if (!file) {
+    return { file: null, ...(issue ? { issue } : {}) };
+  }
+  if (!addToSession) {
+    return { file };
+  }
+  try {
+    const res = await sessionShotsStore.append(file, MAX_BUNDLE_SCREENSHOTS);
+    if (!res.added) {
+      return { file: null, limitReached: true };
+    }
+    await updateSession((s) => ({ ...s, screenshotsCount: res.files.length }));
+    broadcast({ type: 'SCREENSHOT_CAPTURED', payload: file, target: 'session' });
+    return { file };
+  } catch {
+    return { file: null, issue: 'capture-failed' };
+  }
+}
+
+async function captureBugNow(): Promise<EvidenceBundle | null> {
+  const session = await updateSession(() => null); // bekleyen yazmalardan sonra güncel durum
+  const collected = await sessionShotsStore.loadAll().catch(() => []);
+
+  let tab: chrome.tabs.Tab | null = null;
   const files: EvidenceBundle['files'] = [];
-  if (screenshotDataUrl) {
-    files.push({
-      id: `shot-${Date.now()}`,
-      name: `tab-capture-${new Date().toTimeString().slice(0, 8).replace(/:/g, '-')}.png`,
-      mimeType: 'image/png',
-      sizeBytes: Math.round((screenshotDataUrl.length * 3) / 4),
-      kind: 'screenshot',
-      dataUrl: screenshotDataUrl,
-      blurredAreasCount: 0,
-    });
+
+  if (collected.length > 0) {
+    // Kullanıcı canlı kayıtta kendi karelerini topladı: hepsini pakete al, fazladan sürpriz kare ekleme
+    files.push(...collected);
+    const decision = await resolveSessionTab(session);
+    tab = decision.kind === 'recorded' || decision.kind === 'active' ? decision.tab : null;
+    if (session.screenshotIssue && session.screenshotIssue !== 'tab-closed') {
+      await updateSession((s) => {
+        const { screenshotIssue: _previous, ...rest } = s;
+        return rest;
+      });
+    }
+  } else {
+    const single = await captureVisibleTabFile(session);
+    tab = single.tab;
+    if (single.file) files.push(single.file);
   }
 
   const bundle = buildBundleFromSession({
@@ -358,11 +440,15 @@ async function captureBugNow(): Promise<EvidenceBundle | null> {
     idSuffix: Math.random().toString(36).slice(2, 6),
   });
 
-  // Panel kapalı olsa bile kaybolmasın: önce sakla, sonra yayınla (saklama en iyi çaba)
+  // Panel kapalı olsa bile kaybolmasın: önce sakla, oturum tamponunu temizle, sonra yayınla
   try {
     await bundleStore.save(bundle);
   } catch {
     // kota/IndexedDB hatası yakalamayı engellemez; bulgu yine panele iletilir
+  }
+  if (collected.length > 0) {
+    await sessionShotsStore.clear().catch(() => undefined);
+    await updateSession((s) => (s.screenshotsCount === 0 ? null : { ...s, screenshotsCount: 0 }));
   }
 
   broadcast({ type: 'BUG_CAPTURED', payload: bundle });
@@ -388,12 +474,30 @@ async function runJiraRpc<T>(fn: (pat: string) => Promise<T>): Promise<JiraRpcRe
   }
 }
 
-// Kısayol desteği: Alt+Shift+B -> paneli aç + anlık bulgu yakala
+// Kısayol desteği: Alt+Shift+B -> kayıt açıkken kare biriktir; açık paket varsa sonuna ekle; kayıt kapalıysa tek çekim yap
 chrome.commands?.onCommand?.addListener((command, tab) => {
   if (command !== 'capture-bug') return;
   // sidePanel.open yalnızca kullanıcı hareketi geçerliyken çalışır: HİÇBİR await'ten önce çağrılır
   if (tab?.windowId !== undefined) chrome.sidePanel?.open?.({ windowId: tab.windowId }).catch(() => {});
-  void captureBugNow();
+  void (async () => {
+    const pending = await bundleStore.loadLatest().catch(() => null);
+    if (pending) {
+      const existingShots = pending.files.filter((f) => f.kind === 'screenshot').length;
+      if (existingShots >= MAX_BUNDLE_SCREENSHOTS) return;
+      const res = await captureScreenshotNow(false);
+      if (!res.file) return;
+      const updated: EvidenceBundle = { ...pending, files: [...pending.files, res.file] };
+      await bundleStore.save(updated).catch(() => undefined);
+      broadcast({ type: 'SCREENSHOT_CAPTURED', payload: res.file, target: 'bundle' });
+      return;
+    }
+    const session = await updateSession(() => null);
+    if (session.recording) {
+      await captureScreenshotNow(true);
+    } else {
+      await captureBugNow();
+    }
+  })();
 });
 
 // Sayfa yeniden yüklendiğinde kayıt hâlâ aktifse script'leri tekrar bağla
@@ -469,6 +573,22 @@ chrome.runtime.onMessage.addListener((rawMsg: unknown, sender, sendResponse) => 
         sendResponse(await stopSession());
         return;
       }
+      case 'CAPTURE_SCREENSHOT': {
+        sendResponse(await captureScreenshotNow(msg.addToSession ?? true));
+        return;
+      }
+      case 'GET_SESSION_SCREENSHOTS': {
+        const files = await sessionShotsStore.loadAll().catch(() => []);
+        await updateSession((s) => (s.screenshotsCount === files.length ? null : { ...s, screenshotsCount: files.length }));
+        sendResponse(files);
+        return;
+      }
+      case 'REMOVE_SESSION_SCREENSHOT': {
+        const files = await sessionShotsStore.remove(msg.id).catch(() => []);
+        await updateSession((s) => ({ ...s, screenshotsCount: files.length }));
+        sendResponse(files);
+        return;
+      }
       case 'CAPTURE_BUG_NOW': {
         sendResponse(await captureBugNow());
         return;
@@ -492,15 +612,22 @@ chrome.runtime.onMessage.addListener((rawMsg: unknown, sender, sendResponse) => 
         sendResponse(await bundleStore.loadLatest().catch(() => null));
         return;
       }
+      case 'SAVE_PENDING_BUNDLE': {
+        await bundleStore.save(msg.payload).catch(() => undefined);
+        sendResponse(true);
+        return;
+      }
       case 'CLEAR_PENDING_BUNDLE': {
-        // "Yeni kayıt": saklanan bulgu ve henüz bulguya dönüşmemiş tampon birlikte atılır (eski oturum geri gelmesin)
+        // "Yeni kayıt": saklanan bulgu, oturum görselleri ve henüz bulguya dönüşmemiş tampon birlikte atılır
         await bundleStore.clear().catch(() => undefined);
+        await sessionShotsStore.clear().catch(() => undefined);
         await updateSession((s) => ({
           ...s,
           steps: [],
           networkErrors: [],
           consoleErrors: [],
           noiseFilteredCount: 0,
+          screenshotsCount: 0,
         }));
         sendResponse(true);
         return;

@@ -1,4 +1,10 @@
-import { EvidenceBundleSchema, type EvidenceBundle } from '@qa-copilot/core';
+import {
+  EvidenceBundleSchema,
+  EvidenceFileSchema,
+  MAX_BUNDLE_SCREENSHOTS,
+  type EvidenceBundle,
+  type EvidenceFile,
+} from '@qa-copilot/core';
 
 /**
  * Yakalanan bulgunun (ekran görüntüsü dahil) kalıcılığı. chrome.storage.local ~10 MB ile sınırlıdır;
@@ -12,6 +18,7 @@ export interface KeyValueStore {
 }
 
 const LATEST_KEY = 'latest_bundle_v1';
+const SESSION_SHOTS_KEY = 'session_screenshots_v1';
 
 export function createBundleStore(kv: KeyValueStore) {
   return {
@@ -34,6 +41,81 @@ export function createBundleStore(kv: KeyValueStore) {
 
     async clear(): Promise<void> {
       await kv.delete(LATEST_KEY);
+    },
+  };
+}
+
+/**
+ * Canlı oturumda biriktirilen çoklu ekran görüntüleri (IndexedDB'de tutulur; chrome.storage.session 10 MB kotasını aşmaz).
+ * Eşzamanlı kısayol basışlarında kayıp yaşanmaması için tüm yazmalar sıraya alınır.
+ */
+export function createSessionScreenshotsStore(kv: KeyValueStore) {
+  let queue: Promise<unknown> = Promise.resolve();
+
+  function enqueue<T>(fn: () => Promise<T>): Promise<T> {
+    const run = queue.then(fn, fn);
+    queue = run.then(
+      () => undefined,
+      () => undefined,
+    );
+    return run;
+  }
+
+  async function readValidated(): Promise<EvidenceFile[]> {
+    const raw = await kv.get(SESSION_SHOTS_KEY);
+    if (raw === undefined || raw === null) return [];
+    if (!Array.isArray(raw)) {
+      await kv.delete(SESSION_SHOTS_KEY).catch(() => undefined);
+      return [];
+    }
+    const valid: EvidenceFile[] = [];
+    for (const item of raw) {
+      const parsed = EvidenceFileSchema.safeParse(item);
+      if (!parsed.success) {
+        await kv.delete(SESSION_SHOTS_KEY).catch(() => undefined);
+        return [];
+      }
+      if (parsed.data.kind === 'screenshot') valid.push(parsed.data);
+    }
+    return valid;
+  }
+
+  return {
+    loadAll(): Promise<EvidenceFile[]> {
+      return enqueue(readValidated);
+    },
+
+    append(
+      file: EvidenceFile,
+      maxCount = MAX_BUNDLE_SCREENSHOTS,
+    ): Promise<{ added: boolean; files: EvidenceFile[] }> {
+      return enqueue(async () => {
+        const validated = EvidenceFileSchema.parse(file);
+        const current = await readValidated();
+        if (current.length >= maxCount) {
+          return { added: false, files: current };
+        }
+        const next = [...current, validated];
+        await kv.set(SESSION_SHOTS_KEY, next);
+        return { added: true, files: next };
+      });
+    },
+
+    remove(id: string): Promise<EvidenceFile[]> {
+      return enqueue(async () => {
+        const current = await readValidated();
+        const next = current.filter((f) => f.id !== id);
+        if (next.length === 0) {
+          await kv.delete(SESSION_SHOTS_KEY);
+        } else {
+          await kv.set(SESSION_SHOTS_KEY, next);
+        }
+        return next;
+      });
+    },
+
+    clear(): Promise<void> {
+      return enqueue(() => kv.delete(SESSION_SHOTS_KEY));
     },
   };
 }

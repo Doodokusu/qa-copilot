@@ -156,11 +156,12 @@ export function GuideModal({ mode, onClose }: GuideModalProps) {
               {mode === 'extension' && (
                 <p style={{ margin: 0 }}>
                   <strong style={{ color: 'var(--text-primary)' }}>Canlı Web Kaydı:</strong> Aktif Sekmede Kaydı
-                  Başlat ile adımlar, ağ ve konsol hataları kaydedilir. Hata anında{' '}
+                  Başlat ile adımlar, ağ ve konsol hataları kaydedilir.{' '}
                   <kbd className="qc-kbd qc-kbd-quiet" aria-label={captureShortcutAria || undefined}>
                     {captureShortcut}
                   </kbd>{' '}
-                  veya Bulgu Yakala ile ekran görüntüsü al; başka sekmeye geçersen Sekmeye dön ile geri dön.
+                  veya Ekran görüntüsü ekle ile birden fazla kare topla, hazır olunca Bulguyu incele&apos;ye bas;
+                  başka sekmeye geçersen Sekmeye dön ile geri dön.
                 </p>
               )}
               <p style={{ margin: 0 }}>

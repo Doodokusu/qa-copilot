@@ -1,8 +1,10 @@
 import {
   EvidenceBundleSchema,
+  EvidenceFileSchema,
   TeamConfigSchema,
   resolveCaptureSettings,
   type EvidenceBundle,
+  type EvidenceFile,
   type TeamConfig,
 } from '@qa-copilot/core';
 import {
@@ -23,6 +25,7 @@ import type {
 import {
   DEFAULT_UI_PREFERENCES,
   sanitizePreferences,
+  type CaptureScreenshotResult,
   type HostBridge,
   type JiraConnectionSettings,
   type JiraHostBridge,
@@ -49,6 +52,7 @@ const EMPTY_SNAPSHOT: LiveSessionSnapshot = {
   stepsCount: 0,
   errorsCount: 0,
   noiseFilteredCount: 0,
+  screenshotsCount: 0,
 };
 
 function sendRuntimeMessage<T>(msg: ExtensionRequestMessage): Promise<T> {
@@ -385,6 +389,51 @@ export function createExtensionHostBridge(): HostBridge {
       }
     },
 
+    async captureScreenshot(options?: { addToSession?: boolean }): Promise<CaptureScreenshotResult> {
+      try {
+        const res = await sendRuntimeMessage<CaptureScreenshotResult>({
+          type: 'CAPTURE_SCREENSHOT',
+          ...(options?.addToSession !== undefined ? { addToSession: options.addToSession } : {}),
+        });
+        if (!res) return { file: null, issue: 'capture-failed' };
+        if (res.file) {
+          const parsed = EvidenceFileSchema.safeParse(res.file);
+          return parsed.success
+            ? { ...res, file: parsed.data }
+            : { file: null, issue: 'capture-failed' };
+        }
+        return res;
+      } catch {
+        return { file: null, issue: 'capture-failed' };
+      }
+    },
+
+    async loadSessionScreenshots(): Promise<EvidenceFile[]> {
+      try {
+        const res = await sendRuntimeMessage<unknown>({ type: 'GET_SESSION_SCREENSHOTS' });
+        if (!Array.isArray(res)) return [];
+        return res
+          .map((item) => EvidenceFileSchema.safeParse(item))
+          .filter((p): p is { success: true; data: EvidenceFile } => p.success)
+          .map((p) => p.data);
+      } catch {
+        return [];
+      }
+    },
+
+    async removeSessionScreenshot(id: string): Promise<EvidenceFile[]> {
+      try {
+        const res = await sendRuntimeMessage<unknown>({ type: 'REMOVE_SESSION_SCREENSHOT', id });
+        if (!Array.isArray(res)) return [];
+        return res
+          .map((item) => EvidenceFileSchema.safeParse(item))
+          .filter((p): p is { success: true; data: EvidenceFile } => p.success)
+          .map((p) => p.data);
+      } catch {
+        return [];
+      }
+    },
+
     async captureBugNow(): Promise<EvidenceBundle | null> {
       try {
         return await sendRuntimeMessage<EvidenceBundle | null>({ type: 'CAPTURE_BUG_NOW' });
@@ -400,6 +449,14 @@ export function createExtensionHostBridge(): HostBridge {
         return parsed.success ? parsed.data : null; // AGENTS.md §2: şemadan geçmeden state'e girmez
       } catch {
         return null;
+      }
+    },
+
+    async savePendingBundle(bundle: EvidenceBundle): Promise<void> {
+      try {
+        await sendRuntimeMessage<boolean>({ type: 'SAVE_PENDING_BUNDLE', payload: bundle });
+      } catch {
+        // depolama en iyi çabadır
       }
     },
 
@@ -424,6 +481,19 @@ export function createExtensionHostBridge(): HostBridge {
       if (typeof chrome === 'undefined' || !chrome.runtime?.onMessage) return () => {};
       const handler = (msg: ExtensionBroadcastMessage) => {
         if (msg?.type === 'BUG_CAPTURED') listener(msg.payload);
+      };
+      chrome.runtime.onMessage.addListener(handler);
+      return () => chrome.runtime.onMessage.removeListener(handler);
+    },
+
+    subscribeScreenshotCaptured(
+      listener: (event: { file: EvidenceFile; target: 'session' | 'bundle' }) => void,
+    ): () => void {
+      if (typeof chrome === 'undefined' || !chrome.runtime?.onMessage) return () => {};
+      const handler = (msg: ExtensionBroadcastMessage) => {
+        if (msg?.type !== 'SCREENSHOT_CAPTURED') return;
+        const parsed = EvidenceFileSchema.safeParse(msg.payload);
+        if (parsed.success) listener({ file: parsed.data, target: msg.target });
       };
       chrome.runtime.onMessage.addListener(handler);
       return () => chrome.runtime.onMessage.removeListener(handler);

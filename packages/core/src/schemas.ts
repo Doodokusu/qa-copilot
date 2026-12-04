@@ -71,6 +71,9 @@ export const EvidenceFileSchema = z.object({
 });
 export type EvidenceFile = z.infer<typeof EvidenceFileSchema>;
 
+/** Tek bir bulgu paketinde bellek, IndexedDB ve .zip sınırlarını aşmadan toplanabilecek en fazla ekran görüntüsü. */
+export const MAX_BUNDLE_SCREENSHOTS = 8;
+
 export const EnvironmentInfoSchema = z.object({
   platform: EvidenceChannelSchema,
   os: z.string().optional(),

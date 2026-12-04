@@ -28,8 +28,10 @@ import {
   DEFAULT_CAPTURE_SETTINGS,
   EvidenceBundleSchema,
   FINDING_CATEGORY_LABELS,
+  MAX_BUNDLE_SCREENSHOTS,
   resolveCaptureSettings,
   type EvidenceBundle,
+  type EvidenceFile,
   type FindingCategory,
   type TeamConfig,
 } from '@qa-copilot/core';
@@ -194,15 +196,22 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
     stepsCount: 0,
     errorsCount: 0,
     noiseFilteredCount: 0,
+    screenshotsCount: 0,
   });
+  const [liveScreenshots, setLiveScreenshots] = useState<EvidenceFile[]>([]);
   const [capturingLive, setCapturingLive] = useState(false);
 
   // Toast bildirimi
   const [toast, setToast] = useState<string | null>(null);
   const toastTimer = useRef<number | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const imageInputRef = useRef<HTMLInputElement | null>(null);
+  const bundleRef = useRef<EvidenceBundle | null>(bundle);
+  bundleRef.current = bundle;
+  const skipNextPersistRef = useRef(false);
   // Aynı yakalama paketinin hem RPC yanıtı hem BUG_CAPTURED yayınıyla çift işlenip uyarıyı silmesini önler
   const lastAppliedCaptureIdRef = useRef<string | null>(null);
+  const lastAppliedShotIdRef = useRef<string | null>(null);
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', prefs.theme);
@@ -248,6 +257,7 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
       .loadPendingBundle()
       .then((restored) => {
         if (cancelled || !restored) return;
+        skipNextPersistRef.current = true;
         setBundle((prev) => prev ?? restored);
         notify('Son yakalanan bulgu geri yüklendi');
       })
@@ -258,36 +268,86 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [bridge]);
 
+  // Açık paketteki yerel düzenlemeler (yeni görsel, çıkarma, alan gizleme) yenilemede kaybolmasın
+  useEffect(() => {
+    if (!bundle || !bridge.savePendingBundle) return;
+    if (skipNextPersistRef.current) {
+      skipNextPersistRef.current = false;
+      return;
+    }
+    void bridge.savePendingBundle(bundle);
+  }, [bundle, bridge]);
+
   async function applyCapturedLiveBundle(captured: EvidenceBundle) {
     if (lastAppliedCaptureIdRef.current === captured.id) return;
     lastAppliedCaptureIdRef.current = captured.id;
+    skipNextPersistRef.current = true;
     setBundle(captured);
+    setLiveScreenshots([]);
     resetDraftOverrides();
     setStep(1);
     setShowSettings(false);
-    const hasScreenshot = captured.files.some((f) => f.kind === 'screenshot');
+    const shotCount = captured.files.filter((f) => f.kind === 'screenshot').length;
     // Ekran görüntüsü alınamadıysa neden kaybolmasın: hem düğme hem kısayol (BUG_CAPTURED) yolunda Adım 1'de kalır
     const after = await bridge.getSessionState?.().catch(() => undefined);
     if (after) setLiveSession(after);
-    const issueText = screenshotIssueMessage(after?.screenshotIssue);
+    const issueText = shotCount === 0 ? screenshotIssueMessage(after?.screenshotIssue) : '';
     if (issueText) {
       setInlineAlert({ text: issueText, tone: 'warn' });
       notify('Adımlar ve hatalar yakalandı (ekran görüntüsü yok)');
+    } else if (shotCount > 1) {
+      notify(`${shotCount} ekran görüntüsü, adımlar ve hatalar hazır`);
     } else {
-      notify(hasScreenshot ? 'Ekran görüntüsü, adımlar ve hatalar yakalandı' : 'Adımlar ve hatalar yakalandı');
+      notify(shotCount === 1 ? 'Ekran görüntüsü, adımlar ve hatalar yakalandı' : 'Adımlar ve hatalar yakalandı');
     }
   }
 
   useEffect(() => {
     if (bridge.mode !== 'extension') return;
     bridge.getSessionState?.().then((snap) => setLiveSession(snap)).catch(() => {});
-    const unsubSession = bridge.subscribeSessionUpdates?.((snap) => setLiveSession(snap));
+    bridge.loadSessionScreenshots?.().then((shots) => setLiveScreenshots(shots)).catch(() => {});
+    const unsubSession = bridge.subscribeSessionUpdates?.((snap) => {
+      setLiveSession(snap);
+      if (snap.screenshotsCount === 0) setLiveScreenshots([]);
+    });
     const unsubBug = bridge.subscribeBugCaptured?.((captured) => {
       void applyCapturedLiveBundle(captured);
+    });
+    const unsubShot = bridge.subscribeScreenshotCaptured?.(({ file, target }) => {
+      if (lastAppliedShotIdRef.current === file.id) return;
+      lastAppliedShotIdRef.current = file.id;
+      if (target === 'bundle' || bundleRef.current !== null) {
+        let addedCount = 0;
+        let wasDuplicate = false;
+        skipNextPersistRef.current = target === 'bundle';
+        setBundle((prev) => {
+          if (!prev) return prev;
+          const existing = prev.files.filter((f) => f.kind === 'screenshot');
+          if (existing.some((f) => f.id === file.id)) {
+            wasDuplicate = true;
+            return prev;
+          }
+          if (existing.length >= MAX_BUNDLE_SCREENSHOTS) return prev;
+          addedCount = existing.length + 1;
+          return { ...prev, files: [...prev.files, file] };
+        });
+        if (!wasDuplicate && addedCount > 0) {
+          setSelected((s) => (s.screenshot ? s : { ...s, screenshot: true }));
+          notify(`Ekran görüntüsü eklendi (${addedCount}/${MAX_BUNDLE_SCREENSHOTS})`);
+        }
+        return;
+      }
+      setLiveScreenshots((prev) => {
+        if (prev.some((f) => f.id === file.id) || prev.length >= MAX_BUNDLE_SCREENSHOTS) return prev;
+        const next = [...prev, file];
+        notify(`Ekran görüntüsü eklendi (${next.length}/${MAX_BUNDLE_SCREENSHOTS})`);
+        return next;
+      });
     });
     return () => {
       unsubSession?.();
       unsubBug?.();
+      unsubShot?.();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [bridge]);
@@ -298,6 +358,7 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
     try {
       const snap = await bridge.startSession();
       setLiveSession(snap);
+      setLiveScreenshots([]);
       if (!snap.recording) {
         setInlineAlert({
           text: 'Canlı kayıt başlatılamadı; aktif sekmeyi kontrol edip tekrar dene.',
@@ -323,6 +384,106 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
     } catch {
       setInlineAlert({ text: 'Kayıt durdurulurken bağlantı hatası oluştu.', tone: 'warn' });
     }
+  }
+
+  async function handleCaptureLiveScreenshot() {
+    if (!bridge.captureScreenshot) return;
+    if (liveScreenshots.length >= MAX_BUNDLE_SCREENSHOTS) {
+      notify(`En fazla ${MAX_BUNDLE_SCREENSHOTS} ekran görüntüsü eklenebilir`);
+      return;
+    }
+    setInlineAlert(null);
+    setCapturingLive(true);
+    try {
+      const res = await bridge.captureScreenshot({ addToSession: true });
+      const after = await bridge.getSessionState?.().catch(() => undefined);
+      if (after) setLiveSession(after);
+      if (res.limitReached) {
+        notify(`En fazla ${MAX_BUNDLE_SCREENSHOTS} ekran görüntüsü eklenebilir`);
+        return;
+      }
+      if (!res.file) {
+        const msg = screenshotIssueMessage(res.issue ?? after?.screenshotIssue) || 'Ekran görüntüsü alınamadı.';
+        notify(msg);
+        return;
+      }
+      const capturedFile = res.file;
+      lastAppliedShotIdRef.current = capturedFile.id;
+      setLiveScreenshots((prev) => {
+        if (prev.some((f) => f.id === capturedFile.id)) return prev;
+        const next = [...prev, capturedFile];
+        notify(`Ekran görüntüsü eklendi (${next.length}/${MAX_BUNDLE_SCREENSHOTS})`);
+        return next;
+      });
+    } catch {
+      notify('Ekran görüntüsü alınamadı; tekrar dene');
+    } finally {
+      setCapturingLive(false);
+    }
+  }
+
+  async function handleRemoveLiveScreenshot(id: string) {
+    if (bridge.removeSessionScreenshot) {
+      try {
+        const remaining = await bridge.removeSessionScreenshot(id);
+        setLiveScreenshots(remaining);
+        setLiveSession((prev) => ({ ...prev, screenshotsCount: remaining.length }));
+        notify('Ekran görüntüsü kaldırıldı');
+        return;
+      } catch {
+        // yerel listeden yine de çıkar
+      }
+    }
+    setLiveScreenshots((prev) => prev.filter((f) => f.id !== id));
+    notify('Ekran görüntüsü kaldırıldı');
+  }
+
+  async function handleCaptureBundleScreenshot() {
+    if (!bridge.captureScreenshot || !bundle) return;
+    if (screenshotFiles.length >= MAX_BUNDLE_SCREENSHOTS) {
+      setInlineAlert({
+        text: `En fazla ${MAX_BUNDLE_SCREENSHOTS} ekran görüntüsü eklenebilir; öncekilerden birini çıkarıp yenisini ekleyebilirsin.`,
+        tone: 'warn',
+      });
+      return;
+    }
+    setInlineAlert(null);
+    setCapturingLive(true);
+    try {
+      const res = await bridge.captureScreenshot({ addToSession: false });
+      const after = await bridge.getSessionState?.().catch(() => undefined);
+      if (after) setLiveSession(after);
+      if (!res.file) {
+        const msg = screenshotIssueMessage(res.issue ?? after?.screenshotIssue) || 'Ekran görüntüsü alınamadı.';
+        setInlineAlert({ text: msg, tone: 'warn' });
+        notify(msg);
+        return;
+      }
+      const capturedFile = res.file;
+      lastAppliedShotIdRef.current = capturedFile.id;
+      let nextCount = screenshotFiles.length + 1;
+      setBundle((prev) => {
+        if (!prev) return prev;
+        const existing = prev.files.filter((f) => f.kind === 'screenshot');
+        if (existing.some((f) => f.id === capturedFile.id) || existing.length >= MAX_BUNDLE_SCREENSHOTS) {
+          return prev;
+        }
+        nextCount = existing.length + 1;
+        return { ...prev, files: [...prev.files, capturedFile] };
+      });
+      setSelected((s) => (s.screenshot ? s : { ...s, screenshot: true }));
+      notify(`Ekran görüntüsü eklendi (${nextCount}/${MAX_BUNDLE_SCREENSHOTS})`);
+    } catch {
+      setInlineAlert({ text: 'Ekran görüntüsü alınamadı; tekrar dene.', tone: 'warn' });
+    } finally {
+      setCapturingLive(false);
+    }
+  }
+
+  function handleRemoveBundleScreenshot(id: string) {
+    if (blurTargetId === id) setBlurTargetId(null);
+    setBundle((prev) => (prev ? { ...prev, files: prev.files.filter((f) => f.id !== id) } : prev));
+    notify('Ekran görüntüsü çıkarıldı');
   }
 
   async function handleCaptureLiveBug() {
@@ -433,13 +594,23 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
     };
   }, [externalDraft, redactionResult, tone, customTitle, customCategory]);
 
-  const screenshotFile = useMemo(
-    () => bundle?.files.find((f) => f.kind === 'screenshot') ?? null,
+  const screenshotFiles = useMemo(
+    () => bundle?.files.filter((f) => f.kind === 'screenshot') ?? [],
     [bundle],
   );
-  const sanitizedScreenshot = useMemo(
-    () => redactionResult?.sanitized.files.find((f) => f.kind === 'screenshot'),
+  const sanitizedScreenshots = useMemo(
+    () =>
+      redactionResult?.sanitized.files.filter((f) => f.kind === 'screenshot' && Boolean(f.dataUrl)) ??
+      [],
     [redactionResult],
+  );
+  const blurTargetFile = useMemo(
+    () => (blurTargetId ? screenshotFiles.find((f) => f.id === blurTargetId) ?? null : null),
+    [blurTargetId, screenshotFiles],
+  );
+  const totalBlurredAreas = useMemo(
+    () => screenshotFiles.reduce((sum, f) => sum + (f.blurredAreasCount ?? 0), 0),
+    [screenshotFiles],
   );
   const sanitizedImageFiles = useMemo(
     () =>
@@ -452,7 +623,11 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
   const llmNeedsKey = PROVIDER_PRESETS[prefs.llmProvider].requiresApiKey && !hasLlmKey;
   const aiCanSendScreenshot = sanitizedImageFiles.length > 0 && prefs.llmProvider !== 'ollama' && !llmNeedsKey;
   const aiSendsScreenshot = aiCanSendScreenshot && sendScreenshotToAi;
-  const hasUnblurredAiImage = sanitizedImageFiles.some((f) => (f.blurredAreasCount ?? 0) === 0);
+  const unblurredAiImages = useMemo(
+    () => sanitizedImageFiles.filter((f) => (f.blurredAreasCount ?? 0) === 0),
+    [sanitizedImageFiles],
+  );
+  const hasUnblurredAiImage = unblurredAiImages.length > 0;
 
   // Görsel veya hedef sağlayıcı/adres değiştiğinde önceki görsele/sağlayıcıya verilen rıza taşınmaz
   useEffect(() => {
@@ -495,12 +670,16 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
         reader.onload = () => {
           // EXIF/GPS/cihaz bilgisi yüklenir yüklenmez silinir (blur yapılmasa da dışarı çıkmaz)
           const dataUrl = stripImageMetadataFromDataUrl(String(reader.result));
+          let added = false;
           setBundle((prev) => {
             const base = prev ?? createEmptyBundle('mobile');
+            const existingShots = base.files.filter((f) => f.kind === 'screenshot').length;
+            if (existingShots >= MAX_BUNDLE_SCREENSHOTS) return base;
+            added = true;
             return {
               ...base,
               files: [
-                ...base.files.filter((f) => f.kind !== 'screenshot'),
+                ...base.files,
                 {
                   id: newEvidenceId('shot'),
                   name: file.name,
@@ -513,6 +692,15 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
               ],
             };
           });
+          if (!added) {
+            setInlineAlert({
+              text: `En fazla ${MAX_BUNDLE_SCREENSHOTS} ekran görüntüsü eklenebilir; öncekilerden birini çıkarıp yenisini ekleyebilirsin.`,
+              tone: 'warn',
+            });
+            notify(`En fazla ${MAX_BUNDLE_SCREENSHOTS} ekran görüntüsü eklenebilir`);
+            return;
+          }
+          setSelected((s) => (s.screenshot ? s : { ...s, screenshot: true }));
           setStep(1);
           notify(`${file.name} eklendi`);
         };
@@ -816,7 +1004,7 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
   }
 
   const selectedCount = [
-    selected.screenshot && Boolean(screenshotFile),
+    selected.screenshot && screenshotFiles.length > 0,
     selected.errors && Boolean(bundle && (bundle.networkErrors.length > 0 || bundle.consoleErrors.length > 0)),
     selected.steps && Boolean(bundle && bundle.steps.length > 0),
     selected.files && Boolean(bundle),
@@ -834,6 +1022,18 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
         type="file"
         multiple
         accept="image/*,.har,.json,.txt,.log,.curl"
+        style={{ display: 'none' }}
+        onChange={(e) => {
+          handleIngestFiles(e.target.files);
+          e.target.value = '';
+        }}
+      />
+      {/* Yalnızca görsel ekleme seçicisi (Adım 1 "+ Görsel Ekle") */}
+      <input
+        ref={imageInputRef}
+        type="file"
+        multiple
+        accept="image/*"
         style={{ display: 'none' }}
         onChange={(e) => {
           handleIngestFiles(e.target.files);
@@ -883,8 +1083,10 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
                 title="Yeni Kayıt"
                 onClick={() => {
                   lastAppliedCaptureIdRef.current = null;
+                  lastAppliedShotIdRef.current = null;
                   setBundle(null);
-                  void bridge.clearPendingBundle?.(); // saklanan bulgu da atılır; yenilemede geri gelmesin
+                  setLiveScreenshots([]);
+                  void bridge.clearPendingBundle?.(); // saklanan bulgu ve oturum görselleri atılır; yenilemede geri gelmesin
                   resetDraftOverrides();
                   setStep(1);
                 }}
@@ -1004,7 +1206,10 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
             }}
             onStartNew={() => {
               lastAppliedCaptureIdRef.current = null;
+              lastAppliedShotIdRef.current = null;
               setBundle(null);
+              setLiveScreenshots([]);
+              void bridge.clearPendingBundle?.();
               setCustomTitle(null);
               setCustomCategory(null);
               setExternalDraft(null);
@@ -1025,7 +1230,7 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
                 </h1>
                 <p className="qc-page-sub">
                   {bridge.mode === 'extension' && liveSession.recording
-                    ? 'Hata gördüğünde tek tıkla ekran görüntüsü ve logları yakala.'
+                    ? 'İstediğin kadar ekran görüntüsü ekle; hazır olunca bulguyu incele.'
                     : bridge.mode === 'extension'
                       ? 'Aktif sekmede sessiz kayıt başlat veya dosya bırak.'
                       : 'Ekran görüntüsü veya log bırak, gerisini biz hazırlayalım.'}
@@ -1036,7 +1241,11 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
                 (liveSession.recording ? (
                   <LiveSessionPanel
                     session={liveSession}
+                    screenshots={liveScreenshots}
+                    maxScreenshots={MAX_BUNDLE_SCREENSHOTS}
                     capturing={capturingLive}
+                    onCaptureScreenshot={bridge.captureScreenshot ? handleCaptureLiveScreenshot : undefined}
+                    onRemoveScreenshot={handleRemoveLiveScreenshot}
                     onCapture={handleCaptureLiveBug}
                     onStop={handleStopLiveSession}
                     onFocusTab={bridge.focusRecordedTab ? () => void bridge.focusRecordedTab?.() : undefined}
@@ -1156,7 +1365,7 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
                   </div>
 
                   <div className="qc-card">
-                    {/* Ekran görüntüsü */}
+                    {/* Ekran görüntüleri */}
                     <div
                       className={`qc-list-row is-selectable ${!selected.screenshot ? 'is-unchecked' : ''}`}
                       onClick={(e) =>
@@ -1178,65 +1387,102 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
                             <span className="qc-icon-well" aria-hidden="true">
                               <Image size={13} strokeWidth={1.8} />
                             </span>
-                            Ekran Görüntüsü
+                            {screenshotFiles.length > 1
+                              ? `Ekran Görüntüleri (${screenshotFiles.length})`
+                              : 'Ekran Görüntüsü'}
                           </label>
-                          {screenshotFile?.dataUrl && selected.screenshot && (
+                          {bridge.mode === 'extension' && bridge.captureScreenshot ? (
                             <button
                               type="button"
                               className="qc-link-btn"
-                              aria-label={
-                                screenshotFile.blurredAreasCount
-                                  ? 'Gizlenen alanları düzenle'
-                                  : 'Görselde alan gizle'
-                              }
-                              onClick={() => setBlurTargetId(screenshotFile.id)}
+                              disabled={capturingLive || screenshotFiles.length >= MAX_BUNDLE_SCREENSHOTS}
+                              onClick={() => void handleCaptureBundleScreenshot()}
                             >
-                              {screenshotFile.blurredAreasCount ? 'Alanı düzenle' : 'Alan gizle'}
+                              {capturingLive ? 'Çekiliyor...' : '+ Görüntü çek'}
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              className="qc-link-btn"
+                              disabled={screenshotFiles.length >= MAX_BUNDLE_SCREENSHOTS}
+                              onClick={() => imageInputRef.current?.click()}
+                            >
+                              + Görsel Ekle
                             </button>
                           )}
                         </div>
-                        {!screenshotFile ? (
+                        {screenshotFiles.length === 0 ? (
                           <div className="qc-row-meta">Henüz ekran görüntüsü eklenmedi.</div>
-                        ) : !selected.screenshot || !screenshotFile.dataUrl ? (
-                          <div className="qc-row-meta">{screenshotFile.name}</div>
+                        ) : !selected.screenshot ? (
+                          <div className="qc-row-meta">
+                            {screenshotFiles.length === 1
+                              ? screenshotFiles[0]!.name
+                              : `${screenshotFiles.length} ekran görüntüsü pakete dahil edilmedi`}
+                          </div>
                         ) : (
-                          <div className="qc-thumb-row">
-                            <img
-                              src={screenshotFile.dataUrl}
-                              alt="Yakalanan ekran görüntüsü"
-                              className="qc-thumb"
-                            />
-                            <div
-                              style={{
-                                minWidth: 0,
-                                display: 'flex',
-                                flexDirection: 'column',
-                                alignItems: 'flex-start',
-                                gap: 4,
-                              }}
-                            >
-                              <span
-                                className="qc-mono"
-                                style={{
-                                  color: 'var(--text-primary)',
-                                  maxWidth: '100%',
-                                  overflow: 'hidden',
-                                  textOverflow: 'ellipsis',
-                                  whiteSpace: 'nowrap',
-                                }}
-                              >
-                                {screenshotFile.name}
-                              </span>
-                              {screenshotFile.blurredAreasCount ? (
-                                <span className="qc-pill is-safe">
-                                  {screenshotFile.blurredAreasCount} alan gizlendi
-                                </span>
-                              ) : (
-                                <span className="qc-row-meta" style={{ marginTop: 0 }}>
-                                  Görseldeki yazı otomatik maskelenmez.
-                                </span>
-                              )}
-                            </div>
+                          <div className="qc-shot-list">
+                            {screenshotFiles.map((shot, idx) => (
+                              <div className="qc-thumb-row" key={shot.id}>
+                                {shot.dataUrl && (
+                                  <img
+                                    src={shot.dataUrl}
+                                    alt={
+                                      screenshotFiles.length > 1
+                                        ? `Ekran görüntüsü ${idx + 1}`
+                                        : 'Yakalanan ekran görüntüsü'
+                                    }
+                                    className="qc-thumb"
+                                  />
+                                )}
+                                <div className="qc-thumb-info">
+                                  <span className="qc-mono qc-thumb-name" title={shot.name}>
+                                    {screenshotFiles.length > 1 ? `${idx + 1}. ` : ''}
+                                    {shot.name}
+                                  </span>
+                                  {shot.blurredAreasCount ? (
+                                    <span className="qc-pill is-safe">
+                                      {shot.blurredAreasCount} alan gizlendi
+                                    </span>
+                                  ) : (
+                                    <span className="qc-row-meta" style={{ marginTop: 0 }}>
+                                      Görseldeki yazı otomatik maskelenmez.
+                                    </span>
+                                  )}
+                                  <div className="qc-thumb-actions">
+                                    {shot.dataUrl && (
+                                      <button
+                                        type="button"
+                                        className="qc-link-btn"
+                                        aria-label={
+                                          screenshotFiles.length > 1
+                                            ? shot.blurredAreasCount
+                                              ? `Görsel ${idx + 1}: gizlenen alanları düzenle`
+                                              : `Görsel ${idx + 1}: alan gizle`
+                                            : shot.blurredAreasCount
+                                              ? 'Gizlenen alanları düzenle'
+                                              : 'Görselde alan gizle'
+                                        }
+                                        onClick={() => setBlurTargetId(shot.id)}
+                                      >
+                                        {shot.blurredAreasCount ? 'Alanı düzenle' : 'Alan gizle'}
+                                      </button>
+                                    )}
+                                    <button
+                                      type="button"
+                                      className="qc-link-btn"
+                                      aria-label={
+                                        screenshotFiles.length > 1
+                                          ? `Görsel ${idx + 1} çıkar`
+                                          : 'Ekran görüntüsünü çıkar'
+                                      }
+                                      onClick={() => handleRemoveBundleScreenshot(shot.id)}
+                                    >
+                                      Çıkar
+                                    </button>
+                                  </div>
+                                </div>
+                              </div>
+                            ))}
                           </div>
                         )}
                       </div>
@@ -1504,26 +1750,78 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
                     </span>
                   </div>
 
-                  {screenshotFile?.dataUrl && selected.screenshot && (
-                    <div className="qc-card qc-card-pad qc-handoff-row">
-                      <div>
-                        <div className="qc-row-title">Görsel gizliliği</div>
-                        <div className="qc-row-meta">
-                          {screenshotFile.blurredAreasCount
-                            ? `Görselde ${screenshotFile.blurredAreasCount} alan kalıcı olarak gizlendi.`
-                            : 'Görselde gizlenen alan yok.'}
+                  {screenshotFiles.some((f) => Boolean(f.dataUrl)) && selected.screenshot && (() => {
+                    const shotsWithData = screenshotFiles.filter((f) => Boolean(f.dataUrl));
+                    const unblurredCount = shotsWithData.filter((f) => (f.blurredAreasCount ?? 0) === 0).length;
+                    if (shotsWithData.length === 1) {
+                      const single = shotsWithData[0]!;
+                      return (
+                        <div className="qc-card qc-card-pad qc-handoff-row">
+                          <div>
+                            <div className="qc-row-title">Görsel gizliliği</div>
+                            <div className="qc-row-meta">
+                              {single.blurredAreasCount
+                                ? `Görselde ${single.blurredAreasCount} alan kalıcı olarak gizlendi.`
+                                : 'Görselde gizlenen alan yok.'}
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            className="qc-btn qc-btn-sm"
+                            onClick={() => setBlurTargetId(single.id)}
+                          >
+                            <EyeOff size={13} aria-hidden="true" />{' '}
+                            {single.blurredAreasCount ? 'Alanı düzenle' : 'Alan gizle'}
+                          </button>
+                        </div>
+                      );
+                    }
+                    return (
+                      <div className="qc-card qc-card-pad qc-stack" style={{ gap: 10 }}>
+                        <div>
+                          <div className="qc-row-title">
+                            Görsel gizliliği ({shotsWithData.length} görsel)
+                          </div>
+                          <div className="qc-row-meta">
+                            {unblurredCount === 0
+                              ? `Tüm görsellerde toplam ${totalBlurredAreas} alan kalıcı olarak gizlendi.`
+                              : totalBlurredAreas > 0
+                                ? `${shotsWithData.length - unblurredCount}/${shotsWithData.length} görselde alan gizlendi; ${unblurredCount} görselde gizlenen alan yok.`
+                                : `${shotsWithData.length} görselin hiçbirinde gizlenen alan yok.`}
+                          </div>
+                        </div>
+                        <div className="qc-img-audit-list">
+                          {shotsWithData.map((shot, idx) => (
+                            <div className="qc-img-audit-row" key={shot.id}>
+                              <div style={{ minWidth: 0, flex: 1 }}>
+                                <div className="qc-mono qc-thumb-name" title={shot.name}>
+                                  {idx + 1}. {shot.name}
+                                </div>
+                                <div className="qc-row-meta" style={{ marginTop: 0 }}>
+                                  {shot.blurredAreasCount
+                                    ? `${shot.blurredAreasCount} alan gizlendi`
+                                    : 'Gizlenen alan yok'}
+                                </div>
+                              </div>
+                              <button
+                                type="button"
+                                className="qc-btn qc-btn-sm"
+                                aria-label={
+                                  shot.blurredAreasCount
+                                    ? `Görsel ${idx + 1}: gizlenen alanları düzenle`
+                                    : `Görsel ${idx + 1}: alan gizle`
+                                }
+                                onClick={() => setBlurTargetId(shot.id)}
+                              >
+                                <EyeOff size={13} aria-hidden="true" />{' '}
+                                {shot.blurredAreasCount ? 'Alanı düzenle' : 'Alan gizle'}
+                              </button>
+                            </div>
+                          ))}
                         </div>
                       </div>
-                      <button
-                        type="button"
-                        className="qc-btn qc-btn-sm"
-                        onClick={() => setBlurTargetId(screenshotFile.id)}
-                      >
-                        <EyeOff size={13} aria-hidden="true" />{' '}
-                        {screenshotFile.blurredAreasCount ? 'Alanı düzenle' : 'Alan gizle'}
-                      </button>
-                    </div>
-                  )}
+                    );
+                  })()}
 
                   {(() => {
                     const categoryEntries = Object.entries(redactionResult.report.byCategory).filter(
@@ -1807,17 +2105,30 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
                                     checked={sendScreenshotToAi}
                                     onChange={(e) => setSendScreenshotToAi(e.target.checked)}
                                   />
-                                  <span>Ekran görüntüsünü de gönder</span>
+                                  <span>
+                                    {sanitizedImageFiles.length > 1
+                                      ? `Ekran görüntülerini de gönder (${Math.min(sanitizedImageFiles.length, 3)})`
+                                      : 'Ekran görüntüsünü de gönder'}
+                                  </span>
                                 </label>
+                                {sendScreenshotToAi && sanitizedImageFiles.length > 3 && (
+                                  <div className="qc-row-meta" style={{ marginTop: 0 }}>
+                                    AI isteğine ilk 3 ekran görüntüsü eklenir.
+                                  </div>
+                                )}
                                 {sendScreenshotToAi && hasUnblurredAiImage && (
                                   <div className="qc-mask-warn" role="status" style={{ marginTop: 0 }}>
-                                    <span>Görselde gizlenen alan yok; okunur veriler gönderilebilir.</span>{' '}
-                                    {screenshotFile && (
+                                    <span>
+                                      {sanitizedImageFiles.length > 1
+                                        ? `${unblurredAiImages.length} görselde gizlenen alan yok; okunur veriler gönderilebilir.`
+                                        : 'Görselde gizlenen alan yok; okunur veriler gönderilebilir.'}
+                                    </span>{' '}
+                                    {unblurredAiImages[0] && (
                                       <button
                                         type="button"
                                         className="qc-link-btn"
                                         aria-label="Gönderilecek görselde alan gizle"
-                                        onClick={() => setBlurTargetId(screenshotFile.id)}
+                                        onClick={() => setBlurTargetId(unblurredAiImages[0]!.id)}
                                       >
                                         Alan gizle
                                       </button>
@@ -1944,8 +2255,8 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
                   </div>
 
                   <EvidenceCard
-                    screenshot={sanitizedScreenshot}
-                    onHideAreas={screenshotFile ? () => setBlurTargetId(screenshotFile.id) : undefined}
+                    screenshots={sanitizedScreenshots}
+                    onHideAreas={sanitizedScreenshots.length > 0 ? (id) => setBlurTargetId(id) : undefined}
                     facts={{
                       network: redactionResult.sanitized.networkErrors.length,
                       console: redactionResult.sanitized.consoleErrors.length,
@@ -2023,7 +2334,9 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
                 <div className="qc-kv-row">
                   <span style={{ color: 'var(--text-secondary)' }}>Görsel gizleme</span>
                   <span className="qc-tabular" style={{ fontWeight: 600 }}>
-                    {screenshotFile?.blurredAreasCount ?? 0} alan
+                    {screenshotFiles.length > 1
+                      ? `${screenshotFiles.length} görsel, ${totalBlurredAreas} alan`
+                      : `${totalBlurredAreas} alan`}
                   </span>
                 </div>
                 <div className="qc-kv-row">
@@ -2114,9 +2427,9 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
       )}
 
       {/* ODAKLI GÖRSEL BLUR MODALI */}
-      {blurTargetId && screenshotFile?.dataUrl && (
+      {blurTargetId && blurTargetFile?.dataUrl && (
         <BlurModal
-          imageDataUrl={screenshotFile.dataUrl}
+          imageDataUrl={blurTargetFile.dataUrl}
           onClose={() => setBlurTargetId(null)}
           onSave={(redactedUrl, count, summary) => {
             const comma = redactedUrl.indexOf(',');

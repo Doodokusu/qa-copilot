@@ -22,7 +22,7 @@ Bu sayfa pilot katılımcıları içindir: 5 dakikada kur, dene ve geri bildirim
 | :--- | :--- | :--- |
 | Zip'i açma | Sağ tık → **Tümünü ayıkla**. Windows bir klasör daha ekler: `qa-copilot-extension-v<sürüm>\qa-copilot-extension`. **İçteki** klasörü seç (içinde `manifest.json` olan). | Çift tıkla; `İndirilenler`'de çıkan `qa-copilot-extension` klasörünü `Belgeler`'e taşı. |
 | Edge'de geliştirici modu | `edge://extensions` → sol alttaki **Geliştirici modu**, ardından üstte **Paketlenmemiş öğe yükle**. | Aynı. |
-| Bulgu yakalama kısayolu | `Alt+Shift+B` | `⌥⇧B` (Option+Shift+B) |
+| Ekran görüntüsü ekleme kısayolu | `Alt+Shift+B` | `⌥⇧B` (Option+Shift+B) |
 | Yapıştırma (log, cURL, görsel) | `Ctrl+V` | `⌘V` |
 | Görsel gizlemede geri al | `Ctrl+Z` | `⌘Z` |
 | Kurumsal kısıt | Yönetilen makinelerde Geliştirici modu sık kapatılır. | Genellikle daha az kısıtlıdır. |
@@ -37,7 +37,7 @@ Bu sayfa pilot katılımcıları içindir: 5 dakikada kur, dene ve geri bildirim
 
 1. Paneli aç → **Örnek vakayla dene**. Üç adımı (Yakala → Kontrol Et → Bulgu Kaydı) sentetik bir vakada gez.
 2. Bir **test/staging** sayfasına geç → **Aktif Sekmede Kaydı Başlat**. İlk kez soruluyorsa site iznini onayla.
-3. Normal testini yap. Hata görünce **Bulgu yakala** (veya `Alt+Shift+B`, Mac'te `⌥⇧B`).
+3. Normal testini yap. **Ekran görüntüsü ekle** (veya `Alt+Shift+B`, Mac'te `⌥⇧B`) ile birden fazla kare topla; hazır olunca **Bulguyu incele**'ye bas.
 4. **Kontrol Et**'te nelerin maskelendiğine bak; ekran görüntüsünde kişisel bilgi varsa **Alan gizle** ile kapat.
 5. **Bulgu Kaydı**'nda raporu kopyala veya `.zip` indir.
 
