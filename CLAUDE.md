@@ -10,4 +10,6 @@ Bu proje hem **Antigravity** hem **Claude Code** ile geliştirilmektedir. Tekrar
 3. **Aktif Yol Haritası & Benchmark Tasarımı:**
    - Dalga 1–7 (tamamlandı) ve sıradaki **Dalga 8** iş bölümü → [docs/06-iyilestirme-plani.md](docs/06-iyilestirme-plani.md)
    - Eklenti UX benchmark'ı (Al/Uyarla/Reddet) & Dalga 8 teknik tasarım sözleşmesi → [docs/07-eklenti-ux-benchmark-ve-tasarim.md](docs/07-eklenti-ux-benchmark-ve-tasarim.md)
+   - Tasarım & UX yükseltme çalışması, Aşama 0 keşif/sadeleştirme bulguları → [docs/08-tasarim-kesif-ve-denetim.md](docs/08-tasarim-kesif-ve-denetim.md)
+   - Tasarım konsepti (iz şeridi, mühür anı, hareket dili, OKLCH üretici; Dalga A–E planı) → [docs/09-tasarim-konsepti.md](docs/09-tasarim-konsepti.md)
 4. **Çoklu-Ajan Koordinasyonu:** Başlamadan önce varsa yerel `docs/ajan-koordinasyonu.md` dosyasını oku ve iş sonunda güncelle (kullanıcı istemedikçe `git push` yapılmaz).
