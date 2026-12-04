@@ -137,8 +137,8 @@ export function OnboardingView({
       </div>
 
       <aside className="qc-onboarding-aside" aria-label="Rehber özeti">
-        <div className="qc-card qc-card-pad qc-stack" style={{ gap: 14 }}>
-          <h2 className="qc-section-kicker" style={{ margin: 0 }}>
+        <div className="qc-card qc-card-pad qc-stack qc-gap-14">
+          <h2 className="qc-section-kicker qc-m-0">
             Nasıl işler?
           </h2>
           <ol className="qc-workbench-list">
@@ -171,7 +171,7 @@ export function OnboardingView({
             </li>
           </ol>
           <div className="qc-aside-sub">
-            <span className="qc-section-kicker" style={{ margin: 0 }}>
+            <span className="qc-section-kicker qc-m-0">
               Kabul edilen biçimler
             </span>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 4 }}>

@@ -81,7 +81,7 @@ export function CaptureStep({
   return (
     <>
       <div>
-        <h1 className="qc-page-title">Pakete dahil edilecek kanıtları seç</h1>
+        <h1 className="qc-page-title" tabIndex={-1}>Pakete dahil edilecek kanıtları seç</h1>
         <p className="qc-page-sub">İstemiyorsan işaretini kaldır veya yeni dosya ekle.</p>
       </div>
 
@@ -165,7 +165,7 @@ export function CaptureStep({
                           {shot.blurredAreasCount} alan gizlendi
                         </span>
                       ) : (
-                        <span className="qc-row-meta" style={{ marginTop: 0 }}>
+                        <span className="qc-row-meta qc-mt-0">
                           Görseldeki yazı otomatik maskelenmez.
                         </span>
                       )}

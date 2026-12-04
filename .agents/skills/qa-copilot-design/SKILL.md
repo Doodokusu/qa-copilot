@@ -80,6 +80,14 @@ Bir ekran veya bileşen tamamlandı sayılmadan önce şu 4 denetimden geçirilm
 
 ---
 
+## 4b. Aralık, Yardımcı Sınıf ve Satır İçi Stil
+
+* **Aralık ızgarası:** `ui.css` içindeki ham px `gap/padding/margin` değerleri **2 px ızgarasında** (çift sayı; 1 px yalnızca ince çizgi telafisi) olmalıdır. Tek sayı (3, 5, 7, 9, 13…) `design-tokens.test.ts` ile reddedilir. Ham px'i `var(--space-*)`'a çevirme: bayt maliyeti görsel kazancı aşar.
+* **Yardımcı sınıflar** (`ui.css` SONUNDA; aynı özgüllükte sıra belirler): `qc-m-0`, `qc-mt-0`, `qc-minw-0`, `qc-fw-600`, `qc-text-1`, `qc-text-2`, `qc-gap-14`, `qc-wrap-row`. Yeni yardımcı yalnızca ≥ 4 yerde tekrarlanan desen için eklenir. Bir bileşen kuralı yardımcıyı eziyorsa (özgüllük) `apps/web/e2e/utility-classes.spec.ts` hesaplanmış stille yakalar.
+* **Satır içi `style={{…}}`:** yeni eklenmez; önce yardımcı/bileşen sınıfı. `design-tokens.test.ts` sayıyı bir **çıtayla** (`MAX_INLINE_STYLES`) sınırlar; azalttıkça çıtayı da düşür. Dinamik değerler (hesaplanan genişlik, koşullu renk) satır içi kalabilir.
+
+---
+
 ## 5. Tipografi ve Font
 
 * **Fontlar:** gövde `IBM Plex Sans Variable`, yalnızca maskelenmiş değerler/kod/kimlik için `JetBrains Mono Variable`. İkisi de **self-host** (`fonts.css`, OFL-1.1) ve yalnızca `latin` + `latin-ext` alt kümelerini yükler (Türkçe: ş, ğ, İ, ı, ö, ü, ç). Uzak font/CDN isteği **yasaktır** (MV3). Yeni font adı yalnızca `tokens.css`'te geçer.

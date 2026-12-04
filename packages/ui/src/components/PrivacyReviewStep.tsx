@@ -34,7 +34,7 @@ export function PrivacyReviewStep({
     <>
       <div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-          <h1 className="qc-page-title">Temizlenen hassas verileri kontrol et</h1>
+          <h1 className="qc-page-title" tabIndex={-1}>Temizlenen hassas verileri kontrol et</h1>
           <HelpTip
             label="Yerel gizlilik kontrolü hakkında"
             text="Tüm maskeleme tarayıcında tamamlanır; paylaşılan raporda yalnızca güvenli etiketler yer alır."
@@ -100,7 +100,7 @@ export function PrivacyReviewStep({
                     <div className="qc-mono qc-thumb-name" title={shot.name}>
                       {idx + 1}. {shot.name}
                     </div>
-                    <div className="qc-row-meta" style={{ marginTop: 0 }}>
+                    <div className="qc-row-meta qc-mt-0">
                       {shot.blurredAreasCount
                         ? `${shot.blurredAreasCount} alan gizlendi`
                         : 'Gizlenen alan yok'}
@@ -193,7 +193,7 @@ export function PrivacyReviewStep({
                         }}
                       >
                         <span className="qc-pill is-safe qc-mono">{f.placeholder}</span>
-                        <span className="qc-row-meta" style={{ marginTop: 0 }}>
+                        <span className="qc-row-meta qc-mt-0">
                           Önizleme: <span className="qc-mono">{f.previewMasked}</span>
                         </span>
                       </div>

@@ -114,8 +114,7 @@ export function DynamicFieldInput({ field, value, error, onChange }: DynamicFiel
                     <input
                       id={optId}
                       type="checkbox"
-                      className="qc-checkbox"
-                      style={{ marginTop: 0 }}
+                      className="qc-checkbox qc-mt-0"
                       checked={checked}
                       onChange={(e) => {
                         const next = e.target.checked
@@ -238,8 +237,7 @@ export function DynamicFieldInput({ field, value, error, onChange }: DynamicFiel
           <div
             id={inputId}
             tabIndex={-1}
-            className="qc-detail-panel"
-            style={{ marginTop: 0 }}
+            className="qc-detail-panel qc-mt-0"
             aria-labelledby={`${inputId}-lbl`}
             aria-describedby={hasErr ? errId : undefined}
           >

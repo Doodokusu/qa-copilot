@@ -324,7 +324,7 @@ export function BlurModal({ imageDataUrl, onClose, onSave }: BlurModalProps) {
     >
       <div className="qc-modal" ref={modalRef}>
         <div className="qc-modal-head">
-          <div style={{ minWidth: 0 }}>
+          <div className="qc-minw-0">
             <h2 id="blur-modal-title" style={{ margin: 0, fontSize: 'var(--fs-lg)', fontWeight: 650 }}>
               Görselde alan gizle ve vurgula
             </h2>

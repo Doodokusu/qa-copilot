@@ -515,7 +515,7 @@ export function JiraExportView({
   if (result && result.status === 'unknown') {
     return (
       <div className="qc-stack" style={{ maxWidth: 600, margin: '0 auto' }}>
-        <div className="qc-card qc-card-pad qc-stack" role="alert" style={{ gap: 14 }}>
+        <div className="qc-card qc-card-pad qc-stack qc-gap-14" role="alert">
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: 'var(--status-warn)', fontWeight: 600 }}>
             <AlertTriangle size={18} aria-hidden="true" />
             <span>Jira yanıtı alınamadı — kayıt oluşmuş olabilir.</span>
@@ -524,7 +524,7 @@ export function JiraExportView({
             {result.errorMessage ??
               'Bağlantı koptu veya zaman aşımına uğradı. Mükerrer kayıt açmamak için önce Jira projesini kontrol et.'}
           </p>
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+          <div className="qc-wrap-row">
             <button
               type="button"
               className="qc-btn qc-btn-primary"
@@ -548,7 +548,7 @@ export function JiraExportView({
   if (result && (result.status === 'created' || result.status === 'partial')) {
     return (
       <div className="qc-stack" style={{ maxWidth: 600, margin: '0 auto' }}>
-        <div className="qc-card qc-card-pad qc-stack" style={{ gap: 14 }}>
+        <div className="qc-card qc-card-pad qc-stack qc-gap-14">
           <div className="qc-safe-summary">
             <CheckCircle2 size={18} aria-hidden="true" />
             <span>
@@ -565,7 +565,7 @@ export function JiraExportView({
           )}
 
           {result.warnings && result.warnings.length > 0 && (
-            <div className="qc-detail-panel" role="status" style={{ marginTop: 0 }}>
+            <div className="qc-detail-panel qc-mt-0" role="status">
               {result.warnings.map((w, idx) => (
                 <div className="qc-row-meta" key={idx}>
                   {w}
@@ -575,7 +575,7 @@ export function JiraExportView({
           )}
 
           {result.attachmentResults.length > 0 && (
-            <div className="qc-detail-panel" style={{ marginTop: 0 }}>
+            <div className="qc-detail-panel qc-mt-0">
               {result.attachmentResults.map((a) => (
                 <div className="qc-detail-line" key={a.filename}>
                   <span className="qc-mono">{a.filename}</span>
@@ -588,7 +588,7 @@ export function JiraExportView({
           )}
 
           {result.linkResults.length > 0 && (
-            <div className="qc-detail-panel" style={{ marginTop: 0 }}>
+            <div className="qc-detail-panel qc-mt-0">
               {result.linkResults.map((l) => (
                 <div className="qc-detail-line" key={`${l.linkTypeName}|${l.targetIssueKey}`}>
                   <span className="qc-mono">
@@ -602,7 +602,7 @@ export function JiraExportView({
             </div>
           )}
 
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+          <div className="qc-wrap-row">
             {safeIssueUrl && (
               <a
                 href={safeIssueUrl}
@@ -885,7 +885,7 @@ export function JiraExportView({
 
               {hasPat && (
                 <div className="qc-stack" style={{ gap: 8 }}>
-                  <h2 className="qc-section-kicker" style={{ margin: 0 }}>
+                  <h2 className="qc-section-kicker qc-m-0">
                     Eklenecek Maskelenmiş Dosyalar
                   </h2>
                   {screenshotFiles.length > 0 && (
@@ -893,8 +893,7 @@ export function JiraExportView({
                       <input
                         id="chk-att-shot"
                         type="checkbox"
-                        className="qc-checkbox"
-                        style={{ marginTop: 0 }}
+                        className="qc-checkbox qc-mt-0"
                         checked={attachScreenshot}
                         onChange={(e) => setAttachScreenshot(e.target.checked)}
                       />
@@ -909,8 +908,7 @@ export function JiraExportView({
                     <input
                       id="chk-att-zip"
                       type="checkbox"
-                      className="qc-checkbox"
-                      style={{ marginTop: 0 }}
+                      className="qc-checkbox qc-mt-0"
                       checked={attachZip}
                       onChange={(e) => setAttachZip(e.target.checked)}
                     />
@@ -945,29 +943,29 @@ export function JiraExportView({
           <div className="qc-card qc-card-pad">
             <h2 className="qc-section-kicker">Aktarım Özeti</h2>
             <div className="qc-kv-row">
-              <span style={{ color: 'var(--text-secondary)' }}>Proje</span>
-              <span style={{ fontWeight: 600 }}>{projectReady ? projectKey : 'Seçilmedi'}</span>
+              <span className="qc-text-2">Proje</span>
+              <span className="qc-fw-600">{projectReady ? projectKey : 'Seçilmedi'}</span>
             </div>
             <div className="qc-kv-row">
-              <span style={{ color: 'var(--text-secondary)' }}>Kayıt tipi</span>
-              <span style={{ fontWeight: 600 }}>{projectReady ? effectiveIssueType : 'Seçilmedi'}</span>
+              <span className="qc-text-2">Kayıt tipi</span>
+              <span className="qc-fw-600">{projectReady ? effectiveIssueType : 'Seçilmedi'}</span>
             </div>
             {selectedRule && (
               <div className="qc-kv-row">
-                <span style={{ color: 'var(--text-secondary)' }}>Ekip kuralı</span>
-                <span style={{ fontWeight: 600 }}>{selectedRule.label}</span>
+                <span className="qc-text-2">Ekip kuralı</span>
+                <span className="qc-fw-600">{selectedRule.label}</span>
               </div>
             )}
             {resolved.visibleRequiredFields.length > 0 && (
               <div className="qc-kv-row">
-                <span style={{ color: 'var(--text-secondary)' }}>Jira’nın istediği alanlar</span>
-                <span className="qc-tabular" style={{ fontWeight: 600 }}>
+                <span className="qc-text-2">Jira’nın istediği alanlar</span>
+                <span className="qc-tabular qc-fw-600">
                   {filledRequiredCount}/{resolved.visibleRequiredFields.length}
                 </span>
               </div>
             )}
             <div className="qc-kv-row">
-              <span style={{ color: 'var(--text-secondary)' }}>Bağlantı</span>
+              <span className="qc-text-2">Bağlantı</span>
               <span style={{ fontWeight: 600, color: hasPat ? 'var(--status-safe)' : 'var(--text-secondary)' }}>
                 {hasPat ? 'Oturum PAT hazır' : 'Yalnızca kopyala'}
               </span>

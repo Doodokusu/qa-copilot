@@ -114,8 +114,7 @@ export function AiAssistPanel({
             <input
               id="ai-send-shot"
               type="checkbox"
-              className="qc-checkbox"
-              style={{ marginTop: 0 }}
+              className="qc-checkbox qc-mt-0"
               checked={sendScreenshot}
               onChange={(e) => onSendScreenshotChange(e.target.checked)}
             />
@@ -126,12 +125,12 @@ export function AiAssistPanel({
             </span>
           </label>
           {sendScreenshot && sanitizedImageCount > 3 && (
-            <div className="qc-row-meta" style={{ marginTop: 0 }}>
+            <div className="qc-row-meta qc-mt-0">
               AI isteğine ilk 3 ekran görüntüsü eklenir.
             </div>
           )}
           {sendScreenshot && hasUnblurredImage && (
-            <div className="qc-mask-warn" role="status" style={{ marginTop: 0 }}>
+            <div className="qc-mask-warn qc-mt-0" role="status">
               <span>
                 {sanitizedImageCount > 1
                   ? `${unblurredImageCount} görselde gizlenen alan yok; okunur veriler gönderilebilir.`
@@ -163,7 +162,7 @@ export function AiAssistPanel({
         />
       )}
       {aiNotice && !generatingAi && (
-        <div className="qc-row-meta" role="status" style={{ marginTop: 0 }}>
+        <div className="qc-row-meta qc-mt-0" role="status">
           {aiNotice}
         </div>
       )}

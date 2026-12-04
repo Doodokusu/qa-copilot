@@ -22,6 +22,10 @@ Bu rehber, **QA Exploratory Co-Pilot** aracını günlük manuel ve keşifsel te
 
 Her bulgu aynı 3 sakin adımdan geçer: **`1. Yakala → 2. Kontrol Et → 3. Bulgu Kaydı`**
 
+> **Not:** Adımlara istediğin sırayla geçebilirsin, ancak *Kontrol Et* yalnızca gizlilik kontrolünü gerçekten gördüğünde "tamamlandı" olur. Adımı atlarsan veya sonradan kanıt kapsamını değiştirirsen (kategori, dosya) Bulgu Kaydı ekranında **Kontrol Et** uyarısı çıkar ve paket özeti "hazır" demez.
+
+> **Yeni Kayıt:** Üst çubuktaki (veya Jira ekranındaki) **Yeni Kayıt** düğmesi önce onay ister; onaylarsan mevcut paket, ekran görüntüleri ve taslak bu cihazdan **geri alınamaz** biçimde silinir. **Vazgeç** (veya `Esc`) kaydı olduğu gibi korur. Adım değiştirdiğinde klavye odağı yeni adımın başlığına taşınır.
+
 ### Adım 1 — Kanıtları Yakala veya Ekle
 
 #### A) Chrome / Edge Eklentisi ile Canlı Web Kaydı

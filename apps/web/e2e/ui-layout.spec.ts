@@ -70,11 +70,17 @@ test.describe('420px Side Panel düzeni', () => {
     for (const el of await seg.all()) expect((await box(el)).height).toBeGreaterThanOrEqual(32);
   });
 
-  test('Stepper: tamamlanan adımın erişilebilir adı "tamamlandı" içerir (yalnızca renk/ikon değil)', async ({ page }) => {
+  test('Stepper: tamamlanma konumdan ayrıdır; atlanan Kontrol Et "tamamlandı" sayılmaz (yalnızca renk/ikon değil)', async ({ page }) => {
     await page.goto('/');
     await page.getByRole('button', { name: 'Örnek vakayla dene' }).click();
+    // Adım 2 görülmeden doğrudan Bulgu Kaydı'na atla
     await page.getByRole('button', { name: /Bulgu Kaydı/ }).first().click();
     await expect(page.getByRole('button', { name: /Yakala.*tamamlandı/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: /Kontrol Et.*tamamlandı/ })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /Kontrol Et.*henüz kontrol edilmedi/ })).toBeVisible();
+    // Adım 2'yi gör ve ilerle: artık tamamlandı
+    await page.getByRole('button', { name: /Kontrol Et/ }).first().click();
+    await page.getByRole('button', { name: /Bulgu Kaydını Hazırla/ }).click();
     await expect(page.getByRole('button', { name: /Kontrol Et.*tamamlandı/ })).toBeVisible();
   });
 });
@@ -470,6 +476,31 @@ test.describe('Çoklu ekran görüntüsü düzeni (320px, 420px, 1280px)', () =>
         await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth),
         `Adım 3 çoklu görsel @ ${width}px`,
       ).toBeLessThanOrEqual(0);
+    });
+  }
+});
+
+test.describe('Yeni Kayıt onayı: her genişlikte sığar, hedefler rahat (320–1280px)', () => {
+  for (const width of [320, 420, 1280]) {
+    test(`${width}px: onay penceresi ekrana sığar, düğmeler ≥ 32px, Vazgeç odakta`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 700 });
+      await page.goto('/');
+      await page.getByRole('button', { name: 'Örnek vakayla dene' }).click();
+      await page.getByRole('button', { name: 'Yeni Kayıt' }).click();
+      const dialog = page.getByRole('alertdialog', { name: /Yeni kayıt başlatılsın mı/ });
+      await expect(dialog).toBeVisible();
+      await expect(dialog.getByRole('button', { name: 'Vazgeç' })).toBeFocused();
+      const modal = await box(dialog.locator('.qc-modal'));
+      expect(modal.x, 'sol kenar').toBeGreaterThanOrEqual(0);
+      expect(modal.x + modal.width, 'sağ kenar').toBeLessThanOrEqual(width);
+      for (const el of await dialog.getByRole('button').all()) {
+        expect((await box(el)).height, await el.innerText()).toBeGreaterThanOrEqual(32);
+      }
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      expect(overflow, 'yatay taşma').toBeLessThanOrEqual(0);
+      await page.keyboard.press('Escape');
+      await expect(dialog).toHaveCount(0);
+      await expect(page.getByRole('button', { name: 'Yeni Kayıt' })).toBeFocused();
     });
   }
 });

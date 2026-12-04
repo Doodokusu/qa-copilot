@@ -120,7 +120,7 @@ export function SessionSummaryCard({
   return (
     <div className="qc-card qc-card-pad qc-stack" style={{ gap: 12 }}>
       <div className="qc-handoff-row">
-        <div style={{ minWidth: 0 }}>
+        <div className="qc-minw-0">
           <div className="qc-row-title">Keşif oturumu özeti</div>
           <div className="qc-row-meta">
             Kapsanan alanları, riskleri ve önerilen kenar durumlarını özetle.
@@ -152,10 +152,10 @@ export function SessionSummaryCard({
           </div>
 
           <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-            <span className="qc-row-meta" style={{ marginTop: 0 }}>
+            <span className="qc-row-meta qc-mt-0">
               Sağlayıcı: {providerLabel}
             </span>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+            <div className="qc-wrap-row">
               {loading ? (
                 <button type="button" className="qc-btn qc-btn-sm qc-btn-ghost" onClick={handleCancel}>
                   <X size={13} aria-hidden="true" /> İptal

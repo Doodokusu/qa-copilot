@@ -47,6 +47,8 @@ import { SessionSummaryCard } from './components/SessionSummaryCard.js';
 import { SettingsView } from './components/SettingsView.js';
 
 import { TimelineView } from './components/TimelineView.js';
+import { ConfirmNewRecordDialog } from './components/ConfirmNewRecordDialog.js';
+import { privacyReviewState, reviewScopeKey } from './review-scope.js';
 import { NetworkErrorInspector } from './components/EvidenceInspectors.js';
 import { ViewTabs, tabPanelProps } from './components/ViewTabs.js';
 import { buildTimeline } from './timeline.js';
@@ -97,6 +99,11 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
     });
   };
   const [step, setStep] = useState<FlowStep>(1);
+  // Gizlilik kontrolünün (Adım 2) yapıldığı kapsamın parmak izi; konum (step) ile tamamlanma ayrı tutulur
+  const [reviewedKey, setReviewedKey] = useState<string | null>(null);
+  const [confirmNewRecord, setConfirmNewRecord] = useState(false);
+  /** Kullanıcı adım değiştirdiğinde odak yeni adımın başlığına taşınır; ilk yükleme/geri yükleme odak çalmaz. */
+  const focusHeadingOnStep = useRef(false);
 
   // Adım 1 seçim durumu (Checkbox ile)
   const [selected, setSelected] = useState<EvidenceSelection>(DEFAULT_SELECTION);
@@ -159,6 +166,19 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
   }
 
   const bundleId = bundle?.id;
+  const currentScopeKey = useMemo(() => (bundle ? reviewScopeKey(bundle, selected) : ''), [bundle, selected]);
+  const privacyReview = privacyReviewState(reviewedKey, currentScopeKey);
+  /** Adım değişimi: Adım 2'den ileri çıkmak, o adım için yapılan kontrolü bu kapsamda tamamlar. */
+  function goToStep(next: FlowStep) {
+    if (step === 2 && next === 3) setReviewedKey(currentScopeKey);
+    focusHeadingOnStep.current = true;
+    setStep(next);
+  }
+  useEffect(() => {
+    if (!focusHeadingOnStep.current) return;
+    focusHeadingOnStep.current = false;
+    document.querySelector<HTMLElement>('.qc-main h1.qc-page-title')?.focus();
+  }, [step]);
   const findingReview = useMemo<FindingReview | null>(() => bundleId ? {
     bundleId,
     step,
@@ -167,7 +187,8 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
     category: customCategory,
     expected: customExpected,
     actual: customActual,
-  } : null, [bundleId, step, selected, customTitle, customCategory, customExpected, customActual]);
+    ...(reviewedKey ? { reviewedKey } : {}),
+  } : null, [bundleId, step, selected, customTitle, customCategory, customExpected, customActual, reviewedKey]);
 
   // Canlı eklenti kayıt oturumu (yalnızca extension modunda aktiftir)
   const {
@@ -187,6 +208,7 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
     review: findingReview,
     restoreReview(review) {
       setStep(review.step);
+      setReviewedKey(review.reviewedKey ?? null);
       setSelected(review.selected);
       setCustomTitle(review.title);
       setCustomCategory(review.category);
@@ -414,6 +436,7 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
     const sampleImg = generateSampleScreenshotDataUrl();
     setBundle(createSampleEvidenceBundle(sampleImg));
     resetDraftOverrides();
+    setReviewedKey(null);
     setStep(1);
     notify('Örnek vaka yüklendi');
   }
@@ -581,6 +604,7 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
     setBundle(null);
     void bridge.clearPendingBundle?.(); // saklanan bulgu ve oturum görselleri atılır; yenilemede geri gelmesin
     resetDraftOverrides();
+    setReviewedKey(null);
     setStep(1);
   }
 
@@ -619,14 +643,24 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
         extensionRecording={bridge.mode === 'extension' && liveSession.recording}
         liveStartedAt={liveSession.startedAt}
         onStopLive={handleStopLiveSession}
-        onNewRecord={handleNewRecord}
+        onNewRecord={() => setConfirmNewRecord(true)}
         onOpenGuide={() => setShowGuide(true)}
         onToggleSettings={() => setShowSettings((prev) => !prev)}
       />
 
+      {confirmNewRecord && (
+        <ConfirmNewRecordDialog
+          onCancel={() => setConfirmNewRecord(false)}
+          onConfirm={() => {
+            setConfirmNewRecord(false);
+            handleNewRecord();
+          }}
+        />
+      )}
+
       {/* 2. SAKİN 3 ADIMLI İLERLEME ÇUBUĞU (Semantik <ol> listesi — Dalga 4.8) */}
       {bundle && !showSettings && !showJiraExportView && (
-        <FlowStepper step={step} onStepChange={setStep} />
+        <FlowStepper step={step} onStepChange={goToStep} privacyReview={privacyReview} />
       )}
 
       {/* 3. ANA İÇERİK */}
@@ -675,7 +709,7 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
               setShowJiraExportView(false);
               setShowSettings(true);
             }}
-            onStartNew={handleNewRecord}
+            onStartNew={() => setConfirmNewRecord(true)}
             onNotify={notify}
           />
         ) : !bundle ? (
@@ -750,11 +784,24 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
               {step === 3 && draft && redactionResult && (
                 <>
                   <div>
-                    <h1 className="qc-page-title">Bulgu kaydı</h1>
+                    <h1 className="qc-page-title" tabIndex={-1}>Bulgu kaydı</h1>
                     <p className="qc-page-sub">
                       Başlık, biçim ve yazım tonunu düzenle; raporu kopyala veya .zip indir.
                     </p>
                   </div>
+
+                  {privacyReview !== 'done' && (
+                    <div className="qc-inline-alert" role="status">
+                      <span>
+                        {privacyReview === 'stale'
+                          ? 'Kapsam değişti: gizlilik kontrolünü yenile.'
+                          : 'Gizlilik kontrolü yapılmadı.'}
+                      </span>
+                      <button type="button" className="qc-link-btn" onClick={() => goToStep(2)}>
+                        Kontrol Et
+                      </button>
+                    </div>
+                  )}
 
                   <div className="qc-card qc-report">
                     <div className="qc-report-fields">
@@ -945,6 +992,7 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
             <BundleSummaryAside
               bundle={bundle}
               step={step}
+              privacyReview={privacyReview}
               selectedCount={selectedCount}
               activeErrorCount={activeErrorCount}
               totalRedactions={totalRedactions}
@@ -964,7 +1012,7 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
           selectedCount={selectedCount}
           copiedDraft={copiedDraft}
           draftView={draftView}
-          onStepChange={setStep}
+          onStepChange={goToStep}
           onDownloadZip={handleDownloadZip}
           onCopyDraft={handleCopyDraft}
         />

@@ -26,7 +26,7 @@ export function ByoChatPanel({
         <span style={{ fontSize: 'var(--fs-sm)', color: 'var(--text-secondary)' }}>
           ChatGPT / Claude / Copilot sohbetinde iyileştir
         </span>
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+        <div className="qc-wrap-row">
           <button type="button" className="qc-btn qc-btn-sm" onClick={onCopyPrompt}>
             {copied ? <Check size={13} /> : <Copy size={13} />}{' '}
             {copied ? 'Kopyalandı' : 'İstem Kopyala'}

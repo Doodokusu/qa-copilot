@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import '@testing-library/jest-dom/vitest';
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AppShell } from '../AppShell.js';
@@ -156,8 +156,11 @@ describe('AppShell — Beklenen / Gerçekleşen düzenlenebilir', () => {
     await userEvent.clear(expected);
     await userEvent.type(expected, 'Elle yazilan');
     await userEvent.click(screen.getByRole('button', { name: 'AI ile Geliştir' }));
-    expect((screen.getByLabelText('Beklenen') as HTMLTextAreaElement).value).toBe('AI beklenen metin');
-    expect((screen.getByLabelText('Gerçekleşen') as HTMLTextAreaElement).value).toBe('AI gerceklesen metin');
+    // generateDraft asenkron döner; yük altında yarışmamak için bekle
+    await waitFor(() => {
+      expect((screen.getByLabelText('Beklenen') as HTMLTextAreaElement).value).toBe('AI beklenen metin');
+      expect((screen.getByLabelText('Gerçekleşen') as HTMLTextAreaElement).value).toBe('AI gerceklesen metin');
+    });
   });
 
   it('başlık da kopyalamadan önce maskelenir (ham değer yalnızca alanda kalır)', async () => {

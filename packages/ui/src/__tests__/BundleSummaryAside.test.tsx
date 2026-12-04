@@ -11,6 +11,7 @@ function renderAside(over: Partial<BundleSummaryAsideProps> = {}) {
   const props: BundleSummaryAsideProps = {
     bundle: createSampleEvidenceBundle('data:image/png;base64,AAAA'),
     step: 3,
+    privacyReview: 'done',
     selectedCount: 4,
     activeErrorCount: 2,
     totalRedactions: 4,
@@ -49,6 +50,15 @@ describe('BundleSummaryAside — ürün vaadi vitrini ve başarı anı', () => {
     const copied = renderAside({ step: 3, reportCopied: true });
     expect(copied.getByText('Rapor panoya kopyalandı')).toBeInTheDocument();
     expect(copied.queryByText('Kopyalamaya veya .zip indirmeye hazır')).toBeNull();
+  });
+
+  it('Adım 3\'te gizlilik kontrolü yapılmadıysa "hazır" denmez; kapsam değiştiyse bunu söyler', () => {
+    const pending = renderAside({ step: 3, privacyReview: 'pending' });
+    expect(pending.getByText('Gizlilik kontrolü yapılmadı')).toBeInTheDocument();
+    expect(pending.queryByText('Kopyalamaya veya .zip indirmeye hazır')).toBeNull();
+    cleanup();
+    const stale = renderAside({ step: 3, privacyReview: 'stale' });
+    expect(stale.getByText('Kapsam değişti, gizlilik kontrolünü yenile')).toBeInTheDocument();
   });
 
   it('kopyalama mesajı yalnızca Adım 3\'te geçerlidir (eski bayrak başka adımda sızmaz)', () => {

@@ -150,6 +150,7 @@ test('Chrome MV3 eklentisi yüklenir, Service Worker canlı kayıt başlatır/du
     await expect(stepper).toBeVisible();
     await expect(panel.getByText('Son yakalanan bulgu geri yüklendi')).toBeVisible();
     await panel.getByRole('button', { name: 'Yeni Kayıt' }).click();
+    await panel.getByRole('button', { name: /Sil ve yeni kayıt/ }).click();
     await panel.reload();
     await expect(stepper).toHaveCount(0); // atılan bulgu yenilemede geri gelmez
 
@@ -365,6 +366,7 @@ test('panel yeniden açıldığında maskelenmiş taslak, adım ve kanıt seçim
     await reopened.getByRole('button', { name: /^Yakala/ }).click();
     await expect(reopened.getByRole('checkbox', { name: 'Ekran Görüntüsü' })).not.toBeChecked();
     await reopened.getByRole('button', { name: 'Yeni Kayıt' }).click();
+    await reopened.getByRole('button', { name: /Sil ve yeni kayıt/ }).click();
     await reopened.reload();
     await expect(reopened.getByRole('button', { name: 'Örnek vakayla dene' })).toBeVisible();
   } finally {

@@ -1,10 +1,13 @@
 import { Check, ShieldCheck } from 'lucide-react';
 import { FINDING_CATEGORY_LABELS, type EvidenceBundle, type FindingCategory } from '@qa-copilot/core';
 import { CHANNEL_LABEL_TR, type FlowStep } from '../flow-types.js';
+import type { PrivacyReviewState } from '../review-scope.js';
 
 export interface BundleSummaryAsideProps {
   bundle: EvidenceBundle;
   step: FlowStep;
+  /** Gizlilik kontrolü durumu: Adım 3'te "hazır" iddiası yalnızca kontrol yapıldıysa kurulur. */
+  privacyReview: PrivacyReviewState;
   selectedCount: number;
   activeErrorCount: number;
   totalRedactions: number;
@@ -20,6 +23,7 @@ export interface BundleSummaryAsideProps {
 export function BundleSummaryAside({
   bundle,
   step,
+  privacyReview,
   selectedCount,
   activeErrorCount,
   totalRedactions,
@@ -46,38 +50,38 @@ export function BundleSummaryAside({
           </span>
         </div>
         <div className="qc-kv-row">
-          <span style={{ color: 'var(--text-secondary)' }}>Kanal</span>
-          <span style={{ fontWeight: 600 }}>{CHANNEL_LABEL_TR[bundle.channel]}</span>
+          <span className="qc-text-2">Kanal</span>
+          <span className="qc-fw-600">{CHANNEL_LABEL_TR[bundle.channel]}</span>
         </div>
         <div className="qc-kv-row">
-          <span style={{ color: 'var(--text-secondary)' }}>Seçili kanıt</span>
-          <span className="qc-tabular" style={{ fontWeight: 600 }}>
+          <span className="qc-text-2">Seçili kanıt</span>
+          <span className="qc-tabular qc-fw-600">
             {selectedCount}/4 kategori
           </span>
         </div>
         <div className="qc-kv-row">
-          <span style={{ color: 'var(--text-secondary)' }}>Yakalanan kayıt</span>
-          <span className="qc-tabular" style={{ fontWeight: 600 }}>
+          <span className="qc-text-2">Yakalanan kayıt</span>
+          <span className="qc-tabular qc-fw-600">
             {activeErrorCount} hata, {bundle.steps.length} adım
           </span>
         </div>
         <div className="qc-kv-row">
-          <span style={{ color: 'var(--text-secondary)' }}>Görsel gizleme</span>
-          <span className="qc-tabular" style={{ fontWeight: 600 }}>
+          <span className="qc-text-2">Görsel gizleme</span>
+          <span className="qc-tabular qc-fw-600">
             {screenshotCount > 1
               ? `${screenshotCount} görsel, ${totalBlurredAreas} alan`
               : `${totalBlurredAreas} alan`}
           </span>
         </div>
         <div className="qc-kv-row">
-          <span style={{ color: 'var(--text-secondary)' }}>Bulgu türü</span>
-          <span style={{ fontWeight: 600 }}>
+          <span className="qc-text-2">Bulgu türü</span>
+          <span className="qc-fw-600">
             {findingCategory ? FINDING_CATEGORY_LABELS[findingCategory] : 'Genel'}
           </span>
         </div>
         <div className="qc-aside-sub">
-          <span className="qc-row-meta qc-aside-status" style={{ marginTop: 0 }}>
-            {step === 3 && (
+          <span className="qc-row-meta qc-aside-status qc-mt-0">
+            {step === 3 && privacyReview === 'done' && (
               <Check
                 size={13}
                 className={reportCopied ? 'qc-pop' : undefined}
@@ -91,7 +95,11 @@ export function BundleSummaryAside({
                 ? 'Sıradaki: Bulgu kaydını oluştur'
                 : reportCopied
                   ? 'Rapor panoya kopyalandı'
-                  : 'Kopyalamaya veya .zip indirmeye hazır'}
+                  : privacyReview === 'done'
+                    ? 'Kopyalamaya veya .zip indirmeye hazır'
+                    : privacyReview === 'stale'
+                      ? 'Kapsam değişti, gizlilik kontrolünü yenile'
+                      : 'Gizlilik kontrolü yapılmadı'}
           </span>
         </div>
       </div>

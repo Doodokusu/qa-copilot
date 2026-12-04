@@ -34,7 +34,7 @@ export function DraftReportBody({
   onCopySnippet,
 }: DraftReportBodyProps) {
   return draftView === 'preview' ? (
-      <div className="qc-stack" style={{ gap: 14 }}>
+      <div className="qc-stack qc-gap-14">
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
           <span className="qc-pill">{FINDING_CATEGORY_LABELS[draft.findingCategory]}</span>
           <span className="qc-pill is-safe">{draft.redactionsApplied} veri maskelendi</span>

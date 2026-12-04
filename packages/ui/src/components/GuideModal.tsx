@@ -77,7 +77,7 @@ export function GuideModal({ mode, onClose }: GuideModalProps) {
     >
       <div className="qc-modal" ref={modalRef}>
         <div className="qc-modal-head">
-          <div style={{ minWidth: 0 }}>
+          <div className="qc-minw-0">
             <h2 id="guide-modal-title" style={{ margin: 0, fontSize: 'var(--fs-lg)', fontWeight: 650 }}>
               Kullanım kılavuzu
             </h2>
@@ -154,8 +154,8 @@ export function GuideModal({ mode, onClose }: GuideModalProps) {
             </h3>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 6, color: 'var(--text-secondary)', fontSize: 'var(--fs-xs)' }}>
               {mode === 'extension' && (
-                <p style={{ margin: 0 }}>
-                  <strong style={{ color: 'var(--text-primary)' }}>Canlı Web Kaydı:</strong> Aktif Sekmede Kaydı
+                <p className="qc-m-0">
+                  <strong className="qc-text-1">Canlı Web Kaydı:</strong> Aktif Sekmede Kaydı
                   Başlat ile adımlar, ağ ve konsol hataları kaydedilir.{' '}
                   <kbd className="qc-kbd qc-kbd-quiet" aria-label={captureShortcutAria || undefined}>
                     {captureShortcut}
@@ -164,8 +164,8 @@ export function GuideModal({ mode, onClose }: GuideModalProps) {
                   başka sekmeye geçersen Sekmeye dön ile geri dön.
                 </p>
               )}
-              <p style={{ margin: 0 }}>
-                <strong style={{ color: 'var(--text-primary)' }}>Dosya ve Pano:</strong> Ekran görüntüsü
+              <p className="qc-m-0">
+                <strong className="qc-text-1">Dosya ve Pano:</strong> Ekran görüntüsü
                 (PNG/JPEG/WebP), ağ kaydı (.har), cURL, Android Logcat veya iOS çökme kaydını sürükleyip bırak ya da{' '}
                 <kbd className="qc-kbd qc-kbd-quiet">{pasteShortcut}</kbd> ile yapıştır.
               </p>
@@ -180,13 +180,13 @@ export function GuideModal({ mode, onClose }: GuideModalProps) {
               Gizlilik ve görsel düzenleme
             </h3>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 6, color: 'var(--text-secondary)', fontSize: 'var(--fs-xs)' }}>
-              <p style={{ margin: 0 }}>
+              <p className="qc-m-0">
                 Şifre, kart güvenlik kodu ve tek kullanımlık şifre alanları kayıt sırasında hiç okunmaz.
               </p>
-              <p style={{ margin: 0 }}>
-                Görselde hassas metin varsa <strong style={{ color: 'var(--text-primary)' }}>Alan gizle</strong>{' '}
-                ekranında <strong style={{ color: 'var(--text-primary)' }}>Gizle</strong> ile pikselleri kalıcı kapat,{' '}
-                <strong style={{ color: 'var(--text-primary)' }}>Vurgula</strong> ile hata bölgesini çerçevele (
+              <p className="qc-m-0">
+                Görselde hassas metin varsa <strong className="qc-text-1">Alan gizle</strong>{' '}
+                ekranında <strong className="qc-text-1">Gizle</strong> ile pikselleri kalıcı kapat,{' '}
+                <strong className="qc-text-1">Vurgula</strong> ile hata bölgesini çerçevele (
                 <kbd className="qc-kbd qc-kbd-quiet">{undoShortcut}</kbd> geri alır).
               </p>
             </div>
@@ -200,12 +200,12 @@ export function GuideModal({ mode, onClose }: GuideModalProps) {
               AI taslağı ve isteğe bağlı Jira
             </h3>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 6, color: 'var(--text-secondary)', fontSize: 'var(--fs-xs)' }}>
-              <p style={{ margin: 0 }}>
-                Varsayılan olarak %100 çevrimdışı çalışır. İstersen <strong style={{ color: 'var(--text-primary)' }}>Ayarlar</strong>
+              <p className="qc-m-0">
+                Varsayılan olarak %100 çevrimdışı çalışır. İstersen <strong className="qc-text-1">Ayarlar</strong>
                 &apos;dan kopyala-yapıştır (BYO-Chat), yerel Ollama ya da oturumluk API anahtarıyla canlı AI
                 seçebilirsin.
               </p>
-              <p style={{ margin: 0 }}>
+              <p className="qc-m-0">
                 Ekran görüntüsü AI&apos;ya varsayılan olarak gönderilmez; yalnızca her istekte açıkça işaretlersen
                 gider. Kurumsal Jira aktarımı da Ayarlar&apos;dan isteğe bağlı açılır.
               </p>

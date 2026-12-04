@@ -51,6 +51,38 @@ describe('tipografi ölçeği (--fs-*)', () => {
   });
 });
 
+describe('aralık disiplini: ham px aralıklar 2px ızgarasında', () => {
+  const offGrid = (text: string) =>
+    [...text.matchAll(/(?:gap|padding|margin)[a-z-]*:([^;]*)/g)]
+      .flatMap((d) => [...d[1]!.matchAll(/(-?\d+(?:\.\d+)?)px/g)])
+      .filter((m) => Number(m[1]) % 2 !== 0 && Math.abs(Number(m[1])) !== 1);
+
+  it('ui.css içinde tek sayılı (3, 5, 7, 9, 13…) ham aralık yok; 1px yalnızca ince çizgi telafisi için', () => {
+    const bad = lines(uiCss)
+      .filter(({ text }) => offGrid(text).length > 0)
+      .map(({ n, text }) => `${n}: ${text.trim()}`);
+    expect(bad, `ızgara dışı aralık: ${JSON.stringify(bad)}`).toEqual([]);
+  });
+
+  it('lint kuralının kendisi: tek sayı yakalanır, çift sayı ve 1px geçer (boş geçmesin)', () => {
+    expect(offGrid('  gap: 7px;')).toHaveLength(1);
+    expect(offGrid('  padding: 2px 9px;')).toHaveLength(1);
+    expect(offGrid('  gap: 8px;')).toHaveLength(0);
+    expect(offGrid('  margin-top: 1px;')).toHaveLength(0);
+    expect(offGrid('  margin: -1px;')).toHaveLength(0);
+  });
+});
+
+describe('satır içi stil (çıta): sayı yalnızca azalabilir', () => {
+  /** Yeni stil için önce yardımcı/bileşen sınıfı düşün (ui.css sonundaki .qc-m-0, .qc-text-2…). Düşürürsen bu sayıyı da düşür. */
+  const MAX_INLINE_STYLES = 91;
+
+  it('bileşenlerdeki style={{…}} sayısı sınırı aşmaz', () => {
+    const count = components.reduce((sum, f) => sum + (read(f).match(/style=\{\{/g)?.length ?? 0), 0);
+    expect(count, 'yeni satır içi stil eklendi: sınıfa taşı ya da gerekçeyle sınırı güncelle').toBeLessThanOrEqual(MAX_INLINE_STYLES);
+  });
+});
+
 describe('renk disiplini (AGENTS.md §4.2): sabit hex/rgb yalnızca tokens.css içinde', () => {
   it('ui.css sabit renk içermez', () => {
     const bad = lines(uiCss).filter(({ text }) => /#[0-9a-fA-F]{3,8}\b|rgba?\(\s*\d/.test(text));

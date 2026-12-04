@@ -205,7 +205,7 @@ export function SettingsView({
   return (
     <div className="qc-stack" style={{ maxWidth: 640, margin: '0 auto' }}>
       <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-        <div style={{ minWidth: 0 }}>
+        <div className="qc-minw-0">
           <h1 className="qc-page-title">Ayarlar</h1>
           <p className="qc-page-sub">Görünüm, gizlilik, AI sağlayıcı ve opsiyonel Jira bağlantısı.</p>
         </div>
@@ -290,7 +290,7 @@ export function SettingsView({
           className="qc-list-row"
           style={{ background: 'var(--bg-subtle)', alignItems: 'center', justifyContent: 'space-between' }}
         >
-          <span className="qc-section-kicker" style={{ margin: 0 }}>
+          <span className="qc-section-kicker qc-m-0">
             Yerel Hassas Veri Maskeleme
           </span>
           <HelpTip
@@ -335,7 +335,7 @@ export function SettingsView({
       </div>
 
       {/* AI Sağlayıcı Profili */}
-      <div className="qc-card qc-card-pad qc-stack" style={{ gap: 14 }}>
+      <div className="qc-card qc-card-pad qc-stack qc-gap-14">
         <div>
           <label className="qc-label" htmlFor="pref-llm-provider">
             AI Sağlayıcı Profili
@@ -508,7 +508,7 @@ export function SettingsView({
       {/* Opsiyonel Jira Bağlantısı (Oturumluk PAT — asla ekip ayar dosyasına yazılmaz) */}
       {prefs.showJiraExport && (
         <div className="qc-card qc-card-pad qc-stack" style={{ gap: 12 }}>
-          <h2 className="qc-section-kicker" style={{ margin: 0 }}>
+          <h2 className="qc-section-kicker qc-m-0">
             Jira Bağlantısı (Opsiyonel)
           </h2>
 
@@ -633,7 +633,7 @@ export function SettingsView({
       )}
 
       {/* Ekip Konfigürasyonu — Klavye erişilebilir gerçek button (Dalga 4.3) */}
-      <div className="qc-card qc-card-pad" style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+      <div className="qc-card qc-card-pad qc-wrap-row">
         <input
           ref={configFileInputRef}
           type="file"

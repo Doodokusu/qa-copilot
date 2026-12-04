@@ -606,6 +606,7 @@ describe('AppShell — Aşama 3 canlı LLM geliştirme, iptal, yedekleme ve Otur
     expect(signals[0]!.aborted).toBe(false);
 
     await userEvent.click(screen.getByRole('button', { name: 'Yeni Kayıt' }));
+    await userEvent.click(screen.getByRole('button', { name: /Sil ve yeni kayıt/ }));
     expect(signals[0]!.aborted).toBe(true);
   });
 

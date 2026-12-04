@@ -187,7 +187,7 @@ select:focus-visible,
 .qc-brand {
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: 8px;
   font-weight: 650;
   font-size: var(--fs-lg);
   letter-spacing: -0.015em;
@@ -247,7 +247,7 @@ select:focus-visible,
 .qc-live {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
   color: var(--accent-strong);
   font-size: var(--fs-sm);
   white-space: nowrap;
@@ -621,7 +621,7 @@ select:focus-visible,
 }
 
 .qc-list-row {
-  padding: 13px 14px;
+  padding: 12px 14px;
   border-bottom: 1px solid var(--border-subtle);
   display: flex;
   align-items: flex-start;
@@ -655,7 +655,7 @@ select:focus-visible,
   position: relative;
   width: 16px;
   height: 16px;
-  margin: 3px 0 0;
+  margin: 4px 0 0;
   border-radius: 4px;
   border: 1.5px solid var(--switch-off-border);
   background: var(--bg-surface);
@@ -963,14 +963,14 @@ select:focus-visible,
   background: transparent;
   color: var(--text-secondary);
   min-height: 32px;
-  padding: 5px 10px;
+  padding: 4px 10px;
   border-radius: var(--radius-sm);
   font-size: var(--fs-sm);
   font-weight: 550;
   white-space: nowrap;
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   cursor: pointer;
 }
 
@@ -1386,7 +1386,7 @@ select:focus-visible,
 .qc-check-chip {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
   max-width: 100%;
   overflow-wrap: anywhere;
   padding: 6px 10px;
@@ -1581,7 +1581,7 @@ select:focus-visible,
   font-family: var(--font-sans);
   font-size: var(--fs-xs);
   font-weight: 500;
-  padding: 2px 7px;
+  padding: 2px 8px;
   border-radius: var(--radius-sm);
   background: var(--accent-fg);
   color: var(--accent-strong);
@@ -1838,7 +1838,7 @@ select:focus-visible,
   font-size: var(--fs-xs);
   font-weight: 600;
   color: var(--text-secondary);
-  padding: 1px 7px;
+  padding: 1px 8px;
   border-radius: var(--radius-pill);
   border: 1px solid var(--border-subtle);
   background: var(--bg-subtle);
@@ -2364,7 +2364,7 @@ select:focus-visible,
   .qc-footer .qc-btn:not(.qc-btn-collapse-sm):not(.qc-btn-collapse) {
     padding: 0 10px;
     font-size: var(--fs-xs);
-    gap: 5px;
+    gap: 4px;
   }
   .qc-btn-lg {
     font-size: var(--fs-md);
@@ -2385,4 +2385,43 @@ select:focus-visible,
   .qc-icon-well {
     display: none;
   }
+}
+
+/* Yardımcılar: bileşen sınıflarının sonrasında durmalı (aynı özgüllükte sıra belirler); satır içi stil yerine kullanılır */
+.qc-m-0 {
+  margin: 0;
+}
+
+.qc-mt-0 {
+  margin-top: 0;
+}
+
+.qc-minw-0 {
+  min-width: 0;
+}
+
+.qc-fw-600 {
+  font-weight: 600;
+}
+
+.qc-text-1 {
+  color: var(--text-primary);
+}
+
+.qc-text-2 {
+  color: var(--text-secondary);
+}
+
+.qc-gap-14 {
+  gap: 14px;
+}
+
+.qc-wrap-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.qc-modal-confirm {
+  width: 420px;
 }
