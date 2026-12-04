@@ -10,7 +10,8 @@ Manuel ve keşifsel test süreçlerinde (**Web, Mobil, API**) ekran görüntüs�
 
 1. **Araç-Agnostik Genel Bulgu Akışı (Jira Zorunlu Değil):**
    * Günlük test akışı **`1. Yakala → 2. Kontrol Et (Gizlilik) → 3. Bulgu Kaydı`** şeklinde Jira'ya bağımlı olmadan tamamlanır.
-   * Çıktılar **Önizleme**, **Standart Markdown**, **Düz Metin**, **JSON** veya maskelenmiş tam kanıt **`.zip` paketi** olarak kopyalanır/indirilir (GitHub Issues, Linear, GitLab, Azure Boards, e-posta veya Slack'e doğrudan yapıştırılabilir).
+   * **Maskelenmiş Kanıt İnceleyici:** Adım 1'de ağ/konsol hataları her zaman yerelde maskelenmiş biçimde açılır, yinelenen hatalar `×N` olarak gruplanır, tek tıkla maskelenmiş metin kopyalanır ve istenmeyen kullanıcı adımları tek tek çıkarılabilir. Adım 2'de maskeleme kategorilerine göre filtreleme (`byCategory`) ve görsel gizleme durumu yer alır.
+   * Adım 3'te maskelenmiş kanıt kartı, genişletilebilir olay zaman çizgisi (*"Neler yaşandı"*), varsayılan katlı teknik kanıt JSON özeti ve 4 görünüm (**Önizleme**, **Standart Markdown**, **Düz Metin**, **JSON**) ile maskelenmiş tam **`.zip` paketi** sunulur (GitHub Issues, Linear, GitLab, Azure Boards, e-posta veya Slack'e doğrudan yapıştırılabilir).
    * Jira aktarımı **varsayılan olarak kapalıdır** (sade arayüz); `Ayarlar → Bulgu ekranında Jira aktarımını göster` anahtarıyla açılır.
 
 2. **Opsiyonel Dinamik Kurumsal Jira Motoru (`packages/jira-kit` + `apps/gateway`):**
@@ -24,18 +25,20 @@ Manuel ve keşifsel test süreçlerinde (**Web, Mobil, API**) ekran görüntüs�
 3. **3 Katmanlı Yerel PII & Sır Maskeleme (`packages/redaction`):**
    * **Katman 1 (Yapısal):** `Authorization`, `Cookie`, `X-Api-Key` ve ada göre hassas sayılan başlıklar, iç içe JSON/URL anahtarları, `password=...` biçimleri (kapanmamış tırnak dahil), cURL `-u/-b/-H` ve HAR `name/value` çiftleri.
    * **Katman 2 (Checksum Doğrulamalı):** Algoritmik doğrulamalı **TCKN**, **Mod-97 TR IBAN**, **Luhn Kredi Kartı**, **JWT**, **API/Private Key**, e-posta ve telefon numaraları (masum sipariş/takip numaralarına dokunmaz).
-   * **Katman 3 (Görsel Gizle & Vurgula):** Dahili HTML5 `<canvas>` editörüyle ekran görüntüsündeki hassas bölgeleri geri alınamaz pikselleme ile kalıcı gizleme, hata bölgelerini yüksek kontrastlı çerçeveyle vurgulama ve `Ctrl/⌘+Z` geri alma.
+   * **Katman 3 (Görsel Gizle & Vurgula):** Dahili HTML5 `<canvas>` editörüyle ekran görüntüsündeki hassas bölgeleri geri alınamaz pikselleme ile kalıcı gizleme (**Gizle**), hata bölgelerini yüksek kontrastlı çerçeveyle işaretleme (**Vurgula**, gizlilik sayacını şişirmez) ve `Ctrl/⌘+Z` geri alma.
 
 4. **Evrensel LLM Sağlayıcı Mimarisi (`packages/llm-adapters`) & Keşif Oturumu Özeti (`SessionReport`):**
    * **Çevrimdışı & Kişisel AI Üyelikleri:** `Mock / Offline`, **`BYO-Chat`** (ChatGPT Plus, Claude Pro, GitHub Copilot Chat için ToS-dostu maskelenmiş prompt kopyala → Zod doğrulamalı JSON yapıştır).
    * **Kurumsal Bulutlar:** Azure OpenAI, Azure Claude (AI Foundry). Google Vertex AI ve AWS Bedrock adaptörleri kodda bulunur ancak yalnızca Gateway üzerinden çalışacak şekilde tasarlandı; Gateway'de karşılık gelen rotalar henüz yok, bu yüzden **arayüzde gizlidir** (bkz. `docs/03` ADR-08).
-   * **Geliştirici & Yerel Modeller:** GitHub Models, Anthropic Claude API, OpenAI API, Google Gemini API, **Ollama / LM Studio (`localhost`, %100 offline)**, OpenRouter / LiteLLM.
+   * **Geliştirici & Yerel Modeller:** GitHub Models, Anthropic Claude API, OpenAI API, Google Gemini API, **Ollama / LM Studio (`localhost` / `127.0.0.1`, %100 offline)**, OpenRouter / LiteLLM.
    * **Doğrudan UI Entegrasyonu & İptal:** `Ayarlar` üzerinden yalnızca oturum belleğinde tutulan API anahtarı (Web: RAM, Eklenti: `chrome.storage.session`) veya anahtarsız `Ollama` ile Adım 3'te **`AI ile Geliştir`** (gerçek `AbortController` iptali + otomatik Mock yedekleme bildirimi) ve **`Keşif oturumu özeti`** (`SessionReport` + Markdown kopyalama) çalışır.
+   * **Ekran Görüntüsü Rızası & Uç Nokta Güvenliği:** Görseldeki piksel yazısı metin maskelemesinden geçmediği için ekran görüntüsü LLM'e **varsayılan olarak gönderilmez** (`includeScreenshots: false`). Kullanıcı yalnızca her istekte açıkça işaretlerse gider; görselde gizlenen alan yoksa uyarı çıkar ve yeni görsel yükleme, sağlayıcı/adres değişimi ya da tamamlanan istek sonrasında rıza otomatik sıfırlanır. Düz `http` yalnızca yerel loopback (`localhost`, `127.0.0.1`, `[::1]`) için kabul edilir; URL içi kimlik bilgisi (`user:pass@`) ve HTTP yönlendirmeleri (`redirect: 'error'`) reddedilir.
    * Tüm LLM çağrıları `<UNTRUSTED_EVIDENCE>` prompt-injection izolasyonu, son savunma PII kontrolü ve otomatik Mock fallback korumasıyla çalışır. Altı HTTP sağlayıcıda zaman aşımı, kullanıcı iptali, 429/5xx için yeniden deneme ve kesilmiş çıktı hatası vardır; model çıktısı şemadan geçer, `evidenceRefs` gerçek kimliklerle kesiştirilir ve metin alanları yeniden maskelenir. Oturum özeti de aynı maskeleme hattından geçer.
 
-5. **İki Çalışma Kanalı — Tek Ortak "Zero-Confusion" UI (`packages/ui`):**
-   * **Chrome / Edge MV3 Side Panel (`apps/extension`):** Debugger uyarı bandı çıkarmadan sessiz `console.error`, `4xx/5xx` network, tıklama/gezinme/form gönderimi adımı kaydı (şifre ve hassas alan değerleri okunmaz) + `Alt+Shift+B` ile paneli açıp anlık bulgu yakalama. Yakalanan son bulgu IndexedDB'de saklanır ve panel yeniden açılınca geri yüklenir. Kayıt başlarken isteğe bağlı site izni istenir; yakalama çalışamıyorsa nedeni kısa bir ipucuyla gösterilir (sessiz arıza yok).
+5. **İki Çalışma Kanalı — Tek Ortak "İz" / "Zero-Confusion" UI (`packages/ui`):**
+   * **Chrome / Edge MV3 Side Panel (`apps/extension`):** Debugger uyarı bandı çıkarmadan sessiz `console.error`, `4xx/5xx` network, tıklama/gezinme/form gönderimi adımı kaydı (şifre ve hassas alan değerleri okunmaz), platforma duyarlı yakalama kısayolu (`⌥⇧B` / `Alt+Shift+B`), native araç çubuğu rozeti (`●` / hata sayısı) ve kayıtlı sekme bağlamı (*"Sekmeye dön"* + kapalı sekmede başka sekmenin kanıtını karıştırmama koruması). Yakalanan son bulgu IndexedDB'de saklanır ve panel yeniden açılınca geri yüklenir. İsteğe bağlı izinler minimumda tutulur (`https://*/*`, `http://localhost/*`, `http://127.0.0.1/*`).
    * **Standalone Web Paneli (`apps/web`):** Eklenti kurmadan mobil ekran görüntüsü, Android Logcat (threadtime/brief) ve iOS crash raporu, `.har` (base64 gövde, bozuk girdiye dayanıklı) ve Chrome "Copy as cURL" (`$'...'`) kanıtlarını işleme.
+   * **Erişilebilirlik & Ölçek:** Tek petrol yeşili vurgu, self-hosted `IBM Plex Sans` + `JetBrains Mono` değişken fontları, Light/Dark tema ve **`320–1280px`** WCAG 1.4.10 Reflow + WCAG 2.1 AA uyumu.
 
 ---
 
@@ -83,13 +86,25 @@ Her değişiklik aşağıdaki 8 otomatik kapıdan geçer (GitHub Actions CI ile 
 | Komut | Ne Doğrular? |
 | :--- | :--- |
 | `pnpm typecheck` | Tüm 10 monorepo paketinde katı TypeScript (`strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`) |
-| `pnpm test` | Çekirdek şemalar, pozitif+negatif PII testleri, Jira dinamik alan/client, prompt, LLM adaptörleri, eklenti ve Gateway birim testleri |
+| `pnpm test` | **507** birim/bileşen testi: çekirdek şemalar, pozitif+negatif PII testleri, Jira dinamik alan/client, prompt + ekran görüntüsü rızası, LLM adaptörleri (`redirect: 'error'`, loopback/credential kuralları), UI bileşenleri, eklenti ve Gateway |
 | `pnpm eval` | **25 sentetik altın vaka** + 6 düşmanca "kötü LLM" fikstürü üzerinde deterministik Hard-Gate'ler: PII=0 sızıntı (prompt, taslak, Wiki, `.zip`, Jira payload, oturum özeti), Prompt Injection izolasyonu, şema/Wiki geçerliliği, kanıt bağı (halüsinasyon). Gerçek LLM değil Mock ile koşar. |
-| `pnpm build` | `apps/web`, `apps/extension` (MV3 `dist/`) ve `apps/gateway` (`dist/server.mjs`) üretim paketleri; enjekte edilen eklenti betikleri için boyut bekçisi |
-| `pnpm test:e2e` | Playwright + `@axe-core/playwright`: **420px Side Panel & 1280px Desktop** (axe) ve **320–1280px düzen ölçümü** (taşma, satır kırılması, PAT bağlı Jira footer, hizalama), **Light & Dark**, **0 WCAG 2.1 AA ihlali**, **0 yatay taşma** + gerçek Chromium `--load-extension` MV3 testi (kayıt, sekme bağlamı, yakalama, IndexedDB geri yükleme). **Not:** e2e derlenmiş paketi sunar; kaynağı değiştirdiysen önce `pnpm build` çalıştır. |
-| `pnpm license:check` | Tüm bağımlılık ağacında yalnızca izin verici OSS lisansları (`MIT`, `Apache-2.0`, `ISC`, `BSD`, `0BSD`, `Unlicense`, `CC0-1.0`, fontlar için `OFL-1.1`; dev-only istisnalar: `axe-core`/`@axe-core/playwright` MPL-2.0, `caniuse-lite` CC-BY-4.0; 0 copyleft/ticari ihlal) |
+| `pnpm build` | `apps/web`, `apps/extension` (MV3 `dist/`) ve `apps/gateway` (`dist/server.mjs`) üretim paketleri; Side Panel bundle bütçesi (`JS ≤ 560 KB`, `CSS ≤ 36 KB`, `font ≤ 240 KB`) ve enjekte edilen eklenti betikleri (`≤ 30 KB`) için otomatik bekçi |
+| `pnpm test:e2e` | Playwright + `@axe-core/playwright`: **32** Web E2E testi (**320–1280px** tüm ekran taraması, **320/360px** PAT bağlı Jira footer, **320/420px** canlı LLM ekran görüntüsü rızası Light & Dark, **0 WCAG 2.1 AA ihlali**, **0 yatay taşma**) + **3** gerçek Chromium `--load-extension` MV3 testi (kayıt, sekme bağlamı, yakalama, araç çubuğu rozeti). **Not:** e2e derlenmiş paketi sunar; kaynağı değiştirdiysen önce `pnpm build` çalıştır. |
+| `pnpm license:check` | Tüm bağımlılık ağacında yalnızca izin verici OSS lisansları (`MIT`, `Apache-2.0`, `ISC`, `BSD`, `0BSD`, `Unlicense`, `CC0-1.0`, fontlar için `OFL-1.1`; dev-only istisnalar: `axe-core`/`@axe-core/playwright` MPL-2.0, `caniuse-lite` CC-BY-4.0; 154 paket, 0 ihlal) |
 | `pnpm --filter @qa-copilot/gateway smoke` | Derlenmiş Gateway ESM paketinin `/health` başlatma testi (loopback port) |
 | `pnpm secrets:check` | `gitleaks` ile tüm çalışma dizininde sıfır PAT/API anahtarı sızıntısı |
+
+---
+
+## Canlı Test (Pilot) Ön Kontrol Listesi
+
+Proje canlı pilot testine (önce **staging / test ortamında**) hazırdır. İlk canlı denemede şu kısa sırayı izlemeniz önerilir:
+
+1. **MV3 Eklenti kurulumu:** `pnpm build:ext` → `chrome://extensions` → Geliştirici Modu → *"Paketlenmemiş öğe yükle"* → `apps/extension/dist`.
+2. **Gerçek web sitesinde kayıt & sekme akışı:** Bir staging sayfasında *"Canlı Kaydı Başlat"* → isteğe bağlı site iznini onayla → birkaç tıklama/hatalı istek üret → başka sekmeye geçip *"Sekmeye dön"* ve araç çubuğu rozetini doğrula → `⌥⇧B` / `Alt+Shift+B` ile bulgu yakala.
+3. **Gizlilik & görsel düzenleme:** Adım 1'de maskelenmiş ağ/konsol inceleyicisini ve Adım 2 kategori özetini kontrol et; `BlurModal` içinde *Gizle* ve *Vurgula* araçlarını dene.
+4. **Canlı LLM (isteğe bağlı):** Önce yerel `Ollama` (sıfır veri çıkışı) ya da `Ayarlar`dan oturum API anahtarı girerek seçili bulut sağlayıcıyla Adım 3'te **`AI ile Geliştir`** ve **`Oturum Özeti`** akışlarını test et; ekran görüntüsünün varsayılan olarak gitmediğini ve rıza kutusunun istek sonrası sıfırlandığını doğrula.
+5. **Jira aktarımı (isteğe bağlı):** Önce bir sandbox/test Jira projesinde `Ayarlar → Bulgu ekranında Jira aktarımını göster` anahtarını açıp oturum PAT'i ile *"Bağlantıyı Test Et"* → canlı `createmeta` → tek bir deneme kaydı aç.
 
 ---
 
@@ -111,7 +126,7 @@ qa-copilot/
 ├── evals/                  # 25 sentetik altın vaka, 6 kötü-LLM fikstürü, deterministik grader'lar & promptfoo üretim köprüsü
 ├── config/
 │   └── team-config.example.json  # Çoklu proje (PAY/MOB) & bulgu türü (Fonksiyonel/Regresyon) örnek ekip şablonu
-├── docs/                   # Faz 1–5 mimari/UX dokümanları, İyileştirme Planı (Dalga 1–8), Eklenti UX Benchmark & Öğrenme Günlüğü
+├── docs/                   # Faz 1–5 mimari/UX dokümanları, İyileştirme Planı (Dalga 1–9), Eklenti UX Benchmark & Öğrenme Günlüğü
 └── prototype/index.html    # Kurulumsuz erken aşama etkileşimli UI prototipi
 ```
 
@@ -124,7 +139,7 @@ qa-copilot/
 * **Faz 3:** [Teknik Altyapı ve AI Araç Stratejisi](docs/03-teknik-mimari-ve-ai-stratejisi.md)
 * **Faz 4:** [Görsel Tasarım Sistemi & İnteraktif UI Prototipi](docs/04-tasarim-sistemi-ve-ui-prototipi.md)
 * **Faz 5:** [Geliştirme Süreci, Eval Stratejisi ve Pilot Planı](docs/05-gelistirme-sureci-ve-pilot-plani.md)
-* **İyileştirme:** [Tasarım + İşlevsellik Denetimi ve Dalga 1–8 Planı](docs/06-iyilestirme-plani.md)
+* **İyileştirme:** [Tasarım + İşlevsellik Denetimi ve Dalga 1–9 Planı](docs/06-iyilestirme-plani.md)
 * **Benchmark:** [Eklenti UX Benchmark ve Dalga 8 Tasarımı](docs/07-eklenti-ux-benchmark-ve-tasarim.md)
 * **Günlük:** [Öğrenme Günlüğü (`docs/learning-log.md`)](docs/learning-log.md)
 * **Anayasa:** [Geliştirme & Tasarım Kuralları (`AGENTS.md`)](AGENTS.md)
@@ -133,8 +148,9 @@ qa-copilot/
 
 Bunlar kod ve CI düzeyinde test edildi; aşağıdakiler **canlı ortamda henüz doğrulanmadı**:
 
-* Gerçek bulut LLM'leri (altı sağlayıcı yalnızca sahte `fetch` ile test edildi) ve gerçek **Jira Cloud / Data Center** örneği.
-* Gerçek Chrome'da sayfa yüklenirken enjeksiyon zamanlaması, izin penceresi ve `Alt+Shift+B` ile panel açma (headless e2e bunları kapsamaz).
+* Gerçek bulut LLM'leri (altı HTTP sağlayıcı yalnızca sahte `fetch` ile test edildi) ve gerçek **Jira Cloud / Data Center** örneği.
+* Gerçek Chrome'da dış web sitelerinde sayfa yüklenirken enjeksiyon zamanlaması, isteğe bağlı izin penceresi, arka plan `tabs.get.active` davranışı ve `⌥⇧B` / `Alt+Shift+B` ile panel açma (headless e2e bunları eklenti sayfalarıyla doğrular).
+* Görsel içi piksel metni için otomatik OCR yoktur; ekran görüntüsü varsayılan olarak gönderilmez, gönderilmek istendiğinde koruma kullanıcının rızasına ve `BlurModal` *Gizle* aracına dayanır.
 * `pnpm eval` gerçek bir modelin davranışını (PII geri yazma, injection'a uyma) ölçmez.
 * Gateway kimlik doğrulaması yoktur; DNS rebinding korunmaz.
 
