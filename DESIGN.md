@@ -13,7 +13,7 @@ Bu belge, **QA Exploratory Co-Pilot** arayüzünün görsel dilini, yüzey katma
 * **Tek Odak:** Her ekranda tek bir birincil görev ve tek baskın birincil eylem (`.qc-btn-primary`) bulunur.
 * **Tek Vurgu Rengi:** `--accent` (petrol yeşili, ~184°) yalnızca birincil eylem, aktif durum (canlı kayıt, geçerli adım), seçim ve "gizlendi/güvenli" onayında kullanılır.
 * **Süs Amaçlı Renk Yok:** Kırmızı yalnızca gerçek hata (`--status-danger`), sarı yalnızca gerçek dikkat uyarısı (`--status-warn`) içindir. Aynı kartta birden fazla anlam rengini yan yana dizmek yasaktır.
-* **İz Motifi:** Simetrik aşama çubuğu (düğüm merkezinden merkeze çizgi), dikey olay zaman çizgisi (hata düğümü dolu ve haleli), canlı kayıt nabız noktası ve boş durum nabız sembolü.
+* **İz Motifi:** Simetrik aşama çubuğu (düğüm merkezinden merkeze çizgi), dikey olay zaman çizgisi (her olay türü kendi simgesini taşır — tıklama, giriş, gezinme, gönderim, gizli alan, ağ, konsol, uyarı; hata düğümü dolu kırmızı ve haleli, uyarı dolu sarı, gizlilik koruması yeşil; renk tek başına bilgi taşımaz, tür adı ekran okuyucuya okunur; birden çok grup varsa Tümü/Adımlar/Ağ/Konsol süzgeci), canlı kayıt nabız noktası ve boş durum nabız sembolü.
 
 ---
 
@@ -64,7 +64,7 @@ Nötr yüzeyler petrol yeşili vurguyla uyumlu çok hafif serin alt-tonlu 3 katm
 * **Bildirim (Toast):** Yükseltilmiş nötr yüzey (`--bg-surface` + `--border-strong`) ve 6px vurgu noktası. Dolu `--accent` yalnızca birincil eylemindir; bildirim onunla yarışmaz.
 * **Sistem Ayrıntıları:** `::selection`, `accent-color`, `caret-color` ve ince kaydırma çubuğu vurgu rengine bağlıdır; başlıklarda `text-wrap: balance`, açıklamalarda `pretty`.
 * **Giriş Animasyonu ve Testler:** axe, geçiş bitmeden ölçerse ara opaklığı kontrast ihlali sanır. e2e'de `settleAnimations` (sonsuz olmayan tüm animasyonların bitmesini bekler) axe'ten önce çağrılır; yeni giriş animasyonu eklerken bu yardımcıyı kullan.
-* **Side Panel Bundle Bütçesi:** `JS ≤ 560 KB`, **`CSS ≤ 40 KB`**, `font ≤ 240 KB`, enjekte betikler `≤ 30 KB`.
+* **Side Panel Bundle Bütçesi:** `JS ≤ 560 KB`, **`CSS ≤ 42 KB`**, `font ≤ 240 KB`, enjekte betikler `≤ 30 KB`.
 * **Zorunlu Geometri & Erişilebilirlik Kapıları (`320px–1280px`, Light & Dark):**
   1. Sıfır yatay taşma ve sıfır WCAG 2.1 AA ihlali (`@axe-core/playwright`).
   2. Aşama çubuğu simetrisi (2. adım ortalı, 1. ve 3. adım kenarlardan eşit uzaklıkta).

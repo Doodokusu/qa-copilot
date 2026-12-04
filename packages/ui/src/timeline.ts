@@ -1,4 +1,4 @@
-import type { EvidenceBundle } from '@qa-copilot/core';
+import type { EvidenceBundle, UserStep } from '@qa-copilot/core';
 
 export type TimelineKind = 'step' | 'network' | 'console';
 export type TimelineSeverity = 'normal' | 'error' | 'warn';
@@ -6,6 +6,8 @@ export type TimelineSeverity = 'normal' | 'error' | 'warn';
 export interface TimelineItem {
   id: string;
   kind: TimelineKind;
+  /** Yalnızca `kind: 'step'` için: kullanıcı adımının türü (tıklama, giriş, gezinme…). */
+  action?: UserStep['action'];
   /** Kayıttaki özgün saat metni (ör. 14:20:07). */
   time: string;
   text: string;
@@ -51,6 +53,7 @@ export function buildTimeline(bundle: EvidenceBundle, options: { max?: number } 
     ...bundle.steps.map<TimelineItem>((s) => ({
       id: s.id,
       kind: 'step',
+      action: s.action,
       time: s.timestamp,
       text: s.label,
       severity: 'normal',
@@ -94,4 +97,51 @@ export function buildTimeline(bundle: EvidenceBundle, options: { max?: number } 
   for (let idx = ordered.length - 1; idx >= 0 && keep.size < max; idx--) keep.add(idx);
   const items = ordered.filter((_, idx) => keep.has(idx));
   return { items, hiddenCount: ordered.length - items.length };
+}
+
+/** Zaman çizgisinde ayırt edilen olay türleri: her biri ayrı simge alır (renk tek başına taşımaz). */
+export type TimelineEventKind =
+  | 'click'
+  | 'input'
+  | 'navigate'
+  | 'submit'
+  | 'blocked'
+  | 'network'
+  | 'console'
+  | 'warn';
+
+/** Süzgeç grupları: adımlar, ağ hataları, konsol (hata + uyarı). */
+export type TimelineGroup = 'steps' | 'network' | 'console';
+
+export interface TimelineEvent {
+  kind: TimelineEventKind;
+  group: TimelineGroup;
+  /** Kısa Türkçe ad (simge ipucu ve ekran okuyucu için). */
+  label: string;
+}
+
+const STEP_EVENTS: Record<UserStep['action'], { kind: TimelineEventKind; label: string }> = {
+  click: { kind: 'click', label: 'Tıklama' },
+  input: { kind: 'input', label: 'Giriş' },
+  navigate: { kind: 'navigate', label: 'Gezinme' },
+  submit: { kind: 'submit', label: 'Gönderim' },
+  'sensitive-input-blocked': { kind: 'blocked', label: 'Gizli alan' },
+};
+
+export const TIMELINE_GROUP_LABELS: Record<TimelineGroup, string> = {
+  steps: 'Adımlar',
+  network: 'Ağ',
+  console: 'Konsol',
+};
+
+/** Bir zaman çizgisi satırının olay türü; bilinmeyen/eksik adım türü güvenle "tıklama"ya düşer. */
+export function describeTimelineEvent(item: TimelineItem): TimelineEvent {
+  if (item.kind === 'network') return { kind: 'network', group: 'network', label: 'Ağ hatası' };
+  if (item.kind === 'console') {
+    return item.severity === 'warn'
+      ? { kind: 'warn', group: 'console', label: 'Konsol uyarısı' }
+      : { kind: 'console', group: 'console', label: 'Konsol hatası' };
+  }
+  const step = (item.action ? STEP_EVENTS[item.action] : undefined) ?? STEP_EVENTS.click;
+  return { ...step, group: 'steps' };
 }

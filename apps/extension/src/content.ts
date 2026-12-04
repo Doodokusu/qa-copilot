@@ -1,9 +1,11 @@
+import { collectClickContext, type RecentField } from './click-context.js';
 import {
-  describeClickTarget,
+  describeClickStep,
   describeFormTarget,
   describeNavigationStep,
   isSensitiveInput,
   isToggleInput,
+  type ClickTargetInfo,
 } from './capture-guard.js';
 import type { ExtensionRequestMessage, PageBridgeEvent } from './messages.js';
 import { createShadowInputTracker } from './shadow-input.js';
@@ -47,9 +49,9 @@ import { createShadowInputTracker } from './shadow-input.js';
   }
 
   /** Kayıt anı okuma yasağı: düzenlenebilir ve etkileşimli olmayan öğelerin metni okunmaz (bkz. describeClickTarget). */
-  function describeElement(el: HTMLElement, interactive: boolean): string {
+  function clickInfo(el: HTMLElement, interactive: boolean): ClickTargetInfo {
     const editable = isEditable(el);
-    return describeClickTarget({
+    return {
       tag: el.tagName.toLowerCase(),
       interactive,
       editable,
@@ -60,8 +62,19 @@ import { createShadowInputTracker } from './shadow-input.js';
       placeholder: el.getAttribute('placeholder') ?? undefined,
       name: el.getAttribute('name') ?? undefined,
       id: el.id || undefined,
-    });
+    };
   }
+
+  // Son odaklanan düzenlenebilir alan: öneri/liste satırına tıklanınca "hangi alan açıkken" bilgisi (yalnızca ETİKET)
+  let recentField: RecentField | null = null;
+  document.addEventListener(
+    'focusin',
+    (ev) => {
+      const el = realTarget(ev);
+      if (el instanceof HTMLElement && isEditable(el)) recentField = { el, at: Date.now() };
+    },
+    true,
+  );
 
   /** Shadow DOM içinde ev.target host'a retarget edilir; gerçek hedef composedPath()[0]'dır. */
   function realTarget(ev: Event): EventTarget | null {
@@ -93,9 +106,11 @@ import { createShadowInputTracker } from './shadow-input.js';
       const rawTarget = realTarget(ev);
       if (!(rawTarget instanceof HTMLElement)) return;
       const interactive = rawTarget.closest(INTERACTIVE_SELECTOR) as HTMLElement | null;
-      const target = interactive ?? rawTarget;
-      const label = describeElement(target, interactive !== null);
-      if (!label) return;
+      const { target, interactive: isInteractive, ctx } = collectClickContext(rawTarget, interactive, {
+        recentField,
+        editable: isEditable(rawTarget),
+      });
+      const label = describeClickStep(clickInfo(target, isInteractive), ctx);
 
       sendToBackground({
         type: 'PUSH_USER_STEP',
@@ -103,7 +118,7 @@ import { createShadowInputTracker } from './shadow-input.js';
           id: `step-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
           timestamp: nowTime(),
           action: 'click',
-          label: `"${label}" öğesine tıklandı`,
+          label,
           target: target.tagName.toLowerCase(),
           url: window.location.href,
         },

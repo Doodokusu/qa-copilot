@@ -1,6 +1,6 @@
 import type { EvidenceBundle } from '@qa-copilot/core';
 import { describe, expect, it } from 'vitest';
-import { buildTimeline } from '../timeline.js';
+import { buildTimeline, describeTimelineEvent, type TimelineItem } from '../timeline.js';
 
 function bundle(over: Partial<EvidenceBundle> = {}): EvidenceBundle {
   return {
@@ -125,5 +125,46 @@ describe('buildTimeline', () => {
 
   it('boş pakette boş döner', () => {
     expect(buildTimeline(bundle())).toEqual({ items: [], hiddenCount: 0 });
+  });
+});
+
+describe('buildTimeline: adım türü', () => {
+  it('adımın türünü (action) satıra taşır; ağ/konsol satırında yoktur', () => {
+    const { items } = buildTimeline(
+      bundle({
+        steps: [{ id: 's1', timestamp: '14:20:03', action: 'input', label: 'x' }],
+        networkErrors: [{ id: 'n1', timestamp: '14:20:07', method: 'GET', url: '/x', status: 500 }],
+      }),
+    );
+    expect(items.find((i) => i.id === 's1')?.action).toBe('input');
+    expect(items.find((i) => i.id === 'n1')?.action).toBeUndefined();
+  });
+});
+
+describe('describeTimelineEvent', () => {
+  const base = { id: 'i', time: '10:00:00', text: 't', severity: 'normal' } as const;
+  const item = (over: Partial<TimelineItem>): TimelineItem => ({ ...base, kind: 'step', ...over });
+
+  it('her adım türü kendi olay türünü ve "Adımlar" grubunu alır', () => {
+    expect(describeTimelineEvent(item({ action: 'click' }))).toMatchObject({ kind: 'click', group: 'steps', label: 'Tıklama' });
+    expect(describeTimelineEvent(item({ action: 'input' }))).toMatchObject({ kind: 'input', group: 'steps' });
+    expect(describeTimelineEvent(item({ action: 'navigate' }))).toMatchObject({ kind: 'navigate', group: 'steps' });
+    expect(describeTimelineEvent(item({ action: 'submit' }))).toMatchObject({ kind: 'submit', group: 'steps' });
+    expect(describeTimelineEvent(item({ action: 'sensitive-input-blocked' }))).toMatchObject({
+      kind: 'blocked',
+      group: 'steps',
+      label: 'Gizli alan',
+    });
+  });
+
+  it('adım türü yoksa ya da bilinmiyorsa tıklamaya düşer', () => {
+    expect(describeTimelineEvent(item({}))).toMatchObject({ kind: 'click', group: 'steps' });
+    expect(describeTimelineEvent(item({ action: 'zzz' as never }))).toMatchObject({ kind: 'click' });
+  });
+
+  it('ağ hatası, konsol hatası ve konsol uyarısı ayrı olay türleridir', () => {
+    expect(describeTimelineEvent(item({ kind: 'network', severity: 'error' }))).toMatchObject({ kind: 'network', group: 'network' });
+    expect(describeTimelineEvent(item({ kind: 'console', severity: 'error' }))).toMatchObject({ kind: 'console', group: 'console' });
+    expect(describeTimelineEvent(item({ kind: 'console', severity: 'warn' }))).toMatchObject({ kind: 'warn', group: 'console' });
   });
 });

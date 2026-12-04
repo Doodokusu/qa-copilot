@@ -107,9 +107,11 @@ for (const file of ['content.js', 'page-interceptor.js']) {
 //    Ölçülen (v0.3.1): JS ≈ 503 KB, CSS ≈ 35.6 KB, font ≈ 132 KB. CSS bütçesi 36 → 38 KB: ölü sınıf yok, yinelenen
 //    kurallar birleştirildi. Pay 12 bayta inince 38 → 40 KB: 204 sınıfın hiçbiri kullanımsız (kaynakta kesin eşleşme),
 //    kalan yinelenen gövdeler farklı medya sorgularında (birleştirmek ≈ 100 B). Yerel yüklenen 40 KB CSS ≈ 7,5 KB gzip.
+//    Olay türü simgeli zaman çizgisi düğümleri (+≈0,2 KB) payı 113 bayta indirdi; sığmayan değil ama payı kalmayan
+//    bütçe sonraki küçük değişikliği de düşürürdü → 40 → 42 KB (gzip ≈ 8,3 KB; açılış maliyeti ihmal edilebilir).
 const BUDGETS = {
   js: Number(process.env.QA_BUDGET_JS_BYTES ?? 560_000),
-  css: Number(process.env.QA_BUDGET_CSS_BYTES ?? 40_000),
+  css: Number(process.env.QA_BUDGET_CSS_BYTES ?? 42_000),
   font: Number(process.env.QA_BUDGET_FONT_BYTES ?? 240_000),
 };
 const assetsDir = path.join(outDir, 'assets');

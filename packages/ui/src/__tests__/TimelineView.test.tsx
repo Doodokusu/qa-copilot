@@ -58,6 +58,60 @@ describe('TimelineView', () => {
     expect(collapseBtn).toHaveAttribute('aria-expanded', 'true');
   });
 
+  describe('olay türü simgeleri ve süzgeç', () => {
+    const mixed: TimelineItem[] = [
+      { id: 's1', kind: 'step', action: 'click', time: '14:20:01', text: '"Uygula" öğesine tıklandı', severity: 'normal' },
+      { id: 's2', kind: 'step', action: 'input', time: '14:20:02', text: 'Kupon girildi', severity: 'normal' },
+      { id: 's3', kind: 'step', action: 'sensitive-input-blocked', time: '14:20:03', text: 'Parola alanı gizlendi', severity: 'normal' },
+      ...items.slice(1),
+    ];
+
+    it('her satırın düğümünde türüne özgü bir simge (svg) vardır ve tür adı ekran okuyucuya okunur', () => {
+      render(<TimelineView items={mixed} hiddenCount={0} />);
+      const rows = screen.getAllByRole('listitem');
+      for (const row of rows) expect(row.querySelector('.qc-timeline-node svg')).not.toBeNull();
+      // Farklı türler farklı simge çizer (yalnızca renk değil)
+      const icons = new Set(rows.map((r) => r.querySelector('.qc-timeline-node svg')?.getAttribute('class')));
+      expect(icons.size).toBe(rows.length);
+      expect(rows[0]).toHaveTextContent('Tıklama:');
+      expect(rows[1]).toHaveTextContent('Giriş:');
+      expect(rows[2]).toHaveTextContent('Gizli alan:');
+      expect(rows[2]).toHaveClass('is-safe');
+      // Hata/uyarı satırları önem metnini korur
+      expect(rows[3]).toHaveTextContent('Hata:');
+      expect(rows[4]).toHaveTextContent('Uyarı:');
+    });
+
+    it('birden çok grup varsa sayaçlı süzgeç düğmeleri çıkar; seçilen gruba göre satırlar süzülür', async () => {
+      render(<TimelineView items={mixed} hiddenCount={0} />);
+      const group = screen.getByRole('group', { name: 'Olay türüne göre süz' });
+      expect(within(group).getByRole('button', { name: 'Tümü (5)' })).toHaveAttribute('aria-pressed', 'true');
+      await userEvent.click(within(group).getByRole('button', { name: 'Ağ (1)' }));
+      expect(screen.getAllByRole('listitem')).toHaveLength(1);
+      expect(screen.getByText('POST /api/cart/coupon')).toBeInTheDocument();
+      expect(within(group).getByRole('button', { name: 'Ağ (1)' })).toHaveAttribute('aria-pressed', 'true');
+      // Aynı düğmeye tekrar basmak süzgeci kaldırır
+      await userEvent.click(within(group).getByRole('button', { name: 'Ağ (1)' }));
+      expect(screen.getAllByRole('listitem')).toHaveLength(5);
+      await userEvent.click(within(group).getByRole('button', { name: 'Adımlar (3)' }));
+      expect(screen.getAllByRole('listitem')).toHaveLength(3);
+      await userEvent.click(within(group).getByRole('button', { name: 'Tümü (5)' }));
+      expect(screen.getAllByRole('listitem')).toHaveLength(5);
+    });
+
+    it('tek grup varsa süzgeç gösterilmez', () => {
+      render(<TimelineView items={mixed.slice(0, 3)} hiddenCount={0} />);
+      expect(screen.queryByRole('group', { name: 'Olay türüne göre süz' })).toBeNull();
+    });
+
+    it('süzülen grup kaybolursa (yeni liste) tüm olaylara döner', async () => {
+      const { rerender } = render(<TimelineView items={mixed} hiddenCount={0} />);
+      await userEvent.click(screen.getByRole('button', { name: 'Ağ (1)' }));
+      rerender(<TimelineView items={mixed.slice(0, 3)} hiddenCount={0} />);
+      expect(screen.getAllByRole('listitem')).toHaveLength(3);
+    });
+  });
+
   it('olay yoksa boş durum gösterir', () => {
     render(<TimelineView items={[]} hiddenCount={0} />);
     expect(screen.getByText('Kaydedilen olay yok')).toBeInTheDocument();

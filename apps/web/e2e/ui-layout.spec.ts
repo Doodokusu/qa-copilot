@@ -194,6 +194,16 @@ test.describe('Bulgu kaydı ekranı: hizalama ve ölçek (320–1280px)', () => 
         if (new Set(nodes).size > 1) out.push('zaman çizgisi düğümleri aynı eksende değil');
         const times = [...document.querySelectorAll('.qc-timeline-time')].map((n) => Math.round(n.getBoundingClientRect().left));
         if (new Set(times).size > 1) out.push('saat sütunu hizasız');
+        for (const n of document.querySelectorAll('.qc-timeline-node')) {
+          const r = n.getBoundingClientRect();
+          const icon = n.querySelector('svg')?.getBoundingClientRect();
+          if (!icon) out.push('zaman çizgisi düğümünde simge yok');
+          else if (Math.abs(icon.left + icon.width / 2 - (r.left + r.width / 2)) > 1 || Math.abs(icon.top + icon.height / 2 - (r.top + r.height / 2)) > 1) out.push('düğüm simgesi ortalı değil');
+          if (Math.round(r.width) !== 20 || Math.round(r.height) !== 20) out.push(`düğüm 20px değil: ${r.width}x${r.height}`);
+        }
+        const chips = [...document.querySelectorAll('.qc-timeline')].flatMap(() => [...(document.querySelector('[aria-label="Olay türüne göre süz"]')?.querySelectorAll('button') ?? [])]);
+        if (new Set(chips.map((c) => Math.round(c.getBoundingClientRect().height))).size > 1) out.push('süzgeç düğmeleri farklı yükseklikte');
+        for (const c of chips) if (c.scrollWidth > c.clientWidth + 1) out.push(`süzgeç düğmesi kırpılıyor: ${c.textContent}`);
         if (document.documentElement.scrollWidth > document.documentElement.clientWidth) out.push('yatay taşma');
         return out;
       });

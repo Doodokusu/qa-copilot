@@ -1,5 +1,37 @@
-import type { TimelineItem } from '../timeline.js';
+import { useState } from 'react';
+import {
+  Keyboard,
+  Lock,
+  MousePointerClick,
+  Navigation,
+  Send,
+  ServerCrash,
+  Terminal,
+  TriangleAlert,
+  type LucideIcon,
+} from 'lucide-react';
+import {
+  TIMELINE_GROUP_LABELS,
+  describeTimelineEvent,
+  type TimelineEventKind,
+  type TimelineGroup,
+  type TimelineItem,
+} from '../timeline.js';
 import { StateView } from './StateView.js';
+
+/** Her olay türü kendi simgesini alır; renk yalnızca önem düzeyini (hata/uyarı/gizlilik) taşır. */
+const EVENT_ICONS: Record<TimelineEventKind, LucideIcon> = {
+  click: MousePointerClick,
+  input: Keyboard,
+  navigate: Navigation,
+  submit: Send,
+  blocked: Lock,
+  network: ServerCrash,
+  console: Terminal,
+  warn: TriangleAlert,
+};
+
+const GROUP_ORDER: TimelineGroup[] = ['steps', 'network', 'console'];
 
 export interface TimelineViewProps {
   items: TimelineItem[];
@@ -8,11 +40,42 @@ export interface TimelineViewProps {
   onToggleExpand?: (() => void) | undefined;
 }
 
-/** "Neler yaşandı": hata düğümleri dolu, olağan olaylar halka; hata/uyarı ayrıca metinle belirtilir. */
+/**
+ * "Neler yaşandı": her olay türü ayrı simgeli bir düğümdür (tıklama, giriş, gezinme, gönderim, gizli alan, ağ,
+ * konsol, uyarı). Hata düğümleri dolu kırmızı, uyarı dolu sarı, gizlilik koruması yeşil, olağan olaylar halkadır;
+ * önem ayrıca ekran okuyucu metniyle belirtilir. Birden çok grup varsa gruba göre süzülebilir.
+ */
 export function TimelineView({ items, hiddenCount, expanded = false, onToggleExpand }: TimelineViewProps) {
+  const [group, setGroup] = useState<TimelineGroup | null>(null);
+  const events = items.map((item) => ({ item, event: describeTimelineEvent(item) }));
+  const counts = new Map<TimelineGroup, number>();
+  for (const { event } of events) counts.set(event.group, (counts.get(event.group) ?? 0) + 1);
+  const groups = GROUP_ORDER.filter((g) => counts.has(g));
+  // Süzülen grup artık yoksa (yeni olaylar geldi) tümüne dön
+  const active = group !== null && counts.has(group) ? group : null;
+  const shown = active ? events.filter(({ event }) => event.group === active) : events;
+
   return (
     <div className="qc-card qc-card-pad">
       <h2 className="qc-h2">Neler yaşandı</h2>
+      {groups.length > 1 && (
+        <div className="qc-filter-bar" role="group" aria-label="Olay türüne göre süz">
+          <button type="button" className="qc-filter-chip" aria-pressed={active === null} onClick={() => setGroup(null)}>
+            Tümü ({items.length})
+          </button>
+          {groups.map((g) => (
+            <button
+              key={g}
+              type="button"
+              className="qc-filter-chip"
+              aria-pressed={active === g}
+              onClick={() => setGroup(active === g ? null : g)}
+            >
+              {TIMELINE_GROUP_LABELS[g]} ({counts.get(g)})
+            </button>
+          ))}
+        </div>
+      )}
       {items.length === 0 ? (
         <StateView
           variant="empty"
@@ -21,18 +84,31 @@ export function TimelineView({ items, hiddenCount, expanded = false, onToggleExp
         />
       ) : (
         <ol className="qc-timeline" aria-label="Olay zaman çizgisi">
-          {items.map((item) => (
-            <li key={item.id} className={`qc-timeline-item is-${item.severity}`}>
-              <span className="qc-timeline-node" aria-hidden="true" />
+          {shown.map(({ item, event }) => {
+            const Icon = EVENT_ICONS[event.kind];
+            return (
+            <li
+              key={item.id}
+              className={`qc-timeline-item is-${item.severity}${event.kind === 'blocked' ? ' is-safe' : ''}`}
+            >
+              <span className="qc-timeline-node" aria-hidden="true" title={event.label}>
+                <Icon size={12} strokeWidth={2.4} />
+              </span>
               <time className="qc-timeline-time qc-tabular">{item.time}</time>
               <span className="qc-timeline-body">
-                {item.severity === 'error' && <span className="qc-sr-only">Hata: </span>}
-                {item.severity === 'warn' && <span className="qc-sr-only">Uyarı: </span>}
+                {item.severity === 'error' ? (
+                  <span className="qc-sr-only">Hata: </span>
+                ) : item.severity === 'warn' ? (
+                  <span className="qc-sr-only">Uyarı: </span>
+                ) : (
+                  <span className="qc-sr-only">{event.label}: </span>
+                )}
                 <span className="qc-timeline-text">{item.text}</span>
                 {item.detail && <span className="qc-timeline-detail">{item.detail}</span>}
               </span>
             </li>
-          ))}
+            );
+          })}
         </ol>
       )}
       {hiddenCount > 0 && !onToggleExpand && (

@@ -101,27 +101,96 @@ export interface ClickTargetInfo {
 
 const LABEL_MAX = 60;
 
+const cleanLabel = (s: string) => s.replace(/\s+/g, ' ').trim().slice(0, LABEL_MAX).replace(/\d{6,}/g, '***');
+
+/** Adı doğrudan söyleyen kaynaklar (aria-label, alan ipucu, etkileşimli öğe metni, title). Yoksa undefined. */
+function namedLabel(info: ClickTargetInfo): string | undefined {
+  const aria = info.ariaLabel?.trim();
+  if (aria) return cleanLabel(aria);
+  if (info.editable) {
+    const ph = info.placeholder?.trim();
+    if (ph) return cleanLabel(ph);
+  } else if (info.interactive) {
+    const text = info.text?.replace(/\s+/g, ' ').trim();
+    if (text) return cleanLabel(text);
+  }
+  const title = info.title?.trim();
+  return title ? cleanLabel(title) : undefined;
+}
+
 /**
- * Tıklama adımı etiketini üretir. Kayıt anı okuma yasağı gereği:
- * - düzenlenebilir öğelerin (contenteditable, textarea, input) metni ASLA okunmaz,
+ * Tıklama hedefinin kısa adı. Kayıt anı okuma yasağı gereği:
+ * - düzenlenebilir öğelerin (input/textarea/contenteditable) içeriği ASLA okunmaz,
  * - etkileşimli olmayan öğelerin (td/div/span) ekrandaki metni (kart no, IBAN, OTP…) ASLA okunmaz,
  * - yalnızca buton/bağlantı metni, aria-label, title, name/id kullanılır; 6+ haneli sayılar maskelenir.
  */
 export function describeClickTarget(info: ClickTargetInfo): string {
-  const clean = (s: string) => s.replace(/\s+/g, ' ').trim().slice(0, LABEL_MAX).replace(/\d{6,}/g, '***');
-  const aria = info.ariaLabel?.trim();
-  if (aria) return clean(aria);
-  if (info.editable) {
-    const ph = info.placeholder?.trim();
-    if (ph) return clean(ph);
-  } else if (info.interactive) {
-    const text = info.text?.replace(/\s+/g, ' ').trim();
-    if (text) return clean(text);
-  }
-  const title = info.title?.trim();
-  if (title) return clean(title);
+  const named = namedLabel(info);
+  if (named) return named;
   const ident = info.name || info.id;
   return ident ? `${info.tag}#${ident}` : info.tag;
+}
+
+/**
+ * Tıklanan öğenin yapısal bağlamı. HİÇBİRİ ekrandaki metinden gelmez: yalnızca geliştiricinin koyduğu adlar
+ * (data-testid, aria-label), rol, kardeşler arasındaki sıra ve odaktaki alanın ETİKETİ (değeri değil).
+ */
+export interface ClickContext {
+  /** Metni okunmayan ama tıklanabilir yapısal öğe: option, listitem, row, cell, treeitem. */
+  role?: 'option' | 'listitem' | 'row' | 'cell' | 'treeitem' | 'clickable' | undefined;
+  /** data-testid / data-test / data-qa / data-cy: geliştiricinin koyduğu kararlı ad. */
+  testId?: string | undefined;
+  /** Aynı türdeki kardeşler arasında 1 tabanlı sıra (hücrede sütun). */
+  position?: number | undefined;
+  /** Tablo hücresinde satır sırası. */
+  rowPosition?: number | undefined;
+  /** Öğeyi içeren bölümün yazar tarafından verilmiş adı (aria-label; form için name/id). */
+  ownerLabel?: string | undefined;
+  /** Liste/öneri sahibi ya da odaktaki alanın ETİKETİ (değeri değil). */
+  fieldLabel?: string | undefined;
+}
+
+/**
+ * Tıklama ADIMININ tam metni. Öncelik: ad > test kimliği > yapısal rol > name/id > bölüm > çıplak etiket.
+ * Amaç: "div öğesine tıklandı" gibi anlamsız satırları, metin okumadan bağlamla ("E-posta alanının
+ * önerilerinde 3. seçenek") anlamlı kılmak.
+ */
+export function describeClickStep(info: ClickTargetInfo, ctx: ClickContext = {}): string {
+  const named = namedLabel(info);
+  if (named) return `"${named}" öğesine tıklandı`;
+
+  const testId = ctx.testId?.trim();
+  if (testId) return `"${cleanLabel(testId)}" öğesine tıklandı`;
+
+  const field = ctx.fieldLabel ? `"${cleanLabel(ctx.fieldLabel)}" alanının ` : '';
+  const owner = ctx.ownerLabel ? `"${cleanLabel(ctx.ownerLabel)}" ` : '';
+  const nth = ctx.position !== undefined ? `${ctx.position}. ` : '';
+  switch (ctx.role) {
+    case 'option':
+      if (field) return `${field}öneri listesinde ${nth}seçeneğe tıklandı`;
+      return owner ? `${owner}listesinde ${nth}seçeneğe tıklandı` : `Listede ${nth}seçeneğe tıklandı`;
+    case 'listitem':
+      if (field) return `${field}listesinde ${nth}öğeye tıklandı`;
+      return owner ? `${owner}listesinde ${nth}öğeye tıklandı` : `Listede ${nth}öğeye tıklandı`;
+    case 'treeitem':
+      return owner ? `${owner}ağacında ${nth}öğeye tıklandı` : `Ağaçta ${nth}öğeye tıklandı`;
+    case 'row':
+      return owner ? `${owner}tablosunda ${nth}satıra tıklandı` : `Tabloda ${nth}satıra tıklandı`;
+    case 'cell': {
+      const table = owner ? `${owner}tablosunda` : 'Tabloda';
+      return ctx.rowPosition !== undefined
+        ? `${table} ${ctx.rowPosition}. satır ${nth}sütundaki hücreye tıklandı`
+        : `${table} ${nth}hücreye tıklandı`;
+    }
+    default:
+      break;
+  }
+
+  const ident = info.name || info.id;
+  if (ident) return `"${info.tag}#${cleanLabel(ident)}" öğesine tıklandı`;
+  if (ctx.fieldLabel) return `${field}odaktayken bir ${info.tag} öğesine tıklandı`;
+  if (ctx.ownerLabel) return `${owner}bölümünde bir ${info.tag} öğesine tıklandı`;
+  return `"${info.tag}" öğesine tıklandı`;
 }
 
 const RESTRICTED_URL_RE = /^(?:chrome|chrome-extension|edge|about|file|view-source|devtools|moz-extension):/i;

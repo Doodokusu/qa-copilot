@@ -324,3 +324,76 @@ test('canlı kayıtta birden fazla ekran görüntüsü kayıt ekranından çıkm
     fs.rmSync(userDataDir, { recursive: true, force: true });
   }
 });
+
+test('gerçek Chromium: div tabanlı öneri listesi, ARIA seçenek, tablo hücresi ve test kimliği tıklamaları anlamlı etiket alır; sayfa metni/alan değeri sızmaz', async () => {
+  const browser = await chromium.launch({ channel: 'chromium', headless: true });
+  try {
+    const page = await browser.newPage();
+    const steps: Array<{ label: string }> = [];
+    await page.exposeFunction('__qaStep', (label: string) => steps.push({ label }));
+    await page.setContent(`
+      <style>.pick { cursor: pointer } td { padding: 4px }</style>
+      <label for="city">Şehir</label>
+      <input id="city" type="text" />
+      <div id="suggest">
+        <div class="pick" data-t="s1"><span data-t="s1-text">Eski kayıtlı değer 4111 1111 1111 1111</span></div>
+        <div class="pick" data-t="s2"><span>İkinci öneri</span></div>
+      </div>
+      <input id="q" role="combobox" aria-label="Arama" aria-controls="lb" />
+      <ul id="lb" role="listbox"><li role="option" data-t="o1">Gizli kart 5555</li><li role="option" data-t="o2">Başka</li></ul>
+      <table aria-label="Siparişler"><tbody><tr><td>a</td><td data-t="c1">12345678</td></tr><tr><td>b</td><td>c</td></tr></tbody></table>
+      <section aria-label="Sepet"><div data-testid="coupon-box" class="pick"><span data-t="coupon-inner">KUPON</span></div></section>
+      <button data-t="btn">Uygula</button>
+    `);
+    // content.js yalnızca chrome.runtime.sendMessage ile konuşur: gerçek betik, sahte iletişim kanalı.
+    // (Chromium kendi `window.chrome`unu belge yüklenirken kurar; bu yüzden betikten hemen önce, sayfada tanımlanır.)
+    await page.evaluate(() => {
+      const w = window as unknown as { chrome: Record<string, unknown>; __qaStep: (l: string) => void };
+      w.chrome = {
+        ...w.chrome,
+        runtime: {
+          sendMessage: (msg: { type?: string; payload?: { label?: string } }) => {
+            if (msg.type === 'PUSH_USER_STEP') w.__qaStep(msg.payload?.label ?? '');
+            return Promise.resolve();
+          },
+        },
+      };
+    });
+    await page.addScriptTag({ path: path.join(distPath, 'content.js') });
+
+    const click = async (sel: string) => {
+      const before = steps.length;
+      await page.locator(sel).click();
+      await expect.poll(() => steps.length).toBeGreaterThan(before);
+      return steps[steps.length - 1]!.label;
+    };
+
+    // 1) Alan odaktayken (yazı yazmadan, yalnızca odak) div öneri listesinden seçim
+    await page.locator('#city').focus();
+    const suggest = await click('[data-t="s1-text"]');
+    expect(suggest).toContain('"Şehir"');
+    expect(suggest).not.toMatch(/Eski kayıtlı|4111/);
+    expect(suggest).not.toBe('"div" öğesine tıklandı');
+
+    // 2) ARIA listbox: aria-controls ile alan adı, sıra numarası
+    const option = await click('[data-t="o2"]');
+    expect(option).toContain('"Arama"');
+    expect(option).toContain('2. seçeneğe');
+    expect(option).not.toMatch(/Gizli kart|5555/);
+
+    // 3) Tablo hücresi: satır/sütun konumu, hücre metni yok
+    const cell = await click('[data-t="c1"]');
+    expect(cell).toContain('1. satır 2. sütun');
+    expect(cell).not.toContain('12345678');
+
+    // 4) data-testid sarmalayıcı (cursor:pointer iç span'a kalıtılsa da)
+    const box = await click('[data-t="coupon-inner"]');
+    expect(box).toContain('coupon-box');
+    expect(box).not.toContain('KUPON');
+
+    // 5) Gerçek buton davranışı değişmez
+    expect(await click('[data-t="btn"]')).toBe('"Uygula" öğesine tıklandı');
+  } finally {
+    await browser.close();
+  }
+});

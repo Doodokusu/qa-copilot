@@ -142,7 +142,7 @@ Bir ekran veya bileşen tamamlandı sayılmadan önce şu 4 denetimden geçirilm
 
 ## 11. Bundle Bütçesi
 
-* Side Panel: JS ≤ 560 KB, CSS ≤ 40 KB (B yönü için 30 → 36, v0.3.1'de ölü kod/yinelenen kural temizliğinden sonra 36 → 38, pay 12 bayta inince 38 → 40), font ≤ 240 KB; sayfaya enjekte edilen betikler ≤ 30 KB (`apps/extension/scripts/build-extension.mjs`, aşılırsa build düşer). Aşılırsa önce neyin büyüdüğünü bul (yeni bağımlılık? tüm font alt kümeleri?); bütçeyi yükseltmek son çaredir.
+* Side Panel: JS ≤ 560 KB, CSS ≤ 42 KB (B yönü için 30 → 36, v0.3.1'de ölü kod/yinelenen kural temizliğinden sonra 36 → 38, pay 12 bayta inince 38 → 40, olay türü simgeli zaman çizgisi sonrası pay 113 bayta inince 40 → 42), font ≤ 240 KB; sayfaya enjekte edilen betikler ≤ 30 KB (`apps/extension/scripts/build-extension.mjs`, aşılırsa build düşer). Aşılırsa önce neyin büyüdüğünü bul (yeni bağımlılık? tüm font alt kümeleri?); bütçeyi yükseltmek son çaredir.
 
 ---
 
@@ -157,7 +157,7 @@ Bir ekran veya bileşen tamamlandı sayılmadan önce şu 4 denetimden geçirilm
 Ürün bir **olay izi** tutar: ne yaptığını ve ne zaman yaptığını gösteren şey çizgi üzerindeki düğümlerdir.
 
 * **Tek vurgu rengi:** `--accent` (petrol yeşili). Yalnızca birincil eylem, aktif durum (canlı kayıt, geçerli adım), seçim ve "gizlendi/güvenli" onayında kullanılır. Hata kırmızısı yalnızca gerçek hata içindir. "Güvenli" yeşili ayrı bir renk değildir; `--accent-strong` ailesine bağlıdır (petrol ile zümrüt birbirine çok yakın görünüp karışırdı).
-* **İz motifi:** stepper (çizgi üstünde noktalar), zaman çizgisi (dikey iz, hata düğümü dolu ve haleli), canlı kayıt göstergesi (nabız atan nokta). Yeni bir "sıra/akış" gösterimi bu motifi kullanır; numaralı işaret yalnızca içerik gerçekten bir sıra ise kullanılır.
+* **İz motifi:** stepper (çizgi üstünde noktalar), zaman çizgisi (dikey iz, olay türüne göre simgeli 20px düğüm: hata dolu ve haleli, uyarı dolu sarı, gizlilik yeşil; tür adı sr-only; grup süzgeci `.qc-filter-chip`), canlı kayıt göstergesi (nabız atan nokta). Yeni bir "sıra/akış" gösterimi bu motifi kullanır; numaralı işaret yalnızca içerik gerçekten bir sıra ise kullanılır.
 * **Doku:** `--grid-dot` nokta ızgarası (bırakma alanı, kanıt çerçevesi), `--hero-wash` vurgu yıkaması (canlı kayıt kartı). Başka dekoratif gradyan eklenmez.
 * **Etiket dili:** cümle düzeni; **büyük harfli, aralıklı etiket yok** (`design-tokens.test.ts` bunu denetler). Orta noktayla birleştirilmiş meta satırı yerine ayrı satır/sütun. Mono yazı yalnızca gerçek veri (adres, kod, kimlik) içindir.
 * **Sekmeler:** altı çizgili `ViewTabs` (WAI-ARIA, ok tuşları). Segment kontrol (`qc-seg`) yalnızca küçük seçenekler (ton) içindir.
