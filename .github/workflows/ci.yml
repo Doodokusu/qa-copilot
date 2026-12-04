@@ -39,7 +39,7 @@ jobs:
       - name: Run 25-case synthetic Eval Hard Gates (PII=0, Injection, Grounding)
         run: pnpm eval
 
-      - name: Build production bundles (Web)
+      - name: Build production bundles (Web, Extension, Gateway)
         run: pnpm build
 
       - name: Gateway smoke test (derlenmiş paket gerçekten başlıyor mu?)

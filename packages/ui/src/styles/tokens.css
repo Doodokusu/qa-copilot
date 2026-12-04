@@ -26,10 +26,8 @@
   --accent-border: #a9d9dc;
   --accent-strong: #00545b; /* accent-soft üzerinde metin: ≥ 7:1 */
 
-  /* Doku: ince nokta ızgarası, gizleme çizgi deseni, sıcak vurgu yıkaması */
+  /* Doku: ince nokta ızgarası ve yüzey vurgu yıkaması */
   --grid-dot: rgba(23, 35, 47, 0.075);
-  --redact-a: #17232f;
-  --redact-b: #2b3c4b;
   --hero-wash: linear-gradient(180deg, var(--accent-soft), var(--bg-surface) 64%);
 
 

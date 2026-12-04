@@ -592,15 +592,6 @@ select:focus-visible,
   word-break: break-word;
 }
 
-.qc-dot-danger {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--status-danger);
-  flex-shrink: 0;
-  margin-top: 6px;
-}
-
 .qc-thumb-row {
   display: flex;
   flex-wrap: wrap;
