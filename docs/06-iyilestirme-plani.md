@@ -57,7 +57,7 @@ Efor: S = birkaç saat, M = yarım-bir gün, L = birkaç gün. Her madde spec-fi
 | 5.5 | Eval: "kötü LLM" fixture'ları, gate'leri zip/Jira payload/özet çıktısına genişlet, promptfoo'yu üretim prompt'una bağla | M |
 | 5.6 | Prompt delimiter regex (`/<\s*\/?\s*UNTRUSTED_EVIDENCE[^>]*>/gi`, sıfır genişlikli karakter), BYO-Chat'e `redactText` ve ilk dengeli JSON'u çıkarma | S |
 
-## Dalga 6 — Tasarım altyapısı ve UI cilası (tasarım ajanı analizinden)
+## Dalga 6 — Tasarım altyapısı ve UI cilası ✅ TAMAMLANDI
 Kaynak: UI analiz ajanı (36 ekran görüntüsü, 420/1280 × Light/Dark) + araç/skill araştırma ajanı. Bulgular bağımsız doğrulandı (font, footer, toast, token değerleri, Storybook referansları).
 
 **Yapıldı ✅**
@@ -65,23 +65,23 @@ Kaynak: UI analiz ajanı (36 ekran görüntüsü, 420/1280 × Light/Dark) + ara�
 | :--- | :--- |
 | Font | `tokens.css` Inter/JetBrains Mono adını yazıyordu ama hiçbiri yüklenmiyordu. Self-host (OFL-1.1), yalnızca latin + latin-ext; web ve eklentide e2e ile doğrulandı |
 | Bileşen test altyapısı | happy-dom + Testing Library (jest-dom 6). jsdom reddedildi: alt bağımlılığı `lru-cache` BlueOak-1.0.0 (izinli liste dışı) |
-| Bundle bütçesi | Side Panel JS/CSS/font bütçesi build'i düşürür; negatif durum doğrulandı |
+| Bundle bütçesi | Side Panel JS/CSS/font bütçesi build'i düşürür; negatif durum doğrulandı (son durum: JS 452.6/560 KB, CSS 22.2/30 KB, font 188.9/240 KB) |
 | Jira footer / toast / hedefler | Footer 1+1 eylem; toast footer üstünde; link, seg ve stepper ≥ 32px; ölçüm tabanlı e2e |
 | Tipografi ölçeği | 6 kademe, 35 CSS + 10 inline boyut taşındı; tasarım lint testi |
 | Koyu tema | `--text-muted` artık `--text-secondary`'den ayrı (≥ 4.5:1) |
 | Stepper | Tamamlanan adım ekran okuyucuya "(tamamlandı)" der |
-| `SKILL.md` + docs | §4–12 eklendi (token envanteri, tipografi, klavye/odak, hareket, 420px, test piramidi, bütçe, harici araç sınırı); Storybook referansları gerçeğe uyduruldu |
+| Marka kimliği ("Teknik Çalışma Tezgâhı") | Üst çubukta özel geometrik SVG mühür + ince monospace `tezgâh` damgası; ilk açılışta kesik çizgili `KANIT TEZGÂHI · YEREL` bırakma çerçevesi |
+| 1280px masaüstü düzeni | İki kolonlu ilk açılış (`qc-onboarding-main` + `qc-onboarding-aside`), zenginleştirilmiş canlı Paket Özeti ve üst bar / stepper / ana başlık ortak sol ray hizası (`--container-max`, ölçüm e2e ile doğrulandı) |
+| Ortak `StateView` & `HelpTip` bileşenleri | Boş / yükleniyor (skeleton + `prefers-reduced-motion`) / hata durumları için `StateView`; banner yığını yerine klavye/Escape/dış-tıklama destekli `?` ipucu `HelpTip` (`AGENTS.md §4.3`) |
+| Token derinliği & çift odak halkası | `--space-1..8`, `--dur-fast/base/ease` (≤ 200ms), `--z-bar/tooltip/modal/toast` (ham sayısal `z-index` yasaklandı) ve `--focus-ring-gap` çift halkalı odak (`design-tokens.test.ts` + koyu tema ≥ 7:1 kontrast e2e) |
+| Tam satır tıklanabilir checkbox | Adım 1 kanıt satırları tam yüzeyden seçilebilir; içindeki `İncele` / `Blur Aç` / `+ Dosya Ekle` butonlarına dokunmaz |
+| Bileşen testi kapsamı | `BlurModal`, `SettingsView`, `JiraExportView`, `DynamicFieldInput` (yinelenen `role="group"` erişilebilirlik hatası yakalanıp giderildi), `AppShell`, `StateView`, `HelpTip` + `design-tokens` lint'i (11 dosya, 78 test) |
+| Proje skill'leri & `CLAUDE.md` | `qa-copilot-design` §4–12 güncellendi; `qa-copilot-security-redaction`, `qa-copilot-release-verify` ve tek-kaynak `CLAUDE.md` köprüsü eklendi |
 
 **Karar: Storybook** şimdilik eklenmedi (planda "Sonra"). Gerekçe: bileşen testi daha acil, 11.0.2 bir gün önce çıkmıştı ve React 19/Vite 6 uyumu ile lisans ağacı doğrulanamadı. **Piksel görsel regresyon** da bilinçli olarak yok: baseline işletim sistemine özgü; ölçüm tabanlı testler tercih edildi.
 
-**Açık kalanlar**
-- Marka/kimlik: ayırt edici tek bir imza öğesi (anayasa gereği vurgu rengiyle değil tipografi/şekil diliyle) ve ilk açılış ekranı
-- 1280px düzeni: iki kolonlu ilk açılış, zengin Paket Özeti, stepper hizası
-- Tek bir State (boş/hata/yükleniyor) bileşeni ve skeleton; tooltip/"?" ipucu bileşeni (AGENTS.md §4.3)
-- Hareket (`--dur-*`) ve boşluk (`--space-*`) token'ları; z-index katman token'ı
-- Odak halkası çift halka deseni; koyu tema odak görünürlüğü gözle doğrulanmadı
-- Checkbox satırının tamamını tıklanabilir yapma (16px kutu)
-- ~~Bileşen testi kapsamı~~ BlurModal, SettingsView (Switch vs Checkbox, PAT yalnızca köprüye, Cloud e-posta zorunluluğu, ayar dosyası reddi) ve JiraExportView (tek birincil eylem, idempotencyKey, unknown/partial/hata durumları, güvensiz issueUrl) için eklendi. Kalan: DynamicFieldInput, AppShell akışı
+### Dalga 6 sonrası bilinen sınırlar
+- Çift halkalı odak görünürlüğü hem açık hem koyu temada sayısal kontrast (≥ 7:1) ve `design-tokens.test.ts` ile doğrulandı; gerçek monitör/tarayıcı üzerinde insan gözüyle son kontrol pilot öncesinde yapılabilir.
 
 ### Dalga 5 sonrası bilinen sınırlar
 - 5.2: Sağlayıcı zaman aşımı (`AbortSignal.timeout`), kullanıcı iptali, 429/5xx yeniden deneme ve kesilmiş çıktı (`length`/`max_tokens`/`MAX_TOKENS`) kontrolleri tüm 6 HTTP sağlayıcıda mock-fetch ile doğrulandı; canlı bulut API anahtarlarıyla ağ testi CI dışında isteğe bağlıdır.
@@ -116,6 +116,7 @@ Kaynak: UI analiz ajanı (36 ekran görüntüsü, 420/1280 × Light/Dark) + ara�
 2. **Gateway kimlik doğrulama:** yalnızca `127.0.0.1` dinleme; paylaşımlı token yok.
 3. **Stepper:** "Kontrol Et" atlanabilir kalır; yalnızca erişilebilirlik düzeltilir (4.8).
 4. **Jira anahtarı:** ilk açılışta varsayılan kapalı (4.9).
+5. **Marka kimliği:** "Teknik Çalışma Tezgâhı" (geometrik SVG mühür + monospace `tezgâh` damgası + kesik çizgili kanıt tezgâhı çerçevesi — Dalga 6 ✅).
 
 ## Önerilen sıra ve iş bölümü
 Dalga 1 → 2 → 3 → 4 → 5. Paket bazlı ayrım (çakışma yok): Claude Code: Dalga 1 (llm-adapters, gateway, jira-kit) ve Dalga 2 (core). Antigravity: Dalga 4 (packages/ui). Eklenti işleri (1.7, 1.8, 3.x) sırayla, tek ajan.

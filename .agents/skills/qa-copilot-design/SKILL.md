@@ -67,12 +67,16 @@ Bir ekran veya bileşen tamamlandı sayılmadan önce şu 4 denetimden geçirilm
 | Metin | `--text-primary`, `--text-secondary`, `--text-muted` | Ana metin, açıklama, en sönük meta. Koyu temada `secondary` ile `muted` **ayrı** değerdedir (hiyerarşi korunur) |
 | Aksiyon | `--action-primary-bg`, `-hover`, `-fg` | Sayfadaki TEK baskın birincil buton |
 | Anlamlı | `--status-safe/danger/warn` (+ `-soft`, `-border`) | Yalnızca gerçek hata, uyarı ve gizlilik onayı |
-| Kontrol | `--switch-off-*`, `--focus-ring`, `--backdrop`, `--canvas-overlay`, `--canvas-stroke` | Switch kapalı hali, odak halkası, modal arka planı, blur seçimi |
+| Kontrol | `--switch-off-*`, `--focus-ring`, `--focus-ring-gap`, `--backdrop`, `--canvas-overlay`, `--canvas-stroke` | Switch kapalı hali, çift halkalı odak, modal arka planı, blur seçimi |
+| Boşluk | `--space-1` (4px) … `--space-8` (32px), `--container-max` | 4px tabanlı boşluk ölçeği ve 1280px ortak dikey hiza rayı |
+| Hareket | `--dur-fast` (120ms), `--dur-base` (160ms), `--dur-ease` | Yalnızca ≤ 200ms CSS geçiş süreleri (bkz. §7) |
+| Katman | `--z-bar` (20) < `--z-tooltip` (40) < `--z-modal` (60) < `--z-toast` (80) | Ham sayısal `z-index` yasaktır; `design-tokens.test.ts` denetler |
 | Şekil | `--radius-sm/md/lg/pill`, `--shadow-sm`, `--shadow-modal` | Köşe ve gölge |
 | Tipografi | `--font-sans`, `--font-mono`, `--fs-2xs … --fs-xl` | Bkz. §5 |
 | Yerleşim | `--footer-h` | Sabit alt çubuk yüksekliği payı; toast buna göre konumlanır |
 
-* **Kural:** Yeni değer gerekiyorsa önce `tokens.css`'e (Light **ve** Dark) token ekle, sonra kullan. `ui.css` ve bileşenlerde sabit hex/rgb ya da ham `font-size` yazılmaz; `design-tokens.test.ts` bunu otomatik denetler ve ihlal eden satırı gösterir.
+* **Ortak Durum ve İpucu Bileşenleri:** Boş / yükleniyor (skeleton) / hata durumları için `StateView`, banner yığını yerine odaklı `?` yardımı için `HelpTip` bileşenini kullan (`AGENTS.md §4.3`).
+* **Kural:** Yeni değer gerekiyorsa önce `tokens.css`'e (Light **ve** Dark) token ekle, sonra kullan. `ui.css` ve bileşenlerde sabit hex/rgb, ham `font-size` ya da ham sayısal `z-index` yazılmaz; `design-tokens.test.ts` bunu otomatik denetler ve ihlal eden satırı gösterir.
 
 ---
 

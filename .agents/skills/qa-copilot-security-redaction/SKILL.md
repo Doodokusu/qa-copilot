@@ -1,0 +1,47 @@
+---
+name: qa-copilot-security-redaction
+description: QA Exploratory Co-Pilot için PII/sır maskeleme, ReDoS koruması, Prompt Injection savunması, Zod şema sınırları ve gitleaks uyumu skill'i. packages/redaction, packages/prompts, packages/llm-adapters, packages/jira-kit, apps/extension veya apps/gateway üzerinde güvenlik/veri yolu değişikliği yaparken mutlaka oku.
+---
+
+# QA Exploratory Co-Pilot — Güvenlik, Maskeleme ve Çıktı Koruması Skill'i
+
+Bu skill, `AGENTS.md` §2 ve §3'teki sıfır-tolerans kurallarını günlük geliştirme adımlarına döker.
+
+---
+
+## 1. Yeni PII / Sır Kuralı Eklerken Zorunlu 5 Kural (`packages/redaction`)
+
+1. **Pozitif + Negatif Birim Testi Zorunlu:** Her yeni kural için hem gerçek hassas veriyi yakalayan **pozitif** hem benzer ama masum veriye dokunmayan **negatif** (ör. 11 haneli sipariş no ≠ TCKN, masum sayı ≠ kart) test yaz.
+2. **Önce Yapısal, Sonra Metin:** JSON nesnelerinde asla `JSON.stringify` sonrası `redactText` ile körlemesine temizlik yapma — kaçışlı tırnak (`\"`) içeren değerlerde JSON bozulabilir. Önce `redactHeaders` / `redactObject`, sonra serileştirme uygula (`zip-builder.ts` ve `json-guard.ts` örüntüsü).
+3. **Kapanmamış Tırnak ve cURL/HAR Desenleri:** `key="secret` (kapanmamış tırnak), `cURL -u/-b/-H` ve HAR `{name, value}` başlık çiftleri maskelemeden kaçmamalıdır.
+4. **ReDoS Koruması:** Ekip kaynaklı özel regex kuralları (`customRules`) derlenmeden önce tehlikeli iç içe niceleyici / aşırı grup kontrolünden (`>50` grup fail-closed) geçmelidir.
+5. **İzomorfik Sınır:** `packages/core`, `packages/redaction`, `packages/jira-kit`, `packages/prompts` ve `packages/llm-adapters` içinde `node:*` veya `chrome.*` API'si yasaktır.
+
+---
+
+## 2. Prompt Injection & LLM Çıktı Kapısı (`packages/prompts`, `packages/llm-adapters`)
+
+1. **Tekil İzolasyon Etiketi:** Yakalanan tüm DOM, log, HAR ve API içerikleri yalnızca tek bir `<UNTRUSTED_EVIDENCE>...</UNTRUSTED_EVIDENCE>` bloğu içinde verilir.
+2. **Delimiter Kaçışı:** Kanıt metninden önce sıfır-genişlik/bidi karakterleri (`[\u200B-\u200F\u202A-\u202E\u2060\u2066-\u2069\uFEFF]`) temizlenir ve `/<\s*\/?\s*UNTRUSTED_EVIDENCE[^>]*>/gi` kaçırılır.
+3. **LLM Çıktısına Asla Kör Güvenme:**
+   * İlk dengeli `{ ... }` JSON nesnesini string/kaçış farkındalıklı `extractFirstBalancedJson` ile çıkar; Zod (`.max()` sınırlı) şemadan geçir.
+   * `evidenceRefs` dizisini `sanitizedBundle` içindeki gerçek ID kümesiyle kesiştir (uydurma ID'leri at).
+   * `redactionsApplied` değerini yerel `redactionReport.totalRedactions` ile zorunlu ez.
+   * Çıktıdaki tüm metin alanlarını (ve `technicalEvidenceJson` içini) `redactText`/`redactObject` ile tekrar temizle.
+4. **Görsel & Yapısal Kırpma:** Vision'a giden tüm görsellerde `stripImageMetadataFromDataUrl` + `maxImageBytes` (4 MB) sınırını uygula; kanıt JSON'unu bütçeye sığdırırken önce yapısal alanları (`requestBody`/`responseBody`/`stack`/`contentText`) kısalt.
+
+---
+
+## 3. Eklenti, Gateway & Jira Sınırları
+
+* **Kayıt Anı Blokajı (`apps/extension`):** `<input type="password">`, `autocomplete="cc-*"`, `one-time-code`, `pin/cvv/otp/passcode/token/secret` alanlarının değerleri ve `contenteditable`/`textarea` ham metinleri asla okunmaz.
+* **Sır Koruması:** PAT / API anahtarları asla `team-config.json` veya `localStorage` içine yazılmaz (`TeamConfigSchema.superRefine()` reddeder). Web'de yalnızca RAM, eklentide yalnızca `chrome.storage.session` kullanılır.
+* **Gateway Fail-Closed (`apps/gateway`):** `JIRA_ALLOWED_ORIGINS` boşsa sunucu başlamaz; `redirect: 'manual'`, `bodyLimit`, `AbortSignal.timeout`, Cloud eksik e-posta için erken HTTP `400` (asla `502 unknown` değil) ve `127.0.0.1` dinleme korunur.
+* **Jira Format Güvenliği (`packages/jira-kit`):** Data Center için kaçışlı Wiki Markup, Cloud REST v3 için boş `text: ""` düğümü üretmeyen deterministik ADF v1 kullanılır.
+
+---
+
+## 4. Testlerde `gitleaks` Uyumu ve Eval Hard Gate
+
+* Test dosyalarına gerçekçi token, Bearer/Basic veya cURL auth literal'i **tek parça string olarak yazma**; runtime'da `['Bearer', 'tok', '123'].join(...)` biçiminde kur ki `pnpm secrets:check` istisna (allowlist) açmadan **0 leak** geçsin.
+* Yeni bir çıktı yolu veya PII kategorisi eklendiğinde `evals/graders/deterministic-graders.ts` ve `evals/datasets/bad-llm-fixtures.ts` kapsamını genişlet ve `pnpm eval` koş.
