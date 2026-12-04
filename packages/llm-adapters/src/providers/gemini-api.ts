@@ -3,17 +3,18 @@ import { buildSessionSummaryPrompt, type SessionReport } from '@qa-copilot/promp
 import { assertNotTruncated, fetchWithResilience } from '../http-utils.js';
 import { throwIfNotOk } from '../errors.js';
 import { extractBase64FromDataUrl, parseJsonBugDraft, parseJsonSessionReport } from '../json-guard.js';
-import type {
-  FetchLike,
-  GenerateBugDraftRequest,
-  LlmProvider,
-  LlmRequestControlOptions,
-  ProviderHealth,
-  SummarizeSessionRequest,
+import {
+  DEFAULT_GEMINI_API_MODEL,
+  type FetchLike,
+  type GenerateBugDraftRequest,
+  type LlmProvider,
+  type LlmRequestControlOptions,
+  type ProviderHealth,
+  type SummarizeSessionRequest,
 } from '../types.js';
 
 export interface GeminiApiConfig {
-  model?: string; // ör. gemini-2.5-flash
+  model?: string; // ör. gemini-3.5-flash-lite
   apiKey: string;
   baseUrl?: string;
   fetchImpl?: FetchLike;
@@ -45,7 +46,7 @@ export class GeminiApiProvider implements LlmProvider {
 
   constructor(config: GeminiApiConfig) {
     this.cfg = {
-      model: config.model ?? 'gemini-2.5-flash',
+      model: config.model ?? DEFAULT_GEMINI_API_MODEL,
       apiKey: config.apiKey,
       baseUrl: (config.baseUrl ?? 'https://generativelanguage.googleapis.com/v1beta').replace(/\/+$/, ''),
       fetchImpl: config.fetchImpl ?? fetch,

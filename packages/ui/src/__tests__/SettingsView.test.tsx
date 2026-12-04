@@ -201,6 +201,7 @@ describe('SettingsView — oturumluk LLM API anahtarı (Aşama 3)', () => {
       clearSessionApiKey,
       generateDraft: vi.fn(),
       summarizeSession: vi.fn(),
+      testConnection: vi.fn(),
     };
 
     render(
@@ -235,6 +236,7 @@ describe('SettingsView — oturumluk LLM API anahtarı (Aşama 3)', () => {
       clearSessionApiKey: vi.fn(),
       generateDraft: vi.fn(),
       summarizeSession: vi.fn(),
+      testConnection: vi.fn(),
     };
 
     render(

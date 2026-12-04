@@ -3,7 +3,7 @@ import { AzureOpenAiProvider } from './providers/azure-openai.js';
 import { GeminiApiProvider } from './providers/gemini-api.js';
 import { MockLlmProvider } from './providers/mock.js';
 import { OpenAiCompatibleProvider } from './providers/openai-compatible.js';
-import { PROVIDER_PRESETS, type FetchLike, type LlmProvider, type LlmProviderId } from './types.js';
+import { DEFAULT_GEMINI_API_MODEL, PROVIDER_PRESETS, type FetchLike, type LlmProvider, type LlmProviderId } from './types.js';
 
 export interface CreateLlmProviderConfig {
   providerId: LlmProviderId;
@@ -133,7 +133,7 @@ export function createLlmProvider(config: CreateLlmProviderConfig): LlmProvider 
     case 'gemini-api':
       return new GeminiApiProvider({
         baseUrl: resolveEndpoint('gemini-api', config.endpoint),
-        model: model || preset.defaultModel || 'gemini-2.5-flash',
+        model: model || preset.defaultModel || DEFAULT_GEMINI_API_MODEL,
         apiKey: requireApiKey('gemini-api', config.apiKey),
         ...shared,
       });

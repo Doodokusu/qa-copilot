@@ -134,7 +134,7 @@ export function describeLlmFailure(kind: LlmFailureKind, opts: { status?: number
     case 'auth':
       return `Anahtar reddedildi${st}. Ayarlar'dan API anahtarını kontrol et.`;
     case 'not-found':
-      return `Model ya da sunucu adresi bulunamadı${st}. Ayarlar'dan modeli ve adresi kontrol et.`;
+      return `Model ya da sunucu adresi bulunamadı${st}${opts.detail ? ` (${opts.detail})` : ''}. Ayarlar'dan modeli ve adresi kontrol et.`;
     case 'rate-limit':
       return `Kota ya da hız sınırı aşıldı${st}; biraz sonra tekrar dene.`;
     case 'bad-request':

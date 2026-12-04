@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { testLlmConnection } from '../connection-test.js';
 import { createLlmProvider } from '../factory.js';
+import { GeminiApiProvider } from '../providers/gemini-api.js';
+import { DEFAULT_GEMINI_API_MODEL, PROVIDER_PRESETS } from '../types.js';
 
 const FAKE_KEY = ['unit', 'test', 'llm', 'key'].join('-');
 
@@ -98,3 +101,34 @@ describe('createLlmProvider — sağlayıcı fabrikası', () => {
     });
   });
 });
+
+describe('Gemini API varsayılan modeli (canlı doğrulamada eski varsayılanın yeni anahtarlara kapalı olduğu görüldü)', () => {
+  const capture = () => {
+    const urls: string[] = [];
+    const f = (async (url: string) => {
+      urls.push(String(url));
+      return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: 'OK' }] } }] }), { status: 200 });
+    }) as unknown as typeof fetch;
+    return { urls, f };
+  };
+
+  it('önayar, fabrika ve doğrudan sağlayıcı aynı güncel varsayılanı kullanır', async () => {
+    expect(PROVIDER_PRESETS['gemini-api'].defaultModel).toBe(DEFAULT_GEMINI_API_MODEL);
+    for (const make of [
+      (f: typeof fetch) => createLlmProvider({ providerId: 'gemini-api', apiKey: FAKE_KEY, fetchImpl: f }),
+      (f: typeof fetch) => new GeminiApiProvider({ apiKey: FAKE_KEY, fetchImpl: f }),
+    ]) {
+      const { urls, f } = capture();
+      await testLlmConnection(make(f));
+      expect(urls[0]).toContain(`/models/${DEFAULT_GEMINI_API_MODEL}:generateContent`);
+    }
+  });
+
+  it('negatif: emekli edilen eski varsayılan (gemini-2.5-flash) Gemini API önayarında kalmamıştır; kullanıcı modeli yine geçerli', async () => {
+    expect(PROVIDER_PRESETS['gemini-api'].defaultModel).not.toBe('gemini-2.5-flash');
+    const { urls, f } = capture();
+    await testLlmConnection(createLlmProvider({ providerId: 'gemini-api', apiKey: FAKE_KEY, model: 'gemini-benim-modelim', fetchImpl: f }));
+    expect(urls[0]).toContain('/models/gemini-benim-modelim:generateContent');
+  });
+});
+

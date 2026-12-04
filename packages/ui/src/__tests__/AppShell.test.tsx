@@ -455,6 +455,7 @@ describe('AppShell — Aşama 3 canlı LLM geliştirme, iptal, yedekleme ve Otur
       clearSessionApiKey: vi.fn(),
       generateDraft,
       summarizeSession: vi.fn(),
+      testConnection: vi.fn(),
     };
 
     render(<AppShell bridge={bridge} initialBundle={createSampleEvidenceBundle(SAMPLE_IMG)} />);
@@ -477,6 +478,7 @@ describe('AppShell — Aşama 3 canlı LLM geliştirme, iptal, yedekleme ve Otur
       clearSessionApiKey: vi.fn(),
       generateDraft: vi.fn(),
       summarizeSession: vi.fn(),
+      testConnection: vi.fn(),
     };
 
     render(<AppShell bridge={bridge} initialBundle={createSampleEvidenceBundle(SAMPLE_IMG)} />);
@@ -531,6 +533,7 @@ describe('AppShell — Aşama 3 canlı LLM geliştirme, iptal, yedekleme ve Otur
       clearSessionApiKey: vi.fn(),
       generateDraft,
       summarizeSession: vi.fn(),
+      testConnection: vi.fn(),
     };
 
     render(<AppShell bridge={bridge} initialBundle={createSampleEvidenceBundle(SAMPLE_IMG)} />);
@@ -620,6 +623,7 @@ describe('AppShell — ekran görüntüsü AI’ya yalnızca kullanıcı onayıy
       clearSessionApiKey: vi.fn(),
       generateDraft,
       summarizeSession: vi.fn(),
+      testConnection: vi.fn(),
     };
     const initial = createSampleEvidenceBundle(IMG);
     if (!withScreenshot) initial.files = initial.files.filter((f) => f.kind !== 'screenshot');
@@ -681,6 +685,7 @@ describe('AppShell — ekran görüntüsü AI’ya yalnızca kullanıcı onayıy
       clearSessionApiKey: vi.fn(),
       generateDraft: vi.fn(),
       summarizeSession: vi.fn(),
+      testConnection: vi.fn(),
     };
     render(<AppShell bridge={bridge} initialBundle={createSampleEvidenceBundle(IMG)} />);
     await openStep3();
@@ -718,6 +723,7 @@ describe('AppShell — ekran görüntüsü AI’ya yalnızca kullanıcı onayıy
       clearSessionApiKey: vi.fn(),
       generateDraft,
       summarizeSession: vi.fn(),
+      testConnection: vi.fn(),
     };
     render(<AppShell bridge={bridge} initialBundle={createSampleEvidenceBundle(IMG)} />);
     await openStep3();

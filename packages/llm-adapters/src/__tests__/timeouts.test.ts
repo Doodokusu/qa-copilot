@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { DEFAULT_LLM_TIMEOUT_MS } from '../http-utils.js';
 import {
-  DEFAULT_LLM_TIMEOUT_MS,
   LOCAL_LLM_TIMEOUT_MS,
   MAX_LLM_TIMEOUT_MS,
   MIN_LLM_TIMEOUT_MS,

@@ -20,6 +20,14 @@ export type LlmProviderId =
   | 'ollama'
   | 'openai-compatible';
 
+/**
+ * Google AI Studio (Gemini API) varsayılan modeli. Canlı doğrulamada `gemini-2.5-flash` yeni anahtarlara
+ * "artık yeni kullanıcılara açık değil" (404) döndü; Google'ın önerdiği hızlı model seçildi. Model adları
+ * sağlayıcı tarafında emekli edilebilir: Ayarlar'daki "Model" alanı her zaman önceliklidir. Vertex AI
+ * ayrı bir katalogdur ve bu sabiti kullanmaz.
+ */
+export const DEFAULT_GEMINI_API_MODEL = 'gemini-3.5-flash-lite';
+
 export interface ProviderPreset {
   id: LlmProviderId;
   label: string;
@@ -125,7 +133,7 @@ export const PROVIDER_PRESETS: Record<LlmProviderId, ProviderPreset> = {
     label: 'Google Gemini API (AI Studio)',
     group: 'personal-local',
     defaultEndpoint: 'https://generativelanguage.googleapis.com/v1beta',
-    defaultModel: 'gemini-2.5-flash',
+    defaultModel: DEFAULT_GEMINI_API_MODEL,
     requiresApiKey: true,
     supportsDirectBrowserCall: true,
     hint: 'Kişisel Google AI Studio API anahtarı ile.',

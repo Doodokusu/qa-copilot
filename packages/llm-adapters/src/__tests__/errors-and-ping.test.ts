@@ -139,6 +139,13 @@ describe('describeLlmFailure / explainLlmError — kullanıcıya Türkçe, kısa
     expect(describeLlmFailure('timeout')).toMatch(/zaman aşımı/i);
   });
 
+  it('pozitif: not-found sağlayıcının ayrıntısını ekler (ör. "model artık yeni kullanıcılara açık değil")', () => {
+    const msg = describeLlmFailure('not-found', { status: 404, detail: 'models/x is no longer available to new users' });
+    expect(msg).toContain('no longer available to new users');
+    expect(msg).toMatch(/model|adres/i);
+    expect(describeLlmFailure('not-found', { status: 404 })).not.toContain('undefined');
+  });
+
   it('pozitif: bad-request ayrıntıyı ekler; diğer sınıflar eklemez', () => {
     expect(describeLlmFailure('bad-request', { status: 400, detail: 'Unsupported parameter: temperature' })).toContain('Unsupported parameter: temperature');
     expect(describeLlmFailure('server', { status: 503, detail: 'iç ayrıntı' })).not.toContain('iç ayrıntı');

@@ -1,4 +1,5 @@
 import { isLoopbackHostname } from './factory.js';
+import { DEFAULT_LLM_TIMEOUT_MS } from './http-utils.js';
 import type { LlmProviderId } from './types.js';
 
 /**
@@ -9,7 +10,7 @@ import type { LlmProviderId } from './types.js';
  * varsayılan 120 sn, bulutta 30 sn; kullanıcı Ayarlar'dan değiştirebilir. Her değer güvenli aralığa
  * kıstırılır: anlamsız kısa süre ya da fiilen sonsuz bekleme olmaz.
  */
-export const DEFAULT_LLM_TIMEOUT_MS = 30_000;
+// Bulut varsayılanı (30 sn) `http-utils.ts`teki tek tanımdır; burada yeniden tanımlanmaz.
 export const LOCAL_LLM_TIMEOUT_MS = 120_000;
 export const MIN_LLM_TIMEOUT_MS = 5_000;
 export const MAX_LLM_TIMEOUT_MS = 600_000;
