@@ -20,7 +20,7 @@ Bu repo **kâr amacı gütmeyen, %100 açık kaynak ve öğretici** bir QA Explo
 * **Kayıt Anı Blokajı:** Content Script `<input type="password">`, `autocomplete="cc-*"`, `one-time-code`, `pin/cvv/otp/secret` alanlarının değerlerini **asla** okuyamaz.
 * **Test Zorunluluğu:** `packages/redaction` içine eklenen her yeni kural için hem **pozitif** (gerçek desen yakalanıyor) hem **negatif** (benzer ama masum veri yanlışlıkla maskelenmiyor — ör. 11 haneli sipariş no ≠ TCKN) birim testi zorunludur.
 * **Prompt Injection Savunması:** Yakalanan DOM, log ve API içerikleri LLM'e yalnızca `<UNTRUSTED_EVIDENCE>...</UNTRUSTED_EVIDENCE>` blokları içinde verilir.
-* **Ekran Görüntüsü Rızası:** Ekran görüntüsü (görseldeki yazı metin maskelemesinden geçmez) LLM'e **varsayılan olarak gönderilmez**; yalnızca kullanıcı her istekte açıkça işaretlerse (`includeScreenshots`) gider ve görselde gizlenen alan yoksa kullanıcı uyarılır. LLM uç noktalarında düz `http` yalnızca loopback (`localhost`, `127.0.0.1`, `[::1]`) içindir; kimlik bilgisi içeren adres reddedilir.
+* **Ekran Görüntüsü Rızası:** Ekran görüntüsü (görseldeki yazı metin maskelemesinden geçmez) LLM'e **varsayılan olarak gönderilmez**; yalnızca kullanıcı her istekte açıkça işaretlerse (`includeScreenshots`) gider ve görselde gizlenen alan yoksa kullanıcı uyarılır. LLM uç noktalarında düz `http` yalnızca loopback (`localhost`, `127.0.0.1`) içindir; kimlik bilgisi içeren adres reddedilir.
 * **Sır Koruması:** Jira PAT ve bulut API anahtarları asla `team-config.json` içine yazılmaz ve repoya commit edilmez (`pnpm secrets:check`).
 
 ## 4. UI / UX & "Zero-Confusion" Tasarım Kuralları
@@ -29,7 +29,7 @@ UI değişikliği yapmadan önce `.agents/skills/qa-copilot-design/SKILL.md` dos
 2. **Renk Disiplini:** Yüzeyler sakin ve nötrdür; **tek bir vurgu rengi** (`--accent`, petrol yeşili) yalnızca birincil eylem, aktif durum (canlı kayıt, geçerli adım) ve seçimde kullanılır. Hata kırmızısı ve güvenli yeşili yalnızca anlam taşıdığında görünür; süs amaçlı renk yoktur. Sabit hex renk yazmak yasaktır (yalnızca `tokens.css` değişkenleri kullanılır).
 3. **Banner Yığını Yasak:** Üst üste gelen bilgi/uyarı kutuları yerine 5–8 kelimelik yalın yönlendirme veya `?` ipucu kullanılır.
 4. **Doğru Kontrol Seçimi:** `Switch` yalnızca anında değişen ayarlar, `Checkbox` ise pakete öğe seçimi içindir.
-5. **Akış ↔ Ayar Ayrımı:** Günlük test akışı (`Yakala → Kontrol Et → Aktar`) ile teknik yapılandırma (`Ayarlar`) birbirinden %100 ayrı tutulur.
+5. **Akış ↔ Ayar Ayrımı:** Günlük test akışı (`Yakala → Kontrol Et → Bulgu Kaydı`; Jira'ya aktarım Bulgu Kaydı adımının isteğe bağlı devamıdır) ile teknik yapılandırma (`Ayarlar`) birbirinden %100 ayrı tutulur.
 
 ## 5. Geliştirme Ritmi (Spec-First & Öğretici Yaklaşım)
 * Önce tip/Zod sözleşmesi + test senaryoları yazılır, sonra implementasyon yapılır.

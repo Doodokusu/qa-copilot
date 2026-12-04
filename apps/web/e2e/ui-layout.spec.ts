@@ -143,7 +143,7 @@ test.describe('1280px Masaüstü düzeni ve hiza rayı', () => {
 
   test('sağ rehber paneli adımları anlatırken ana kolondaki tekrar eden adım satırı gizlenir', async ({ page }) => {
     await page.goto('/');
-    await expect(page.getByRole('complementary', { name: 'Çalışma tezgâhı özeti' })).toBeVisible();
+    await expect(page.getByRole('complementary', { name: 'Rehber özeti' })).toBeVisible();
     await expect(page.locator('.qc-steps-hint')).toBeHidden();
   });
 

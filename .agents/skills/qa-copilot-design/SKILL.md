@@ -9,7 +9,7 @@ Bu skill, açık kaynak tasarım mühendisliği pratiklerinden (`impeccable` ve 
 
 ---
 
-## 1. Tasarım Felsefesi: Sakin Çalışma Tezgâhı (Calm Workbench)
+## 1. Tasarım Felsefesi: Zero-Confusion (Sakin Çalışma Alanı)
 
 * **İlk 3 Saniye Kuralı:** Uygulamayı hayatında ilk kez açan bir QA uzmanı 3 saniye içinde şu 3 sorunun cevabını zahmetsizce görmelidir:
   1. *Şu an ne oluyor / hangi aşamadayım?*
@@ -21,10 +21,10 @@ Bu skill, açık kaynak tasarım mühendisliği pratiklerinden (`impeccable` ve 
 
 ## 2. Beş Bağlayıcı Görsel Kural
 
-1. **Renk Kısıtı (%90 Monokrom Temel):**
-   * Normal etiketler, sayaçlar ve meta bilgiler sakin nötr gri tonlarda kalır.
-   * Aynı görünümde kırmızı + sarı + yeşil + mavi rozetleri yan yana dizmek **yasaktır**.
-   * Canlı renk yalnızca (a) sayfadaki tek birincil CTA butonunda, (b) gerçek kritik hata veya güvenlik onayında kullanılır.
+1. **Renk Kısıtı (Tek Vurgu Rengi, bkz. §13 ve `AGENTS.md` §4.2):**
+   * Yüzeyler, etiketler, sayaçlar ve meta bilgiler sakin nötr tonlarda kalır.
+   * Tek vurgu rengi `--accent` (petrol yeşili) yalnızca (a) tek birincil eylemde, (b) aktif durumda (canlı kayıt, geçerli adım), (c) seçimde ve (d) gizlendi/güvenli onayında kullanılır. Kırmızı yalnızca gerçek hatadır.
+   * Aynı görünümde birden çok anlam rengini (kırmızı + sarı + yeşil + mavi) rozet olarak yan yana dizmek **yasaktır**.
 2. **Kontrol Öğesi Netliği (Buton / Switch / Checkbox):**
    * **Switch:** Yalnızca anında devreye giren ayarlar (*Koyu Tema*, *Otomatik Hata Yakalama*).
    * **Checkbox:** Listeden pakete dahil edilecek dosya/kanıt seçimi.

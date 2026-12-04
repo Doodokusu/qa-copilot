@@ -45,7 +45,7 @@ for (const vp of [
       await expect(page.getByRole('heading', { name: 'Yeni bulgu kaydı oluştur' })).toBeVisible();
       if (vp.width >= 960) {
         // Geniş ekranda aynı üç adımı sağ rehber paneli anlatır; tek satırlık özet tekrar olacağı için gizlenir
-        const guide = page.getByRole('complementary', { name: 'Çalışma tezgâhı özeti' });
+        const guide = page.getByRole('complementary', { name: 'Rehber özeti' });
         for (const t of ['Kanıtı topla', 'Gizliliği doğrula', 'Raporu paylaş']) {
           await expect(guide.getByText(t)).toBeVisible();
         }

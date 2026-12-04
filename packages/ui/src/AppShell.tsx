@@ -835,7 +835,7 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
         }}
       />
 
-      {/* 1. YALIN ÜST ÇUBUK — Teknik Çalışma Tezgâhı marka mührü + aynı hiza rayı */}
+      {/* 1. YALIN ÜST ÇUBUK — marka mührü + aynı hiza rayı */}
       <header className={`qc-header ${bundle && !showSettings ? 'has-bundle' : ''}`}>
         <div className="qc-header-inner">
           <div className="qc-brand">
@@ -1005,7 +1005,7 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
             onNotify={notify}
           />
         ) : !bundle ? (
-          /* İLK AÇILIŞ — TEKNİK ÇALIŞMA TEZGÂHI (420px tek kolon / 1280px iki kolon) */
+          /* İLK AÇILIŞ (420px tek kolon / 1280px iki kolon) */
           <section className="qc-onboarding" aria-labelledby="start-heading">
             <div className="qc-onboarding-main">
               <div>
@@ -1086,7 +1086,7 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
               )}
             </div>
 
-            <aside className="qc-onboarding-aside" aria-label="Çalışma tezgâhı özeti">
+            <aside className="qc-onboarding-aside" aria-label="Rehber özeti">
               <div className="qc-card qc-card-pad qc-stack" style={{ gap: 14 }}>
                 <h2 className="qc-section-kicker" style={{ margin: 0 }}>
                   Nasıl işler?

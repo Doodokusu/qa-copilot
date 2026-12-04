@@ -353,7 +353,7 @@ select:focus-visible,
 }
 
 /* ============================================================================
-   İLK AÇILIŞ — TEKNİK ÇALIŞMA TEZGÂHI (420px tek kolon / 1280px iki kolon)
+   İLK AÇILIŞ (420px tek kolon / 1280px iki kolon)
    ============================================================================ */
 .qc-onboarding {
   max-width: 520px;

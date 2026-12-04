@@ -35,7 +35,7 @@ function makeWebBridge(opts: { prefs?: Partial<UiPreferences>; copyResult?: bool
 }
 
 describe('AppShell — 3 adımlı uçtan uca akış ve güvenlik sözleşmesi', () => {
-  it('ilk açılışta Teknik Çalışma Tezgâhı başlığı, kanıt alanı ve örnek vaka düğmesini gösterir', () => {
+  it('ilk açılışta başlık, kanıt alanı ve örnek vaka düğmesini gösterir', () => {
     const { bridge } = makeWebBridge();
     render(<AppShell bridge={bridge} />);
     expect(screen.getByRole('heading', { name: 'Yeni bulgu kaydı oluştur' })).toBeInTheDocument();

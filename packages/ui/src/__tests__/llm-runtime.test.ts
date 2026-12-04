@@ -81,6 +81,8 @@ describe('resolveLlmEndpointForPermission — izin penceresi yalnızca güvenli 
     expect(resolveLlmEndpointForPermission('ollama', 'http://localhost:11434')).toBe('http://localhost:11434');
     expect(resolveLlmEndpointForPermission('openai-compatible', 'http://llm.example.test/v1')).toBeNull();
     expect(resolveLlmEndpointForPermission('openai-compatible', 'http://localhost.evil.test')).toBeNull();
+    expect(resolveLlmEndpointForPermission('ollama', 'http://[::1]:8080')).toBeNull();
+    expect(resolveLlmEndpointForPermission('openai-compatible', 'https://[::1]/v1')).toBeNull();
   });
 
   it('kimlik bilgisi içeren, yer tutuculu ve çevrimdışı profiller için null', () => {

@@ -84,6 +84,7 @@ export function resolveLlmEndpointForPermission(
   try {
     const parsed = new URL(raw);
     if (parsed.username || parsed.password) return null;
+    if (parsed.hostname.startsWith('[')) return null; // IPv6 literali: izin deseni üretilemez
     if (parsed.protocol === 'https:') return raw;
     // Düz http yalnızca loopback: uzak sunucu için izin penceresi hiç açılmaz
     return parsed.protocol === 'http:' && isLoopbackHostname(parsed.hostname) ? raw : null;

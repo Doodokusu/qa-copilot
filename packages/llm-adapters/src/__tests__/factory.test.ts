@@ -73,9 +73,15 @@ describe('createLlmProvider — sağlayıcı fabrikası', () => {
       ).not.toThrow();
     });
 
-    it('localhost, 127.0.0.1 ve [::1] için http serbesttir (Ollama / yerel LLM)', () => {
-      for (const endpoint of ['http://localhost:11434', 'http://127.0.0.1:1234/v1', 'http://[::1]:8080']) {
+    it('localhost ve 127.0.0.1 için http serbesttir (Ollama / yerel LLM)', () => {
+      for (const endpoint of ['http://localhost:11434', 'http://127.0.0.1:1234/v1']) {
         expect(() => createLlmProvider({ providerId: 'ollama', endpoint }), endpoint).not.toThrow();
+      }
+    });
+
+    it('IPv6 literali (ör. [::1]) kabul edilmez: eklenti izin deseni üretemez, gateway de reddeder', () => {
+      for (const endpoint of ['http://[::1]:8080', 'https://[::1]/v1']) {
+        expect(() => createLlmProvider({ providerId: 'ollama', endpoint, apiKey: FAKE_KEY }), endpoint).toThrow(/IPv6/);
       }
     });
 
