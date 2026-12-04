@@ -51,3 +51,18 @@ describe('sanitizePreferences — saklanan tercihler çalışma zamanında doğr
     }
   });
 });
+
+describe('sanitizePreferences — AI zaman aşımı (llmTimeoutSec)', () => {
+  it('varsayılan 0 (otomatik); geçerli saniye değeri korunur', () => {
+    expect(DEFAULT_UI_PREFERENCES.llmTimeoutSec).toBe(0);
+    expect(sanitizePreferences({ llmTimeoutSec: 90 }).llmTimeoutSec).toBe(90);
+    expect(sanitizePreferences({ llmTimeoutSec: 600 }).llmTimeoutSec).toBe(600);
+  });
+
+  it('negatif: aralık dışı, kesirli, negatif ve NaN değerler otomatiğe (0) döner', () => {
+    for (const bad of [-1, 601, 4, 1.5, Number.NaN, Number.POSITIVE_INFINITY]) {
+      expect(sanitizePreferences({ llmTimeoutSec: bad }).llmTimeoutSec, String(bad)).toBe(0);
+    }
+  });
+});
+

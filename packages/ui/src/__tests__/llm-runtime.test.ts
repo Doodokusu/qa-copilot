@@ -136,3 +136,31 @@ describe('runLlmConnectionTest — yapılandırma ve sağlayıcı hataları', ()
     expect(f).not.toHaveBeenCalled();
   });
 });
+
+
+describe('LLM istek süresi (timeoutMs) çalışma zamanında uygulanır', () => {
+  it('bağlantı testi: kullanıcı süresi sınırlanarak uygulanır; verilmezse yerel sağlayıcıda 120 sn', async () => {
+    const spy = vi.spyOn(AbortSignal, 'timeout');
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 200 })));
+    const base = { provider: 'openai-compatible' as const, endpoint: 'http://127.0.0.1:1234/v1', model: 'm' };
+    await runLlmConnectionTest({ ...base, timeoutMs: 45_000 }, FAKE_KEY);
+    expect(spy).toHaveBeenLastCalledWith(45_000);
+    await runLlmConnectionTest(base, FAKE_KEY);
+    expect(spy).toHaveBeenLastCalledWith(120_000);
+    await runLlmConnectionTest({ ...base, timeoutMs: 1 }, FAKE_KEY);
+    expect(spy).toHaveBeenLastCalledWith(5_000);
+    spy.mockRestore();
+  });
+
+  it('taslak üretimi: bulutta varsayılan 30 sn, kullanıcı değeri öncelikli', async () => {
+    const spy = vi.spyOn(AbortSignal, 'timeout');
+    stubFetch();
+    const req = { provider: 'openai-compatible' as const, endpoint: 'https://llm.example.test/v1', model: 'm', bundle: bundle(), tone: 'standard' as const };
+    await runLlmDraftGeneration(req, FAKE_KEY);
+    expect(spy).toHaveBeenCalledWith(30_000);
+    spy.mockClear();
+    await runLlmDraftGeneration({ ...req, timeoutMs: 90_000 }, FAKE_KEY);
+    expect(spy).toHaveBeenCalledWith(90_000);
+    spy.mockRestore();
+  });
+});

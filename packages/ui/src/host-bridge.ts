@@ -90,6 +90,8 @@ export interface LlmGenerateDraftRequest {
   provider: LlmProviderId;
   endpoint?: string | undefined;
   model?: string | undefined;
+  /** İstek süresi (ms); verilmezse sağlayıcıya göre otomatik (bulut 30 sn, yerel 120 sn). */
+  timeoutMs?: number | undefined;
   bundle: EvidenceBundle;
   redactionOptions?: RedactionOptions | undefined;
   tone: DraftTone;
@@ -113,6 +115,8 @@ export interface LlmSummarizeSessionRequest {
   provider: LlmProviderId;
   endpoint?: string | undefined;
   model?: string | undefined;
+  /** İstek süresi (ms); verilmezse sağlayıcıya göre otomatik (bulut 30 sn, yerel 120 sn). */
+  timeoutMs?: number | undefined;
   charterTitle: string;
   bundles: EvidenceBundle[];
   notes?: string[] | undefined;
@@ -136,6 +140,8 @@ export interface LlmTestConnectionRequest {
   provider: LlmProviderId;
   endpoint?: string | undefined;
   model?: string | undefined;
+  /** İstek süresi (ms); verilmezse sağlayıcıya göre otomatik (bulut 30 sn, yerel 120 sn). */
+  timeoutMs?: number | undefined;
 }
 
 export type LlmTestConnectionResponse = ConnectionTestResult;
@@ -214,6 +220,8 @@ export interface UiPreferences {
   llmProvider: LlmProviderId;
   llmEndpoint: string;
   llmModel: string;
+  /** AI istek zaman aşımı (sn); 0 = otomatik (bulut 30, yerel 120). Geçerli aralık 5–600. */
+  llmTimeoutSec: number;
   enableTckn: boolean;
   enableIban: boolean;
   enableCreditCard: boolean;
@@ -234,6 +242,7 @@ export const DEFAULT_UI_PREFERENCES: UiPreferences = {
   llmProvider: 'mock',
   llmEndpoint: '',
   llmModel: '',
+  llmTimeoutSec: 0,
   enableTckn: true,
   enableIban: true,
   enableCreditCard: true,
@@ -256,6 +265,11 @@ const PREFERENCE_ENUMS: Partial<Record<keyof UiPreferences, readonly string[]>> 
 };
 const PREFERENCE_MAX_TEXT = 2000;
 
+/** 0 (otomatik) ya da 5–600 tam sayı saniye. */
+function isValidTimeoutSec(v: number): boolean {
+  return v === 0 || (Number.isInteger(v) && v >= 5 && v <= 600);
+}
+
 /**
  * Saklanan (localStorage / chrome.storage) tercihleri çalışma zamanında doğrular: AGENTS.md §2.
  * Alan bazında çalışır; geçersiz bir alan yalnızca kendi değerini kaybeder, diğerleri korunur.
@@ -275,6 +289,7 @@ export function sanitizePreferences(raw: unknown): UiPreferences {
     const allowed = PREFERENCE_ENUMS[key];
     if (allowed && !allowed.includes(value as string)) continue;
     if (typeof value === 'string' && value.length > PREFERENCE_MAX_TEXT) continue;
+    if (key === 'llmTimeoutSec' && !isValidTimeoutSec(value as number)) continue;
     out[key] = value;
   }
   return out as unknown as UiPreferences;

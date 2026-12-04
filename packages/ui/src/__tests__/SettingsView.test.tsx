@@ -311,6 +311,77 @@ describe('SettingsView — AI "Bağlantıyı Test Et"', () => {
   });
 });
 
+describe('SettingsView — AI zaman aşımı alanı', () => {
+  function renderTimeout(provider: UiPreferences['llmProvider'], llmTimeoutSec = 0) {
+    const { bridge } = makeBridge();
+    bridge.llm = {
+      hasSessionApiKey: vi.fn(async () => false),
+      setSessionApiKey: vi.fn(),
+      clearSessionApiKey: vi.fn(),
+      generateDraft: vi.fn(),
+      summarizeSession: vi.fn(),
+      testConnection: vi.fn(),
+    };
+    const onChangePrefs = vi.fn();
+    render(
+      <SettingsView
+        bridge={bridge}
+        prefs={{ ...DEFAULT_UI_PREFERENCES, llmProvider: provider, llmTimeoutSec }}
+        onChangePrefs={onChangePrefs}
+        onBack={vi.fn()}
+        onNotify={vi.fn()}
+        onDownloadConfig={vi.fn()}
+        onImportConfig={vi.fn()}
+      />,
+    );
+    return { onChangePrefs };
+  }
+
+  it('pozitif: alan görünür, boş = otomatik; değer girilince tercih saniye olarak güncellenir', async () => {
+    const { onChangePrefs } = renderTimeout('ollama');
+    const input = screen.getByLabelText(/Zaman aşımı/);
+    expect(input).toHaveValue(null);
+    expect(input).toHaveAttribute('placeholder', expect.stringMatching(/otomatik/i));
+    fireEvent.change(input, { target: { value: '90' } });
+    expect(onChangePrefs).toHaveBeenLastCalledWith(expect.objectContaining({ llmTimeoutSec: 90 }));
+  });
+
+  it('pozitif: kayıtlı değer gösterilir; alan temizlenince otomatiğe (0) döner', () => {
+    const { onChangePrefs } = renderTimeout('openai', 45);
+    const input = screen.getByLabelText(/Zaman aşımı/);
+    expect(input).toHaveValue(45);
+    fireEvent.change(input, { target: { value: '' } });
+    expect(onChangePrefs).toHaveBeenLastCalledWith(expect.objectContaining({ llmTimeoutSec: 0 }));
+  });
+
+  it('negatif: aralık dışı girdi tercihe ham yazılmaz; odak çıkınca 5–600\'e kıstırılır, geçersiz = otomatik', () => {
+    const { onChangePrefs } = renderTimeout('ollama');
+    const input = screen.getByLabelText(/Zaman aşımı/);
+    // yazarken aralık altı ara değer ("3") tercihe yazılmaz; odak çıkınca kıstırılır
+    fireEvent.change(input, { target: { value: '3' } });
+    expect(onChangePrefs).not.toHaveBeenCalled();
+    fireEvent.change(input, { target: { value: '99999' } });
+    fireEvent.blur(input);
+    expect(onChangePrefs).toHaveBeenLastCalledWith(expect.objectContaining({ llmTimeoutSec: 600 }));
+    expect(input).toHaveValue(600);
+    fireEvent.change(input, { target: { value: '-3' } });
+    fireEvent.blur(input);
+    expect(onChangePrefs).toHaveBeenLastCalledWith(expect.objectContaining({ llmTimeoutSec: 0 }));
+    expect(input).toHaveValue(null);
+    fireEvent.change(input, { target: { value: '2' } });
+    fireEvent.blur(input);
+    expect(onChangePrefs).toHaveBeenLastCalledWith(expect.objectContaining({ llmTimeoutSec: 5 }));
+  });
+
+  it('negatif: Mock ve BYO-Chat için alan gösterilmez', () => {
+    for (const p of ['mock', 'byo-chat'] as const) {
+      cleanup();
+      renderTimeout(p);
+      expect(screen.queryByLabelText(/Zaman aşımı/)).toBeNull();
+    }
+  });
+});
+
 describe('SettingsView — sürüm bilgisi (pilot geri bildirimi için)', () => {
   function renderWith(appVersion?: string) {
     const { bridge } = makeBridge();

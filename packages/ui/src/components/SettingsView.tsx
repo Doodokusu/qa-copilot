@@ -22,6 +22,11 @@ export interface SettingsViewProps {
  * - Switch yalnızca burada (anında değişen tercihler) kullanılır.
  * - Jira PAT yalnızca oturum belleğinde tutulur; asla ekip ayar dosyasına yazılmaz.
  */
+function parseTimeoutText(raw: string): number {
+  const n = Math.round(Number(raw));
+  return raw.trim() !== '' && Number.isFinite(n) && n >= 5 && n <= 600 ? n : 0;
+}
+
 export function SettingsView({
   bridge,
   prefs,
@@ -38,9 +43,16 @@ export function SettingsView({
   const [hasLlmKey, setHasLlmKey] = useState(false);
   const [testingConn, setTestingConn] = useState(false);
   const [testingLlm, setTestingLlm] = useState(false);
+  // Yazarken "9" → "90" gibi ara değerler kıstırılmasın diye ham metin yerelde tutulur; geçerli değer anında,
+  // geçersiz değer odak çıkınca (blur) kıstırılarak tercihe yazılır.
+  const [timeoutText, setTimeoutText] = useState(prefs.llmTimeoutSec > 0 ? String(prefs.llmTimeoutSec) : '');
   const [llmTest, setLlmTest] = useState<{ ok: boolean; message: string } | null>(null);
   const [settingsError, setSettingsError] = useState<string | null>(null);
   const configFileInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    setTimeoutText((prev) => (parseTimeoutText(prev) === prefs.llmTimeoutSec ? prev : prefs.llmTimeoutSec > 0 ? String(prefs.llmTimeoutSec) : ''));
+  }, [prefs.llmTimeoutSec]);
 
   useEffect(() => {
     setLlmTest(null); // ayar değişince eski sonuç yanıltmasın
@@ -105,6 +117,23 @@ export function SettingsView({
     onNotify('Oturum erişim anahtarı temizlendi');
   }
 
+  function commitTimeout(raw: string, final: boolean) {
+    const n = Number(raw);
+    if (raw.trim() === '' || !Number.isFinite(n) || n <= 0) {
+      if (final || raw.trim() === '') onChangePrefs({ ...prefs, llmTimeoutSec: 0 });
+      if (final) setTimeoutText('');
+      return;
+    }
+    const whole = Math.round(n);
+    if (whole >= 5 && whole <= 600) {
+      onChangePrefs({ ...prefs, llmTimeoutSec: whole });
+    } else if (final) {
+      const clamped = Math.min(600, Math.max(5, whole));
+      onChangePrefs({ ...prefs, llmTimeoutSec: clamped });
+      setTimeoutText(String(clamped));
+    }
+  }
+
   async function handleSaveLlmKey() {
     if (!bridge.llm || !llmKeyInput.trim()) return;
     setSettingsError(null);
@@ -135,6 +164,7 @@ export function SettingsView({
         provider: prefs.llmProvider,
         ...(prefs.llmEndpoint.trim() ? { endpoint: prefs.llmEndpoint.trim() } : {}),
         ...(prefs.llmModel.trim() ? { model: prefs.llmModel.trim() } : {}),
+        ...(prefs.llmTimeoutSec > 0 ? { timeoutMs: prefs.llmTimeoutSec * 1000 } : {}),
       });
       setLlmTest({ ok: res.ok, message: res.message });
     } catch (err) {
@@ -377,6 +407,32 @@ export function SettingsView({
                 value={prefs.llmModel}
                 onChange={(e) => onChangePrefs({ ...prefs, llmModel: e.target.value })}
               />
+            </div>
+          </div>
+        )}
+
+        {prefs.llmProvider !== 'mock' && prefs.llmProvider !== 'byo-chat' && (
+          <div>
+            <label className="qc-label" htmlFor="pref-llm-timeout">
+              Zaman aşımı (sn)
+            </label>
+            <input
+              id="pref-llm-timeout"
+              type="number"
+              inputMode="numeric"
+              min={5}
+              max={600}
+              className="qc-input qc-mono"
+              placeholder="otomatik (bulut 30, yerel 120)"
+              value={timeoutText}
+              onChange={(e) => {
+                setTimeoutText(e.target.value);
+                commitTimeout(e.target.value, false);
+              }}
+              onBlur={() => commitTimeout(timeoutText, true)}
+            />
+            <div className="qc-row-meta" style={{ marginTop: 4 }}>
+              Yerel model ilk istekte yüklenirken uzun sürebilir; boş bırakırsan sağlayıcıya göre otomatik seçilir (5–600 sn).
             </div>
           </div>
         )}

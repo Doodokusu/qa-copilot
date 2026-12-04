@@ -4,6 +4,7 @@ import {
   createLlmProvider,
   describeLlmFailure,
   isLoopbackHostname,
+  resolveLlmTimeoutMs,
   testLlmConnection,
   type LlmProviderId,
 } from '@qa-copilot/llm-adapters';
@@ -33,7 +34,10 @@ export async function runLlmDraftGeneration(
     model: req.model,
     apiKey: apiKey ?? undefined,
   });
-  const client = new ResilientLlmClient(provider, { timeoutMs: 30_000, maxRetries: 1 });
+  const client = new ResilientLlmClient(provider, {
+    timeoutMs: resolveLlmTimeoutMs(req.provider, req.endpoint, req.timeoutMs),
+    maxRetries: 1,
+  });
   const res = await client.generateFromRawBundle(req.bundle, {
     tone: req.tone,
     // Varsayılan: ekran görüntüsü gönderilmez (yalnızca açık izinle)
@@ -62,7 +66,10 @@ export async function runLlmSessionSummary(
     model: req.model,
     apiKey: apiKey ?? undefined,
   });
-  const client = new ResilientLlmClient(provider, { timeoutMs: 30_000, maxRetries: 1 });
+  const client = new ResilientLlmClient(provider, {
+    timeoutMs: resolveLlmTimeoutMs(req.provider, req.endpoint, req.timeoutMs),
+    maxRetries: 1,
+  });
   const res = await client.summarizeSessionFromRaw(
     req.charterTitle,
     req.bundles,
@@ -107,7 +114,7 @@ export async function runLlmConnectionTest(
       latencyMs: 0,
     };
   }
-  return testLlmConnection(provider);
+  return testLlmConnection(provider, { timeoutMs: resolveLlmTimeoutMs(req.provider, req.endpoint, req.timeoutMs) });
 }
 
 /** Eklenti host izni istemek için hedef sağlayıcının çözümlenmiş URL'ini döner (çevrimdışıysa null). */

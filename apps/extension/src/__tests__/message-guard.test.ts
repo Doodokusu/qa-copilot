@@ -100,7 +100,8 @@ describe('validateIncomingMessage — gönderici ve payload doğrulaması', () =
     // sayfa bağlamı (content script) gönderemez
     expect(validateIncomingMessage(ok, fromPage, RUNTIME).ok).toBe(false);
     // negatif: yük yok, bilinmeyen sağlayıcı, fazladan alan (anahtar sızdırma denemesi), aşırı uzun adres, yanlış tür
-    for (const payload of [undefined, {}, { provider: 'evil' }, { provider: 'openai', apiKey: 'x' }, { provider: 'openai', endpoint: 'h'.repeat(3000) }, { provider: 'openai', model: 5 }, 'openai']) {
+    expect(validateIncomingMessage({ type: 'LLM_TEST_CONNECTION', payload: { provider: 'ollama', timeoutMs: 60_000 } }, fromPanel, RUNTIME).ok).toBe(true);
+    for (const payload of [{ provider: 'openai', timeoutMs: -1 }, { provider: 'openai', timeoutMs: 1.5 }, { provider: 'openai', timeoutMs: 99_999_999 }, { provider: 'openai', timeoutMs: '5' }, undefined, {}, { provider: 'evil' }, { provider: 'openai', apiKey: 'x' }, { provider: 'openai', endpoint: 'h'.repeat(3000) }, { provider: 'openai', model: 5 }, 'openai']) {
       expect(validateIncomingMessage({ type: 'LLM_TEST_CONNECTION', payload }, fromPanel, RUNTIME).ok, JSON.stringify(payload)?.slice(0, 40)).toBe(false);
     }
   });
