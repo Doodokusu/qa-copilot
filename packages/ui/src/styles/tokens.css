@@ -6,13 +6,14 @@
 
 :root {
   color-scheme: light;
-  --bg-canvas: #f5f8fa;
+  --bg-canvas: #f4f7f9;
   --bg-surface: #ffffff;
-  --bg-subtle: #edf2f5;
-  --bg-hover: #e2eaef;
+  --bg-subtle: #ecf1f4;
+  --bg-hover: #e1e9ee;
+  --bg-glass: rgba(255, 255, 255, 0.88);
 
-  --border-subtle: #dde4ea;
-  --border-strong: #c3cfd9;
+  --border-subtle: #dbe3e9;
+  --border-strong: #c0cdd7;
 
   --text-primary: #17232f;
   --text-secondary: #4a5a69;
@@ -104,8 +105,9 @@
   --radius-lg: 12px;
   --radius-pill: 999px;
 
-  --shadow-sm: 0 1px 0 rgba(23, 35, 47, 0.04), 0 8px 18px -14px rgba(23, 35, 47, 0.32);
-  --shadow-modal: 0 24px 64px -12px rgba(23, 35, 47, 0.3);
+  --shadow-sm: 0 1px 2px rgba(23, 35, 47, 0.05), 0 6px 16px -8px rgba(23, 35, 47, 0.14);
+  --shadow-modal: 0 4px 12px rgba(23, 35, 47, 0.08), 0 24px 60px -12px rgba(23, 35, 47, 0.28);
+  --shadow-btn: inset 0 1px 0 rgba(255, 255, 255, 0.24), 0 1px 2px rgba(0, 56, 61, 0.22);
 
   --font-sans: 'IBM Plex Sans Variable', 'IBM Plex Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   --font-mono: 'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
@@ -118,6 +120,7 @@ html[data-theme='dark'],
   --bg-surface: #111b24;
   --bg-subtle: #182530;
   --bg-hover: #213140;
+  --bg-glass: rgba(17, 27, 36, 0.86);
 
   --border-subtle: #1f2e3b;
   --border-strong: #34495a;
@@ -164,6 +167,7 @@ html[data-theme='dark'],
   --focus-ring-gap: #0a1218;
   --backdrop: rgba(0, 0, 0, 0.72);
 
-  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
-  --shadow-modal: 0 28px 72px rgba(0, 0, 0, 0.7);
+  --shadow-sm: inset 0 1px 0 rgba(234, 241, 245, 0.06), 0 1px 2px rgba(0, 0, 0, 0.42), 0 8px 20px -10px rgba(0, 0, 0, 0.55);
+  --shadow-modal: inset 0 1px 0 rgba(234, 241, 245, 0.1), 0 28px 72px rgba(0, 0, 0, 0.72);
+  --shadow-btn: inset 0 1px 0 rgba(255, 255, 255, 0.32), 0 1px 2px rgba(0, 0, 0, 0.45);
 }

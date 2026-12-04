@@ -1,0 +1,67 @@
+# DESIGN.md — QA Exploratory Co-Pilot Tasarım Sistemi ("İz")
+
+Bu belge, **QA Exploratory Co-Pilot** arayüzünün görsel dilini, yüzey katmanlarını, ikon/form kurallarını ve otomatik doğrulanan düzen sınırlarını tanımlar. Uygulamadaki tek kaynak gerçek [tokens.css](packages/ui/src/styles/tokens.css) ve [ui.css](packages/ui/src/styles/ui.css) dosyalarıdır; kurallar [design-tokens.test.ts](packages/ui/src/__tests__/design-tokens.test.ts) ve [ui-layout.spec.ts](apps/web/e2e/ui-layout.spec.ts) ile CI'da zorunlu denetlenir.
+
+---
+
+## 1. Tasarım Karakteri: "İz" (Sakin Çalışma Alanı)
+
+Ürün bir test oturumunun **olay izini** tutar. Arayüz sakin, yüksek okunaklılıkta ve gürültüsüzdür:
+
+* **Tek Odak:** Her ekranda tek bir birincil görev ve tek baskın birincil eylem (`.qc-btn-primary`) bulunur.
+* **Tek Vurgu Rengi:** `--accent` (petrol yeşili, ~184°) yalnızca birincil eylem, aktif durum (canlı kayıt, geçerli adım), seçim ve "gizlendi/güvenli" onayında kullanılır.
+* **Süs Amaçlı Renk Yok:** Kırmızı yalnızca gerçek hata (`--status-danger`), sarı yalnızca gerçek dikkat uyarısı (`--status-warn`) içindir. Aynı kartta birden fazla anlam rengini yan yana dizmek yasaktır.
+* **İz Motifi:** Simetrik aşama çubuğu (düğüm merkezinden merkeze çizgi), dikey olay zaman çizgisi (hata düğümü dolu ve haleli), canlı kayıt nabız noktası ve boş durum nabız sembolü.
+
+---
+
+## 2. Renk, Yüzey ve Katman Mimarisi (Light & Dark)
+
+Nötr yüzeyler petrol yeşili vurguyla uyumlu çok hafif serin alt-tonlu 3 katman halinde kurulur (Radix Colors Slate/Teal + OKLCH algısal merdiven disiplini; kontrast testleri için 6 haneli `#rrggbb` değerleri korunur):
+
+| Katman | Token | Açık Tema | Koyu Tema | Kullanım |
+| :--- | :--- | :--- | :--- | :--- |
+| 0 — Zemin | `--bg-canvas` | `#f4f7f9` | `#0a1218` | Uygulama arka planı |
+| 1 — Yüzey | `--bg-surface` | `#ffffff` | `#111b24` | Kart, üst/alt bar, modal gövdesi |
+| 1b — Alt Yüzey | `--bg-subtle` | `#ecf1f4` | `#182530` | İkon yuvası, alt kutu (`qc-subbox`), kod bloğu |
+| 1c — Cam Yüzey | `--bg-glass` | `rgba(255,255,255,0.88)` | `rgba(17,27,36,0.86)` | Yapışkan üst ve alt bar (`backdrop-filter: blur(8px)`) |
+| Kenarlık | `--border-subtle` / `--border-strong` | `#dbe3e9` / `#c0cdd7` | `#1f2e3b` / `#34495a` | Kart sınırı / form kontrol çerçevesi |
+
+### Derinlik ve Işık Kuralları
+* **Açık Tema:** Çift katmanlı yumuşak gölge (`--shadow-sm`, `--shadow-modal`): kısa temas gölgesi + geniş ortam gölgesi.
+* **Koyu Tema:** Derinlik gölgeyle değil **yüzey aydınlanması ve üst kenar ışığı** (`inset 0 1px 0`) ile verilir.
+* **Birincil CTA Malzemesi:** `--shadow-btn` ile ince üst iç ışık + tıklamada `translateY(0.5px)` geri bildirimi.
+* **Kontrast Garantileri (otomatik testli):** Metin `≥ 4.5:1` (`--text-muted` koyu temada `--text-secondary`'den ayrı ve `≥ 4.5:1`), kontrol kenarlıkları `≥ 3:1`, çift halkalı klavye odağı (`--focus-ring` / `--focus-ring-gap`) `≥ 7:1`.
+
+---
+
+## 3. Tipografi ve Biçimleme
+
+* **Fontlar (self-host, OFL-1.1, sıfır CDN):** Gövde `IBM Plex Sans Variable`, kod/maskelenmiş etiket/adres `JetBrains Mono Variable` (`latin` + `latin-ext` Türkçe alt kümeleri).
+* **7 Kademeli Ölçek:** `--fs-2xs` (11) · `--fs-xs` (12) · `--fs-sm` (13, Side Panel gövde alt sınırı) · `--fs-md` (14) · `--fs-lg` (15) · `--fs-xl` (18) · `--fs-2xl` (28). Ham `px` font boyutu yasaktır.
+* **Metin Dili:** Cümle düzeni (`text-transform: uppercase` yasak). Orta nokta (`·`) ile birleştirilmiş meta satırları yerine virgül, parantez veya ayrı satır/sütun kullanılır. Sayısal sayaçlarda `.qc-tabular` (`tabular-nums`) zorunludur.
+
+---
+
+## 4. İkonlar, Semboller ve Form Kontrolleri
+
+* **Tek İkon Ailesi:** Yalnızca `lucide-react` (`ISC`). 13–16px ikonlarda `strokeWidth={1.75}`, 17–20px araç çubuğu ikonlarında `strokeWidth={1.85}` tercih edilir. Dekoratif ikonlarda `aria-hidden="true"`, yalnızca ikonlu butonlarda `aria-label` zorunludur.
+* **Nötr İkon Yuvası (`.qc-icon-well`):** Kanıt kategorilerini renk karmaşası yaratmadan görsel olarak çapalamak için `22×22px` `--bg-subtle` dolgulu, `--border-subtle` kenarlıklı mini yuva (320px dar ekranda tek satır bütünlüğü için gizlenir).
+* **Tutarlı Eylem Dili:** Tüm 3 adımda görsel gizleme eylemi tek Türkçe etiketle çağrılır (`Alan gizle` / `Alanı düzenle`; İngilizce "Blur" kullanılmaz).
+* **Özel Çapraz-Platform Form Kontrolleri (sıfır SVG veri URI'si, Light/Dark uyumlu):**
+  * `.qc-select`: `appearance: none`, `var(--text-secondary)` saf CSS ok göstergesi ve `38px` sabit yükseklik (yanındaki `.qc-input` ile birebir hizalı).
+  * `.qc-checkbox`: `16×16px` özel kontrol, `var(--action-primary-fg)` saf CSS tik işareti; seçilebilir kanıt satırlarında başlıkla dikey merkez hizalı (`≤ 2px` sapma).
+  * `Switch` yalnızca Ayarlar'da anında devreye giren tercihler, `Checkbox` ise pakete öğe seçimi içindir.
+
+---
+
+## 5. Hareket, Bütçe ve Otomatik Geometri Bekçileri
+
+* **Hareket:** Yalnızca `≤ 160ms` CSS `transition` (`--dur-fast`, `--dur-base`, `--dur-ease`); harici animasyon kütüphanesi yasaktır. `prefers-reduced-motion: reduce` tüm geçiş ve animasyonları bastırır.
+* **Side Panel Bundle Bütçesi:** `JS ≤ 560 KB`, **`CSS ≤ 36 KB`**, `font ≤ 240 KB`, enjekte betikler `≤ 30 KB`.
+* **Zorunlu Geometri & Erişilebilirlik Kapıları (`320px–1280px`, Light & Dark):**
+  1. Sıfır yatay taşma ve sıfır WCAG 2.1 AA ihlali (`@axe-core/playwright`).
+  2. Aşama çubuğu simetrisi (2. adım ortalı, 1. ve 3. adım kenarlardan eşit uzaklıkta).
+  3. Adım 1 kanıt satırlarında checkbox dikey merkezi = başlık dikey merkezi (`±2px`) ve sağ aksiyonlar aynı sağ kenarda.
+  4. Adım 2 `[REDACTED:...]` rozetleri tek sol eksende.
+  5. Adım 3 rapor kartı (başlık + sekmeler) kanıt kartından önce ve ilk ekranda görünür.

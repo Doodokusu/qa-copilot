@@ -53,22 +53,74 @@ select:focus-visible,
    ============================================================================ */
 .qc-app {
   min-height: 100vh;
-  display: flex;
-  flex-direction: column;
   background: var(--bg-canvas);
   color: var(--text-primary);
+}
+
+/* Ortak hizalama ve kırpma kalıpları (tekrarsız, bütçe dostu) */
+.qc-brand-mark,
+.qc-dropzone-icon,
+.qc-workbench-idx,
+.qc-step-num,
+.qc-live-stop,
+.qc-helptip-btn,
+.qc-helptip-glyph,
+.qc-icon-btn,
+.qc-icon-well {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.qc-live-page strong,
+.qc-live-url,
+.qc-facts span,
+.qc-tab,
+.qc-pill {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.qc-app,
+.qc-stack,
+.qc-onboarding,
+.qc-onboarding-main,
+.qc-workbench-list,
+.qc-detail-panel,
+.qc-steps-ol,
+.qc-modal,
+.qc-modal-body,
+.qc-state,
+.qc-skeleton-stack,
+.qc-aside-sub,
+.qc-live-panel,
+.qc-live-hero,
+.qc-live-page,
+.qc-live-stats li,
+.qc-facts li,
+.qc-timeline-body,
+.qc-report-body {
+  display: flex;
+  flex-direction: column;
+}
+
+.qc-header,
+.qc-footer {
+  background: var(--bg-glass);
+  backdrop-filter: blur(8px);
+  z-index: var(--z-bar);
 }
 
 .qc-header {
   height: 56px;
   padding: 0 var(--space-4);
-  background: var(--bg-surface);
   border-bottom: 1px solid var(--border-subtle);
   display: flex;
   align-items: center;
   position: sticky;
   top: 0;
-  z-index: var(--z-bar);
 }
 
 .qc-header-inner {
@@ -96,10 +148,6 @@ select:focus-visible,
   width: 26px;
   height: 26px;
   color: var(--accent);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
 }
 
 .qc-brand-mark svg {
@@ -153,9 +201,6 @@ select:focus-visible,
   height: 32px;
   border: 0;
   border-radius: 50%;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
   background: var(--accent);
   color: var(--accent-fg);
   cursor: pointer;
@@ -282,11 +327,8 @@ select:focus-visible,
   background: var(--bg-surface);
   font-size: var(--fs-2xs);
   font-weight: 650;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  transition: background var(--dur-base) var(--dur-ease), border-color var(--dur-base) var(--dur-ease),
-    box-shadow var(--dur-base) var(--dur-ease);
+  transition: var(--dur-base) var(--dur-ease);
+  transition-property: background, border-color, box-shadow;
 }
 
 .qc-step-item[aria-current='step'] .qc-step-num {
@@ -335,8 +377,6 @@ select:focus-visible,
 }
 
 .qc-stack {
-  display: flex;
-  flex-direction: column;
   gap: 16px;
   min-width: 0;
 }
@@ -361,14 +401,10 @@ select:focus-visible,
 .qc-onboarding {
   max-width: 520px;
   margin: var(--space-6) auto 0;
-  display: flex;
-  flex-direction: column;
   gap: var(--space-4);
 }
 
 .qc-onboarding-main {
-  display: flex;
-  flex-direction: column;
   gap: var(--space-4);
   min-width: 0;
 }
@@ -403,8 +439,6 @@ select:focus-visible,
   list-style: none;
   margin: 0;
   padding: 0;
-  display: flex;
-  flex-direction: column;
   gap: var(--space-3);
 }
 
@@ -425,10 +459,6 @@ select:focus-visible,
   background: var(--accent-soft);
   font-size: var(--fs-2xs);
   font-weight: 650;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
 }
 
 .qc-dropzone {
@@ -460,9 +490,6 @@ select:focus-visible,
   border-radius: var(--radius-md);
   background: var(--accent-soft);
   color: var(--accent-strong);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
 }
 
 .qc-dropzone-title {
@@ -539,12 +566,42 @@ select:focus-visible,
 }
 
 .qc-checkbox {
+  appearance: none;
+  position: relative;
   width: 16px;
   height: 16px;
-  margin-top: 3px;
-  accent-color: var(--action-primary-bg);
+  margin: 3px 0 0;
+  border-radius: 4px;
+  border: 1.5px solid var(--switch-off-border);
+  background: var(--bg-surface);
   cursor: pointer;
   flex-shrink: 0;
+}
+
+.qc-checkbox:checked {
+  border-color: var(--action-primary-bg);
+  background: var(--action-primary-bg);
+}
+
+.qc-checkbox:checked::after {
+  content: '';
+  position: absolute;
+  left: 4px;
+  top: 1.5px;
+  width: 5px;
+  height: 8px;
+  border: solid var(--action-primary-fg);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+
+.qc-icon-well {
+  width: 22px;
+  height: 22px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-subtle);
+  color: var(--text-secondary);
 }
 
 /* Seçilebilir kanıt satırlarında başlık satırı sabit 32px yüksekliğindedir; checkbox dikeyde tam ortalanır */
@@ -589,8 +646,6 @@ select:focus-visible,
   margin-top: 10px;
   padding-top: 10px;
   border-top: 1px solid var(--border-subtle);
-  display: flex;
-  flex-direction: column;
   gap: 6px;
 }
 
@@ -631,9 +686,6 @@ select:focus-visible,
   align-items: center;
   gap: 4px;
   max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
   padding: 2px 8px;
   border-radius: var(--radius-pill);
   font-size: var(--fs-xs);
@@ -679,10 +731,15 @@ select:focus-visible,
   gap: 6px;
   cursor: pointer;
   white-space: nowrap;
+  transition: transform var(--dur-fast) var(--dur-ease);
 }
 
 .qc-btn:hover {
   background: var(--bg-subtle);
+}
+
+.qc-btn:active:not(:disabled) {
+  transform: translateY(0.5px);
 }
 
 .qc-btn:disabled {
@@ -700,6 +757,7 @@ select:focus-visible,
   background: var(--action-primary-bg);
   border-color: var(--action-primary-bg);
   color: var(--action-primary-fg);
+  box-shadow: var(--shadow-btn);
 }
 
 .qc-btn-primary:hover:not(:disabled) {
@@ -813,7 +871,8 @@ select:focus-visible,
   cursor: pointer;
   padding: 0;
   flex-shrink: 0;
-  transition: background var(--dur-base) var(--dur-ease), border-color var(--dur-base) var(--dur-ease);
+  transition: var(--dur-base) var(--dur-ease);
+  transition-property: background, border-color;
 }
 
 .qc-switch::after {
@@ -825,7 +884,8 @@ select:focus-visible,
   height: 17px;
   border-radius: 50%;
   background: var(--switch-off-thumb);
-  transition: transform var(--dur-base) var(--dur-ease), background var(--dur-base) var(--dur-ease);
+  transition: var(--dur-base) var(--dur-ease);
+  transition-property: transform, background;
 }
 
 .qc-switch[aria-checked='true'] {
@@ -876,6 +936,17 @@ select:focus-visible,
   height: 38px;
 }
 
+.qc-select {
+  appearance: none;
+  padding-right: 32px;
+  background-image: linear-gradient(45deg, transparent 50%, var(--text-secondary) 50%),
+    linear-gradient(135deg, var(--text-secondary) 50%, transparent 50%);
+  background-position: calc(100% - 16px) 50%, calc(100% - 11px) 50%;
+  background-size: 5px 5px, 5px 5px;
+  background-repeat: no-repeat;
+  cursor: pointer;
+}
+
 .qc-textarea {
   resize: vertical;
   min-height: 72px;
@@ -922,8 +993,6 @@ select:focus-visible,
 .qc-steps-ol {
   margin: 0;
   padding-left: 18px;
-  display: flex;
-  flex-direction: column;
   gap: 4px;
   font-size: var(--fs-sm);
 }
@@ -989,10 +1058,8 @@ select:focus-visible,
   bottom: 0;
   left: 0;
   right: 0;
-  background: var(--bg-surface);
   border-top: 1px solid var(--border-subtle);
   padding: var(--space-3) var(--space-4);
-  z-index: var(--z-bar);
 }
 
 .qc-footer-inner {
@@ -1036,8 +1103,6 @@ select:focus-visible,
   width: 720px;
   max-width: 100%;
   max-height: calc(100vh - 32px);
-  display: flex;
-  flex-direction: column;
   background: var(--bg-surface);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-lg);
@@ -1057,8 +1122,6 @@ select:focus-visible,
 
 .qc-modal-body {
   padding: 16px;
-  display: flex;
-  flex-direction: column;
   gap: 12px;
   overflow-y: auto;
 }
@@ -1183,8 +1246,6 @@ select:focus-visible,
    ============================================================================ */
 .qc-state {
   padding: var(--space-4);
-  display: flex;
-  flex-direction: column;
   gap: var(--space-2);
 }
 
@@ -1211,8 +1272,6 @@ select:focus-visible,
 }
 
 .qc-skeleton-stack {
-  display: flex;
-  flex-direction: column;
   gap: var(--space-2);
 }
 
@@ -1253,9 +1312,6 @@ select:focus-visible,
   padding: 0;
   border: none;
   background: transparent;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
   cursor: pointer;
   color: var(--text-secondary);
   border-radius: var(--radius-md);
@@ -1273,9 +1329,6 @@ select:focus-visible,
   border: 1px solid var(--border-strong);
   font-size: var(--fs-2xs);
   font-weight: 650;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
   line-height: 1;
 }
 
@@ -1307,8 +1360,6 @@ select:focus-visible,
   margin-top: var(--space-3);
   padding-top: var(--space-3);
   border-top: 1px solid var(--border-subtle);
-  display: flex;
-  flex-direction: column;
   gap: var(--space-1);
 }
 
@@ -1342,8 +1393,6 @@ select:focus-visible,
 }
 
 .qc-live-panel {
-  display: flex;
-  flex-direction: column;
   gap: var(--space-4);
   min-width: 0;
 }
@@ -1354,8 +1403,6 @@ select:focus-visible,
   border-radius: var(--radius-lg);
   background: var(--hero-wash);
   box-shadow: var(--shadow-sm);
-  display: flex;
-  flex-direction: column;
   gap: var(--space-4);
   min-width: 0;
 }
@@ -1390,26 +1437,18 @@ select:focus-visible,
 }
 
 .qc-live-page {
-  display: flex;
-  flex-direction: column;
   gap: 2px;
   min-width: 0;
 }
 
 .qc-live-page strong {
   font-weight: 650;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .qc-live-url {
   font-family: var(--font-mono);
   font-size: var(--fs-xs);
   color: var(--text-secondary);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .qc-live-stats {
@@ -1422,8 +1461,6 @@ select:focus-visible,
 }
 
 .qc-live-stats li {
-  display: flex;
-  flex-direction: column;
   min-width: 0;
   padding-left: var(--space-3);
   border-left: 1px solid var(--accent-border);
@@ -1560,8 +1597,6 @@ select:focus-visible,
 }
 
 .qc-facts li {
-  display: flex;
-  flex-direction: column;
   min-width: 0;
   padding-left: var(--space-3);
   border-left: 1px solid var(--border-subtle);
@@ -1585,9 +1620,6 @@ select:focus-visible,
 .qc-facts span {
   font-size: var(--fs-sm);
   color: var(--text-secondary);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 /* Zaman çizgisi: dikey iz; hata düğümü dolu ve haleli */
@@ -1645,8 +1677,6 @@ select:focus-visible,
 }
 
 .qc-timeline-body {
-  display: flex;
-  flex-direction: column;
   min-width: 0;
   overflow-wrap: anywhere;
 }
@@ -1705,11 +1735,9 @@ select:focus-visible,
   color: var(--text-muted);
   font-size: var(--fs-sm);
   font-weight: 600;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
   cursor: pointer;
-  transition: color var(--dur-fast) var(--dur-ease), border-color var(--dur-fast) var(--dur-ease);
+  transition: var(--dur-fast) var(--dur-ease);
+  transition-property: color, border-color;
 }
 
 .qc-tab:hover {
@@ -1723,8 +1751,6 @@ select:focus-visible,
 
 .qc-report-body {
   padding: var(--space-4);
-  display: flex;
-  flex-direction: column;
   gap: var(--space-4);
 }
 
@@ -1782,10 +1808,6 @@ select:focus-visible,
   border-radius: var(--radius-sm);
   background: transparent;
   color: var(--text-secondary);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
   cursor: pointer;
 }
 
@@ -1841,25 +1863,28 @@ select:focus-visible,
   font-size: var(--fs-xs);
 }
 
+.qc-inspector-drawer,
+.qc-inspector-kv,
+.qc-inspector-block,
+.qc-step-trace,
+.qc-tech-evidence {
+  display: flex;
+  flex-direction: column;
+}
+
 .qc-inspector-drawer {
   border-top: 1px solid var(--border-subtle);
   background: var(--bg-subtle);
   padding: var(--space-2) var(--space-3);
-  display: flex;
-  flex-direction: column;
   gap: var(--space-2);
 }
 
 .qc-inspector-kv {
-  display: flex;
-  flex-direction: column;
   gap: 2px;
   font-size: var(--fs-xs);
 }
 
 .qc-inspector-block {
-  display: flex;
-  flex-direction: column;
   gap: 4px;
 }
 
@@ -1884,8 +1909,6 @@ select:focus-visible,
   list-style: none;
   margin: 0;
   padding: 0;
-  display: flex;
-  flex-direction: column;
   gap: 6px;
 }
 
@@ -1958,8 +1981,6 @@ select:focus-visible,
 .qc-tech-evidence {
   border-top: 1px solid var(--border-subtle);
   padding-top: var(--space-3);
-  display: flex;
-  flex-direction: column;
   gap: var(--space-2);
 }
 
@@ -2041,7 +2062,8 @@ select:focus-visible,
   .qc-timeline-item {
     column-gap: var(--space-2);
   }
-  .qc-live-actions .qc-kbd {
+  .qc-live-actions .qc-kbd,
+  .qc-icon-well {
     display: none;
   }
 }

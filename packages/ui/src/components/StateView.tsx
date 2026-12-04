@@ -44,6 +44,20 @@ export function StateView({
       className={`qc-state ${variant === 'error' ? 'is-error' : ''}`.trim()}
       role={variant === 'error' ? 'alert' : 'status'}
     >
+      {variant === 'empty' && (
+        <span className="qc-icon-well" aria-hidden="true" style={{ width: 28, height: 28 }}>
+          <svg width="16" height="16" viewBox="0 0 26 26" fill="none">
+            <circle cx="13" cy="13" r="10" stroke="currentColor" strokeWidth="1.8" />
+            <path
+              d="M5 14h4l1.8-4.2 2.8 7.6 2-5H21"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
+        </span>
+      )}
       <div className="qc-state-title">{title}</div>
       {description && <div className="qc-state-desc">{description}</div>}
       {actionLabel && onAction && (

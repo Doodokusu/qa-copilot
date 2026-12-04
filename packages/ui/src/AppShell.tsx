@@ -1,8 +1,11 @@
 import { useEffect, useMemo, useRef, useState, type SetStateAction } from 'react';
 import {
+  Activity,
+  AlertCircle,
   ArrowLeft,
   ArrowRight,
   Check,
+  CheckCircle2,
   Circle,
   CircleHelp,
   Copy,
@@ -10,7 +13,10 @@ import {
   EyeOff,
   FilePlus,
   FilePlus2,
+  Image,
   Lock,
+  MousePointerClick,
+  Paperclip,
   Settings,
   ShieldCheck,
   Sparkles,
@@ -1166,6 +1172,9 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
                       <div className="qc-row-main">
                         <div className="qc-row-head">
                           <label htmlFor="chk-screenshot" className="qc-row-title" style={{ cursor: 'pointer' }}>
+                            <span className="qc-icon-well" aria-hidden="true">
+                              <Image size={13} strokeWidth={1.8} />
+                            </span>
                             Ekran Görüntüsü
                           </label>
                           {screenshotFile?.dataUrl && selected.screenshot && (
@@ -1249,6 +1258,9 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
                       <div className="qc-row-main">
                         <div className="qc-row-head">
                           <label htmlFor="chk-errors" className="qc-row-title" style={{ cursor: 'pointer' }}>
+                            <span className="qc-icon-well" aria-hidden="true">
+                              <Activity size={13} strokeWidth={1.8} />
+                            </span>
                             Ağ &amp; Console Hataları
                           </label>
                           {activeErrorCount > 0 && (
@@ -1304,6 +1316,9 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
                       <div className="qc-row-main">
                         <div className="qc-row-head">
                           <label htmlFor="chk-steps" className="qc-row-title" style={{ cursor: 'pointer' }}>
+                            <span className="qc-icon-well" aria-hidden="true">
+                              <MousePointerClick size={13} strokeWidth={1.8} />
+                            </span>
                             Kullanıcı Adımları
                           </label>
                           {bundle.steps.length > 0 && (
@@ -1362,6 +1377,9 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
                       <div className="qc-row-main">
                         <div className="qc-row-head">
                           <label htmlFor="chk-files" className="qc-row-title" style={{ cursor: 'pointer' }}>
+                            <span className="qc-icon-well" aria-hidden="true">
+                              <Paperclip size={13} strokeWidth={1.8} />
+                            </span>
                             Ortam &amp; Ek Dosyalar
                           </label>
                           <button
@@ -1843,11 +1861,17 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
 
                       <div className="qc-two-col">
                         <div className="qc-subbox">
-                          <h2 className="qc-h3">Beklenen</h2>
+                          <h2 className="qc-h3" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                            <CheckCircle2 size={14} strokeWidth={1.8} aria-hidden="true" style={{ color: 'var(--status-safe)' }} />
+                            Beklenen
+                          </h2>
                           <div>{draft.expectedResult}</div>
                         </div>
                         <div className="qc-subbox">
-                          <h2 className="qc-h3">Gerçekleşen</h2>
+                          <h2 className="qc-h3" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                            <AlertCircle size={14} strokeWidth={1.8} aria-hidden="true" style={{ color: 'var(--status-danger)' }} />
+                            Gerçekleşen
+                          </h2>
                           <div>{draft.actualResult}</div>
                         </div>
                       </div>

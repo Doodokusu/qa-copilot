@@ -195,6 +195,7 @@ qa-copilot/
 * **İyileştirme:** [Tasarım + İşlevsellik Denetimi ve Dalga 1–9 Planı](docs/06-iyilestirme-plani.md)
 * **Benchmark:** [Eklenti UX Benchmark ve Dalga 8 Tasarımı](docs/07-eklenti-ux-benchmark-ve-tasarim.md)
 * **Günlük:** [Öğrenme Günlüğü (`docs/learning-log.md`)](docs/learning-log.md)
+* **Tasarım Sistemi:** [Tasarım Rehberi (`DESIGN.md`)](DESIGN.md) — "İz" dili, yüzey katmanları, özel kontroller ve geometri bekçileri
 * **Anayasa:** [Geliştirme & Tasarım Kuralları (`AGENTS.md`)](AGENTS.md)
 
 ## Bilinen Sınırlar (Dürüst Durum)
