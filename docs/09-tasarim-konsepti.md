@@ -44,6 +44,7 @@ Sayaç değerleri değiştiğinde rakam **bir kez** 2 px yukarıdan oturur ve ~1
 Rapor ilk kez hazır olduğunda (Adım 3 girişi) iz şeridinin sıkıştırılmış hâli "Bulgu kaydı" başlığının yanında belirir ve sonuna **bir uç işareti** yay hissiyle (`linear()` eğrisi, ≈400 ms, **bir kez**) oturur. Anlamı: "iz kapandı, rapor mühürlendi". Yeniden render, sekme değişimi, kopyalama bu animasyonu **tekrarlamaz**. `prefers-reduced-motion`: uç işareti doğrudan yerinde.
 
 ### 4.4 Kart ağırlıkları
+> **Uygulandı (Dalga C):** `odak` = her adımın ana kartı (Adım 1 kanıt seçimi, Adım 2 maskeleme listesi, Adım 3 rapor); `mühürlü` = kontrol tamamlandığında Paylaşılacaklar özeti ("etkileşim azaltılmış" kısmı **uygulanmadı**: Değiştir bağlantıları açık kalır, çünkü kapsamı düzeltmek temel akış). Stepper çizgisi: atlanan/eskiyen kontrol kesikli çizgi + `!` ile işaretlenir.
 Üç yüzey ağırlığı (şimdi hepsi tek ağırlıkta):
 
 | Ağırlık | Ne zaman | Görünüm |

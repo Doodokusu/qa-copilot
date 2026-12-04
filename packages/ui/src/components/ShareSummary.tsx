@@ -1,3 +1,4 @@
+import { Check } from 'lucide-react';
 import type { EvidenceSelection, FlowStep } from '../flow-types.js';
 import type { PrivacyReviewState } from '../review-scope.js';
 
@@ -65,9 +66,13 @@ export function ShareSummary({
     },
   ];
   return (
-    <section className="qc-card qc-card-pad" aria-labelledby="share-summary-title">
+    <section
+      className={`qc-card qc-card-pad${privacyReview === 'done' ? ' is-sealed' : ''}`}
+      aria-labelledby="share-summary-title"
+    >
       <h2 id="share-summary-title" className="qc-section-kicker">
         Paylaşılacaklar
+        {privacyReview === 'done' && <Check size={13} className="qc-sealed-mark" aria-hidden="true" />}
       </h2>
       <ul className="qc-share-list">
         {rows.map((r) => (

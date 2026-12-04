@@ -26,6 +26,9 @@ export function FlowStepper({ step, onStepChange, privacyReview }: FlowStepperPr
           ] as const
         ).map(([num, label], idx) => {
           const done = num === 1 ? step > 1 || privacyReview === 'done' : num === 2 && privacyReview === 'done';
+          // Kontrol geçilmiş/atlanmış ya da kapsam değişmiş ama tamamlanmış değil: renk yanında "!" simgesiyle işaretlenir
+          const attention =
+            num === 2 && !done && ((step === 3 && privacyReview === 'pending') || (step !== 2 && privacyReview === 'stale'));
           const note =
             done
               ? 'tamamlandı'
@@ -35,7 +38,7 @@ export function FlowStepper({ step, onStepChange, privacyReview }: FlowStepperPr
                   ? 'henüz kontrol edilmedi'
                   : null;
           return (
-            <li key={num} className={`qc-stepper-li ${done ? 'is-done' : ''}`}>
+            <li key={num} className={`qc-stepper-li ${done ? 'is-done' : ''} ${attention ? 'is-attention' : ''}`}>
               {idx > 0 && (
                 <span className="qc-step-sep" aria-hidden="true">
                   /
@@ -48,7 +51,7 @@ export function FlowStepper({ step, onStepChange, privacyReview }: FlowStepperPr
                 onClick={() => onStepChange(num)}
               >
                 <span className="qc-step-num" aria-hidden="true">
-                  {done ? <Check size={11} /> : num}
+                  {done ? <Check size={11} /> : attention ? '!' : num}
                 </span>
                 <span>{label}</span>
                 {note && <span className="qc-sr-only"> ({note})</span>}

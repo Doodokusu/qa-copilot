@@ -171,7 +171,7 @@ export function PrivacyReviewStep({
               </div>
             )}
 
-            <div className="qc-card">
+            <div className="qc-card is-focus">
               {visibleFindings.length === 0 ? (
                 <StateView
                   variant="empty"

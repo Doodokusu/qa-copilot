@@ -131,6 +131,15 @@ for (const vp of [
       if (pb && tb && Math.abs(pb.y - tb.y) < pb.height) {
         expect(Math.abs(pb.height - tb.height), 'proje ve tip kutusu aynı yükseklikte').toBeLessThanOrEqual(1);
       }
+      // Giriş geçişleri (160 ms solma) bitmeden axe ara opaklıktaki rengi kontrast ihlali sanar (ui-quality.spec.ts ile aynı kural)
+      await page.evaluate(() =>
+        Promise.all(
+          document
+            .getAnimations()
+            .filter((a) => a.effect?.getComputedTiming().iterations !== Infinity)
+            .map((a) => a.finished.catch(() => undefined)),
+        ),
+      );
       const axe = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze();
       expect(axe.violations, JSON.stringify(axe.violations, null, 2)).toEqual([]);
 

@@ -565,3 +565,71 @@ test.describe('Paylaşılacaklar özeti ve mühür (320–1280px)', () => {
   });
 });
 
+for (const scheme of ['light', 'dark'] as const) {
+  test.describe(`Kart ağırlıkları ve stepper çizgisi (${scheme} tema)`, () => {
+    test.use({ colorScheme: scheme, viewport: { width: 420, height: 800 } });
+
+    test('odak kart sakin karttan ölçülebilir biçimde ayrışır; mühürlü özet zemin değiştirir', async ({ page }) => {
+      await page.goto('/');
+      await page.getByRole('button', { name: 'Örnek vakayla dene' }).click();
+      await page.getByRole('button', { name: /Kontrol Et/ }).first().click();
+      await page.getByRole('button', { name: /Bulgu Kaydını Hazırla/ }).click();
+      const m = await page.evaluate(() => {
+        const cs = (sel: string) => {
+          const el = document.querySelector(sel);
+          return el ? getComputedStyle(el) : null;
+        };
+        const calm = [...document.querySelectorAll('.qc-card')].find((c) => !c.classList.contains('is-focus') && !c.classList.contains('is-sealed'));
+        const calmCs = calm ? getComputedStyle(calm) : null;
+        const focus = cs('.qc-card.is-focus');
+        const sealed = cs('.qc-card.is-sealed');
+        const subtle = getComputedStyle(document.documentElement).getPropertyValue('--bg-subtle').trim();
+        return {
+          focusCount: document.querySelectorAll('.qc-card.is-focus').length,
+          calmBorder: calmCs?.borderTopColor, focusBorder: focus?.borderTopColor,
+          calmBg: calmCs?.backgroundImage, focusBg: focus?.backgroundImage,
+          sealedBg: sealed?.backgroundColor, sealedShadow: sealed?.boxShadow, calmShadow: calmCs?.boxShadow,
+          probe: (() => { const d = document.createElement('div'); d.style.background = subtle; document.body.appendChild(d); const c = getComputedStyle(d).backgroundColor; d.remove(); return c; })(),
+        };
+      });
+      expect(m.focusCount, 'ekranda en fazla 1 odak kart').toBe(1);
+      expect(m.focusBorder, 'odak kenarlığı sakinden farklı').not.toBe(m.calmBorder);
+      expect(m.focusBg, 'odak kartta yıkama (gradyan)').toContain('gradient');
+      expect(m.calmBg, 'sakin kartta yıkama yok').toBe('none');
+      expect(m.sealedBg, 'mühürlü zemin --bg-subtle').toBe(m.probe);
+      expect(m.sealedShadow, 'mühürlü kart gölgesiz').toBe('none');
+      expect(m.calmShadow, 'sakin kart gölgeli').not.toBe('none');
+    });
+
+    test('atlanan Kontrol Et: kesikli çizgi + "!" simgesi (yalnızca renk değil), 320px\'de taşma yok', async ({ page }) => {
+      await page.setViewportSize({ width: 320, height: 800 });
+      await page.goto('/');
+      await page.getByRole('button', { name: 'Örnek vakayla dene' }).click();
+      await page.getByRole('button', { name: /Bulgu Kaydı/ }).first().click(); // Adım 2 atlandı
+      const m = await page.evaluate(() => {
+        const li = document.querySelectorAll('.qc-stepper-li')[1]!;
+        const num = li.querySelector('.qc-step-num')!;
+        const line = getComputedStyle(li, '::before');
+        const doneNum = getComputedStyle(document.querySelectorAll('.qc-stepper-li')[0]!.querySelector('.qc-step-num')!);
+        return {
+          attention: li.classList.contains('is-attention'),
+          glyph: num.textContent,
+          lineImage: line.backgroundImage,
+          numBorder: getComputedStyle(num).borderTopColor,
+          doneBorder: doneNum.borderTopColor,
+          overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        };
+      });
+      expect(m.attention).toBe(true);
+      expect(m.glyph).toBe('!');
+      expect(m.lineImage, 'çizgi kesikli').toContain('repeating-linear-gradient');
+      expect(m.numBorder, 'uyarı halkası rengi').not.toBe(m.doneBorder);
+      expect(m.overflow).toBeLessThanOrEqual(0);
+      // Adım 2'yi gör ve ilerle: uyarı kalkar
+      await page.getByRole('button', { name: /Kontrol Et/ }).first().click();
+      await page.getByRole('button', { name: /Bulgu Kaydını Hazırla/ }).click();
+      expect(await page.evaluate(() => document.querySelectorAll('.qc-stepper-li.is-attention').length)).toBe(0);
+    });
+  });
+}
+

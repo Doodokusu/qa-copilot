@@ -2553,3 +2553,32 @@ select:focus-visible,
     transform: translateX(-10px);
   }
 }
+
+/* ============================================================================
+   KART AĞIRLIKLARI + STEPPER ÇİZGİSİ (Dalga C): sakin (varsayılan) · odak (adımın tek ana görevi) · mühürlü
+   ============================================================================ */
+.qc-card.is-focus {
+  border-color: var(--accent-border);
+  background: var(--hero-wash);
+}
+
+.qc-card.is-sealed {
+  background: var(--bg-subtle);
+  box-shadow: none;
+}
+
+.qc-sealed-mark {
+  margin-left: var(--space-2);
+  vertical-align: -2px;
+  color: var(--status-safe);
+}
+
+/* Atlanan / eskiyen kontrol: kesikli çizgi + uyarı halkası ("!" simgesi bileşende; renk tek başına taşımaz) */
+.qc-stepper-li.is-attention:not(:last-child)::before {
+  background: repeating-linear-gradient(90deg, var(--status-warn) 0 6px, transparent 6px 10px);
+}
+
+.qc-stepper-li.is-attention .qc-step-num {
+  border-color: var(--status-warn);
+  color: var(--status-warn);
+}

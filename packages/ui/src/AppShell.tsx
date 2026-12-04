@@ -829,7 +829,7 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
                     </div>
                   )}
 
-                  <div className="qc-card qc-report">
+                  <div className="qc-card is-focus qc-report">
                     <div className="qc-report-fields">
                       <div>
                         <label className="qc-label" htmlFor="draft-title">

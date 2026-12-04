@@ -85,7 +85,7 @@ export function CaptureStep({
         <p className="qc-page-sub">İstemiyorsan işaretini kaldır veya yeni dosya ekle.</p>
       </div>
 
-      <div className="qc-card">
+      <div className="qc-card is-focus">
         {/* Ekran görüntüleri */}
         <div
           className={`qc-list-row is-selectable ${!selected.screenshot ? 'is-unchecked' : ''}`}
