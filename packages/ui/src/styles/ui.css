@@ -183,16 +183,22 @@ select:focus-visible,
   min-width: 0;
 }
 
-/* Etiketli düğme dar ekranda yalnızca simgeye iner; erişilebilir ad aria-label'dan gelir */
+/* Üst çubuk eylemleri sık kullanılır: rahat hedef (ikon 20px, TSX'te). Etiketli düğme dar ekranda yalnızca
+   simgeye iner; erişilebilir ad aria-label'dan gelir. .qc-btn-sm sonra tanımlı olduğundan dolgu burada sıfırlanır */
+.qc-header-actions .qc-btn-collapse {
+  height: var(--header-btn);
+}
+
 @media (max-width: 559px) {
   .qc-btn-collapse .qc-btn-label {
     display: none;
   }
   .qc-btn-collapse {
-    padding: 0;
-    width: 32px;
     height: 32px;
-    justify-content: center;
+  }
+  .qc-header-actions .qc-btn-collapse {
+    width: var(--header-btn);
+    padding: 0;
   }
 }
 
@@ -2167,6 +2173,9 @@ select:focus-visible,
   }
   .qc-header-actions {
     gap: var(--space-1);
+  }
+  .qc-header {
+    --header-btn: 32px; /* 320px: yatay sığma için (WCAG 2.5.8 ≥ 24px) */
   }
   .qc-brand {
     gap: 6px;

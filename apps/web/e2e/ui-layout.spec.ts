@@ -214,6 +214,36 @@ test.describe('Bulgu kaydı ekranı: hizalama ve ölçek (320–1280px)', () => 
   }
 });
 
+test.describe('Üst çubuk eylemleri: anlamlı hedef boyutu (320–1280px)', () => {
+  for (const width of [320, 360, 420, 768, 1280]) {
+    test(`${width}px: Yeni Kayıt / Kılavuz / Ayarlar rahat hedef ve okunur ikon, taşma yok`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      const minTarget = width < 360 ? 32 : 40; // 320px'te yatay sığma için 32px (WCAG 2.5.8 ≥ 24px)
+      const minIcon = width < 360 ? 18 : 20;
+      const check = async (label: string) => {
+        const actions = page.locator('.qc-header-actions .qc-btn-collapse');
+        expect(await actions.count(), `${label}: üst çubukta eylem var`).toBeGreaterThan(0);
+        for (const el of await actions.all()) {
+          const name = (await el.getAttribute('aria-label')) ?? '?';
+          const b = await box(el);
+          expect(b.height, `${label} · ${name} yüksekliği @ ${width}px`).toBeGreaterThanOrEqual(minTarget);
+          if (width < 560) expect(b.width, `${label} · ${name} genişliği @ ${width}px`).toBeGreaterThanOrEqual(minTarget);
+          const icon = await box(el.locator('svg').first());
+          expect(icon.width, `${label} · ${name} ikonu @ ${width}px`).toBeGreaterThanOrEqual(minIcon);
+          expect(b.x, `${name} ekran dışında`).toBeGreaterThanOrEqual(0);
+          expect(b.x + b.width, `${name} ekran dışında`).toBeLessThanOrEqual(width);
+        }
+        const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+        expect(overflow, `${label}: yatay taşma`).toBeLessThanOrEqual(0);
+      };
+      await page.goto('/');
+      await check('ilk açılış');
+      await page.getByRole('button', { name: 'Örnek vakayla dene' }).click();
+      await check('bulgu kaydı (Yeni Kayıt görünür)');
+    });
+  }
+});
+
 test.describe('Tüm ekranlar: taşma ve düğme etiketi taraması (320–1280px)', () => {
   const widths = [320, 360, 420, 768, 1280];
   for (const width of widths) {

@@ -1091,7 +1091,7 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
                   setStep(1);
                 }}
               >
-                <FilePlus2 size={17} aria-hidden="true" />
+                <FilePlus2 size={20} aria-hidden="true" />
                 <span className="qc-btn-label">Yeni Kayıt</span>
               </button>
             )}
@@ -1104,7 +1104,7 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
                 aria-haspopup="dialog"
                 onClick={() => setShowGuide(true)}
               >
-                <CircleHelp size={18} aria-hidden="true" />
+                <CircleHelp size={20} aria-hidden="true" />
                 <span className="qc-btn-label">Kılavuz</span>
               </button>
             )}
@@ -1116,7 +1116,7 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
               aria-pressed={showSettings}
               onClick={() => setShowSettings((prev) => !prev)}
             >
-              <Settings size={18} aria-hidden="true" />
+              <Settings size={20} aria-hidden="true" />
               <span className="qc-btn-label">Ayarlar</span>
             </button>
           </div>

@@ -199,3 +199,4 @@ Kaynak: Paralel iki araştırma ajanı (`Jam.dev`, `Tango`, `Requestly`, `axe De
 | Logcat `W` uyarıları | Hata belirtisi taşıyan `W` satırı `warn` olarak yakalanır; sıradan `W` ve I/D/V satırları hâlâ elenir. UI bildirimi hata/uyarı sayısını ayırır |
 | Birden çok iOS crash | Davranış zaten doğruydu; iki raporlu fixture + negatif (çökmeyen thread) testleri eklendi |
 | Shadow DOM alan değişikliği | `shadow-input.ts` izleyicisi + `content.ts` `input`/`focusout` yolu; birim test + gerçek Chromium doğrulaması + eski kodla mutasyon karşılaştırması |
+| Üst çubuk eylem boyutu | Yan panelde (<560px) Yeni Kayıt / Kılavuz / Ayarlar 32px ve ikonlar fiilen ~10–18px çiziliyordu: `.qc-btn-sm` yan dolgusu `padding: 0`ı eziyor, flex ikonu eziyordu. Hedef 40px (`--header-btn`), ikon 20px; 320px'te 32px. Ölçüm e2e 5 genişlikte; eski CSS'te 5/5 kırmızı, yenide yeşil. CSS 37,99/38 KB (bütçe yükseltilmedi) |
