@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, Download, Upload } from 'lucide-react';
+import { ArrowLeft, CircleHelp, Download, Upload } from 'lucide-react';
 import { TeamConfigSchema, type TeamConfig } from '@qa-copilot/core';
 import { PROVIDER_PRESETS, type LlmProviderId } from '@qa-copilot/llm-adapters';
 import type { HostBridge, UiPreferences } from '../host-bridge.js';
@@ -14,6 +14,7 @@ export interface SettingsViewProps {
   onNotify: (msg: string) => void;
   onDownloadConfig: () => void;
   onImportConfig: (cfg: TeamConfig) => void;
+  onOpenGuide?: () => void;
 }
 
 /**
@@ -29,6 +30,7 @@ export function SettingsView({
   onNotify,
   onDownloadConfig,
   onImportConfig,
+  onOpenGuide,
 }: SettingsViewProps) {
   const [patInput, setPatInput] = useState('');
   const [hasPat, setHasPat] = useState(false);
@@ -544,8 +546,13 @@ export function SettingsView({
           <Upload size={14} /> Ekip Ayarını İçe Aktar (.json)
         </button>
         <button type="button" className="qc-btn qc-btn-sm" onClick={onDownloadConfig}>
-          <Download size={14} /> Örnek Ayar Dosyasını İndir
+          <Download size={14} aria-hidden="true" /> Örnek Ayar Dosyasını İndir
         </button>
+        {onOpenGuide && (
+          <button type="button" className="qc-btn qc-btn-sm" onClick={onOpenGuide}>
+            <CircleHelp size={14} aria-hidden="true" /> Kullanım Kılavuzu
+          </button>
+        )}
       </div>
     </div>
   );

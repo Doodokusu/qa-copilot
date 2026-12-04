@@ -630,3 +630,65 @@ describe('AppShell — ekran görüntüsü AI’ya yalnızca kullanıcı onayıy
     expect(await screen.findByRole('checkbox', { name: 'Ekran görüntüsünü de gönder' })).not.toBeChecked();
   });
 });
+
+describe('AppShell — Kullanım Kılavuzu (GuideModal) erişimi ve dar ekran uyumu', () => {
+  it('üst çubuktaki Kılavuz düğmesi modalı açar, açıkken global pano yapıştırmasını engeller ve Escape ile kapatır', async () => {
+    const { bridge } = makeWebBridge();
+    render(<AppShell bridge={bridge} />);
+
+    const guideBtn = screen.getByRole('button', { name: 'Kullanım Kılavuzu' });
+    await userEvent.click(guideBtn);
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Kullanım kılavuzu' })).toBeInTheDocument();
+
+    // Kılavuz açıkken global paste olayı arka planda kanıt eklememeli
+    const pasteEvent = new Event('paste', { bubbles: true, cancelable: true }) as ClipboardEvent;
+    Object.defineProperty(pasteEvent, 'clipboardData', {
+      value: {
+        files: [],
+        getData: () => 'curl https://api.test.internal/v1/orders -H "Authorization: Bearer secret"',
+      },
+    });
+    window.dispatchEvent(pasteEvent);
+    expect(screen.queryByRole('heading', { name: 'Pakete dahil edilecek kanıtları seç' })).toBeNull();
+
+    await userEvent.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('eklenti canlı kayıt + paket açıkken üst çubuğu daraltmaz; kılavuz Ayarlar üzerinden erişilebilir kalır', async () => {
+    const { bridge } = makeWebBridge();
+    const liveSession: LiveSessionSnapshot = {
+      recording: true,
+      startedAt: new Date(Date.now() - 5000).toISOString(),
+      tabUrl: 'https://app.test.internal/checkout',
+      tabTitle: 'Ödeme',
+      stepsCount: 3,
+      errorsCount: 1,
+      noiseFilteredCount: 0,
+    };
+    const extBridge: HostBridge = {
+      ...bridge,
+      mode: 'extension',
+      getSessionState: vi.fn(async () => liveSession),
+      subscribeSessionUpdates: () => () => {},
+    };
+
+    render(<AppShell bridge={extBridge} initialBundle={createSampleEvidenceBundle('data:image/png;base64,AA==')} />);
+
+    // Canlı kayıt kapsülü üst çubukta görünürken Kılavuz düğmesi üst çubukta yer kaplamaz
+    await screen.findByRole('button', { name: 'Canlı kaydı durdur' });
+    const header = screen.getByRole('banner');
+    expect(within(header).queryByRole('button', { name: 'Kullanım Kılavuzu' })).toBeNull();
+
+    // Ayarlar üzerinden her zaman açılabilir
+    await userEvent.click(within(header).getByRole('button', { name: 'Ayarlar' }));
+    const settingsGuideBtn = within(screen.getByRole('main')).getByRole('button', { name: 'Kullanım Kılavuzu' });
+    await userEvent.click(settingsGuideBtn);
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    expect(screen.getByText(/Canlı Web Kaydı:/)).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Anladım' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+});

@@ -4,6 +4,7 @@ import {
   ArrowRight,
   Check,
   Circle,
+  CircleHelp,
   Copy,
   Download,
   EyeOff,
@@ -50,6 +51,7 @@ import { isMacPlatform } from './platform.js';
 import { ingestEvidenceText, newEvidenceId } from './ingest.js';
 import { createSampleEvidenceBundle, generateSampleScreenshotDataUrl } from './sample-data.js';
 import { BlurModal } from './components/BlurModal.js';
+import { GuideModal } from './components/GuideModal.js';
 import { EvidenceCard } from './components/EvidenceCard.js';
 import {
   NetworkErrorInspector,
@@ -158,8 +160,9 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
   const [pasteInput, setPasteInput] = useState('');
   const [isDragOver, setIsDragOver] = useState(false);
 
-  // Görsel blur modalı
+  // Görsel blur ve kullanım kılavuzu modalları
   const [blurTargetId, setBlurTargetId] = useState<string | null>(null);
+  const [showGuide, setShowGuide] = useState(false);
 
   // Adım 3 düzenleme (araç-agnostik Bulgu Kaydı)
   const [tone, setTone] = useState<DraftTone>('standard');
@@ -560,7 +563,7 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
   // Global ⌘V / Ctrl+V ile ekran görüntüsü veya metin yapıştırma (yalnızca ana akışta)
   useEffect(() => {
     function onPaste(e: ClipboardEvent) {
-      if (showSettings || showJiraExportView || blurTargetId !== null) return;
+      if (showSettings || showJiraExportView || blurTargetId !== null || showGuide) return;
       const target = e.target as HTMLElement | null;
       if (
         target &&
@@ -581,7 +584,7 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
     window.addEventListener('paste', onPaste);
     return () => window.removeEventListener('paste', onPaste);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [showSettings, showJiraExportView, blurTargetId, teamConfig]);
+  }, [showSettings, showJiraExportView, blurTargetId, showGuide, teamConfig]);
 
   async function handleCopySnippet(text: string, successMessage: string): Promise<boolean> {
     const ok = await bridge.copyText(text);
@@ -884,6 +887,19 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
                 <span className="qc-btn-label">Yeni Kayıt</span>
               </button>
             )}
+            {!(bridge.mode === 'extension' && liveSession.recording && !(!bundle && !showSettings && !showJiraExportView)) && (
+              <button
+                type="button"
+                className="qc-btn qc-btn-sm qc-btn-ghost qc-btn-collapse"
+                aria-label="Kullanım Kılavuzu"
+                title="Kullanım Kılavuzu"
+                aria-haspopup="dialog"
+                onClick={() => setShowGuide(true)}
+              >
+                <CircleHelp size={18} aria-hidden="true" />
+                <span className="qc-btn-label">Kılavuz</span>
+              </button>
+            )}
             <button
               type="button"
               className="qc-btn qc-btn-sm qc-btn-ghost qc-btn-collapse"
@@ -962,6 +978,7 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
             onNotify={notify}
             onDownloadConfig={handleDownloadSampleConfig}
             onImportConfig={handleImportConfig}
+            onOpenGuide={() => setShowGuide(true)}
           />
         ) : showJiraExportView && redactionResult && draft ? (
           <JiraExportView
@@ -2061,6 +2078,9 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
           }}
         />
       )}
+
+      {/* KULLANIM KILAVUZU MODALI */}
+      {showGuide && <GuideModal mode={bridge.mode} onClose={() => setShowGuide(false)} />}
 
       {/* Kalıcı aria-live bölgesi: ekran okuyucular toast değişimlerini kaçırmaz (Dalga 4.4) */}
       <div className="qc-toast-region" role="status" aria-live="polite" aria-atomic="true">

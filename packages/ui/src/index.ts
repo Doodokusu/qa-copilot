@@ -3,6 +3,7 @@ export * from './sample-data.js';
 export * from './default-jira-profiles.js';
 export * from './AppShell.js';
 export * from './components/BlurModal.js';
+export * from './components/GuideModal.js';
 export * from './components/EvidenceInspectors.js';
 export * from './components/SessionSummaryCard.js';
 export * from './components/DynamicFieldInput.js';

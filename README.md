@@ -4,6 +4,8 @@
 
 Manuel ve keşifsel test süreçlerinde (**Web, Mobil, API**) ekran görüntüsü, tıklama adımları, hatalı `4xx/5xx` ağ istekleri, konsol/cihaz logları ve `cURL`/`HAR` kanıtlarını tek yerde toplayan; tüm hassas verileri **tarayıcı içinde yerelde maskeleyip** yapısal bulgu raporuna dönüştüren açık kaynak QA asistanı.
 
+> **Son kullanıcı mısın?** Adım adım test rehberi için **[Kullanım Kılavuzu (`docs/kullanim-kilavuzu.md`)](docs/kullanim-kilavuzu.md)** sayfasına bak (uygulama içindeki **`? Kılavuz`** düğmesinden de kısa özete ulaşabilirsin).
+
 ---
 
 ## Temel Yetenekler
@@ -134,6 +136,7 @@ qa-copilot/
 
 ## Dokümantasyon ve Öğrenme Kaynakları
 
+* **Kullanıcı Rehberi:** [Adım Adım Kullanım Kılavuzu (`docs/kullanim-kilavuzu.md`)](docs/kullanim-kilavuzu.md)
 * **Faz 1:** [Fizibilite ve İhtiyaç Analizi](docs/01-fizibilite-ve-analiz.md)
 * **Faz 2:** [UX, Esneklik ve Kullanılabilirlik Tasarımı](docs/02-ux-ve-esneklik-tasarimi.md)
 * **Faz 3:** [Teknik Altyapı ve AI Araç Stratejisi](docs/03-teknik-mimari-ve-ai-stratejisi.md)

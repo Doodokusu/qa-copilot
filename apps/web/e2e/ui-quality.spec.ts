@@ -271,3 +271,37 @@ test.describe('Canlı LLM ekran görüntüsü rızası: 320px Reflow & Light/Dar
     });
   }
 });
+
+test.describe('Uygulama içi Kullanım Kılavuzu (GuideModal): 320px/420px Light & Dark WCAG AA', () => {
+  for (const width of [320, 420]) {
+    test(`${width}px: Kılavuz modalı açılır, 0 taşma ve Light/Dark 0 WCAG AA ihlali verir, Escape odağı geri verir`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 840 });
+      await page.goto('/');
+
+      const guideBtn = page.getByRole('button', { name: 'Kullanım Kılavuzu' });
+      await guideBtn.click();
+      const dialog = page.getByRole('dialog');
+      await expect(dialog).toBeVisible();
+      await expect(page.getByRole('heading', { name: 'Kullanım kılavuzu' })).toBeVisible();
+      await assertNoHorizontalOverflow(page);
+      await assertWcagAA(page, `${width}px / Kullanım Kılavuzu (Light)`);
+
+      await page.keyboard.press('Escape');
+      await expect(dialog).toHaveCount(0);
+      await expect(guideBtn).toBeFocused();
+
+      // Koyu temada Ayarlar içinden de açılıp WCAG AA doğrulanır
+      await page.getByRole('button', { name: 'Ayarlar' }).click();
+      await page.getByRole('switch', { name: 'Koyu Tema' }).click();
+      await page.locator('main').getByRole('button', { name: 'Kullanım Kılavuzu' }).click();
+      await expect(dialog).toBeVisible();
+      await assertNoHorizontalOverflow(page);
+      await assertWcagAA(page, `${width}px / Kullanım Kılavuzu (Dark)`);
+
+      await page.getByRole('button', { name: 'Anladım' }).click();
+      await expect(dialog).toHaveCount(0);
+    });
+  }
+});

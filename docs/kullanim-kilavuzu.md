@@ -1,0 +1,141 @@
+# QA Exploratory Co-Pilot — Kullanım Kılavuzu
+
+Bu rehber, **QA Exploratory Co-Pilot** aracını günlük manuel ve keşifsel testlerde (Web, Mobil, API) kullanacak QA mühendisleri ve test uzmanları için adım adım hazırlanmıştır.
+
+> **Temel ilke:** Yakaladığın tüm log, ağ isteği ve metinler **önce kendi tarayıcında yerelde maskelenir**. Sen onaylayıp kopyalamadıkça veya açıkça bir dış servis (AI / Jira) tetiklemedikçe hiçbir veri bilgisayarından dışarı çıkmaz.
+
+---
+
+## 1. Nasıl Açılır? (İki Çalışma Yolu)
+
+| Kullanım Senaryosu | Hangisini Açmalısın? | Nasıl Başlatılır? |
+| :--- | :--- | :--- |
+| **Web uygulaması testi** (tıklama, 4xx/5xx ve konsol hatalarını otomatik yakalama) | **Chrome / Edge Side Panel Eklentisi** | 1. `pnpm build:ext` komutunu çalıştır (çıktı: `apps/extension/dist`)<br>2. Chrome/Edge adres çubuğuna `chrome://extensions` yaz<br>3. Sağ üstten **Geliştirici Modu**'nu aç<br>4. **Paketlenmemiş öğe yükle** → `apps/extension/dist` klasörünü seç<br>5. Araç çubuğundaki **QA Co-Pilot** simgesine tıklayıp yan paneli aç |
+| **Mobil / API testi veya kurulumsuz kullanım** (ekran görüntüsü, HAR, cURL, Logcat, iOS crash) | **Standalone Web Paneli** | `pnpm dev:web` → Tarayıcıda `http://localhost:4173` aç |
+
+> **İpucu:** Uygulama içindeyken üst çubuktaki **`? Kılavuz`** düğmesine (veya `Ayarlar → Kullanım Kılavuzu`) tıklayarak kısa özet penceresini her an açabilirsin.
+
+---
+
+## 2. Günlük 3 Adımlı Test Akışı
+
+Her bulgu aynı 3 sakin adımdan geçer: **`1. Yakala → 2. Kontrol Et → 3. Bulgu Kaydı`**
+
+### Adım 1 — Kanıtları Yakala veya Ekle
+
+#### A) Chrome / Edge Eklentisi ile Canlı Web Kaydı
+1. Test edeceğin web sayfasına geç ve yan panelde **Canlı Kaydı Başlat** düğmesine tıkla.
+2. İlk kez başlatıyorsan tarayıcı isteğe bağlı site izni sorabilir; onayladığında eklenti sayfa içi tıklama, form gönderimi, gezinme, konsol hataları ve `4xx/5xx` ağ isteklerini sessizce kaydetmeye başlar (Chrome'da sarı debugger uyarı bandı çıkmaz).
+3. **Şifre ve hassas alan koruması:** Şifre (`type="password"`), kredi kartı (`cc-*`), tek kullanımlık kod (`OTP/SMS`), `CVV`, `PIN`, `TCKN`, `IBAN` alanlarının değerleri **kayıt anında asla okunmaz**; yalnızca *"hassas alan engellendi"* bilgisi kaydedilir.
+4. Normal testini yap:
+   * Yan paneli kapatsan bile araç çubuğundaki simgede canlı kayıt işareti (`●`) veya yakalanan hata sayısı görünür.
+   * Başka bir sekmeye geçersen panelde **Sekmeye dön** kısayolu çıkar; kayıtlı sekme kapansa bile başka bir sekmenin verisi pakete karıştırılmaz.
+5. Bir hata gördüğünde paneldeki **Bulgu Yakala** düğmesine tıkla veya klavye kısayolunu kullan:
+   * **macOS:** `⌥⇧B`
+   * **Windows / Linux:** `Alt+Shift+B`
+   * *(Kısayol çakışıyorsa Chrome'da `chrome://extensions/shortcuts` sayfasından değiştirebilirsin.)*
+   * *Not:* Kayıtlı sekme arka plandaysa tarayıcı güvenlik kuralı gereği ekran görüntüsü alınamaz; ancak adımlar ve hatalar yine de yakalanır ve panelde nedeni gösterilir.
+
+#### B) Mobil, API veya Dosya ile Kanıt Ekleme (Web Paneli & Eklenti)
+Eklenti başlatmadan da doğrudan kanıt toplayabilirsin:
+* **Sürükle-bırak** veya herhangi bir yerdeyken **`⌘V` / `Ctrl+V` ile yapıştır:**
+  * Ekran görüntüsü (`.png`, `.jpg`, `.webp`) — EXIF / GPS / cihaz üst verileri yüklenirken otomatik temizlenir.
+  * Chrome DevTools'tan alınan **`.har`** dosyası.
+  * Chrome DevTools → Network → **"Copy as cURL"** metni (veya `cURL veya Log metni yapıştır` alanı).
+  * **Android Logcat** (`adb logcat`) veya **iOS crash** metin dosyası.
+* **İlk deneme:** Kendi dosyan yoksa açılış ekranındaki **Örnek vakayla dene** düğmesiyle tüm akışı sentetik bir vakada 30 saniyede deneyimleyebilirsin.
+
+#### C) Adım 1'de Paketi İnceleme ve Ayıklama
+* Her kanıt kategorisi (**Ekran Görüntüsü**, **Ağ & Console Hataları**, **Kullanıcı Adımları**, **Ortam & Ek Dosyalar**) onay kutusuyla pakete dahil edilir veya çıkarılır.
+* **Ağ & Console Hataları → İncele:**
+  * Tüm başlık ve gövdeler burada da **maskelenmiş** görünür (ham PII gösterilmez).
+  * Aynı `METHOD + yol + durum kodu` hataları `×N` olarak gruplanır.
+  * Satıra tıklayarak maskelenmiş başlık/gövdeyi inceleyebilir, kopyala simgesiyle tek tıkla **maskelenmiş** metni kopyalayabilirsin.
+* **Kullanıcı Adımları → İncele:** Konuyla ilgisiz bir adımı satır sonundaki çöp simgesiyle tek tek çıkarabilirsin.
+* **Kısa notun:** Gözlemlediğin hatayı tek cümleyle yazman (ör. *"KAMPANYA50 kuponu uygulanınca 500 dönüyor"*) taslak kalitesini ciddi ölçüde artırır.
+
+---
+
+### Görselde Alan Gizle & Vurgula (`BlurModal`)
+
+Ekran görüntüsündeki piksel yazıları (müşteri adı, TCKN, kart no, e-posta) metin maskelemesinden geçmez; bunun için dahili görsel düzenleyiciyi kullan:
+1. Adım 1'deki **Blur Aç**, Adım 2'deki **Alan Gizle** veya Adım 3 kanıt kartındaki **Alan gizle** düğmesine tıkla.
+2. Üstteki araç seçiciden aracını seç:
+   * **Gizle (varsayılan):** Sürüklediğin bölgenin piksellerini **geri alınamaz** blok pikselizasyonuyla kapatır.
+   * **Vurgula:** Geliştiricinin dikkatini çekmek istediğin hata bölgesini yüksek kontrastlı çerçeveyle işaretler (*Vurgula* çerçeveleri gizlenen alan sayacını artırmaz).
+3. Yanlış çizdiysen **Geri Al** düğmesini veya **`Ctrl+Z` / `⌘Z`** kısayolunu kullan.
+4. **Kaydet** dediğinde yeni temiz PNG hem önizlemeye hem `.zip` / Jira ekine yansır.
+
+---
+
+### Adım 2 — Yerel Gizliliği Kontrol Et
+
+1. Alt çubuktan **Kontrol Et** düğmesine tıkla.
+2. Tüm maskelenen veriler (`[REDACTED:HEADER_SECRET_1]`, `[REDACTED:EMAIL_1]`, `[REDACTED:TCKN_1]` vb.) listelenir; ham hassas değerler ekrana yazılmaz.
+3. Üstteki **kategori filtre çipleri** (ör. *E-posta*, *İstek başlığı*) ile yalnızca belirli bir türe odaklanabilirsin.
+4. Ekran görüntün varsa hemen üstte kaç alanın gizlendiği görünür; gizleme yapmadıysan buradan doğrudan **Alan Gizle** açabilirsin.
+
+---
+
+### Adım 3 — Bulgu Kaydını Hazırla ve Paylaş
+
+Bu ekran **araç-bağımsızdır**; Jira kullanmıyorsan sürecin burada biter:
+1. **Kanıt Kartı & Zaman Çizgisi (*"Neler yaşandı"*):** Ekran görüntünü, hata sayaçlarını ve kronolojik olay izini gözden geçir; çok olay varsa **Tümünü göster** ile genişletebilirsin.
+2. **Başlık, Bulgu Türü ve Yazım Tonu:** Başlığı ve türü düzenle; **Standart / Kısa / Teknik** yazım tonlarından birini seç.
+3. **Biçim Sekmeleri:** **Önizleme**, **Markdown**, **Düz Metin** veya **JSON** sekmesine geç (`← / →` ok tuşlarıyla da gezebilirsin). Önizleme altında **Teknik kanıt özeti (JSON)** açılır bloğu bulunur.
+4. **Paylaşım:**
+   * **Raporu Kopyala:** Seçili sekmedeki biçimi panoya kopyalar (GitHub Issues, Linear, GitLab, Azure Boards, Slack, e-posta için hazır).
+   * **`.zip` İndir:** Maskelenmiş ekran görüntüsü, rapor ve tüm temizlenmiş log/JSON kanıtlarını tek arşivde indirir.
+
+---
+
+## 3. AI İle Geliştirme ve Keşif Oturumu Özeti (İsteğe Bağlı)
+
+Varsayılan mod **Yerel Taslak (Mock / Çevrimdışı)** olup sıfır ağ çağrısıyla çalışır. Daha zengin bir AI taslağı istersen **`Ayarlar → Yapay Zekâ Sağlayıcısı`** bölümünden bir mod seçebilirsin:
+
+| Mod | API Anahtarı? | Nasıl Kullanılır? |
+| :--- | :---: | :--- |
+| **Yerel Taslak (Mock)** | Gerekmez | Varsayılan. %100 çevrimdışı, kanıtlardan deterministik taslak üretir. |
+| **Kendi AI Sohbetim (`BYO-Chat`)** | Gerekmez | Adım 3'te **İstem Kopyala** → kendi ChatGPT / Claude / Copilot sohbetine yapıştır → dönen JSON'u **JSON Yanıt Yapıştır → Taslağa Uygula** ile geri al. |
+| **Ollama / LM Studio (Yerel)** | Gerekmez | Bilgisayarındaki yerel modele (`http://localhost:11434/v1` veya `http://127.0.0.1:1234/v1`) bağlanır; sıfır veri çıkışı. |
+| **Bulut & Kurumsal API'ler** (`OpenAI`, `GitHub Models`, `Anthropic`, `Google Gemini`, `Azure OpenAI`, `Azure Claude`, `OpenAI-Uyumlu`) | Oturumluk | `Ayarlar`da **AI API Anahtarı** alanına yapıştır ve **Anahtarı Kaydet** de. Anahtar yalnızca bu oturum belleğinde tutulur, asla dosyaya/diske yazılmaz. |
+
+### Canlı AI Kullanırken Bilmen Gerekenler
+* **AI ile Geliştir:** Adım 3'te seçili sağlayıcıya yalnızca yerelde maskelenmiş kanıtları gönderir. Uzun sürerse **İptal** düğmesiyle isteği anında kesebilirsin; sağlayıcı yanıt vermezse uygulama çökmez, sakin bir bildirimle yerel taslağa döner.
+* **Ekran görüntüsü rızası (önemli):** Ekran görüntüsü LLM'e **varsayılan olarak gönderilmez**. Görseli de göndermek istiyorsan **Ekran görüntüsünü de gönder** kutusunu işaretle. Görselde gizlenen alan yoksa uyarı çıkar; her tamamlanan istek, yeni görsel yükleme veya sağlayıcı değişiminde onay kutusu güvenlik için otomatik sıfırlanır.
+* **Keşif Oturumu Özeti (`SessionReport`):** Adım 3 altındaki **Keşif oturumu özeti → Oturum Özeti** bölümünü açıp oturum hedefini (*charter*) girerek kapsanan alanlar, riskler ve önerilen kenar durumlarını üretip **Özeti Kopyala** ile Markdown olarak paylaşabilirsin.
+
+---
+
+## 4. Opsiyonel Jira Aktarımı (Data Center & Cloud)
+
+Jira kullanıyorsan:
+1. **`Ayarlar`** → **Bulgu ekranında Jira aktarımını göster** anahtarını aç.
+2. **Jira Ortamı** seç:
+   * **Jira Data Center:** Jira adresi + oturumluk **Kişisel Erişim Anahtarı (PAT)**.
+   * **Jira Cloud:** Jira adresi + **Jira Cloud E-posta (zorunlu)** + oturumluk **API Token**.
+3. Tarayıcı Web Panelinde CORS engeliyle karşılaşırsan yerel Gateway adresini (`http://localhost:8787`) gir veya doğrudan **Chrome / Edge Eklentisi** üzerinden gönder (eklenti CORS olmadan bağlanır).
+4. **Bağlantıyı Test Et** ile bağlantıyı doğrula.
+5. Adım 3 altındaki **Jira'ya Aktar →** düğmesine geç:
+   * Proje (`PAY`, `MOB`, vb.) ve Bulgu Türü (*Fonksiyonel*, *Regresyon*, vb.) seçildiğinde zorunlu ve koşullu alanlar (ör. `Prod` seçilince *Prod Olay No*) otomatik görünür.
+   * PAT bağlı değilse doğrudan **Jira Wiki / Cloud Markdown Kopyala** ile manuel yapıştırabilir; PAT bağlıysa **Jira Kaydı Oluştur** ile kaydı, ekleri ve ilişkili kayıt bağlarını otomatik açabilirsin.
+   * Kısmi hata olursa yeni mükerrer kayıt açmadan yalnızca başarısız ek/bağlar tekrar denenir.
+
+---
+
+## 5. Ekip Ayar Dosyası (`team-config.json`)
+
+* `Ayarlar` altından **Örnek Ayar Dosyasını İndir** ile ekip şablonunu alıp proje/maskeleme/gürültü filtresi kurallarınızı düzenleyebilir, ekip arkadaşlarınızla **Ekip Ayarını İçe Aktar (.json)** üzerinden paylaşabilirsin.
+* **Güvenlik kuralı:** PAT veya API anahtarı içeren bir ayar dosyası şema doğrulaması tarafından otomatik reddedilir; gizli anahtarlar asla ekip dosyasına konmaz.
+
+---
+
+## 6. Sık Karşılaşılan Durumlar ve Çözümler
+
+| Durum / Mesaj | Neden Olur ve Ne Yapmalısın? |
+| :--- | :--- |
+| *"Ekran görüntüsü alınamadı; sekme arka planda."* | Kayıtlı sekme o an görünür değil. Paneldeki **Sekmeye dön** düğmesine tıklayıp sekmeyi öne al, sonra tekrar yakala. |
+| *"Yakalama sınırlı (izin yok / kısıtlı sayfa)."* | `chrome://`, Chrome Web Store veya site izni verilmemiş sayfada tarayıcı betik enjeksiyonuna izin vermez. Normal bir `https://` veya `http://localhost` test sayfasına geçip kaydı başlat. |
+| *"Tarayıcı CORS nedeniyle Jira sunucusuna doğrudan erişemedi."* | Standalone Web Paneli tarayıcı CORS kuralına tabidir. **Chrome/Edge Eklentisini** kullan veya yerel BFF Gateway'i (`pnpm dev:gateway`) başlatıp `Ayarlar`da Gateway adresini gir. |
+| *"Düz http yalnızca yerel (localhost) adreslerde kullanılabilir."* | API anahtarının ve kanıtların şifresiz ağdan gitmemesi için uzak sunucularda yalnızca `https://` kabul edilir. Yerel `Ollama` / `LM Studio` için `http://localhost:...` veya `http://127.0.0.1:...` kullan. |
+| **Ekran görüntüsü LLM'e gitmedi** | Güvenlik gereği ekran görüntüsü varsayılan kapalıdır ve her istek sonrası sıfırlanır. Adım 3'te **Ekran görüntüsünü de gönder** kutusunu işaretle (yerel `Ollama` metin-odaklı çalıştığı için kutu orada gizlidir). |
