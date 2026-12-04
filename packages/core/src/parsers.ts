@@ -377,6 +377,12 @@ export function parseHar(
 const LOGCAT_LINE_RE =
   /^(?:(\d{2}-\d{2})\s+(\d{2}:\d{2}:\d{2})(?:\.(\d{1,6}))?\s+)?(?:(\d+)\s+(\d+)\s+)?([VDIWEFA])(\/|\s+)([^\s:(]+)(?:\(\s*\d+\))?:\s?(.*)$/;
 const ERROR_LEVELS = new Set(['E', 'F', 'A']);
+/**
+ * W (uyarı) satırları çoğunlukla gürültüdür ("Skipped 31 frames"); yalnızca hata belirtisi taşıyanlar
+ * hatanın ön belirtisi olarak "warn" düzeyinde yakalanır.
+ */
+const WARN_SIGNAL_RE =
+  /\b(?:\w*(?:error|exception)|fail(?:ed|ure|s)?|timed?[\s-]?out|timeout|denied|refused|unable|cannot|can't|couldn't|crash(?:ed)?|ANR|unreachable|unknown\s?host|not\s+found|invalid|rejected)\b/i;
 /** Seviyesi bilinmeyen (ön eksiz) satırlar için çökme/hata göstergeleri. */
 const UNPREFIXED_ERROR_RE =
   /(?:FATAL EXCEPTION|^[\w.$]+(?:Exception|Error)\b|\b(?:Exception|Error):|SIGABRT|SIGSEGV|EXC_BAD_ACCESS|Exception Type:|CrashReport|Terminating app due to uncaught exception)/i;
@@ -406,7 +412,8 @@ function parseLogLine(rawLine: string): ParsedLogLine {
 
 /**
  * Android Logcat (threadtime/brief) veya iOS crash raporundan yalnızca hata/crash bloklarını ve stack
- * trace'lerini ayıklar. Seviye biliniyorsa yalnızca E/F/A hata sayılır (I/D/V/W satırında "Error:" geçse de değil);
+ * trace'lerini ayıklar. Seviye biliniyorsa E/F/A hata, hata belirtisi taşıyan W satırı uyarı sayılır
+ * (I/D/V satırında "Error:" geçse de değil);
  * seviye bilinmiyorsa (ham metin, iOS) metin göstergeleri kullanılır. Stack satırlarındaki ön ek soyulur.
  */
 export function parseLogcat(raw: string): { errors: ConsoleError[]; filteredLines: number } {
@@ -471,13 +478,14 @@ export function parseLogcat(raw: string): { errors: ConsoleError[]; filteredLine
       }
     }
 
-    const isError = parsed.level !== undefined ? isErrorLevel : UNPREFIXED_ERROR_RE.test(text);
+    const isWarnSignal = parsed.level === 'W' && WARN_SIGNAL_RE.test(text);
+    const isError = parsed.level !== undefined ? isErrorLevel || isWarnSignal : UNPREFIXED_ERROR_RE.test(text);
     if (isError) {
       flush();
       current = {
         id: `log-${errors.length + 1}`,
         timestamp: parsed.timestamp ?? '00:00:00',
-        level: 'error',
+        level: isWarnSignal ? 'warn' : 'error',
         message: parsed.tag ? `${parsed.tag}: ${text}` : text,
         source: 'device-log',
       };

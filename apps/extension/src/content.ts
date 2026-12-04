@@ -6,6 +6,7 @@ import {
   isToggleInput,
 } from './capture-guard.js';
 import type { ExtensionRequestMessage, PageBridgeEvent } from './messages.js';
+import { createShadowInputTracker } from './shadow-input.js';
 
 /**
  * Content Script (ISOLATED World)
@@ -111,51 +112,77 @@ import type { ExtensionRequestMessage, PageBridgeEvent } from './messages.js';
     true,
   );
 
-  // 2. Form girdi takibi — KAYIT ANI ŞİFRE / CVV / OTP BLOKAJI
-  document.addEventListener(
-    'change',
-    (ev) => {
-      const target = realTarget(ev);
-      if (
-        !(
-          target instanceof HTMLInputElement ||
-          target instanceof HTMLTextAreaElement ||
-          target instanceof HTMLSelectElement
-        )
-      )
-        return;
-      const meta = extractInputMeta(target);
-      // checkbox/radio click olayıyla zaten kaydedildi: change çifte adım üretmesin
-      if (isToggleInput(meta.type)) return;
-      const fieldName = meta.ariaLabel || meta.labelText || meta.placeholder || meta.name || meta.id || 'alan';
+  type FormField = HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
+  function asFormField(target: EventTarget | null): FormField | null {
+    return target instanceof HTMLInputElement ||
+      target instanceof HTMLTextAreaElement ||
+      target instanceof HTMLSelectElement
+      ? target
+      : null;
+  }
 
-      if (isSensitiveInput(meta)) {
-        // SIFIR TOLERANS: target.value kesinlikle OKUNMAZ!
-        sendToBackground({
-          type: 'PUSH_USER_STEP',
-          payload: {
-            id: `step-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-            timestamp: nowTime(),
-            action: 'sensitive-input-blocked',
-            label: `"${fieldName}" gizli alanı engellendi (değer okunmadı)`,
-            masked: true,
-            url: window.location.href,
-          },
-        });
-        return;
-      }
+  /** Alan değişikliğini adım olarak kaydeder. Hassas alanlarda değer KESİNLİKLE okunmaz. */
+  function recordFieldChange(target: FormField) {
+    const meta = extractInputMeta(target);
+    // checkbox/radio click olayıyla zaten kaydedildi: change çifte adım üretmesin
+    if (isToggleInput(meta.type)) return;
+    const fieldName = meta.ariaLabel || meta.labelText || meta.placeholder || meta.name || meta.id || 'alan';
 
+    if (isSensitiveInput(meta)) {
+      // SIFIR TOLERANS: target.value kesinlikle OKUNMAZ!
       sendToBackground({
         type: 'PUSH_USER_STEP',
         payload: {
           id: `step-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
           timestamp: nowTime(),
-          action: 'input',
-          label: `"${fieldName}" alanına değer girildi`,
-          target: target.tagName.toLowerCase(),
+          action: 'sensitive-input-blocked',
+          label: `"${fieldName}" gizli alanı engellendi (değer okunmadı)`,
+          masked: true,
           url: window.location.href,
         },
       });
+      return;
+    }
+
+    sendToBackground({
+      type: 'PUSH_USER_STEP',
+      payload: {
+        id: `step-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        timestamp: nowTime(),
+        action: 'input',
+        label: `"${fieldName}" alanına değer girildi`,
+        target: target.tagName.toLowerCase(),
+        url: window.location.href,
+      },
+    });
+  }
+
+  // 2. Form girdi takibi — KAYIT ANI ŞİFRE / CVV / OTP BLOKAJI
+  document.addEventListener(
+    'change',
+    (ev) => {
+      const target = asFormField(realTarget(ev));
+      if (target) recordFieldChange(target);
+    },
+    true,
+  );
+
+  // 2b. Shadow DOM: yerel `change` composed olmadığından shadow sınırını aşmaz. `input`/`focusout`
+  // composed'dır: shadow içi alanı input ile işaretle, odak çıkınca tek adım kaydet.
+  const shadowFields = createShadowInputTracker<FormField>();
+  document.addEventListener(
+    'input',
+    (ev) => {
+      const target = asFormField(realTarget(ev));
+      if (target) shadowFields.markInput(target, ev.target);
+    },
+    true,
+  );
+  document.addEventListener(
+    'focusout',
+    (ev) => {
+      const target = asFormField(realTarget(ev));
+      if (target && shadowFields.consumeOnFocusOut(target)) recordFieldChange(target);
     },
     true,
   );

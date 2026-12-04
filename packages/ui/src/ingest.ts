@@ -132,12 +132,18 @@ export function ingestEvidenceText(
 
   const { errors: logErrors, filteredLines } = parseLogcat(trimmed);
   if (logErrors.length > 0) {
+    const warnCount = logErrors.filter((e) => e.level === 'warn').length;
+    const errorCount = logErrors.length - warnCount;
+    const counts = [
+      errorCount > 0 ? `${errorCount} hata satırı` : '',
+      warnCount > 0 ? `${warnCount} uyarı` : '',
+    ].filter(Boolean);
     return {
       ...empty,
       consoleErrors: logErrors,
       noiseFilteredCount: filteredLines,
       files: [asFile('logcat', 'device-log.txt', 'text/plain')],
-      notice: `Log ayrıştırıldı (${logErrors.length} hata satırı)`,
+      notice: `Log ayrıştırıldı (${counts.join(', ')})`,
     };
   }
 

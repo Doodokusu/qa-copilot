@@ -32,16 +32,59 @@ describe('parseLogcat — gerçek Android threadtime çıktısı', () => {
     expect(ConsoleErrorSchema.safeParse(e).success).toBe(true);
   });
 
-  it('negatif: I/D/W/V satırı metninde "Error:" veya "Exception:" geçse de hata sayılmaz', () => {
+  it('negatif: I/D/V satırı metninde "Error:" veya "Exception:" geçse de hata sayılmaz', () => {
     const { errors, filteredLines } = parseLogcat(
       lines(
         '12-03 14:00:00.000  1  1 I MyApp: Error: none',
         '12-03 14:00:01.000  1  1 D Net: Exception: handled retry',
-        '12-03 14:00:02.000  1  1 W Net: Error: slow response',
+        '12-03 14:00:02.000  1  1 V Net: Error: verbose trace',
       ),
     );
     expect(errors).toHaveLength(0);
     expect(filteredLines).toBe(3);
+  });
+
+  it('pozitif: W satırı hata belirtisi taşıyorsa "warn" olarak yakalanır (hatanın ön belirtisi)', () => {
+    const { errors, filteredLines } = parseLogcat(
+      lines(
+        '12-03 14:00:00.000  1  1 W OkHttp: Request timed out after 30000 ms',
+        '12-03 14:00:01.000  1  1 W Net: Error: slow response',
+        '12-03 14:00:02.000  1  1 W System.err: java.net.UnknownHostException: api.example.com',
+        '12-03 14:00:03.000  1  1 W Auth: permission denied for camera',
+      ),
+    );
+    expect(errors).toHaveLength(4);
+    expect(errors.every((e) => e.level === 'warn')).toBe(true);
+    expect(filteredLines).toBe(0);
+    expect(errors[0]?.message).toBe('OkHttp: Request timed out after 30000 ms');
+    expect(ConsoleErrorSchema.safeParse(errors[0]).success).toBe(true);
+  });
+
+  it('negatif: sıradan W satırı (belirti yok) elenir; E satırı yine "error" kalır', () => {
+    const { errors, filteredLines } = parseLogcat(
+      lines(
+        '12-03 14:00:00.000  1  1 W Choreographer: Skipped 31 frames!  The application may be doing too much work',
+        '12-03 14:00:01.000  1  1 W ResourceType: No package identifier',
+        '12-03 14:00:02.000  1  1 E Checkout: coupon rejected',
+      ),
+    );
+    expect(errors).toHaveLength(1);
+    expect(errors[0]?.level).toBe('error');
+    expect(filteredLines).toBe(2);
+  });
+
+  it('pozitif: W uyarısı FATAL grubuna karışmaz; sonraki FATAL ayrı hata olarak kalır', () => {
+    const { errors } = parseLogcat(
+      lines(
+        '12-03 14:00:00.000  1  1 W Net: connection failed, retrying',
+        '12-03 14:00:01.000  1  1 E AndroidRuntime: FATAL EXCEPTION: main',
+        '12-03 14:00:01.000  1  1 E AndroidRuntime: java.lang.IllegalStateException: boom',
+        '12-03 14:00:01.000  1  1 E AndroidRuntime: \tat com.app.A.b(A.kt:1)',
+      ),
+    );
+    expect(errors.map((e) => e.level)).toEqual(['warn', 'error']);
+    expect(errors[1]?.message).toContain('IllegalStateException: boom');
+    expect(errors[0]?.stack).toBeUndefined();
   });
 
   it('pozitif: E seviyesindeki satır hata kelimesi içermese de yakalanır', () => {
@@ -98,5 +141,40 @@ describe('parseLogcat — iOS crash raporu', () => {
     expect(errors[0]?.stack).toContain('CheckoutViewModel.applyCoupon');
     expect(errors[0]?.stack).toContain('UIApplication sendAction');
     expect(errors[0]?.stack).not.toContain('__psynch_cvwait');
+  });
+
+  it('pozitif: aynı dosyadaki iki crash raporu iki ayrı hata olur; stack’ler karışmaz', () => {
+    const two = lines(
+      ios,
+      '',
+      '----------------------------------------',
+      'Exception Type:  EXC_CRASH (SIGABRT)',
+      'Exception Codes: 0x0000000000000000, 0x0000000000000000',
+      'Termination Reason: SIGNAL 6 Abort trap: 6',
+      '',
+      'Thread 3 Crashed:',
+      '0   libsystem_kernel.dylib        0x00000001d0a1b2c3 __pthread_kill + 8',
+      '1   MyApp                         0x0000000104b00001 PaymentService.charge() + 64',
+      '',
+      'Thread 4:',
+      '0   libsystem_kernel.dylib        0x00000001d0a1b2c3 mach_msg_trap + 8',
+    );
+    const { errors } = parseLogcat(two);
+    expect(errors).toHaveLength(2);
+    expect(errors[0]?.message).toContain('EXC_BAD_ACCESS');
+    expect(errors[0]?.stack).toContain('CheckoutViewModel.applyCoupon');
+    expect(errors[0]?.stack).not.toContain('PaymentService');
+    expect(errors[1]?.message).toContain('SIGABRT');
+    expect(errors[1]?.stack).toContain('PaymentService.charge');
+    expect(errors[1]?.stack).not.toContain('CheckoutViewModel');
+    expect(errors[1]?.stack).not.toContain('mach_msg_trap');
+    expect(new Set(errors.map((e) => e.id)).size).toBe(2);
+  });
+
+  it('negatif: çökmeyen thread’lerin frame’leri tek başına hata üretmez', () => {
+    const { errors } = parseLogcat(
+      lines('Thread 1:', '0   libsystem_kernel.dylib        0x00000001d0a1b2c3 __psynch_cvwait + 8', '1   Foundation  0x00000001a0000000 -[NSCondition wait] + 12'),
+    );
+    expect(errors).toHaveLength(0);
   });
 });

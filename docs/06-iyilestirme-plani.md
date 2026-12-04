@@ -97,7 +97,7 @@ Kaynak: UI analiz ajanı (36 ekran görüntüsü, 420/1280 × Light/Dark) + ara�
 - `Alt+Shift+B` ile paneli açma (`sidePanel.open`) gerçek tarayıcıda denenmedi; yalnızca kod yolu ve e2e'deki panel yakalaması test edildi.
 
 ### Dalga 2 sonrası bilinen sınırlar
-- 2.1: Logcat'te `W` (uyarı) satırları hâlâ elenir; tek bir iOS crash raporu tek hata üretir (birden çok crash içeren dosya test edilmedi).
+- 2.1: ~~Logcat'te `W` satırları elenir; birden çok iOS crash test edilmedi.~~ Giderildi (Dalga 10): hata belirtisi taşıyan `W` satırı (timeout, failed, `*Exception`, denied…) `warn` düzeyinde yakalanır, sıradan `W` ("Skipped 31 frames") elenir; aynı dosyadaki iki iOS crash raporu iki ayrı hata üretir (testle kanıtlandı). Kalan: `W` anahtar kelime listesi sezgiseldir, yanlış pozitif/negatif görülürse `WARN_SIGNAL_RE` ayarlanır.
 - 2.2: Windows `cmd` biçimli ("Copy as cURL (cmd)", `^` kaçışlı) komutlar desteklenmiyor; `-d @dosya` okunamaz, yalnızca uyarı verir.
 - 2.3: HAR varsayılan sınırları 100 hata / 50.000 karakter gövde; `FileReader.readAsText` büyük dosyada ana iş parçacığını hâlâ tıkayabilir (Worker'a alınmadı).
 - 2.4: `console.warn` ve iframe içi olaylar yakalanmıyor; `content.js`/`page-interceptor.js` için 30 KB build bekçisi eklendi.
@@ -108,7 +108,7 @@ Kaynak: UI analiz ajanı (36 ekran görüntüsü, 420/1280 × Light/Dark) + ara�
 - 1.2: DNS rebinding korunmuyor (allowlist'teki host güvenilir sayılır); gateway kimlik doğrulaması yok, yalnızca `127.0.0.1` dinleme.
 - 1.3: Dockerfile yerelde derlenemedi (Docker kurulu değil); CI'daki `docker build` adımı ilk doğrulama olacak.
 - 1.6: Jira indeks gecikmesi nedeniyle JQL kurtarması hemen sonra oluşmuş kaydı kaçırabilir; o durumda `failed` yerine `unknown` dönmesi için ek bekleme eklenebilir.
-- 1.7: Shadow DOM içindeki `change` olayı `composed` olmadığı için hâlâ yakalanmıyor; iframe içi etkileşim kapsam dışı.
+- 1.7: ~~Shadow DOM içindeki `change` olayı yakalanmıyor.~~ Giderildi (Dalga 10): composed olan `input` + `focusout` ile açık shadow root içindeki alan tek adım olarak kaydedilir (değer okunmaz; hassas alan yine engellenir); gerçek Chromium'da derlenmiş `content.js` ile doğrulandı. Kalan: **kapalı** (`mode: 'closed'`) shadow root içindeki alanlar ve iframe içi etkileşim kapsam dışı.
 - 1.8: Gateway yanıtları (`JIRA_TEST_CONNECTION` vb.) ve `GET_SESSION_STATE` yanıtları hâlâ Zod'suz; kapanmamış tırnaklı değer sızıntısı ve köprülerdeki `[400,502]` testsizliği giderildi (ortak `interpretGatewayResponse`).
 
 ## Alınan kararlar
@@ -189,3 +189,13 @@ Kaynak: Paralel iki araştırma ajanı (`Jam.dev`, `Tango`, `Requestly`, `axe De
 - **Ek kenar durum sertleştirmesi:** Yeni görsel yükleme/yapıştırma, sağlayıcı/adres değişimi ve her tamamlanan istek sonrasında rıza kutusu otomatik sıfırlanır; API anahtarı yokken onay kutusu gizlenir; birden fazla görsel ekinde tüm görsellerin gizleme durumu kontrol edilir. `fetchWithResilience` varsayılan `redirect: 'error'` ile özel API anahtarı başlıklarının (`api-key`, `x-api-key`, `x-goog-api-key`) yönlendirmeyle sızmasını engeller. MV3 eklenti `optional_host_permissions` içine `http://127.0.0.1/*` eklendi ve `toChromeOriginPattern` port numarasını düşürerek geçerli Chrome eşleşme deseni üretir.
 - **Doğrulama:** 4 katmanda birim/bileşen testleri + `320px`/`420px` Light & Dark canlı LLM görsel rızası WCAG 2.1 AA E2E testi.
 - **Sınır:** Görseldeki piksel metni otomatik tespit edilemez (OCR yok); koruma kullanıcının rızasına ve "Alan gizle" akışına dayanır.
+
+---
+
+## Dalga 10 — Yakalama doğruluğu (bilinen sınırların giderilmesi) 🚧 DEVAM EDİYOR
+
+| Madde | Sonuç |
+| :--- | :--- |
+| Logcat `W` uyarıları | Hata belirtisi taşıyan `W` satırı `warn` olarak yakalanır; sıradan `W` ve I/D/V satırları hâlâ elenir. UI bildirimi hata/uyarı sayısını ayırır |
+| Birden çok iOS crash | Davranış zaten doğruydu; iki raporlu fixture + negatif (çökmeyen thread) testleri eklendi |
+| Shadow DOM alan değişikliği | `shadow-input.ts` izleyicisi + `content.ts` `input`/`focusout` yolu; birim test + gerçek Chromium doğrulaması + eski kodla mutasyon karşılaştırması |
