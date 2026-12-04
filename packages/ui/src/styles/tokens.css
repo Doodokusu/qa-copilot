@@ -79,6 +79,7 @@
   --dur-ease: cubic-bezier(0.2, 0, 0, 1);
 
   /* Katman (z-index) ölçeği */
+  --z-raise: 1; /* bir kardeşin üstüne çıkan küçük öğeler (ör. adım noktası çizgi üstünde) */
   --z-bar: 20;
   --z-tooltip: 40;
   --z-modal: 60;

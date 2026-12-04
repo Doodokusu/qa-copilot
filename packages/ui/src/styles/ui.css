@@ -60,7 +60,7 @@ select:focus-visible,
 }
 
 .qc-header {
-  height: 52px;
+  height: 56px;
   padding: 0 var(--space-4);
   background: var(--bg-surface);
   border-bottom: 1px solid var(--border-subtle);
@@ -84,55 +84,144 @@ select:focus-visible,
 .qc-brand {
   display: flex;
   align-items: center;
-  gap: var(--space-2);
+  gap: 9px;
   font-weight: 650;
-  font-size: var(--fs-md);
+  font-size: var(--fs-lg);
   letter-spacing: -0.015em;
-  min-width: 0;
+  white-space: nowrap;
+  flex: 0 0 auto;
 }
 
 .qc-brand-mark {
-  width: 24px;
-  height: 24px;
-  border-radius: var(--radius-sm);
-  background: var(--action-primary-bg);
-  color: var(--action-primary-fg);
+  width: 26px;
+  height: 26px;
+  color: var(--accent);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
 }
 
-.qc-brand-stamp {
-  display: none;
-  font-family: var(--font-mono);
-  font-size: var(--fs-2xs);
-  font-weight: 500;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--text-muted);
-  padding-left: var(--space-2);
-  border-left: 1px solid var(--border-subtle);
-  white-space: nowrap;
-}
-
-@media (min-width: 600px) {
-  .qc-brand-stamp {
-    display: inline-block;
-  }
+.qc-brand-mark svg {
+  display: block; /* vektör: her çözünürlükte keskin */
 }
 
 .qc-header-actions {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-2);
+  min-width: 0;
 }
 
-/* Sakin 3 Adım Çubuğu */
+/* Etiketli düğme dar ekranda yalnızca simgeye iner; erişilebilir ad aria-label'dan gelir */
+@media (max-width: 559px) {
+  .qc-btn-collapse .qc-btn-label {
+    display: none;
+  }
+  .qc-btn-collapse {
+    padding: 0;
+    width: 32px;
+    justify-content: center;
+  }
+}
+
+/* Canlı kayıt göstergesi: durum + süre + durdurma tek kapsülde */
+.qc-live-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 38px;
+  padding: 0 2px 0 12px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--accent-border);
+  background: var(--accent-soft);
+  flex: 0 0 auto;
+}
+
+.qc-live {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--accent-strong);
+  font-size: var(--fs-sm);
+  white-space: nowrap;
+}
+
+.qc-live-stop {
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--accent);
+  color: var(--accent-fg);
+  cursor: pointer;
+  transition: background var(--dur-fast) var(--dur-ease);
+}
+
+.qc-live-stop:hover {
+  background: var(--accent-hover);
+}
+
+.qc-live-time {
+  font-weight: 650;
+}
+
+.qc-live-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+  animation: qc-pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes qc-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .qc-live-dot {
+    animation: none;
+  }
+}
+
+/* Dar ekranda etiket görsel olarak gizlenir (ekran okuyucuya açık kalır); bulgu varken daha erken */
+@media (max-width: 399px) {
+  .qc-live-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+}
+
+@media (max-width: 519px) {
+  .qc-header.has-bundle .qc-live-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+}
+
+/* Sakin 3 Adım Çubuğu: bağlayıcı çizgi üzerinde noktalar (iz) */
 .qc-stepper {
   background: var(--bg-surface);
   border-bottom: 1px solid var(--border-subtle);
-  padding: var(--space-2) var(--space-4);
+  padding: 0 var(--space-4);
 }
 
 .qc-stepper-inner {
@@ -140,72 +229,89 @@ select:focus-visible,
   margin: 0 auto;
   padding: 0;
   list-style: none;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2);
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
 .qc-stepper-li {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
+  position: relative;
+  min-width: 0;
+}
+
+/* Her adım, kendi noktasından bir sonrakine uzanan çizgi parçasını çizer */
+.qc-stepper-li:not(:last-child)::before {
+  content: '';
+  position: absolute;
+  top: 22px;
+  left: 20px;
+  right: 0;
+  height: 2px;
+  background: var(--border-strong);
+}
+
+.qc-stepper-li.is-done:not(:last-child)::before {
+  background: var(--accent);
+}
+
+.qc-step-sep {
+  display: none;
 }
 
 .qc-step-item {
+  position: relative;
+  width: 100%;
   border: none;
   background: transparent;
-  min-height: 32px;
-  padding: 5px 10px;
-  border-radius: var(--radius-md);
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
+  min-height: 56px;
+  padding: 12px 0 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
   font-size: var(--fs-sm);
   font-weight: 500;
   color: var(--text-muted);
   cursor: pointer;
+  white-space: nowrap;
+  min-width: 0;
 }
 
 .qc-step-item:hover {
-  background: var(--bg-subtle);
   color: var(--text-primary);
 }
 
 .qc-step-item[aria-current='step'] {
   color: var(--text-primary);
-  font-weight: 600;
-  background: var(--bg-subtle);
+  font-weight: 650;
 }
 
 .qc-step-num {
+  position: relative;
+  z-index: var(--z-raise);
   width: 20px;
   height: 20px;
   border-radius: 50%;
-  border: 1px solid var(--border-strong);
+  border: 2px solid var(--border-strong);
+  background: var(--bg-surface);
   font-size: var(--fs-2xs);
   font-weight: 650;
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  transition: background var(--dur-base) var(--dur-ease), border-color var(--dur-base) var(--dur-ease),
+    box-shadow var(--dur-base) var(--dur-ease);
 }
 
 .qc-step-item[aria-current='step'] .qc-step-num {
-  background: var(--action-primary-bg);
-  border-color: var(--action-primary-bg);
-  color: var(--action-primary-fg);
+  border-color: var(--accent);
+  color: var(--accent-strong);
+  box-shadow: 0 0 0 4px var(--accent-soft);
 }
 
 .qc-step-item.is-done .qc-step-num {
-  background: var(--status-safe);
-  border-color: var(--status-safe);
-  color: var(--bg-surface);
-}
-
-.qc-step-sep {
-  color: var(--border-strong);
-  font-size: var(--fs-xs);
-  user-select: none;
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-fg);
 }
 
 /* Ana İçerik Izgarası */
@@ -1013,19 +1119,6 @@ select:focus-visible,
   text-align: center;
   font-size: var(--fs-xs);
   color: var(--text-secondary);
-}
-
-.qc-rec-bar {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 3px 8px;
-  border-radius: var(--radius-pill);
-  border: 1px solid var(--status-danger-border);
-  background: var(--status-danger-soft);
-  color: var(--status-danger);
-  font-size: var(--fs-xs);
-  font-weight: 600;
 }
 
 .qc-mask-warn {

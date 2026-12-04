@@ -67,6 +67,39 @@ test('Chrome MV3 eklentisi yüklenir, Service Worker canlı kayıt başlatır/du
     await panel.getByRole('button', { name: /Bulgu Yakala/i }).click();
     const stepper = panel.getByRole('navigation', { name: 'Bulgu kaydı adımları' });
     await expect(stepper).toBeVisible();
+    // 4a. Üst çubuk en kalabalık durumda (kayıt açık + bulgu var) hiçbir genişlikte kırılmaz, çakışmaz, kaymaz
+    for (const width of [360, 420, 520, 768, 1280]) {
+      await panel.setViewportSize({ width, height: 780 });
+      const problems = await panel.evaluate(() => {
+        const out: string[] = [];
+        const items = [...document.querySelectorAll('.qc-header-inner .qc-brand, .qc-header-actions > *')].filter(
+          (el) => (el as HTMLElement).offsetParent !== null,
+        );
+        const rects = items.map((el) => el.getBoundingClientRect());
+        for (let i = 1; i < rects.length; i++) {
+          if (rects[i]!.left < rects[i - 1]!.right - 0.5) out.push('çakışma');
+        }
+        for (const el of items) {
+          if (el.scrollWidth > el.clientWidth + 1) out.push(`içerik kutusundan taşıyor: ${el.className}`);
+        }
+        const centers = new Set(rects.map((r) => Math.round(r.top + r.height / 2)));
+        if (centers.size > 1) out.push(`dikey ortada değil: ${[...centers].join(',')}`);
+        document.querySelectorAll('.qc-header-inner *').forEach((el) => {
+          const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+          for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+            if (!n.textContent?.trim()) continue;
+            const range = document.createRange();
+            range.selectNodeContents(n);
+            const tops = new Set([...range.getClientRects()].map((r) => Math.round(r.top)));
+            if (tops.size > 1) out.push(`satır kırılması: ${n.textContent.trim()}`);
+          }
+        });
+        if (document.documentElement.scrollWidth > document.documentElement.clientWidth) out.push('yatay taşma');
+        return out;
+      });
+      expect(problems, `üst çubuk ${width}px`).toEqual([]);
+    }
+    await panel.setViewportSize({ width: 420, height: 780 });
     await panel.reload();
     await expect(stepper).toBeVisible();
     await expect(panel.getByText('Son yakalanan bulgu geri yüklendi')).toBeVisible();

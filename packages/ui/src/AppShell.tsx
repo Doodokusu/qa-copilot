@@ -10,6 +10,7 @@ import {
   EyeOff,
   FilePlus,
   Lock,
+  Plus,
   Settings,
   ShieldCheck,
   Square,
@@ -42,6 +43,7 @@ import { ingestEvidenceText, newEvidenceId } from './ingest.js';
 import { createSampleEvidenceBundle, generateSampleScreenshotDataUrl } from './sample-data.js';
 import { BlurModal } from './components/BlurModal.js';
 import { HelpTip } from './components/HelpTip.js';
+import { LiveBadge } from './components/LiveBadge.js';
 import { JiraExportView } from './components/JiraExportView.js';
 import { SettingsView } from './components/SettingsView.js';
 import { StateView } from './components/StateView.js';
@@ -632,46 +634,45 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
       />
 
       {/* 1. YALIN ÜST ÇUBUK — Teknik Çalışma Tezgâhı marka mührü + aynı hiza rayı */}
-      <header className="qc-header">
+      <header className={`qc-header ${bundle && !showSettings ? 'has-bundle' : ''}`}>
         <div className="qc-header-inner">
           <div className="qc-brand">
             <span className="qc-brand-mark" aria-hidden="true">
-              <svg width="14" height="14" viewBox="0 0 16 16" fill="none">
+              <svg width="26" height="26" viewBox="0 0 26 26" fill="none">
+                <circle cx="13" cy="13" r="11" stroke="currentColor" strokeWidth="2" />
                 <path
-                  d="M2.5 5.5V3.5C2.5 2.95 2.95 2.5 3.5 2.5H5.5M10.5 2.5H12.5C13.05 2.5 13.5 2.95 13.5 3.5V5.5M13.5 10.5V12.5C13.5 13.05 13.05 13.5 12.5 13.5H10.5M5.5 13.5H3.5C2.95 13.5 2.5 13.05 2.5 12.5V10.5"
+                  d="M4 14.5h4.5l2-5 3.2 9 2.3-6H22"
                   stroke="currentColor"
-                  strokeWidth="1.6"
+                  strokeWidth="2"
                   strokeLinecap="round"
+                  strokeLinejoin="round"
                 />
-                <circle cx="8" cy="8" r="2.1" fill="currentColor" />
               </svg>
             </span>
             <span>QA Co-Pilot</span>
-            <span className="qc-brand-stamp" aria-hidden="true">
-              tezgâh
-            </span>
           </div>
 
           <div className="qc-header-actions">
             {bridge.mode === 'extension' && liveSession.recording && (
-              <span className="qc-rec-bar">
-                <span className="qc-dot-danger" style={{ marginTop: 0 }} aria-hidden="true" />
-                <span>Kayıt açık</span>
+              <div className="qc-live-group">
+                <LiveBadge startedAt={liveSession.startedAt} />
                 <button
                   type="button"
-                  className="qc-link-btn"
-                  style={{ color: 'inherit', fontSize: 'var(--fs-xs)' }}
+                  className="qc-live-stop"
                   aria-label="Canlı kaydı durdur"
+                  title="Canlı kaydı durdur"
                   onClick={handleStopLiveSession}
                 >
-                  Durdur
+                  <Square size={12} fill="currentColor" aria-hidden="true" />
                 </button>
-              </span>
+              </div>
             )}
             {bundle && !showSettings && (
               <button
                 type="button"
-                className="qc-btn qc-btn-sm qc-btn-ghost"
+                className="qc-btn qc-btn-sm qc-btn-ghost qc-btn-collapse"
+                aria-label="Yeni Kayıt"
+                title="Yeni Kayıt"
                 onClick={() => {
                   setBundle(null);
                   void bridge.clearPendingBundle?.(); // saklanan bulgu da atılır; yenilemede geri gelmesin
@@ -679,18 +680,20 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
                   setStep(1);
                 }}
               >
-                Yeni Kayıt
+                <Plus size={18} aria-hidden="true" />
+                <span className="qc-btn-label">Yeni Kayıt</span>
               </button>
             )}
             <button
               type="button"
-              className="qc-btn qc-btn-sm qc-btn-ghost"
+              className="qc-btn qc-btn-sm qc-btn-ghost qc-btn-collapse"
               aria-label="Ayarlar"
+              title="Ayarlar"
               aria-pressed={showSettings}
               onClick={() => setShowSettings((prev) => !prev)}
             >
-              <Settings size={15} />
-              <span>Ayarlar</span>
+              <Settings size={18} aria-hidden="true" />
+              <span className="qc-btn-label">Ayarlar</span>
             </button>
           </div>
         </div>
@@ -707,7 +710,7 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
                 [3, 'Bulgu Kaydı'],
               ] as const
             ).map(([num, label], idx) => (
-              <li key={num} className="qc-stepper-li">
+              <li key={num} className={`qc-stepper-li ${num < step ? 'is-done' : ''}`}>
                 {idx > 0 && (
                   <span className="qc-step-sep" aria-hidden="true">
                     /
