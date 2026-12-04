@@ -78,7 +78,7 @@ Windows ve macOS farkları, güncelleme ve geri bildirim için: [Pilot rehberi](
    * **Geliştirici & Yerel Modeller:** GitHub Models, Anthropic Claude API, OpenAI API, Google Gemini API, **Ollama / LM Studio (`localhost` / `127.0.0.1`, %100 offline)**, OpenRouter / LiteLLM.
    * **Doğrudan UI Entegrasyonu & İptal:** `Ayarlar` üzerinden yalnızca oturum belleğinde tutulan API anahtarı (Web: RAM, Eklenti: `chrome.storage.session`) veya anahtarsız `Ollama` ile Adım 3'te **`AI ile Geliştir`** (gerçek `AbortController` iptali + otomatik Mock yedekleme bildirimi) ve **`Keşif oturumu özeti`** (`SessionReport` + Markdown kopyalama) çalışır.
    * **Ekran Görüntüsü Rızası & Uç Nokta Güvenliği:** Görseldeki piksel yazısı metin maskelemesinden geçmediği için ekran görüntüsü LLM'e **varsayılan olarak gönderilmez** (`includeScreenshots: false`). Kullanıcı yalnızca her istekte açıkça işaretlerse gider; görselde gizlenen alan yoksa uyarı çıkar ve yeni görsel yükleme, sağlayıcı/adres değişimi ya da tamamlanan istek sonrasında rıza otomatik sıfırlanır. Düz `http` yalnızca yerel loopback (`localhost`, `127.0.0.1`) için kabul edilir; URL içi kimlik bilgisi (`user:pass@`) ve HTTP yönlendirmeleri (`redirect: 'error'`) reddedilir.
-   * Tüm LLM çağrıları `<UNTRUSTED_EVIDENCE>` prompt-injection izolasyonu, son savunma PII kontrolü ve otomatik Mock fallback korumasıyla çalışır. Altı HTTP sağlayıcıda zaman aşımı, kullanıcı iptali, 429/5xx için yeniden deneme ve kesilmiş çıktı hatası vardır; model çıktısı şemadan geçer, `evidenceRefs` gerçek kimliklerle kesiştirilir ve metin alanları yeniden maskelenir. Oturum özeti de aynı maskeleme hattından geçer.
+   * Tüm LLM çağrıları `<UNTRUSTED_EVIDENCE>` prompt-injection izolasyonu, son savunma PII kontrolü ve otomatik Mock fallback korumasıyla çalışır. Altı HTTP sağlayıcıda zaman aşımı (bulutta 30 sn, yerel modellerde 120 sn; `Ayarlar → Zaman aşımı` ile 5–600 sn arası değiştirilebilir), kullanıcı iptali, 429/5xx için yeniden deneme ve kesilmiş çıktı hatası vardır; model çıktısı şemadan geçer, `evidenceRefs` gerçek kimliklerle kesiştirilir ve metin alanları yeniden maskelenir. Oturum özeti de aynı maskeleme hattından geçer.
 
 5. **İki Çalışma Kanalı — Tek Ortak "İz" / "Zero-Confusion" UI (`packages/ui`):**
    * **Chrome / Edge MV3 Side Panel (`apps/extension`):** Debugger uyarı bandı çıkarmadan sessiz `console.error`, `4xx/5xx` network, tıklama/gezinme/form gönderimi adımı kaydı (şifre ve hassas alan değerleri okunmaz), platforma duyarlı yakalama kısayolu (`⌥⇧B` / `Alt+Shift+B`), native araç çubuğu rozeti (`●` / hata sayısı) ve kayıtlı sekme bağlamı (*"Sekmeye dön"* + kapalı sekmede başka sekmenin kanıtını karıştırmama koruması). Yakalanan son bulgu IndexedDB'de saklanır ve panel yeniden açılınca geri yüklenir. İsteğe bağlı izinler minimumda tutulur (`https://*/*`, `http://localhost/*`, `http://127.0.0.1/*`).
@@ -183,7 +183,7 @@ qa-copilot/
 ├── evals/                  # 25 sentetik altın vaka, 6 kötü-LLM fikstürü, deterministik grader'lar & promptfoo üretim köprüsü
 ├── config/
 │   └── team-config.example.json  # Çoklu proje (PAY/MOB) & bulgu türü (Fonksiyonel/Regresyon) örnek ekip şablonu
-├── docs/                   # Faz 1–5 mimari/UX dokümanları, İyileştirme Planı (Dalga 1–9), Eklenti UX Benchmark & Öğrenme Günlüğü
+├── docs/                   # Faz 1–5 mimari/UX dokümanları, İyileştirme Planı (Dalga 1–10), Eklenti UX Benchmark & Öğrenme Günlüğü
 └── prototype/index.html    # Kurulumsuz erken aşama etkileşimli UI prototipi
 ```
 
@@ -198,7 +198,7 @@ qa-copilot/
 * **Faz 3:** [Teknik Altyapı ve AI Araç Stratejisi](docs/03-teknik-mimari-ve-ai-stratejisi.md)
 * **Faz 4:** [Görsel Tasarım Sistemi & İnteraktif UI Prototipi](docs/04-tasarim-sistemi-ve-ui-prototipi.md)
 * **Faz 5:** [Geliştirme Süreci, Eval Stratejisi ve Pilot Planı](docs/05-gelistirme-sureci-ve-pilot-plani.md)
-* **İyileştirme:** [Tasarım + İşlevsellik Denetimi ve Dalga 1–9 Planı](docs/06-iyilestirme-plani.md)
+* **İyileştirme:** [Tasarım + İşlevsellik Denetimi ve Dalga 1–10 Planı](docs/06-iyilestirme-plani.md)
 * **Benchmark:** [Eklenti UX Benchmark ve Dalga 8 Tasarımı](docs/07-eklenti-ux-benchmark-ve-tasarim.md)
 * **Günlük:** [Öğrenme Günlüğü (`docs/learning-log.md`)](docs/learning-log.md)
 * **Tasarım Sistemi:** [Tasarım Rehberi (`DESIGN.md`)](DESIGN.md) — "İz" dili, yüzey katmanları, özel kontroller ve geometri bekçileri
@@ -208,7 +208,7 @@ qa-copilot/
 
 Bunlar kod ve CI düzeyinde test edildi; aşağıdakiler **canlı ortamda henüz doğrulanmadı**:
 
-* Gerçek bulut LLM'leri (altı HTTP sağlayıcı yalnızca sahte `fetch` ile test edildi) ve gerçek **Jira Cloud / Data Center** örneği.
+* Gerçek bulut LLM'leri: yalnızca **Google Gemini API** gerçek anahtarla doğrulandı (bağlantı testi, taslak, oturum özeti). Diğer HTTP sağlayıcılar (OpenAI, Anthropic, Azure, GitHub Models, Ollama/LM Studio, OpenRouter) yalnızca sahte `fetch` ile test edildi. Gerçek **Jira Cloud / Data Center** örneği de doğrulanmadı.
 * Eklentinin gerçek Chrome'da elle (insan gözüyle) turu; yalnızca otomatik Playwright `--load-extension` testleri koşuldu.
 * Gerçek Chrome'da dış web sitelerinde sayfa yüklenirken enjeksiyon zamanlaması, isteğe bağlı izin penceresi, arka plan `tabs.get.active` davranışı ve `⌥⇧B` / `Alt+Shift+B` ile panel açma (headless e2e bunları eklenti sayfalarıyla doğrular).
 * Görsel içi piksel metni için otomatik OCR yoktur; ekran görüntüsü varsayılan olarak gönderilmez, gönderilmek istendiğinde koruma kullanıcının rızasına ve `BlurModal` *Gizle* aracına dayanır.
