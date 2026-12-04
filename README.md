@@ -34,7 +34,7 @@
 
 ## 2 dakikada kur (Node gerekmez)
 
-1. [Son sürümün](https://github.com/muhomerucar/qa-copilot/releases/latest) (güncel: **v0.3.9**) `qa-copilot-extension-v0.3.9.zip` dosyasını indir ve kalıcı bir klasöre aç.
+1. [Son sürümün](https://github.com/muhomerucar/qa-copilot/releases/latest) (güncel: **v0.3.10**) `qa-copilot-extension-v0.3.10.zip` dosyasını indir ve kalıcı bir klasöre aç.
 2. Chrome'da `chrome://extensions` (Edge'de `edge://extensions`) → **Geliştirici modu** → **Paketlenmemiş öğe yükle** → `qa-copilot-extension` klasörünü seç.
 3. Araç çubuğundan QA Co-Pilot'u sabitle ve aç. İlk deneme için **Örnek vakayla dene**.
 
@@ -53,15 +53,15 @@ Windows ve macOS farkları, güncelleme ve geri bildirim için: [Pilot rehberi](
 
 ## Temel Yetenekler
 
-> *(main)* ile işaretli maddeler `main` dalında olup **v0.3.9 paketinde henüz yoktur**; bir sonraki sürümle gelir.
+> **v0.3.10 ile gelenler:** adım modeli (konum ≠ tamamlanma), Paylaşılacaklar özeti ve güvenli silme, canlı kayıt iz şeridi ve mühür, kart ağırlıkları, alan durumları ve yüksek kontrast desteği.
 
 1. **Araç-Agnostik Genel Bulgu Akışı (Jira Zorunlu Değil):**
    * Günlük test akışı **`1. Yakala → 2. Kontrol Et (Gizlilik) → 3. Bulgu Kaydı`** şeklinde Jira'ya bağımlı olmadan tamamlanır.
    * **Maskelenmiş Kanıt İnceleyici:** Adım 1'de ağ/konsol hataları her zaman yerelde maskelenmiş biçimde açılır, yinelenen hatalar `×N` olarak gruplanır, tek tıkla maskelenmiş metin kopyalanır ve istenmeyen kullanıcı adımları tek tek çıkarılabilir. Adım 2'de maskeleme kategorilerine göre filtreleme (`byCategory`) ve görsel gizleme durumu yer alır.
    * Adım 3'te başlık, tür ve **Beklenen / Gerçekleşen** alanları düzenlenebilir (yazdığın metin rapora girmeden maskelenir); maskelenmiş kanıt kartı, genişletilebilir olay zaman çizgisi (*"Neler yaşandı"*), varsayılan katlı teknik kanıt JSON özeti ve 4 görünüm (**Önizleme**, **Standart Markdown**, **Düz Metin**, **JSON**) ile maskelenmiş tam **`.zip` paketi** sunulur (GitHub Issues, Linear, GitLab, Azure Boards, e-posta veya Slack'e doğrudan yapıştırılabilir).
-   * *(main)* **Konum ile tamamlanma ayrıdır:** Adım 2'yi görmeden doğrudan Bulgu Kaydı'na atlarsan *Kontrol Et* "tamamlandı" sayılmaz; stepper (ekran okuyucu notu dahil), paket özeti ve rapor başındaki uyarı bunu söyler. Kontrolden sonra kapsam (kategori, dosya, olay sayısı) değişirse "yeniden kontrol gerekli" olur; durum kayıtla birlikte saklanır ve geri yüklenir.
-   * *(main)* **Paylaşılacaklar özeti:** Kopyala / `.zip` / Jira öncesi gerçekten gidecek olan listelenir: ekran görüntüsü (kaç alan gizlendi; gizlenmediyse bunu açıkça söyler), hatalar, adımlar, ek dosyalar, **maskelenmiş sayfa adresi** (taslağa her zaman girer) ve gizlilik kontrolü durumu. Seçilebilir her satırdan **Değiştir** ile Adım 1'e dönülür. Sayılar gönderilecek maskelenmiş paketten gelir.
-   * *(main)* **Güvenli silme ve klavye:** **Yeni Kayıt**, paketi, saklanan bulguyu ve taslağı geri alınamaz sildiği için önce onay ister (odak güvenli seçenek **Vazgeç**'te; `Esc` vazgeçer). Adım değişince klavye odağı yeni adımın başlığına taşınır.
+   * **Konum ile tamamlanma ayrıdır:** Adım 2'yi görmeden doğrudan Bulgu Kaydı'na atlarsan *Kontrol Et* "tamamlandı" sayılmaz; stepper (ekran okuyucu notu dahil), paket özeti ve rapor başındaki uyarı bunu söyler. Kontrolden sonra kapsam (kategori, dosya, olay sayısı) değişirse "yeniden kontrol gerekli" olur; durum kayıtla birlikte saklanır ve geri yüklenir.
+   * **Paylaşılacaklar özeti:** Kopyala / `.zip` / Jira öncesi gerçekten gidecek olan listelenir: ekran görüntüsü (kaç alan gizlendi; gizlenmediyse bunu açıkça söyler), hatalar, adımlar, ek dosyalar, **maskelenmiş sayfa adresi** (taslağa her zaman girer) ve gizlilik kontrolü durumu. Seçilebilir her satırdan **Değiştir** ile Adım 1'e dönülür. Sayılar gönderilecek maskelenmiş paketten gelir.
+   * **Güvenli silme ve klavye:** **Yeni Kayıt**, paketi, saklanan bulguyu ve taslağı geri alınamaz sildiği için önce onay ister (odak güvenli seçenek **Vazgeç**'te; `Esc` vazgeçer). Adım değişince klavye odağı yeni adımın başlığına taşınır.
    * Jira aktarımı **varsayılan olarak kapalıdır** (sade arayüz); `Ayarlar → Bulgu ekranında Jira aktarımını göster` anahtarıyla açılır.
 
 2. **Opsiyonel Dinamik Kurumsal Jira Motoru (`packages/jira-kit` + `apps/gateway`):**
@@ -88,15 +88,15 @@ Windows ve macOS farkları, güncelleme ve geri bildirim için: [Pilot rehberi](
 5. **İki Çalışma Kanalı — Tek Ortak "İz" / "Zero-Confusion" UI (`packages/ui`):**
    * **Chrome / Edge MV3 Side Panel (`apps/extension`):** Debugger uyarı bandı çıkarmadan sessiz `console.error`, `4xx/5xx` network, tıklama/gezinme/form gönderimi adımı kaydı (şifre ve hassas alan değerleri okunmaz; "div öğesine tıklandı" yerine yapısal bağlamlı etiketler: *"Şehir" alanının öneri listesinde 2. seçeneğe tıklandı*, *Tabloda 3. satır 2. sütundaki hücreye tıklandı* — sayfa metni/alan değeri yine okunmaz), platforma duyarlı yakalama kısayolu (`⌥⇧B` / `Alt+Shift+B`), native araç çubuğu rozeti (`●` / hata sayısı) ve kayıtlı sekme bağlamı (*"Sekmeye dön"* + kapalı sekmede başka sekmenin kanıtını karıştırmama koruması). Yakalanan son bulgu IndexedDB'de saklanır ve panel yeniden açılınca geri yüklenir. İsteğe bağlı izinler minimumda tutulur (`https://*/*`, `http://localhost/*`, `http://127.0.0.1/*`).
    * **Standalone Web Paneli (`apps/web`):** Eklenti kurmadan mobil ekran görüntüsü, Android Logcat (threadtime/brief) ve iOS crash raporu, `.har` (base64 gövde, bozuk girdiye dayanıklı) ve Chrome "Copy as cURL" (`$'...'`) ve Windows cmd biçimli cURL (`^"` kaçışları) kanıtlarını işleme. Metin yüklemesi 100 MB ile sınırlıdır; ekran görüntüsü en fazla 8 kare.
-   * *(main)* **Kayıt anı ("İz" hareket dili):** Canlı kayıt kartında 24 px'lik sessiz bir **iz şeridi**: her yakalanan adım, hata ve süzülen gürültü sağdan bir tık olarak girer (sayaç farkından çıkar, ekran okuyucuya kapalıdır, olay başına anons yoktur); sayaç rakamı değişince bir kez oturur. Kontrol edilmiş kapsamla rapor ilk kez hazır olunca Bulgu Kaydı başlığının yanına bir **mühür** işareti yay hissiyle bir kez yerleşir; yeniden render, sekme değişimi ve kopyalama bunu tekrarlamaz, kontrol atlandıysa mühür yoktur. Hareket kuralı: anlık geri bildirim ≤ 200 ms, tek seferlik "an" ≤ 400 ms, yalnızca `transform`/`opacity`; `prefers-reduced-motion` altında hareketsiz.
-   * *(main)* **Kart ağırlıkları ve stepper çizgisi:** Her adımın tek ana görevi **odak kart** olur (vurgu kenarlığı + ince yıkama; ekranda en fazla 1), tamamlanmış kontrolün özeti **mühürlü** (sönük zemin + küçük onay işareti) görünür, geri kalanı sakin kalır. Atlanan ya da kapsamı değişen *Kontrol Et* adımı stepper'da yalnızca renkle değil, **kesikli çizgi ve `!` simgesiyle** işaretlenir.
-   * *(main)* **Alan durumları:** Bulgu Kaydı'ndaki Başlık, Beklenen ve Gerçekleşen alanlarının altında küçük bir durum satırı: **kaynak** (otomatik / AI önerisi / düzenlendi), düzenlendiyse **Otomatik metne dön** ya da **Öneriye dön**, yazdığın metinde **maskelenecek veri sayısı** (kilit simgesi; değerin kendisi gösterilmez) ve sınıra yaklaşınca **tabular karakter sayacı** (renk yanında metin + simge). Girdilerde 120 ms yumuşak kenarlık geçişi vardır; satır ekran okuyucuya canlı anons yapmaz.
-   * *(main)* **Yüksek kontrast:** İşletim sisteminde "kontrastı artır" (`prefers-contrast: more`) açıksa ikincil metinler ve kenarlıklar mürekkep rengine, vurgu koyu tona çekilir, anlam renkleri (hata/uyarı) tema başına ≥ 7:1 olur; tüm adımlar açık/koyu, 320–420 px'te axe AAA (7:1) denetiminden geçer. Normal görünüm değişmez.
+   * **Kayıt anı ("İz" hareket dili):** Canlı kayıt kartında 24 px'lik sessiz bir **iz şeridi**: her yakalanan adım, hata ve süzülen gürültü sağdan bir tık olarak girer (sayaç farkından çıkar, ekran okuyucuya kapalıdır, olay başına anons yoktur); sayaç rakamı değişince bir kez oturur. Kontrol edilmiş kapsamla rapor ilk kez hazır olunca Bulgu Kaydı başlığının yanına bir **mühür** işareti yay hissiyle bir kez yerleşir; yeniden render, sekme değişimi ve kopyalama bunu tekrarlamaz, kontrol atlandıysa mühür yoktur. Hareket kuralı: anlık geri bildirim ≤ 200 ms, tek seferlik "an" ≤ 400 ms, yalnızca `transform`/`opacity`; `prefers-reduced-motion` altında hareketsiz.
+   * **Kart ağırlıkları ve stepper çizgisi:** Her adımın tek ana görevi **odak kart** olur (vurgu kenarlığı + ince yıkama; ekranda en fazla 1), tamamlanmış kontrolün özeti **mühürlü** (sönük zemin + küçük onay işareti) görünür, geri kalanı sakin kalır. Atlanan ya da kapsamı değişen *Kontrol Et* adımı stepper'da yalnızca renkle değil, **kesikli çizgi ve `!` simgesiyle** işaretlenir.
+   * **Alan durumları:** Bulgu Kaydı'ndaki Başlık, Beklenen ve Gerçekleşen alanlarının altında küçük bir durum satırı: **kaynak** (otomatik / AI önerisi / düzenlendi), düzenlendiyse **Otomatik metne dön** ya da **Öneriye dön**, yazdığın metinde **maskelenecek veri sayısı** (kilit simgesi; değerin kendisi gösterilmez) ve sınıra yaklaşınca **tabular karakter sayacı** (renk yanında metin + simge). Girdilerde 120 ms yumuşak kenarlık geçişi vardır; satır ekran okuyucuya canlı anons yapmaz.
+   * **Yüksek kontrast:** İşletim sisteminde "kontrastı artır" (`prefers-contrast: more`) açıksa ikincil metinler ve kenarlıklar mürekkep rengine, vurgu koyu tona çekilir, anlam renkleri (hata/uyarı) tema başına ≥ 7:1 olur; tüm adımlar açık/koyu, 320–420 px'te axe AAA (7:1) denetiminden geçer. Normal görünüm değişmez.
    * **Erişilebilirlik & Ölçek:** Tek petrol yeşili vurgu, self-hosted `IBM Plex Sans` + `JetBrains Mono` değişken fontları, Light/Dark tema ve **`320–1280px`** WCAG 1.4.10 Reflow + WCAG 2.1 AA uyumu.
 
 <p align="center">
   <img src="docs/assets/paylasilacaklar.png" alt="Paylaşılacaklar özeti: ekran görüntüsü, hatalar, adımlar, ek dosyalar, maskelenmiş sayfa adresi ve gizlilik kontrolü durumu" width="560">
-  <br><sub><i>(main)</i> Paylaşmadan önce gerçekten gidecek olanın özeti; her satırdan Adım 1'e dönülür.</sub>
+  <br><sub>Paylaşmadan önce gerçekten gidecek olanın özeti; her satırdan Adım 1'e dönülür.</sub>
 </p>
 
 ![Görselde kalıcı gizle ve vurgula düzenleyicisi ile koyu temada kanıt kartı ve olay zaman çizgisi](docs/assets/vitrin.png)
@@ -224,7 +224,7 @@ qa-copilot/
 Bunlar kod ve CI düzeyinde test edildi; aşağıdakiler **canlı ortamda henüz doğrulanmadı**:
 
 * Gerçek bulut LLM'leri: yalnızca **Google Gemini API** gerçek anahtarla doğrulandı (bağlantı testi, taslak, oturum özeti). Diğer HTTP sağlayıcılar (OpenAI, Anthropic, Azure, GitHub Models, Ollama/LM Studio, OpenRouter) yalnızca sahte `fetch` ile test edildi. Gerçek **Jira Cloud / Data Center** örneği de doğrulanmadı.
-* *(main)* iz şeridi ve mühür, geometri ve hareket süreleri bakımından gerçek Chromium'da ölçüldü; gerçek bir kayıtta tık yoğunluğu ve renk hissi insan gözüyle henüz değerlendirilmedi.
+* iz şeridi ve mühür, geometri ve hareket süreleri bakımından gerçek Chromium'da ölçüldü; gerçek bir kayıtta tık yoğunluğu ve renk hissi insan gözüyle henüz değerlendirilmedi.
 * Eklentinin gerçek Chrome'da elle (insan gözüyle) turu; yalnızca otomatik Playwright `--load-extension` testleri koşuldu.
 * Gerçek Chrome'da dış web sitelerinde sayfa yüklenirken enjeksiyon zamanlaması, isteğe bağlı izin penceresi, arka plan `tabs.get.active` davranışı ve `⌥⇧B` / `Alt+Shift+B` ile panel açma (headless e2e bunları eklenti sayfalarıyla doğrular).
 * Görsel içi piksel metni için otomatik OCR yoktur; ekran görüntüsü varsayılan olarak gönderilmez, gönderilmek istendiğinde koruma kullanıcının rızasına ve `BlurModal` *Gizle* aracına dayanır.
