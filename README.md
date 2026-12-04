@@ -112,7 +112,7 @@ docker run --rm -p 127.0.0.1:8787:8787 -e JIRA_ALLOWED_ORIGINS="https://jira.kur
 | Yol | Ne yapılır? | Durum |
 | :--- | :--- | :--- |
 | **Hazır zip (yerel)** | `pnpm pack:ext` → `release/qa-copilot-extension-v<sürüm>.zip` üretir. Zip'i diğer bilgisayara kopyala, aç, `chrome://extensions` → Geliştirici modu → *Paketlenmemiş öğe yükle* → açılan klasörü seç. | Hazır |
-| **GitHub Release** | `v*` etiketi atılınca (`git tag v0.2.0 && git push origin v0.2.0`) `release.yml` kalite kapılarını koşup zip'i Release olarak yayınlar. Diğer bilgisayarda yalnızca Release'ten zip'i indir. | Yayında ([son sürüm](https://github.com/muhomerucar/qa-copilot/releases/latest)) |
+| **GitHub Release** | `v*` etiketi atılınca (`git tag v0.3.1 && git push origin v0.3.1`) `release.yml` kalite kapılarını koşup zip'i Release olarak yayınlar. Diğer bilgisayarda yalnızca Release'ten zip'i indir. | Yayında ([son sürüm](https://github.com/muhomerucar/qa-copilot/releases/latest)) |
 | **Web paneli adresi** | `pages.yml` web panelini GitHub Pages'e yayınlar (tüm işlem tarayıcıda; veri sunucuya gitmez). Depo ayarlarında *Pages → Source: GitHub Actions* seçili olmalı. | İş akışı hazır, elle tetiklenir; önce depo ayarlarında Pages etkinleştirilmeli |
 
 > Kurumsal bilgisayarlarda *Geliştirici modu* BT politikasıyla kapalı olabilir; bu durumda paketlenmemiş eklenti yüklenemez. Pilot katılımcılarına [Pilot Katılımcı Rehberi](docs/pilot-rehberi.md)'ni ver.
@@ -137,10 +137,10 @@ Her değişiklik aşağıdaki 8 otomatik kapıdan geçer (GitHub Actions CI ile 
 | Komut | Ne Doğrular? |
 | :--- | :--- |
 | `pnpm typecheck` | Tüm 10 monorepo paketinde katı TypeScript (`strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`) |
-| `pnpm test` | **507** birim/bileşen testi: çekirdek şemalar, pozitif+negatif PII testleri, Jira dinamik alan/client, prompt + ekran görüntüsü rızası, LLM adaptörleri (`redirect: 'error'`, loopback/credential kuralları), UI bileşenleri, eklenti ve Gateway |
+| `pnpm test` | **553** test (518 birim/bileşen + 35 eval): çekirdek şemalar, pozitif+negatif PII testleri, Jira dinamik alan/client, prompt + ekran görüntüsü rızası, LLM adaptörleri (`redirect: 'error'`, loopback/IPv6/credential kuralları), UI bileşenleri (`GuideModal` dahil), eklenti ve Gateway |
 | `pnpm eval` | **25 sentetik altın vaka** + 6 düşmanca "kötü LLM" fikstürü üzerinde deterministik Hard-Gate'ler: PII=0 sızıntı (prompt, taslak, Wiki, `.zip`, Jira payload, oturum özeti), Prompt Injection izolasyonu, şema/Wiki geçerliliği, kanıt bağı (halüsinasyon). Gerçek LLM değil Mock ile koşar. |
 | `pnpm build` | `apps/web`, `apps/extension` (MV3 `dist/`) ve `apps/gateway` (`dist/server.mjs`) üretim paketleri; Side Panel bundle bütçesi (`JS ≤ 560 KB`, `CSS ≤ 36 KB`, `font ≤ 240 KB`) ve enjekte edilen eklenti betikleri (`≤ 30 KB`) için otomatik bekçi |
-| `pnpm test:e2e` | Playwright + `@axe-core/playwright`: **32** Web E2E testi (**320–1280px** tüm ekran taraması, **320/360px** PAT bağlı Jira footer, **320/420px** canlı LLM ekran görüntüsü rızası Light & Dark, **0 WCAG 2.1 AA ihlali**, **0 yatay taşma**) + **3** gerçek Chromium `--load-extension` MV3 testi (kayıt, sekme bağlamı, yakalama, araç çubuğu rozeti). **Not:** e2e derlenmiş paketi sunar; kaynağı değiştirdiysen önce `pnpm build` çalıştır. |
+| `pnpm test:e2e` | Playwright + `@axe-core/playwright`: **34** Web E2E testi (**320–1280px** tüm ekran taraması, **320/360px** PAT bağlı Jira footer, **320/420px** canlı LLM ekran görüntüsü rızası + uygulama içi `GuideModal` Light & Dark, **0 WCAG 2.1 AA ihlali**, **0 yatay taşma**) + **3** gerçek Chromium `--load-extension` MV3 testi (kayıt, sekme bağlamı, yakalama, araç çubuğu rozeti, simge ve sürüm gösterimi). **Not:** e2e derlenmiş paketi sunar; kaynağı değiştirdiysen önce `pnpm build` çalıştır. |
 | `pnpm license:check` | Tüm bağımlılık ağacında yalnızca izin verici OSS lisansları (`MIT`, `Apache-2.0`, `ISC`, `BSD`, `0BSD`, `Unlicense`, `CC0-1.0`, fontlar için `OFL-1.1`; dev-only istisnalar: `axe-core`/`@axe-core/playwright` MPL-2.0, `caniuse-lite` CC-BY-4.0; 154 paket, 0 ihlal) |
 | `pnpm --filter @qa-copilot/gateway smoke` | Derlenmiş Gateway ESM paketinin `/health` başlatma testi (loopback port) |
 | `pnpm secrets:check` | `gitleaks` ile tüm çalışma dizininde sıfır PAT/API anahtarı sızıntısı |
@@ -152,7 +152,7 @@ Her değişiklik aşağıdaki 8 otomatik kapıdan geçer (GitHub Actions CI ile 
 Proje canlı pilot testine (önce **staging / test ortamında**) hazırdır. İlk canlı denemede şu kısa sırayı izlemeniz önerilir:
 
 1. **MV3 Eklenti kurulumu:** `pnpm build:ext` → `chrome://extensions` → Geliştirici Modu → *"Paketlenmemiş öğe yükle"* → `apps/extension/dist`.
-2. **Gerçek web sitesinde kayıt & sekme akışı:** Bir staging sayfasında *"Canlı Kaydı Başlat"* → isteğe bağlı site iznini onayla → birkaç tıklama/hatalı istek üret → başka sekmeye geçip *"Sekmeye dön"* ve araç çubuğu rozetini doğrula → `⌥⇧B` / `Alt+Shift+B` ile bulgu yakala.
+2. **Gerçek web sitesinde kayıt & sekme akışı:** Bir staging sayfasında *"Aktif Sekmede Kaydı Başlat"* → isteğe bağlı site iznini onayla → birkaç tıklama/hatalı istek üret → başka sekmeye geçip *"Sekmeye dön"* ve araç çubuğu rozetini doğrula → `⌥⇧B` / `Alt+Shift+B` ile bulgu yakala.
 3. **Gizlilik & görsel düzenleme:** Adım 1'de maskelenmiş ağ/konsol inceleyicisini ve Adım 2 kategori özetini kontrol et; `BlurModal` içinde *Gizle* ve *Vurgula* araçlarını dene.
 4. **Canlı LLM (isteğe bağlı):** Önce yerel `Ollama` (sıfır veri çıkışı) ya da `Ayarlar`dan oturum API anahtarı girerek seçili bulut sağlayıcıyla Adım 3'te **`AI ile Geliştir`** ve **`Oturum Özeti`** akışlarını test et; ekran görüntüsünün varsayılan olarak gitmediğini ve rıza kutusunun istek sonrası sıfırlandığını doğrula.
 5. **Jira aktarımı (isteğe bağlı):** Önce bir sandbox/test Jira projesinde `Ayarlar → Bulgu ekranında Jira aktarımını göster` anahtarını açıp oturum PAT'i ile *"Bağlantıyı Test Et"* → canlı `createmeta` → tek bir deneme kaydı aç.

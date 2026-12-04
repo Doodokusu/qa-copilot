@@ -10,7 +10,8 @@ Bu rehber, **QA Exploratory Co-Pilot** aracını günlük manuel ve keşifsel te
 
 | Kullanım Senaryosu | Hangisini Açmalısın? | Nasıl Başlatılır? |
 | :--- | :--- | :--- |
-| **Web uygulaması testi** (tıklama, 4xx/5xx ve konsol hatalarını otomatik yakalama) | **Chrome / Edge Side Panel Eklentisi** | 1. `pnpm build:ext` komutunu çalıştır (çıktı: `apps/extension/dist`)<br>2. Chrome/Edge adres çubuğuna `chrome://extensions` yaz<br>3. Sağ üstten **Geliştirici Modu**'nu aç<br>4. **Paketlenmemiş öğe yükle** → `apps/extension/dist` klasörünü seç<br>5. Araç çubuğundaki **QA Co-Pilot** simgesine tıklayıp yan paneli aç |
+| **Web uygulaması testi — Hazır `.zip` (Node gerekmez)** | **Chrome / Edge Side Panel Eklentisi** | 1. [GitHub Releases](https://github.com/muhomerucar/qa-copilot/releases/latest) sayfasından `qa-copilot-extension-v<sürüm>.zip` dosyasını indir ve kalıcı bir klasöre aç<br>2. Chrome/Edge'de `chrome://extensions` (Edge: `edge://extensions`) → **Geliştirici Modu**'nu aç<br>3. **Paketlenmemiş öğe yükle** → açılan `qa-copilot-extension` klasörünü seç<br>4. Araç çubuğundaki yapboz simgesinden **QA Co-Pilot**'u sabitleyip yan paneli aç *(Windows/macOS farkları ve güncelleme için: [Pilot Katılımcı Rehberi](pilot-rehberi.md))* |
+| **Web uygulaması testi — Kaynaktan derleme** | **Chrome / Edge Side Panel Eklentisi** | `pnpm build:ext` → `chrome://extensions` → **Paketlenmemiş öğe yükle** → `apps/extension/dist` klasörünü seç |
 | **Mobil / API testi veya kurulumsuz kullanım** (ekran görüntüsü, HAR, cURL, Logcat, iOS crash) | **Standalone Web Paneli** | `pnpm dev:web` → Tarayıcıda `http://localhost:4173` aç |
 
 > **İpucu:** Uygulama içindeyken üst çubuktaki **`? Kılavuz`** düğmesine (veya `Ayarlar → Kullanım Kılavuzu`) tıklayarak kısa özet penceresini her an açabilirsin.
@@ -24,7 +25,7 @@ Her bulgu aynı 3 sakin adımdan geçer: **`1. Yakala → 2. Kontrol Et → 3. B
 ### Adım 1 — Kanıtları Yakala veya Ekle
 
 #### A) Chrome / Edge Eklentisi ile Canlı Web Kaydı
-1. Test edeceğin web sayfasına geç ve yan panelde **Canlı Kaydı Başlat** düğmesine tıkla.
+1. Test edeceğin web sayfasına geç ve yan panelde **Aktif Sekmede Kaydı Başlat** düğmesine tıkla.
 2. İlk kez başlatıyorsan tarayıcı isteğe bağlı site izni sorabilir; onayladığında eklenti sayfa içi tıklama, form gönderimi, gezinme, konsol hataları ve `4xx/5xx` ağ isteklerini sessizce kaydetmeye başlar (Chrome'da sarı debugger uyarı bandı çıkmaz).
 3. **Şifre ve hassas alan koruması:** Şifre (`type="password"`), kredi kartı (`cc-*`), tek kullanımlık kod (`OTP/SMS`), `CVV`, `PIN`, `TCKN`, `IBAN` alanlarının değerleri **kayıt anında asla okunmaz**; yalnızca *"hassas alan engellendi"* bilgisi kaydedilir.
 4. Normal testini yap:

@@ -259,7 +259,7 @@ export function createExtensionHostBridge(): HostBridge {
 
   return {
     mode: 'extension',
-    appVersion: typeof chrome !== 'undefined' ? chrome.runtime.getManifest().version : undefined,
+    appVersion: typeof chrome !== 'undefined' ? chrome.runtime?.getManifest?.().version : undefined,
     jira,
     llm,
 
