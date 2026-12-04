@@ -9,4 +9,5 @@ export * from './providers/vertex-ai.js';
 export * from './providers/aws-bedrock.js';
 export * from './providers/openai-compatible.js';
 export * from './providers/gemini-api.js';
+export * from './factory.js';
 export * from './client.js';

@@ -182,3 +182,73 @@ describe('SettingsView — yakalama kısayolu özeti (yalnızca eklenti)', () =>
     expect(screen.queryByText('Yakalama kısayolu')).toBeNull();
   });
 });
+
+describe('SettingsView — oturumluk LLM API anahtarı (Aşama 3)', () => {
+  const SYNTHETIC_KEY = ['session', 'llm', 'api', 'value'].join('-');
+
+  it('API anahtarı gerektiren sağlayıcıda (openai) oturum anahtarı kaydedilip temizlenebilir', async () => {
+    const { bridge } = makeBridge();
+    let stored: string | null = null;
+    const setSessionApiKey = vi.fn(async (k: string) => {
+      stored = k;
+    });
+    const clearSessionApiKey = vi.fn(async () => {
+      stored = null;
+    });
+    bridge.llm = {
+      hasSessionApiKey: vi.fn(async () => Boolean(stored)),
+      setSessionApiKey,
+      clearSessionApiKey,
+      generateDraft: vi.fn(),
+      summarizeSession: vi.fn(),
+    };
+
+    render(
+      <SettingsView
+        bridge={bridge}
+        prefs={{ ...DEFAULT_UI_PREFERENCES, llmProvider: 'openai' }}
+        onChangePrefs={vi.fn()}
+        onBack={vi.fn()}
+        onNotify={vi.fn()}
+        onDownloadConfig={vi.fn()}
+        onImportConfig={vi.fn()}
+      />,
+    );
+
+    const input = screen.getByLabelText(/AI API Anahtarı/);
+    expect(input).toHaveAttribute('type', 'password');
+    await userEvent.type(input, SYNTHETIC_KEY);
+    await userEvent.click(screen.getByRole('button', { name: 'Anahtarı Kaydet' }));
+    expect(setSessionApiKey).toHaveBeenCalledWith(SYNTHETIC_KEY);
+    expect(input).toHaveValue('');
+
+    const clearBtn = await screen.findByRole('button', { name: 'Anahtarı Temizle' });
+    await userEvent.click(clearBtn);
+    expect(clearSessionApiKey).toHaveBeenCalledTimes(1);
+  });
+
+  it('Ollama ve Mock sağlayıcılarında API anahtarı alanı gösterilmez', () => {
+    const { bridge } = makeBridge();
+    bridge.llm = {
+      hasSessionApiKey: vi.fn(async () => false),
+      setSessionApiKey: vi.fn(),
+      clearSessionApiKey: vi.fn(),
+      generateDraft: vi.fn(),
+      summarizeSession: vi.fn(),
+    };
+
+    render(
+      <SettingsView
+        bridge={bridge}
+        prefs={{ ...DEFAULT_UI_PREFERENCES, llmProvider: 'ollama' }}
+        onChangePrefs={vi.fn()}
+        onBack={vi.fn()}
+        onNotify={vi.fn()}
+        onDownloadConfig={vi.fn()}
+        onImportConfig={vi.fn()}
+      />,
+    );
+
+    expect(screen.queryByLabelText(/AI API Anahtarı/)).toBeNull();
+  });
+});

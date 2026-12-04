@@ -170,3 +170,15 @@ Kaynak: Paralel iki araştırma ajanı (`Jam.dev`, `Tango`, `Requestly`, `axe De
 - **Araç çubuğu rozeti:** kayıtta `●`, hata varsa sayı (99+), durunca boş. `chrome.action` ek izin istemez, sayfaya hiçbir şey enjekte edilmez.
 - **Kısayol:** `⌥⇧B` / `Alt+Shift+B` platforma göre; Ayarlar'da (yalnızca eklenti) özet ve değiştirme yolu. Yakalama sonrası ekran görüntüsü sorunu Adım 1'de satır içi kalır.
 - **Doğrulanmayan:** `tabs.get(...).active` değerinin izin verilmemiş gerçek bir http sitesinde de güvenilir olduğu yalnızca Chrome belgesine dayanıyor; e2e eklenti sayfalarıyla yapıldı. Gerçek Chrome'da elle doğrulanmalı.
+
+---
+
+## Dalga 9 — Canlı LLM Sağlayıcıları & Keşif Oturumu Özeti (`SessionReport`) UI Entegrasyonu ✅ TAMAMLANDI
+
+| Bileşen | Uygulanan Sözleşme |
+| :--- | :--- |
+| **`packages/llm-adapters/src/factory.ts`** | Tek ortak `createLlmProvider` fabrikası (Ollama anahtarsız; OpenAI/GitHub Models/Anthropic/Azure/Gemini/OpenAI-uyumlu oturum anahtarıyla; `<kaynak>` yer tutucu ve `http/https` dışı protokol reddi; Vertex/Bedrock Gateway uyarısı) |
+| **`packages/ui/src/host-bridge.ts` & `llm-runtime.ts`** | İsteğe bağlı `HostBridge.llm` sözleşmesi + React'sız/izomorfik `@qa-copilot/ui/llm-runtime` yürütücüsü (`ResilientLlmClient` yerel maskeleme, şema doğrulama, iptal ve Mock yedekleme) |
+| **`apps/web` & `apps/extension`** | Web: oturumluk LLM API anahtarı yalnızca RAM closure'ında. Eklenti: uçucu `chrome.storage.session` + yalnızca Side Panel beyaz listeli `LLM_*` mesajları (`message-guard.ts`) + Service Worker içinde gerçek `AbortController` iptali + isteğe bağlı origin izni |
+| **`SettingsView` & `AppShell` + `SessionSummaryCard`** | Ayarlar'da API anahtarı gerektiren sağlayıcılar için oturumluk parola alanı; Adım 3'te canlı `AI ile Geliştir` (`StateView` + `İptal` + sakin yedekleme notu + `Yerel taslağa dön`) ve varsayılan katlı `Keşif oturumu özeti` (`SessionReport` + Markdown kopyalama) |
+| **Bundle & Testler** | Side Panel `JS 489.8/560 KB`, `CSS 34.9/36 KB` (+0 bayt CSS!), `font 132.3/240 KB`; UI `156`, LLM adaptörleri `34`, Web E2E `30/30` (`320–1280px`), MV3 Eklenti E2E `3/3`, Gateway smoke OK, `154` paket `0` lisans ihlali, `0` gitleaks bulgusu |

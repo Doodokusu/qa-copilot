@@ -36,6 +36,12 @@ const PANEL_ONLY_TYPES = new Set([
   'JIRA_FETCH_CREATEMETA',
   'JIRA_SUBMIT_ISSUE',
   'JIRA_RETRY_ARTIFACTS',
+  'LLM_HAS_KEY',
+  'LLM_SET_KEY',
+  'LLM_CLEAR_KEY',
+  'LLM_GENERATE_DRAFT',
+  'LLM_SUMMARIZE_SESSION',
+  'LLM_ABORT',
 ]);
 
 function tooLarge(value: unknown): boolean {

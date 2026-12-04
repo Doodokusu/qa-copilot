@@ -3,6 +3,8 @@ import type { BugDraft, DraftTone } from '@qa-copilot/jira-kit';
 import type { RedactionReport } from '@qa-copilot/redaction';
 import type { BuiltPrompt, SessionReport } from '@qa-copilot/prompts';
 
+export type { SessionReport };
+
 export type LlmProviderId =
   | 'mock'
   | 'byo-chat'

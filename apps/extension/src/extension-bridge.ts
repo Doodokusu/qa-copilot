@@ -21,8 +21,14 @@ import {
   type JiraConnectionSettings,
   type JiraHostBridge,
   type LiveSessionSnapshot,
+  type LlmGenerateDraftRequest,
+  type LlmGenerateDraftResponse,
+  type LlmHostBridge,
+  type LlmSummarizeSessionRequest,
+  type LlmSummarizeSessionResponse,
   type UiPreferences,
 } from '@qa-copilot/ui';
+import { resolveLlmEndpointForPermission } from '@qa-copilot/ui/llm-runtime';
 import type {
   ExtensionBroadcastMessage,
   ExtensionRequestMessage,
@@ -58,9 +64,16 @@ function sendRuntimeMessage<T>(msg: ExtensionRequestMessage): Promise<T> {
 async function sendJiraRpc<T>(msg: ExtensionRequestMessage): Promise<T> {
   const res = await sendRuntimeMessage<JiraRpcResponse<T>>(msg);
   if (!res || !res.ok) {
-    throw new Error(res?.error ?? 'Jira eklenti isteği başarısız oldu.');
+    if (res && !res.ok && res.aborted) {
+      throw new DOMException(res.error || 'İstek iptal edildi.', 'AbortError');
+    }
+    throw new Error(res?.error ?? 'Eklenti isteği başarısız oldu.');
   }
   return res.data;
+}
+
+function makeLlmRequestId(): string {
+  return `llm-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
 async function ensureHostOriginPermission(targetUrl: string): Promise<void> {
@@ -173,9 +186,76 @@ export function createExtensionHostBridge(): HostBridge {
     },
   };
 
+  const llm: LlmHostBridge = {
+    async hasSessionApiKey(): Promise<boolean> {
+      try {
+        return await sendJiraRpc<boolean>({ type: 'LLM_HAS_KEY' });
+      } catch {
+        return false;
+      }
+    },
+
+    async setSessionApiKey(apiKey: string): Promise<void> {
+      await sendJiraRpc<boolean>({ type: 'LLM_SET_KEY', apiKey });
+    },
+
+    async clearSessionApiKey(): Promise<void> {
+      await sendJiraRpc<boolean>({ type: 'LLM_CLEAR_KEY' });
+    },
+
+    async generateDraft(req: LlmGenerateDraftRequest): Promise<LlmGenerateDraftResponse> {
+      const { signal, ...payload } = req;
+      if (signal?.aborted) {
+        throw new DOMException('İstek iptal edildi.', 'AbortError');
+      }
+      const permUrl = resolveLlmEndpointForPermission(req.provider, req.endpoint);
+      if (permUrl) await ensureHostOriginPermission(permUrl);
+
+      const requestId = makeLlmRequestId();
+      const onAbort = () => {
+        void sendRuntimeMessage<boolean>({ type: 'LLM_ABORT', requestId }).catch(() => {});
+      };
+      signal?.addEventListener('abort', onAbort, { once: true });
+      try {
+        return await sendJiraRpc<LlmGenerateDraftResponse>({
+          type: 'LLM_GENERATE_DRAFT',
+          requestId,
+          payload,
+        });
+      } finally {
+        signal?.removeEventListener('abort', onAbort);
+      }
+    },
+
+    async summarizeSession(req: LlmSummarizeSessionRequest): Promise<LlmSummarizeSessionResponse> {
+      const { signal, ...payload } = req;
+      if (signal?.aborted) {
+        throw new DOMException('İstek iptal edildi.', 'AbortError');
+      }
+      const permUrl = resolveLlmEndpointForPermission(req.provider, req.endpoint);
+      if (permUrl) await ensureHostOriginPermission(permUrl);
+
+      const requestId = makeLlmRequestId();
+      const onAbort = () => {
+        void sendRuntimeMessage<boolean>({ type: 'LLM_ABORT', requestId }).catch(() => {});
+      };
+      signal?.addEventListener('abort', onAbort, { once: true });
+      try {
+        return await sendJiraRpc<LlmSummarizeSessionResponse>({
+          type: 'LLM_SUMMARIZE_SESSION',
+          requestId,
+          payload,
+        });
+      } finally {
+        signal?.removeEventListener('abort', onAbort);
+      }
+    },
+  };
+
   return {
     mode: 'extension',
     jira,
+    llm,
 
     async copyText(text: string): Promise<boolean> {
       try {

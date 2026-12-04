@@ -323,3 +323,145 @@ describe('AppShell — Dalga 8.3 maskelenmiş kanıt inceleyici, kategori filtre
     expect(copiedJson).not.toContain('ahmet.ornek@test.internal');
   });
 });
+
+describe('AppShell — Aşama 3 canlı LLM geliştirme, iptal, yedekleme ve Oturum Özeti', () => {
+  const SAMPLE_IMG =
+    'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+
+  it('canlı sağlayıcı (ollama) ile AI ile Geliştir taslağı günceller ve Yerel taslağa dön eski hâli getirir', async () => {
+    const { bridge } = makeWebBridge({ prefs: { llmProvider: 'ollama' } });
+    const generateDraft = vi.fn(async () => ({
+      draft: {
+        title: '[WEB] AI geliştirilmiş kupon 500 başlığı',
+        findingCategory: 'functional' as const,
+        severity: 'high' as const,
+        suspectedLayer: 'backend' as const,
+        triageReasoning: 'Sunucu null discountPolicy döndürdü.',
+        environmentSummary: 'Chrome 131 · macOS 15',
+        preconditions: ['Sepette ürün var'],
+        stepsToReproduce: ['Kuponu uygula'],
+        expectedResult: 'İndirim uygulanır.',
+        actualResult: 'HTTP 500 döner.',
+        missingInformation: [],
+        evidenceRefs: [],
+        redactionsApplied: 4,
+      },
+      providerId: 'ollama' as const,
+      usedFallback: false,
+      latencyMs: 120,
+    }));
+    bridge.llm = {
+      hasSessionApiKey: vi.fn(async () => false),
+      setSessionApiKey: vi.fn(),
+      clearSessionApiKey: vi.fn(),
+      generateDraft,
+      summarizeSession: vi.fn(),
+    };
+
+    render(<AppShell bridge={bridge} initialBundle={createSampleEvidenceBundle(SAMPLE_IMG)} />);
+    await userEvent.click(screen.getAllByRole('button', { name: /Bulgu Kaydı/ })[0]!);
+    await userEvent.click(screen.getByRole('button', { name: 'AI ile Geliştir' }));
+
+    expect(generateDraft).toHaveBeenCalledTimes(1);
+    const titleInput = screen.getByLabelText('Bulgu Başlığı') as HTMLInputElement;
+    expect(titleInput.value).toBe('[WEB] AI geliştirilmiş kupon 500 başlığı');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Yerel taslağa dön' }));
+    expect(titleInput.value).toContain('/api/cart/coupon');
+  });
+
+  it('API anahtarı eksik bulut sağlayıcıda Ayarlar yönlendirmesi görünür ve iptal + fallback çalışır', async () => {
+    const { bridge } = makeWebBridge({ prefs: { llmProvider: 'openai' } });
+    bridge.llm = {
+      hasSessionApiKey: vi.fn(async () => false),
+      setSessionApiKey: vi.fn(),
+      clearSessionApiKey: vi.fn(),
+      generateDraft: vi.fn(),
+      summarizeSession: vi.fn(),
+    };
+
+    render(<AppShell bridge={bridge} initialBundle={createSampleEvidenceBundle(SAMPLE_IMG)} />);
+    await userEvent.click(screen.getAllByRole('button', { name: /Bulgu Kaydı/ })[0]!);
+
+    const keyLink = await screen.findByRole('button', { name: /Ayarlar'dan API anahtarı gir/i });
+    await userEvent.click(keyLink);
+    expect(screen.getByRole('heading', { name: 'Ayarlar' })).toBeInTheDocument();
+  });
+
+  it('canlı LLM yedekleme (usedFallback) uyarısını ve İptal (AbortSignal) akışını doğru yönetir', async () => {
+    let capturedSignal: AbortSignal | undefined;
+    let firstCall = true;
+    const { bridge } = makeWebBridge({ prefs: { llmProvider: 'ollama' } });
+    const generateDraft = vi.fn(
+      (req: { signal?: AbortSignal | undefined }) => {
+        if (firstCall) {
+          firstCall = false;
+          return new Promise<never>((_resolve, reject) => {
+            capturedSignal = req.signal;
+            req.signal?.addEventListener('abort', () =>
+              reject(new DOMException('Aborted', 'AbortError')),
+            );
+          });
+        }
+        return Promise.resolve({
+          draft: {
+            title: '[WEB] Yerel yedek taslak',
+            findingCategory: 'functional' as const,
+            severity: 'high' as const,
+            suspectedLayer: 'backend' as const,
+            triageReasoning: 'Yedek taslak kullanıldı.',
+            environmentSummary: 'Chrome 131',
+            preconditions: [],
+            stepsToReproduce: ['Adım 1'],
+            expectedResult: '200 OK',
+            actualResult: '500',
+            missingInformation: [],
+            evidenceRefs: [],
+            redactionsApplied: 4,
+          },
+          providerId: 'mock' as const,
+          usedFallback: true,
+          fallbackReason: 'HTTP 503',
+          latencyMs: 80,
+        });
+      },
+    );
+    bridge.llm = {
+      hasSessionApiKey: vi.fn(async () => false),
+      setSessionApiKey: vi.fn(),
+      clearSessionApiKey: vi.fn(),
+      generateDraft,
+      summarizeSession: vi.fn(),
+    };
+
+    render(<AppShell bridge={bridge} initialBundle={createSampleEvidenceBundle(SAMPLE_IMG)} />);
+    await userEvent.click(screen.getAllByRole('button', { name: /Bulgu Kaydı/ })[0]!);
+
+    // 1. İptal akışı
+    await userEvent.click(screen.getByRole('button', { name: 'AI ile Geliştir' }));
+    const cancelBtn = await screen.findByRole('button', { name: 'İptal' });
+    await userEvent.click(cancelBtn);
+    expect(capturedSignal?.aborted).toBe(true);
+
+    // 2. Fallback akışı
+    await userEvent.click(await screen.findByRole('button', { name: 'AI ile Geliştir' }));
+    expect(await screen.findByText('AI yanıt vermedi; yerel taslak kullanıldı.')).toBeInTheDocument();
+  });
+
+  it('Adım 3 Oturum Özeti çevrimdışı modda bile maskelenmiş SessionReport üretir ve kopyalar', async () => {
+    const { bridge, copyText } = makeWebBridge();
+    render(<AppShell bridge={bridge} initialBundle={createSampleEvidenceBundle(SAMPLE_IMG)} />);
+    await userEvent.click(screen.getAllByRole('button', { name: /Bulgu Kaydı/ })[0]!);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Oturum Özeti' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Özet Oluştur' }));
+
+    const copySummaryBtn = await screen.findByRole('button', { name: 'Özeti Kopyala' });
+    await userEvent.click(copySummaryBtn);
+    expect(copyText).toHaveBeenCalledTimes(1);
+    const md = copyText.mock.calls[0]?.[0] as string;
+    expect(md).toContain('# Keşif Oturumu Özeti');
+    expect(md).not.toContain('10000000146');
+    expect(md).not.toContain('ahmet.ornek@test.internal');
+  });
+});

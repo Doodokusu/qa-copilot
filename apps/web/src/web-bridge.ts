@@ -10,11 +10,17 @@ import {
   type JiraSubmissionResult,
   type JiraUserIdentity,
 } from '@qa-copilot/jira-kit';
+import { runLlmDraftGeneration, runLlmSessionSummary } from '@qa-copilot/ui/llm-runtime';
 import {
   sanitizePreferences,
   type HostBridge,
   type JiraConnectionSettings,
   type JiraHostBridge,
+  type LlmGenerateDraftRequest,
+  type LlmGenerateDraftResponse,
+  type LlmHostBridge,
+  type LlmSummarizeSessionRequest,
+  type LlmSummarizeSessionResponse,
   type UiPreferences,
 } from '@qa-copilot/ui';
 
@@ -66,6 +72,8 @@ function wrapDirectNetworkError(err: unknown): Error {
  */
 export function createWebHostBridge(): HostBridge {
   let sessionPat: string | null = null;
+  // Güvenlik: LLM API anahtarı yalnızca bellek içi (RAM) closure'da tutulur; diske/localStorage'a yazılmaz.
+  let sessionLlmApiKey: string | null = null;
 
   function requirePat(): string {
     if (!sessionPat) {
@@ -194,9 +202,33 @@ export function createWebHostBridge(): HostBridge {
     },
   };
 
+  const llm: LlmHostBridge = {
+    async hasSessionApiKey(): Promise<boolean> {
+      return Boolean(sessionLlmApiKey);
+    },
+
+    async setSessionApiKey(apiKey: string): Promise<void> {
+      const cleaned = apiKey.trim();
+      sessionLlmApiKey = cleaned.length > 0 ? cleaned : null;
+    },
+
+    async clearSessionApiKey(): Promise<void> {
+      sessionLlmApiKey = null;
+    },
+
+    async generateDraft(req: LlmGenerateDraftRequest): Promise<LlmGenerateDraftResponse> {
+      return runLlmDraftGeneration(req, sessionLlmApiKey);
+    },
+
+    async summarizeSession(req: LlmSummarizeSessionRequest): Promise<LlmSummarizeSessionResponse> {
+      return runLlmSessionSummary(req, sessionLlmApiKey);
+    },
+  };
+
   return {
     mode: 'web',
     jira,
+    llm,
 
     async copyText(text: string): Promise<boolean> {
       try {

@@ -77,4 +77,19 @@ describe('validateIncomingMessage — gönderici ve payload doğrulaması', () =
   it('negatif: sayfa bağlamı (content script) sekme odaklama mesajı gönderemez', () => {
     expect(validateIncomingMessage({ type: 'FOCUS_RECORDED_TAB' }, fromPage, RUNTIME).ok).toBe(false);
   });
+
+  it('LLM oturum anahtarı ve üretim mesajları yalnızca side panelden kabul edilir; sayfa bağlamı reddedilir', () => {
+    const llmTypes = [
+      'LLM_HAS_KEY',
+      'LLM_SET_KEY',
+      'LLM_CLEAR_KEY',
+      'LLM_GENERATE_DRAFT',
+      'LLM_SUMMARIZE_SESSION',
+      'LLM_ABORT',
+    ];
+    for (const type of llmTypes) {
+      expect(validateIncomingMessage({ type }, fromPanel, RUNTIME).ok, `panel:${type}`).toBe(true);
+      expect(validateIncomingMessage({ type }, fromPage, RUNTIME).ok, `page:${type}`).toBe(false);
+    }
+  });
 });

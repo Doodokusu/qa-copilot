@@ -1,0 +1,104 @@
+// @vitest-environment happy-dom
+import '@testing-library/jest-dom/vitest';
+import { cleanup, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { SessionReport } from '@qa-copilot/llm-adapters';
+import {
+  SessionSummaryCard,
+  formatSessionReportMarkdown,
+} from '../components/SessionSummaryCard.js';
+
+afterEach(cleanup);
+
+const SAMPLE_REPORT: SessionReport = {
+  charterTitle: 'Sepet kupon akışı',
+  summary: 'Kupon uygulamasında HTTP 500 hatası gözlemlendi.',
+  coveredAreas: ['Sepet özeti', 'Kupon doğrulama API'],
+  bugsCapturedCount: 1,
+  risksAndQuestions: ['İndirim kuralı boş sepetle nasıl davranır?'],
+  suggestedEdgeCases: ['Süresi dolmuş kupon kodu', 'Aynı kuponu iki kez uygulama'],
+};
+
+describe('SessionSummaryCard — Keşif Oturumu Özeti (Aşama 3)', () => {
+  it('varsayılan kapalı açılır; tıklanınca özet üretip Markdown olarak kopyalar', async () => {
+    const onGenerate = vi.fn(async () => ({ report: SAMPLE_REPORT, usedFallback: false }));
+    const onCopy = vi.fn(async (_md: string) => true);
+
+    render(
+      <SessionSummaryCard
+        defaultCharter="Sepet kupon akışı"
+        providerLabel="Yerel Taslak (Mock / Çevrimdışı)"
+        onGenerate={onGenerate}
+        onCopyMarkdown={onCopy}
+      />,
+    );
+
+    const toggle = screen.getByRole('button', { name: 'Oturum Özeti' });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await userEvent.click(toggle);
+    expect(screen.getByLabelText('Oturum hedefi (charter)')).toHaveValue('Sepet kupon akışı');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Özet Oluştur' }));
+    expect(onGenerate).toHaveBeenCalledTimes(1);
+    expect(await screen.findByText('Kupon uygulamasında HTTP 500 hatası gözlemlendi.')).toBeInTheDocument();
+    expect(screen.getByText('Kupon doğrulama API')).toBeInTheDocument();
+    expect(screen.getByText('Süresi dolmuş kupon kodu')).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Özeti Kopyala' }));
+    expect(onCopy).toHaveBeenCalledTimes(1);
+    expect(onCopy.mock.calls[0]?.[0]).toContain('# Keşif Oturumu Özeti — Sepet kupon akışı');
+    expect(onCopy.mock.calls[0]?.[0]).toContain('## Önerilen Kenar Durumları');
+  });
+
+  it('usedFallback true ise sakin yedekleme uyarısı gösterir', async () => {
+    const onGenerate = vi.fn(async () => ({ report: SAMPLE_REPORT, usedFallback: true }));
+    render(
+      <SessionSummaryCard
+        defaultCharter="Sepet kupon akışı"
+        providerLabel="OpenAI API"
+        onGenerate={onGenerate}
+        onCopyMarkdown={async () => true}
+      />,
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Oturum Özeti' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Özet Oluştur' }));
+    expect(await screen.findByRole('status')).toHaveTextContent(/yerel oturum özeti kullanıldı/i);
+  });
+
+  it('yükleme sırasında İptal tıklanınca AbortSignal tetiklenir', async () => {
+    let capturedSignal: AbortSignal | undefined;
+    const onGenerate = vi.fn(
+      (_title: string, signal: AbortSignal) =>
+        new Promise<{ report: SessionReport; usedFallback: boolean }>((_resolve, reject) => {
+          capturedSignal = signal;
+          signal.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')));
+        }),
+    );
+
+    render(
+      <SessionSummaryCard
+        defaultCharter="Sepet kupon akışı"
+        providerLabel="Ollama"
+        onGenerate={onGenerate}
+        onCopyMarkdown={async () => true}
+      />,
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Oturum Özeti' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Özet Oluştur' }));
+
+    const cancelBtn = await screen.findByRole('button', { name: 'İptal' });
+    await userEvent.click(cancelBtn);
+    expect(capturedSignal?.aborted).toBe(true);
+    expect(await screen.findByRole('status')).toHaveTextContent(/iptal edildi/i);
+  });
+
+  it('formatSessionReportMarkdown yapısal başlık ve listeleri üretir', () => {
+    const md = formatSessionReportMarkdown(SAMPLE_REPORT);
+    expect(md).toContain('# Keşif Oturumu Özeti — Sepet kupon akışı');
+    expect(md).toContain('- Yakalanan bulgu paketi: 1');
+    expect(md).toContain('## Kapsanan Alanlar');
+    expect(md).toContain('## Riskler ve Açık Sorular');
+    expect(md).toContain('## Önerilen Kenar Durumları');
+  });
+});

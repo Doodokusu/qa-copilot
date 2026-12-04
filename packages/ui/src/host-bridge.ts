@@ -1,5 +1,7 @@
 import type { EvidenceBundle, JiraTarget, TeamConfig } from '@qa-copilot/core';
 import type {
+  BugDraft,
+  DraftTone,
   JiraAttachmentInput,
   JiraCreateMetaSnapshot,
   JiraIssueLinkInput,
@@ -7,7 +9,12 @@ import type {
   JiraSubmissionResult,
   JiraUserIdentity,
 } from '@qa-copilot/jira-kit';
-import { PROVIDER_PRESETS, type LlmProviderId } from '@qa-copilot/llm-adapters';
+import {
+  PROVIDER_PRESETS,
+  type LlmProviderId,
+  type SessionReport,
+} from '@qa-copilot/llm-adapters';
+import type { RedactionOptions } from '@qa-copilot/redaction';
 
 /** Canlı kaydın neden sınırlı olduğu (kayıt "açık" görünüp hiçbir şey yakalanmaması sessiz arıza olmasın). */
 export type CaptureLimitReason = 'no-host-permission' | 'restricted-page' | 'injection-failed';
@@ -63,6 +70,55 @@ export interface JiraHostBridge {
   ): Promise<JiraSubmissionResult>;
 }
 
+export interface LlmGenerateDraftRequest {
+  provider: LlmProviderId;
+  endpoint?: string | undefined;
+  model?: string | undefined;
+  bundle: EvidenceBundle;
+  redactionOptions?: RedactionOptions | undefined;
+  tone: DraftTone;
+  signal?: AbortSignal | undefined;
+}
+
+export interface LlmGenerateDraftResponse {
+  draft: BugDraft;
+  providerId: LlmProviderId;
+  usedFallback: boolean;
+  fallbackReason?: string | undefined;
+  latencyMs: number;
+}
+
+export interface LlmSummarizeSessionRequest {
+  provider: LlmProviderId;
+  endpoint?: string | undefined;
+  model?: string | undefined;
+  charterTitle: string;
+  bundles: EvidenceBundle[];
+  notes?: string[] | undefined;
+  redactionOptions?: RedactionOptions | undefined;
+  signal?: AbortSignal | undefined;
+}
+
+export interface LlmSummarizeSessionResponse {
+  report: SessionReport;
+  providerId: LlmProviderId;
+  usedFallback: boolean;
+  fallbackReason?: string | undefined;
+  latencyMs: number;
+}
+
+/**
+ * Canlı LLM sağlayıcıları ve Keşif Oturumu Özeti (SessionReport) için izole köprü.
+ * API anahtarları asla team-config.json veya kalıcı diske yazılmaz (Web: RAM, Extension: chrome.storage.session).
+ */
+export interface LlmHostBridge {
+  hasSessionApiKey(): Promise<boolean>;
+  setSessionApiKey(apiKey: string): Promise<void>;
+  clearSessionApiKey(): Promise<void>;
+  generateDraft(req: LlmGenerateDraftRequest): Promise<LlmGenerateDraftResponse>;
+  summarizeSession(req: LlmSummarizeSessionRequest): Promise<LlmSummarizeSessionResponse>;
+}
+
 /**
  * HostBridge — Mimari Sınır Sözleşmesi
  * packages/ui hiçbir zaman doğrudan chrome.* veya doğrudan harici API çağırmaz.
@@ -88,10 +144,11 @@ export interface HostBridge {
   subscribeSessionUpdates?(listener: (snapshot: LiveSessionSnapshot) => void): () => void;
   subscribeBugCaptured?(listener: (bundle: EvidenceBundle) => void): () => void;
 
-  // Ekip Yapılandırması & Opsiyonel Jira Aktarım Köprüsü
+  // Ekip Yapılandırması, Canlı LLM & Opsiyonel Jira Aktarım Köprüsü
   loadTeamConfig?(): TeamConfig | null;
   saveTeamConfig?(config: TeamConfig): void;
   jira?: JiraHostBridge;
+  llm?: LlmHostBridge;
 }
 
 export interface UiPreferences {

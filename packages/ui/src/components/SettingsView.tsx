@@ -32,12 +32,15 @@ export function SettingsView({
 }: SettingsViewProps) {
   const [patInput, setPatInput] = useState('');
   const [hasPat, setHasPat] = useState(false);
+  const [llmKeyInput, setLlmKeyInput] = useState('');
+  const [hasLlmKey, setHasLlmKey] = useState(false);
   const [testingConn, setTestingConn] = useState(false);
   const [settingsError, setSettingsError] = useState<string | null>(null);
   const configFileInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     bridge.jira?.hasSessionPat().then(setHasPat).catch(() => setHasPat(false));
+    bridge.llm?.hasSessionApiKey().then(setHasLlmKey).catch(() => setHasLlmKey(false));
   }, [bridge]);
 
   function toggleMask(key: 'enableTckn' | 'enableIban' | 'enableCreditCard' | 'enableJwt') {
@@ -92,6 +95,27 @@ export function SettingsView({
     await bridge.jira.clearSessionPat();
     setHasPat(false);
     onNotify('Oturum erişim anahtarı temizlendi');
+  }
+
+  async function handleSaveLlmKey() {
+    if (!bridge.llm || !llmKeyInput.trim()) return;
+    setSettingsError(null);
+    try {
+      await bridge.llm.setSessionApiKey(llmKeyInput.trim());
+      setHasLlmKey(true);
+      setLlmKeyInput('');
+      onNotify('AI API anahtarı yalnızca bu oturum için belleğe kaydedildi');
+    } catch (err) {
+      setSettingsError(err instanceof Error ? err.message : 'AI API anahtarı kaydedilemedi.');
+    }
+  }
+
+  async function handleClearLlmKey() {
+    if (!bridge.llm) return;
+    setSettingsError(null);
+    await bridge.llm.clearSessionApiKey();
+    setHasLlmKey(false);
+    onNotify('AI oturum API anahtarı temizlendi');
   }
 
   async function handleTestJira() {
@@ -327,6 +351,51 @@ export function SettingsView({
                 onChange={(e) => onChangePrefs({ ...prefs, llmModel: e.target.value })}
               />
             </div>
+          </div>
+        )}
+
+        {bridge.llm && PROVIDER_PRESETS[prefs.llmProvider].requiresApiKey && (
+          <div>
+            <label className="qc-label" htmlFor="pref-llm-api-key">
+              AI API Anahtarı {hasLlmKey ? '— Oturumda aktif' : ''}
+            </label>
+            <div style={{ display: 'flex', gap: 8 }}>
+              <input
+                id="pref-llm-api-key"
+                type="password"
+                autoComplete="off"
+                className="qc-input qc-mono"
+                placeholder={
+                  hasLlmKey
+                    ? '•••••••• (değiştirmek için yeni anahtar gir)'
+                    : 'Sağlayıcı API anahtarını yapıştır'
+                }
+                value={llmKeyInput}
+                onChange={(e) => setLlmKeyInput(e.target.value)}
+              />
+              <button
+                type="button"
+                className="qc-btn qc-btn-sm"
+                disabled={!llmKeyInput.trim()}
+                onClick={handleSaveLlmKey}
+              >
+                Anahtarı Kaydet
+              </button>
+            </div>
+            <div className="qc-row-meta" style={{ marginTop: 4 }}>
+              Yalnızca bu oturum belleğinde tutulur; ekip ayar dosyasına asla yazılmaz.
+            </div>
+            {hasLlmKey && (
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 8 }}>
+                <button
+                  type="button"
+                  className="qc-btn qc-btn-sm qc-btn-ghost"
+                  onClick={handleClearLlmKey}
+                >
+                  Anahtarı Temizle
+                </button>
+              </div>
+            )}
           </div>
         )}
       </div>

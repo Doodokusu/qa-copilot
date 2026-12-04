@@ -97,3 +97,20 @@ Bu dosya, **QA Exploratory Co-Pilot** projesini geliştirirken edindiğimiz tekn
   1. **Yapısal Maskeleme > Ham Metin Maskelemesi:** `JSON.stringify` sonrası `redactText` çalıştırmak kaçışlı tırnak (`\"`) içeren parolalarda JSON'u bozabiliyordu; `zip-builder` ve `redactTechnicalEvidenceJson` içinde önce yapısal `redactObject` / `redactHeaders`, sonra serileştirme uygulamak hem geçerli JSON hem 0 PII garantisi verdi.
   2. **Doğrulama Hatası vs. Belirsiz Ağ Hatası Ayrımı:** Gateway'de Jira Cloud eksik e-posta hatası `try/catch` içinde yakalanırsa yanlışlıkla `status: 'unknown'` (502) dönecekti; istek doğrulanırken önce HTTP 400 dönmek mükerrer kayıt uyarısının yalnızca gerçek ağ belirsizliğinde çıkmasını sağladı.
   3. **Sıfır Bağımlılıkla Paralel Mühendislik:** Paket sınırları net tutulduğunda (`packages/jira-kit` ↔ `packages/prompts` + `packages/llm-adapters` + `evals` ↔ `packages/ui` + `apps/gateway`), birden fazla uzman ajan sıfır dosya çakışmasıyla paralel çalışıp toplam **312 birim + 35 eval + 5 Playwright WCAG AA** testini tek seferde yeşile taşıyabiliyor.
+
+---
+
+## Giriş 9 — Dalga 7–9: "İz" Tasarım Dili, Eklenti UX Benchmark'ı (320px/Blur+Vurgula/Maskelenmiş İnceleyici) & Canlı LLM + Oturum Özeti UI
+
+* **Ne Kurduk?**
+  * **Dalga 7 ("İz"):** Petrol yeşili tek vurgu paleti, self-hosted IBM Plex Sans + JetBrains Mono değişken fontları, `LiveBadge`, `LiveSessionPanel`, `EvidenceCard`, `TimelineView`, WAI-ARIA `ViewTabs` ve `360–1280px` ölçüm E2E kapıları.
+  * **Dalga 8 (4/4 Tamamlandı):**
+    * **8.1:** WCAG 1.4.10 Reflow `320px` alt sınır dayanıklılığı, PAT bağlı Jira footer ikon çökmesi, çift CSS temizliği ve kaydırılabilir `<pre tabIndex={0}>` klavye erişimi.
+    * **8.2:** `BlurModal` 2-araçlı görsel düzenleyici (`Gizle` + çift halkalı `Vurgula` + `Ctrl/⌘+Z` geri alma + `blurredAreasCount` güvenlik ayrımı ve kümülatif sayaç).
+    * **8.3:** Adım 1'de ham `bundle` yerine her zaman `redactEvidenceBundle` çıktısını gösteren/kopyalayan `NetworkErrorInspector` (`×N` gruplama, `.qc-detail-panel` checkbox koruması) + `StepTimelineList` tek adım çıkarma + Adım 2 `byCategory` filtresi + Adım 3 `TimelineView` genişletme & katlanabilir teknik JSON.
+    * **8.4:** Kayıtlı sekme bağlamı (`resolveCaptureTab`, `tabContext`, `FOCUS_RECORDED_TAB`), native `chrome.action` rozeti, platforma duyarlı kısayol ve kısayol/yayın yarışı koruması.
+  * **Dalga 9 (Canlı LLM & `SessionReport` UI):** `createLlmProvider` fabrikası, React'sız `@qa-copilot/ui/llm-runtime` alt paketi, `HostBridge.llm` (Web: RAM, Eklenti: `chrome.storage.session` + Service Worker `AbortController` iptali + `message-guard` beyaz listesi), `SettingsView` oturum API anahtarı ve Adım 3 `AI ile Geliştir` + `SessionSummaryCard` (`SessionReport`).
+* **Canlı Yaşadığımız 3 Öğretici Ders:**
+  1. **CSS Kaskad Sırası 320px'te Kendini Gösterir:** `@media (max-width: 359px)` bloğu dosyanın ortasında kaldığında, aşağıda tanımlanan `.qc-tabs`/`.qc-tab` kuralları medya sorgusunu eziyordu; `320px` otomatik ölçüm testi bunu anında yakaladı.
+  2. **Kaydırılabilir Kod Blokları Klavye Erişimi İster (`scrollable-region-focusable`):** `.qc-code` üzerine `max-height + overflow-y: auto` eklenince `axe-core` klavye kullanıcılarının bu bölgeye odaklanamayacağını (WCAG 2.1.1) uyardı; tüm `<pre className="qc-code">` öğelerine `tabIndex={0}` eklenmesi hem gerçek klavye kaydırmayı hem 0 WCAG ihlalini sağladı.
+  3. **Alt Paket (Subpath Export) ile Sıfır Lockfile & Sıfır React Sızıntısı:** `@qa-copilot/ui/llm-runtime` alt paketi, `background.js` Service Worker'ına React taşımadan ve `pnpm-lock.yaml`'a yeni bağımlılık eklemeden canlı LLM yürütücüsünü Web ve Eklenti arasında paylaşmamızı sağladı.

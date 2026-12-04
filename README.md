@@ -24,12 +24,13 @@ Manuel ve keşifsel test süreçlerinde (**Web, Mobil, API**) ekran görüntüs�
 3. **3 Katmanlı Yerel PII & Sır Maskeleme (`packages/redaction`):**
    * **Katman 1 (Yapısal):** `Authorization`, `Cookie`, `X-Api-Key` ve ada göre hassas sayılan başlıklar, iç içe JSON/URL anahtarları, `password=...` biçimleri (kapanmamış tırnak dahil), cURL `-u/-b/-H` ve HAR `name/value` çiftleri.
    * **Katman 2 (Checksum Doğrulamalı):** Algoritmik doğrulamalı **TCKN**, **Mod-97 TR IBAN**, **Luhn Kredi Kartı**, **JWT**, **API/Private Key**, e-posta ve telefon numaraları (masum sipariş/takip numaralarına dokunmaz).
-   * **Katman 3 (Görsel Blur):** Dahili HTML5 `<canvas>` editörüyle ekran görüntüsündeki hassas bölgeleri geri alınamaz pikselleme ile kalıcı gizleme.
+   * **Katman 3 (Görsel Gizle & Vurgula):** Dahili HTML5 `<canvas>` editörüyle ekran görüntüsündeki hassas bölgeleri geri alınamaz pikselleme ile kalıcı gizleme, hata bölgelerini yüksek kontrastlı çerçeveyle vurgulama ve `Ctrl/⌘+Z` geri alma.
 
-4. **Evrensel LLM Sağlayıcı Mimarisi (`packages/llm-adapters`):**
+4. **Evrensel LLM Sağlayıcı Mimarisi (`packages/llm-adapters`) & Keşif Oturumu Özeti (`SessionReport`):**
    * **Çevrimdışı & Kişisel AI Üyelikleri:** `Mock / Offline`, **`BYO-Chat`** (ChatGPT Plus, Claude Pro, GitHub Copilot Chat için ToS-dostu maskelenmiş prompt kopyala → Zod doğrulamalı JSON yapıştır).
    * **Kurumsal Bulutlar:** Azure OpenAI, Azure Claude (AI Foundry). Google Vertex AI ve AWS Bedrock adaptörleri kodda bulunur ancak yalnızca Gateway üzerinden çalışacak şekilde tasarlandı; Gateway'de karşılık gelen rotalar henüz yok, bu yüzden **arayüzde gizlidir** (bkz. `docs/03` ADR-08).
    * **Geliştirici & Yerel Modeller:** GitHub Models, Anthropic Claude API, OpenAI API, Google Gemini API, **Ollama / LM Studio (`localhost`, %100 offline)**, OpenRouter / LiteLLM.
+   * **Doğrudan UI Entegrasyonu & İptal:** `Ayarlar` üzerinden yalnızca oturum belleğinde tutulan API anahtarı (Web: RAM, Eklenti: `chrome.storage.session`) veya anahtarsız `Ollama` ile Adım 3'te **`AI ile Geliştir`** (gerçek `AbortController` iptali + otomatik Mock yedekleme bildirimi) ve **`Keşif oturumu özeti`** (`SessionReport` + Markdown kopyalama) çalışır.
    * Tüm LLM çağrıları `<UNTRUSTED_EVIDENCE>` prompt-injection izolasyonu, son savunma PII kontrolü ve otomatik Mock fallback korumasıyla çalışır. Altı HTTP sağlayıcıda zaman aşımı, kullanıcı iptali, 429/5xx için yeniden deneme ve kesilmiş çıktı hatası vardır; model çıktısı şemadan geçer, `evidenceRefs` gerçek kimliklerle kesiştirilir ve metin alanları yeniden maskelenir. Oturum özeti de aynı maskeleme hattından geçer.
 
 5. **İki Çalışma Kanalı — Tek Ortak "Zero-Confusion" UI (`packages/ui`):**
@@ -85,7 +86,7 @@ Her değişiklik aşağıdaki 8 otomatik kapıdan geçer (GitHub Actions CI ile 
 | `pnpm test` | Çekirdek şemalar, pozitif+negatif PII testleri, Jira dinamik alan/client, prompt, LLM adaptörleri, eklenti ve Gateway birim testleri |
 | `pnpm eval` | **25 sentetik altın vaka** + 6 düşmanca "kötü LLM" fikstürü üzerinde deterministik Hard-Gate'ler: PII=0 sızıntı (prompt, taslak, Wiki, `.zip`, Jira payload, oturum özeti), Prompt Injection izolasyonu, şema/Wiki geçerliliği, kanıt bağı (halüsinasyon). Gerçek LLM değil Mock ile koşar. |
 | `pnpm build` | `apps/web`, `apps/extension` (MV3 `dist/`) ve `apps/gateway` (`dist/server.mjs`) üretim paketleri; enjekte edilen eklenti betikleri için boyut bekçisi |
-| `pnpm test:e2e` | Playwright + `@axe-core/playwright`: **420px Side Panel & 1280px Desktop** (axe) ve **360–1280px düzen ölçümü** (taşma, satır kırılması, hizalama), **Light & Dark**, **0 WCAG 2.1 AA ihlali**, **0 yatay taşma** + gerçek Chromium `--load-extension` MV3 testi (kayıt, yakalama, IndexedDB geri yükleme). **Not:** e2e derlenmiş paketi sunar; kaynağı değiştirdiysen önce `pnpm build` çalıştır. |
+| `pnpm test:e2e` | Playwright + `@axe-core/playwright`: **420px Side Panel & 1280px Desktop** (axe) ve **320–1280px düzen ölçümü** (taşma, satır kırılması, PAT bağlı Jira footer, hizalama), **Light & Dark**, **0 WCAG 2.1 AA ihlali**, **0 yatay taşma** + gerçek Chromium `--load-extension` MV3 testi (kayıt, sekme bağlamı, yakalama, IndexedDB geri yükleme). **Not:** e2e derlenmiş paketi sunar; kaynağı değiştirdiysen önce `pnpm build` çalıştır. |
 | `pnpm license:check` | Tüm bağımlılık ağacında yalnızca izin verici OSS lisansları (`MIT`, `Apache-2.0`, `ISC`, `BSD`, `0BSD`, `Unlicense`, `CC0-1.0`, fontlar için `OFL-1.1`; dev-only istisnalar: `axe-core`/`@axe-core/playwright` MPL-2.0, `caniuse-lite` CC-BY-4.0; 0 copyleft/ticari ihlal) |
 | `pnpm --filter @qa-copilot/gateway smoke` | Derlenmiş Gateway ESM paketinin `/health` başlatma testi (loopback port) |
 | `pnpm secrets:check` | `gitleaks` ile tüm çalışma dizininde sıfır PAT/API anahtarı sızıntısı |

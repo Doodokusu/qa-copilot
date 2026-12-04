@@ -12,8 +12,10 @@ import {
   Plus,
   Settings,
   ShieldCheck,
+  Sparkles,
   Square,
   Upload,
+  X,
 } from 'lucide-react';
 import {
   DEFAULT_CAPTURE_SETTINGS,
@@ -35,7 +37,13 @@ import {
   type BugDraft,
   type DraftTone,
 } from '@qa-copilot/jira-kit';
-import { buildCopyableByoChatPrompt, parseByoChatResponse } from '@qa-copilot/llm-adapters';
+import {
+  MockLlmProvider,
+  PROVIDER_PRESETS,
+  ResilientLlmClient,
+  buildCopyableByoChatPrompt,
+  parseByoChatResponse,
+} from '@qa-copilot/llm-adapters';
 import type { HostBridge, LiveSessionSnapshot, UiPreferences } from './host-bridge.js';
 import { screenshotIssueMessage } from './capture-hints.js';
 import { isMacPlatform } from './platform.js';
@@ -52,6 +60,7 @@ import { HelpTip } from './components/HelpTip.js';
 import { LiveBadge } from './components/LiveBadge.js';
 import { LiveSessionPanel } from './components/LiveSessionPanel.js';
 import { JiraExportView } from './components/JiraExportView.js';
+import { SessionSummaryCard } from './components/SessionSummaryCard.js';
 import { SettingsView } from './components/SettingsView.js';
 import { StateView } from './components/StateView.js';
 import { TimelineView } from './components/TimelineView.js';
@@ -163,6 +172,10 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
   const [redactionCategoryFilter, setRedactionCategoryFilter] = useState<string | null>(null);
   const [showAllTimeline, setShowAllTimeline] = useState(false);
   const [showTechJson, setShowTechJson] = useState(false);
+  const [hasLlmKey, setHasLlmKey] = useState(false);
+  const [generatingAi, setGeneratingAi] = useState(false);
+  const [aiNotice, setAiNotice] = useState<string | null>(null);
+  const aiAbortRef = useRef<AbortController | null>(null);
 
   // Canlı eklenti kayıt oturumu (yalnızca extension modunda aktiftir)
   const [liveSession, setLiveSession] = useState<LiveSessionSnapshot>({
@@ -185,7 +198,25 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
     bridge.savePreferences(prefs);
   }, [prefs, bridge]);
 
+  useEffect(() => {
+    if (!bridge.llm) {
+      setHasLlmKey(false);
+      return;
+    }
+    bridge.llm.hasSessionApiKey().then(setHasLlmKey).catch(() => setHasLlmKey(false));
+  }, [bridge, showSettings, prefs.llmProvider]);
+
+  useEffect(() => {
+    return () => {
+      aiAbortRef.current?.abort();
+    };
+  }, []);
+
   function resetDraftOverrides() {
+    aiAbortRef.current?.abort();
+    aiAbortRef.current = null;
+    setGeneratingAi(false);
+    setAiNotice(null);
     setCustomTitle(null);
     setCustomCategory(null);
     setExternalDraft(null);
@@ -532,13 +563,84 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [showSettings, showJiraExportView, blurTargetId, teamConfig]);
 
-  async function handleCopySnippet(text: string, successMessage: string) {
+  async function handleCopySnippet(text: string, successMessage: string): Promise<boolean> {
     const ok = await bridge.copyText(text);
     if (ok) {
       notify(successMessage);
     } else {
       notify('Panoya kopyalanamadı; metni seçip elle kopyalayabilirsin.');
     }
+    return ok;
+  }
+
+  async function handleGenerateAiDraft() {
+    if (!bridge.llm || !filteredBundle) return;
+    aiAbortRef.current?.abort();
+    const ctrl = new AbortController();
+    aiAbortRef.current = ctrl;
+    setGeneratingAi(true);
+    setAiNotice(null);
+    setInlineAlert(null);
+    try {
+      const res = await bridge.llm.generateDraft({
+        provider: prefs.llmProvider,
+        endpoint: prefs.llmEndpoint || undefined,
+        model: prefs.llmModel || undefined,
+        bundle: filteredBundle,
+        redactionOptions,
+        tone,
+        signal: ctrl.signal,
+      });
+      if (ctrl.signal.aborted) return;
+      setExternalDraft(res.draft);
+      setCustomTitle(null);
+      setCustomCategory(null);
+      if (res.usedFallback) {
+        setAiNotice('AI yanıt vermedi; yerel taslak kullanıldı.');
+        notify('AI yanıt vermedi; yerel taslak kullanıldı');
+      } else {
+        setAiNotice(`${PROVIDER_PRESETS[res.providerId].label} ile güncellendi.`);
+        notify('Bulgu taslağı AI ile güncellendi');
+      }
+    } catch (err) {
+      if (ctrl.signal.aborted || (err instanceof Error && err.name === 'AbortError')) {
+        setAiNotice('AI isteği iptal edildi.');
+        notify('AI isteği iptal edildi');
+      } else {
+        const msg = err instanceof Error ? err.message : 'AI taslağı oluşturulamadı.';
+        setInlineAlert({ text: msg, tone: 'warn' });
+        notify(msg);
+      }
+    } finally {
+      if (aiAbortRef.current === ctrl) aiAbortRef.current = null;
+      setGeneratingAi(false);
+    }
+  }
+
+  async function handleGenerateSessionSummary(charterTitle: string, signal: AbortSignal) {
+    if (!filteredBundle) {
+      throw new Error('Özetlenecek aktif kanıt paketi bulunamadı.');
+    }
+    const notes = filteredBundle.userNote ? [filteredBundle.userNote] : [];
+    if (bridge.llm) {
+      const res = await bridge.llm.summarizeSession({
+        provider: prefs.llmProvider,
+        endpoint: prefs.llmEndpoint || undefined,
+        model: prefs.llmModel || undefined,
+        charterTitle,
+        bundles: [filteredBundle],
+        notes,
+        redactionOptions,
+        signal,
+      });
+      return { report: res.report, usedFallback: res.usedFallback };
+    }
+    const localClient = new ResilientLlmClient(new MockLlmProvider());
+    const res = await localClient.summarizeSessionFromRaw(charterTitle, [filteredBundle], notes, {
+      redactionOptions,
+      signal,
+    });
+    return { report: res.report, usedFallback: res.usedFallback };
   }
 
   async function handleCopyDraft() {
@@ -1541,6 +1643,86 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
                       </div>
                     )}
 
+                      {bridge.llm &&
+                        prefs.llmProvider !== 'mock' &&
+                        prefs.llmProvider !== 'byo-chat' && (
+                          <div
+                            style={{
+                              paddingTop: 10,
+                              borderTop: '1px solid var(--border-subtle)',
+                              display: 'flex',
+                              flexDirection: 'column',
+                              gap: 10,
+                            }}
+                          >
+                            <div
+                              style={{
+                                display: 'flex',
+                                flexWrap: 'wrap',
+                                alignItems: 'center',
+                                justifyContent: 'space-between',
+                                gap: 8,
+                              }}
+                            >
+                              <span style={{ fontSize: 'var(--fs-sm)', color: 'var(--text-secondary)' }}>
+                                {PROVIDER_PRESETS[prefs.llmProvider].label}
+                              </span>
+                              <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
+                                {PROVIDER_PRESETS[prefs.llmProvider].requiresApiKey && !hasLlmKey ? (
+                                  <button
+                                    type="button"
+                                    className="qc-link-btn"
+                                    onClick={() => setShowSettings(true)}
+                                  >
+                                    Ayarlar&apos;dan API anahtarı gir
+                                  </button>
+                                ) : generatingAi ? (
+                                  <button
+                                    type="button"
+                                    className="qc-btn qc-btn-sm qc-btn-ghost"
+                                    onClick={() => aiAbortRef.current?.abort()}
+                                  >
+                                    <X size={13} aria-hidden="true" /> İptal
+                                  </button>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    className="qc-btn qc-btn-sm"
+                                    onClick={() => void handleGenerateAiDraft()}
+                                  >
+                                    <Sparkles size={13} aria-hidden="true" /> AI ile Geliştir
+                                  </button>
+                                )}
+                                {externalDraft && !generatingAi && (
+                                  <button
+                                    type="button"
+                                    className="qc-link-btn"
+                                    onClick={() => {
+                                      setExternalDraft(null);
+                                      setAiNotice(null);
+                                      notify('Yerel taslağa dönüldü');
+                                    }}
+                                  >
+                                    Yerel taslağa dön
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+                            {generatingAi && (
+                              <StateView
+                                variant="loading"
+                                title="AI bulgu taslağını iyileştiriyor"
+                                description="Yalnızca yerelde maskelenmiş kanıtlar işleniyor."
+                              />
+                            )}
+                            {aiNotice && !generatingAi && (
+                              <div className="qc-row-meta" role="status" style={{ marginTop: 0 }}>
+                                {aiNotice}
+                              </div>
+                            )}
+                          </div>
+                        )}
+
                       {draftView === 'preview' ? (
                     <div className="qc-stack" style={{ gap: 14 }}>
                       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
@@ -1632,6 +1814,14 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
                   )}
                     </div>
                   </div>
+
+                  {/* İsteğe Bağlı Keşif Oturumu Özeti (SessionReport — varsayılan kapalı) */}
+                  <SessionSummaryCard
+                    defaultCharter={draft.title}
+                    providerLabel={PROVIDER_PRESETS[prefs.llmProvider].label}
+                    onGenerate={handleGenerateSessionSummary}
+                    onCopyMarkdown={(md) => handleCopySnippet(md, 'Keşif oturumu özeti kopyalandı')}
+                  />
 
                   {/* İsteğe Bağlı Jira Aktarım Geçişi (Jira kullanmayanlar burada süreci bitirir) */}
                   {prefs.showJiraExport && (

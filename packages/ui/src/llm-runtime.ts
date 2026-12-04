@@ -1,0 +1,87 @@
+import {
+  PROVIDER_PRESETS,
+  ResilientLlmClient,
+  createLlmProvider,
+  type LlmProviderId,
+} from '@qa-copilot/llm-adapters';
+import type {
+  LlmGenerateDraftRequest,
+  LlmGenerateDraftResponse,
+  LlmSummarizeSessionRequest,
+  LlmSummarizeSessionResponse,
+} from './host-bridge.js';
+
+/**
+ * React/DOM bağımsız (izomorfik) canlı LLM yürütücüsü.
+ * Web köprüsü ve Chrome/Edge Service Worker bu ortak giriş noktasını kullanarak
+ * yerel maskeleme + şema doğrulama + Mock yedekleme zincirini tek yerden çalıştırır.
+ */
+export async function runLlmDraftGeneration(
+  req: LlmGenerateDraftRequest,
+  apiKey: string | null,
+): Promise<LlmGenerateDraftResponse> {
+  const provider = createLlmProvider({
+    providerId: req.provider,
+    endpoint: req.endpoint,
+    model: req.model,
+    apiKey: apiKey ?? undefined,
+  });
+  const client = new ResilientLlmClient(provider, { timeoutMs: 30_000, maxRetries: 1 });
+  const res = await client.generateFromRawBundle(req.bundle, {
+    tone: req.tone,
+    ...(req.redactionOptions ? { redactionOptions: req.redactionOptions } : {}),
+    ...(req.signal ? { signal: req.signal } : {}),
+  });
+  return {
+    draft: res.draft,
+    providerId: res.providerId,
+    usedFallback: res.usedFallback,
+    ...(res.fallbackReason ? { fallbackReason: res.fallbackReason } : {}),
+    latencyMs: res.latencyMs,
+  };
+}
+
+export async function runLlmSessionSummary(
+  req: LlmSummarizeSessionRequest,
+  apiKey: string | null,
+): Promise<LlmSummarizeSessionResponse> {
+  const provider = createLlmProvider({
+    providerId: req.provider,
+    endpoint: req.endpoint,
+    model: req.model,
+    apiKey: apiKey ?? undefined,
+  });
+  const client = new ResilientLlmClient(provider, { timeoutMs: 30_000, maxRetries: 1 });
+  const res = await client.summarizeSessionFromRaw(
+    req.charterTitle,
+    req.bundles,
+    req.notes ?? [],
+    {
+      ...(req.redactionOptions ? { redactionOptions: req.redactionOptions } : {}),
+      ...(req.signal ? { signal: req.signal } : {}),
+    },
+  );
+  return {
+    report: res.report,
+    providerId: res.providerId,
+    usedFallback: res.usedFallback,
+    ...(res.fallbackReason ? { fallbackReason: res.fallbackReason } : {}),
+    latencyMs: res.latencyMs,
+  };
+}
+
+/** Eklenti host izni istemek için hedef sağlayıcının çözümlenmiş URL'ini döner (çevrimdışıysa null). */
+export function resolveLlmEndpointForPermission(
+  providerId: LlmProviderId,
+  customEndpoint?: string,
+): string | null {
+  if (providerId === 'mock' || providerId === 'byo-chat') return null;
+  const raw = (customEndpoint?.trim() || PROVIDER_PRESETS[providerId].defaultEndpoint || '').trim();
+  if (!raw || raw.includes('<') || raw.includes('>')) return null;
+  try {
+    const parsed = new URL(raw);
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:' ? raw : null;
+  } catch {
+    return null;
+  }
+}

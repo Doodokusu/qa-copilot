@@ -1,0 +1,65 @@
+import { describe, expect, it } from 'vitest';
+import { createLlmProvider } from '../factory.js';
+
+const FAKE_KEY = ['unit', 'test', 'llm', 'key'].join('-');
+
+describe('createLlmProvider — sağlayıcı fabrikası', () => {
+  it('mock ve byo-chat için MockLlmProvider döner', () => {
+    expect(createLlmProvider({ providerId: 'mock' }).id).toBe('mock');
+    expect(createLlmProvider({ providerId: 'byo-chat' }).id).toBe('mock');
+  });
+
+  it('ollama API anahtarı olmadan varsayılan yerel adresle kurulur', async () => {
+    const provider = createLlmProvider({ providerId: 'ollama' });
+    expect(provider.id).toBe('ollama');
+    const health = await provider.healthCheck();
+    expect(health.ok).toBe(true);
+  });
+
+  it('API anahtarı zorunlu sağlayıcılarda anahtar boşsa anlaşılır Türkçe hata verir', () => {
+    for (const providerId of ['openai', 'github-models', 'anthropic', 'gemini-api', 'openai-compatible'] as const) {
+      expect(() => createLlmProvider({ providerId })).toThrow(/API anahtarı tanımlı değil/);
+    }
+  });
+
+  it('Azure OpenAI ve Azure Claude yer tutuculu (<kaynak>) varsayılan adresi reddeder', () => {
+    expect(() => createLlmProvider({ providerId: 'azure-openai', apiKey: FAKE_KEY })).toThrow(
+      /geçerli bir sunucu adresi/i,
+    );
+    expect(() => createLlmProvider({ providerId: 'azure-claude', apiKey: FAKE_KEY })).toThrow(
+      /geçerli bir sunucu adresi/i,
+    );
+  });
+
+  it('geçerli adres ve oturum anahtarıyla tüm HTTP sağlayıcıları kurulur', async () => {
+    const cases = [
+      { providerId: 'openai' as const, apiKey: FAKE_KEY },
+      { providerId: 'github-models' as const, apiKey: FAKE_KEY },
+      { providerId: 'anthropic' as const, apiKey: FAKE_KEY },
+      { providerId: 'gemini-api' as const, apiKey: FAKE_KEY },
+      { providerId: 'openai-compatible' as const, endpoint: 'https://llm.example.test/v1', apiKey: FAKE_KEY },
+      { providerId: 'azure-openai' as const, endpoint: 'https://qa.openai.azure.com', apiKey: FAKE_KEY },
+      {
+        providerId: 'azure-claude' as const,
+        endpoint: 'https://qa.services.ai.azure.com/anthropic/v1/messages',
+        apiKey: FAKE_KEY,
+      },
+    ];
+    for (const cfg of cases) {
+      const provider = createLlmProvider(cfg);
+      expect(provider.id).toBe(cfg.providerId);
+      expect((await provider.healthCheck()).ok).toBe(true);
+    }
+  });
+
+  it('Vertex AI ve AWS Bedrock doğrudan tarayıcıda açık hata ile engellenir', () => {
+    expect(() => createLlmProvider({ providerId: 'vertex-ai' })).toThrow(/Gateway/);
+    expect(() => createLlmProvider({ providerId: 'aws-bedrock' })).toThrow(/Gateway/);
+  });
+
+  it('http/https dışı protokolleri reddeder', () => {
+    expect(() =>
+      createLlmProvider({ providerId: 'ollama', endpoint: 'javascript:alert(1)' }),
+    ).toThrow(/http veya https/);
+  });
+});

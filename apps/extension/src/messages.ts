@@ -4,7 +4,12 @@ import type {
   JiraIssueLinkInput,
   JiraSubmissionPayload,
 } from '@qa-copilot/jira-kit';
-import type { JiraConnectionSettings, LiveSessionSnapshot } from '@qa-copilot/ui';
+import type {
+  JiraConnectionSettings,
+  LiveSessionSnapshot,
+  LlmGenerateDraftRequest,
+  LlmSummarizeSessionRequest,
+} from '@qa-copilot/ui';
 
 export type ExtensionRequestMessage =
   | { type: 'GET_SESSION_STATE' }
@@ -39,9 +44,23 @@ export type ExtensionRequestMessage =
       issueKey: string;
       attachments: JiraAttachmentInput[];
       issueLinks: JiraIssueLinkInput[];
-    };
+    }
+  | { type: 'LLM_HAS_KEY' }
+  | { type: 'LLM_SET_KEY'; apiKey: string }
+  | { type: 'LLM_CLEAR_KEY' }
+  | {
+      type: 'LLM_GENERATE_DRAFT';
+      requestId: string;
+      payload: Omit<LlmGenerateDraftRequest, 'signal'>;
+    }
+  | {
+      type: 'LLM_SUMMARIZE_SESSION';
+      requestId: string;
+      payload: Omit<LlmSummarizeSessionRequest, 'signal'>;
+    }
+  | { type: 'LLM_ABORT'; requestId: string };
 
-export type JiraRpcResponse<T> = { ok: true; data: T } | { ok: false; error: string };
+export type JiraRpcResponse<T> = { ok: true; data: T } | { ok: false; error: string; aborted?: boolean };
 
 export type ExtensionBroadcastMessage =
   | { type: 'SESSION_UPDATED'; payload: LiveSessionSnapshot }
