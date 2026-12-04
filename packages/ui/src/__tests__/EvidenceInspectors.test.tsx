@@ -1,0 +1,156 @@
+// @vitest-environment happy-dom
+import '@testing-library/jest-dom/vitest';
+import { cleanup, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { ConsoleError, NetworkError, UserStep } from '@qa-copilot/core';
+import {
+  NetworkErrorInspector,
+  StepTimelineList,
+  formatRedactionCategory,
+} from '../components/EvidenceInspectors.js';
+
+afterEach(cleanup);
+
+const MASKED_NET: NetworkError[] = [
+  {
+    id: 'n1',
+    timestamp: '14:20:07',
+    method: 'POST',
+    url: 'https://shop.example.test/api/cart/coupon',
+    status: 500,
+    durationMs: 412,
+    requestHeaders: {
+      Authorization: '[REDACTED:HEADER_SECRET_1]',
+      'Content-Type': 'application/json',
+    },
+    requestBody: '{"coupon":"INDIRIM25","email":"[REDACTED:EMAIL_1]"}',
+    responseBody: '{"error":"Internal server error"}',
+  },
+  {
+    id: 'n2',
+    timestamp: '14:20:09',
+    method: 'POST',
+    url: 'https://shop.example.test/api/cart/coupon?retry=1',
+    status: 500,
+    durationMs: 390,
+  },
+  {
+    id: 'n3',
+    timestamp: '14:20:10',
+    method: 'GET',
+    url: 'https://shop.example.test/api/profile',
+    status: 404,
+  },
+  {
+    id: 'n4',
+    timestamp: '14:20:11',
+    method: 'POST',
+    url: 'https://shop.example.test/api/telemetry',
+    status: 0,
+    errorText: 'Failed to fetch',
+  },
+];
+
+const MASKED_CONSOLE: ConsoleError[] = [
+  {
+    id: 'c1',
+    timestamp: '14:20:08',
+    level: 'error',
+    message: 'Uncaught TypeError: Cannot read discount of null',
+    source: 'checkout.js',
+    line: 42,
+    stack: 'TypeError: Cannot read discount\n    at applyCoupon (checkout.js:42:11)',
+  },
+  {
+    id: 'c2',
+    timestamp: '14:20:09',
+    level: 'warn',
+    message: 'Slow network response detected',
+  },
+];
+
+describe('NetworkErrorInspector (Dalga 8.3)', () => {
+  it('aynı method + path + status ağ hatalarını ×N olarak gruplar ve durum rozetlerini gösterir', () => {
+    render(
+      <NetworkErrorInspector
+        networkErrors={MASKED_NET}
+        consoleErrors={MASKED_CONSOLE}
+        onCopyText={() => {}}
+      />,
+    );
+    expect(screen.getByText('×2')).toBeInTheDocument();
+    expect(screen.getByText('500')).toHaveClass('is-danger');
+    expect(screen.getByText('404')).toHaveClass('is-warn');
+    expect(screen.getByText('Ağ')).toHaveClass('is-danger');
+    expect(screen.getByText('412 ms')).toBeInTheDocument();
+  });
+
+  it('detay çekmecesi maskelenmiş başlık/gövde ve tekrar saatlerini gösterir', async () => {
+    render(
+      <NetworkErrorInspector
+        networkErrors={MASKED_NET}
+        consoleErrors={MASKED_CONSOLE}
+        onCopyText={() => {}}
+      />,
+    );
+    const toggle = screen.getByRole('button', { name: /^500 POST \/api\/cart\/coupon/i });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await userEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByText(/\[REDACTED:HEADER_SECRET_1\]/)).toBeInTheDocument();
+    expect(screen.getByText(/\[REDACTED:EMAIL_1\]/)).toBeInTheDocument();
+    expect(screen.getByText(/14:20:07, 14:20:09/)).toBeInTheDocument();
+  });
+
+  it('tek tıkla kopyalama yalnızca maskelenmiş veriyi onCopyText ile iletir', async () => {
+    const onCopy = vi.fn();
+    render(
+      <NetworkErrorInspector
+        networkErrors={MASKED_NET}
+        consoleErrors={MASKED_CONSOLE}
+        onCopyText={onCopy}
+      />,
+    );
+    await userEvent.click(
+      screen.getByRole('button', { name: /Maskelenmiş isteği kopyala: POST \/api\/cart\/coupon/i }),
+    );
+    expect(onCopy).toHaveBeenCalledTimes(1);
+    const copiedText = onCopy.mock.calls[0]?.[0] as string;
+    expect(copiedText).toContain('[REDACTED:HEADER_SECRET_1]');
+    expect(copiedText).toContain('[REDACTED:EMAIL_1]');
+    expect(copiedText).toContain('[×2]');
+
+    const consoleCopyButtons = screen.getAllByRole('button', {
+      name: 'Maskelenmiş konsol hatasını kopyala',
+    });
+    await userEvent.click(consoleCopyButtons[0]!);
+    expect(onCopy).toHaveBeenCalledTimes(2);
+    expect(onCopy.mock.calls[1]?.[0]).toContain('checkout.js:42');
+  });
+});
+
+describe('StepTimelineList & formatRedactionCategory (Dalga 8.3)', () => {
+  const steps: UserStep[] = [
+    { id: 's1', timestamp: '14:20:01', action: 'navigate', label: 'Sepet sayfası açıldı' },
+    { id: 's2', timestamp: '14:20:03', action: 'sensitive-input-blocked', label: 'Şifre alanı engellendi', masked: true },
+    { id: 's3', timestamp: '14:20:06', action: 'click', label: 'Uygula butonuna tıklandı' },
+  ];
+
+  it('eylem etiketlerini listeler ve tek adım çıkarma çağrısını iletir', async () => {
+    const onRemove = vi.fn();
+    render(<StepTimelineList steps={steps} onRemoveStep={onRemove} />);
+    expect(screen.getByText('Sayfa')).toBeInTheDocument();
+    expect(screen.getByText('Engellendi')).toHaveClass('is-safe');
+    expect(screen.getByText('Tıkla')).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Adımı çıkar: Uygula butonuna tıklandı' }));
+    expect(onRemove).toHaveBeenCalledWith('s3');
+  });
+
+  it('bilinen maskeleme kategorilerini Türkçe etikete çevirir', () => {
+    expect(formatRedactionCategory('HEADER_SECRET')).toBe('İstek başlığı');
+    expect(formatRedactionCategory('EMAIL')).toBe('E-posta');
+    expect(formatRedactionCategory('UNKNOWN_CAT')).toBe('UNKNOWN_CAT');
+  });
+});

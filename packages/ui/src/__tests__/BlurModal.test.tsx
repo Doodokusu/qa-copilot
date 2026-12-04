@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import '@testing-library/jest-dom/vitest';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -9,6 +9,23 @@ import { BlurModal } from '../components/BlurModal.js';
 const IMG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
 
 afterEach(cleanup);
+
+function drawDrag(canvas: HTMLCanvasElement, x1: number, y1: number, x2: number, y2: number) {
+  vi.spyOn(canvas, 'getBoundingClientRect').mockReturnValue({
+    left: 0,
+    top: 0,
+    width: 300,
+    height: 150,
+    right: 300,
+    bottom: 150,
+    x: 0,
+    y: 0,
+    toJSON: () => ({}),
+  });
+  fireEvent.pointerDown(canvas, { pointerId: 1, clientX: x1, clientY: y1 });
+  fireEvent.pointerMove(canvas, { pointerId: 1, clientX: x2, clientY: y2 });
+  fireEvent.pointerUp(canvas, { pointerId: 1, clientX: x2, clientY: y2 });
+}
 
 describe('BlurModal — klavye ve odak yönetimi (WCAG 2.1.1, 2.4.3)', () => {
   it('diyalog olarak işaretlenir (role, aria-modal) ve açılışta odak Kapat düğmesine gider', () => {
@@ -74,5 +91,66 @@ describe('BlurModal — klavye ve odak yönetimi (WCAG 2.1.1, 2.4.3)', () => {
     expect(await screen.findByText(/yeniden-render-1/)).toBeInTheDocument();
     expect(save).toHaveFocus();
     expect(screen.getByRole('button', { name: 'Kapat' })).not.toHaveFocus();
+  });
+});
+
+describe('BlurModal — Gizle + Vurgula araçları ve Ctrl/⌘+Z geri alma (Dalga 8.2)', () => {
+  it('varsayılan araç Gizle olur, Vurgula seçilince açıklama güncellenir', async () => {
+    render(<BlurModal imageDataUrl={IMG} onClose={() => {}} onSave={() => {}} />);
+    const blurTool = screen.getByRole('button', { name: 'Gizle' });
+    const highlightTool = screen.getByRole('button', { name: 'Vurgula' });
+    expect(blurTool).toHaveAttribute('aria-pressed', 'true');
+    expect(highlightTool).toHaveAttribute('aria-pressed', 'false');
+
+    await userEvent.click(highlightTool);
+    expect(highlightTool).toHaveAttribute('aria-pressed', 'true');
+    expect(blurTool).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByText(/hata bölgesini sürükleyerek çerçevele/i)).toBeInTheDocument();
+  });
+
+  it('yalnızca Vurgula çizilip kaydedilince blurredAreasCount 0 döner, summary highlightedAreasCount 1 olur', async () => {
+    const onSave = vi.fn();
+    render(<BlurModal imageDataUrl={IMG} onClose={() => {}} onSave={onSave} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Vurgula' }));
+
+    const canvas = screen.getByRole('img', { name: /maskeleme alanı/i }) as HTMLCanvasElement;
+    vi.spyOn(canvas, 'toDataURL').mockReturnValue('data:image/png;base64,HIGHLIGHTED');
+    drawDrag(canvas, 20, 20, 120, 90);
+    expect(screen.getByText('1 alan vurgulandı')).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
+    expect(onSave).toHaveBeenCalledWith('data:image/png;base64,HIGHLIGHTED', 0, {
+      blurredAreasCount: 0,
+      highlightedAreasCount: 1,
+    });
+  });
+
+  it('Ctrl+Z ve Meta+Z son çizimi geri alır; hem Gizle hem Vurgula sayacı doğru güncellenir', async () => {
+    const onSave = vi.fn();
+    render(<BlurModal imageDataUrl={IMG} onClose={() => {}} onSave={onSave} />);
+    const canvas = screen.getByRole('img', { name: /maskeleme alanı/i }) as HTMLCanvasElement;
+    vi.spyOn(canvas, 'toDataURL').mockReturnValue('data:image/png;base64,MIXED');
+
+    // 1 blur + 1 highlight çiz
+    drawDrag(canvas, 10, 10, 80, 60);
+    await userEvent.click(screen.getByRole('button', { name: 'Vurgula' }));
+    drawDrag(canvas, 100, 20, 190, 90);
+    expect(screen.getByText('1 gizlendi, 1 vurgulandı')).toBeInTheDocument();
+
+    // Ctrl+Z -> highlight geri alınır
+    fireEvent.keyDown(document, { key: 'z', ctrlKey: true });
+    expect(screen.getByText('1 alan gizlendi')).toBeInTheDocument();
+
+    // Tekrar highlight ekle ve Meta+Z ile geri al
+    drawDrag(canvas, 100, 20, 190, 90);
+    expect(screen.getByText('1 gizlendi, 1 vurgulandı')).toBeInTheDocument();
+    fireEvent.keyDown(document, { key: 'z', metaKey: true });
+    expect(screen.getByText('1 alan gizlendi')).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
+    expect(onSave).toHaveBeenCalledWith('data:image/png;base64,MIXED', 1, {
+      blurredAreasCount: 1,
+      highlightedAreasCount: 0,
+    });
   });
 });

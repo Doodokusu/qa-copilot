@@ -422,7 +422,7 @@ export function JiraExportView({
               className="qc-btn qc-btn-primary"
               onClick={() => setResult(null)}
             >
-              Jira&apos;yı Kontrol Ettim, Forma Dön
+              Kontrol Ettim, Forma Dön
             </button>
             <button type="button" className="qc-btn" onClick={onBack}>
               <ArrowLeft size={14} /> Bulguya Dön
@@ -773,7 +773,7 @@ export function JiraExportView({
               {showWikiPreview ? 'Jira biçimi önizlemesini gizle' : 'Jira Wiki / Markdown önizle'}
             </button>
             {showWikiPreview && (
-              <pre className="qc-code" style={{ marginTop: 10 }}>
+              <pre className="qc-code" tabIndex={0} style={{ marginTop: 10 }}>
                 {prefs.jiraTarget === 'cloud'
                   ? formatJiraCloudMarkdown(draft)
                   : formatJiraWikiMarkup(draft)}
@@ -825,21 +825,32 @@ export function JiraExportView({
           <div className="qc-footer-right">
             {hasPat && bridge.jira ? (
               <>
-                <button type="button" className="qc-btn" onClick={handleCopyJiraMarkup}>
-                  {copiedJira ? <Check size={14} /> : <Copy size={14} />}{' '}
-                  {copiedJira
+                {(() => {
+                  const copyLabel = copiedJira
                     ? 'Kopyalandı'
                     : prefs.jiraTarget === 'cloud'
                       ? 'Markdown Kopyala'
-                      : 'Wiki Kopyala'}
-                </button>
+                      : 'Wiki Kopyala';
+                  return (
+                    <button
+                      type="button"
+                      className="qc-btn qc-btn-collapse-sm"
+                      aria-label={copyLabel}
+                      title={copyLabel}
+                      onClick={handleCopyJiraMarkup}
+                    >
+                      {copiedJira ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}{' '}
+                      <span className="qc-btn-label">{copyLabel}</span>
+                    </button>
+                  );
+                })()}
                 <button
                   type="button"
                   className="qc-btn qc-btn-primary"
                   disabled={submitting}
                   onClick={handleSubmitToJira}
                 >
-                  <Send size={14} /> {submitting ? 'Gönderiliyor...' : 'Jira Kaydı Oluştur'}
+                  <Send size={14} aria-hidden="true" /> {submitting ? 'Gönderiliyor...' : 'Jira Kaydı Oluştur'}
                 </button>
               </>
             ) : (

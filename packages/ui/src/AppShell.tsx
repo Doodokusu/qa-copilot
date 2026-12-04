@@ -43,6 +43,11 @@ import { ingestEvidenceText, newEvidenceId } from './ingest.js';
 import { createSampleEvidenceBundle, generateSampleScreenshotDataUrl } from './sample-data.js';
 import { BlurModal } from './components/BlurModal.js';
 import { EvidenceCard } from './components/EvidenceCard.js';
+import {
+  NetworkErrorInspector,
+  StepTimelineList,
+  formatRedactionCategory,
+} from './components/EvidenceInspectors.js';
 import { HelpTip } from './components/HelpTip.js';
 import { LiveBadge } from './components/LiveBadge.js';
 import { LiveSessionPanel } from './components/LiveSessionPanel.js';
@@ -67,7 +72,7 @@ type DraftViewMode = 'preview' | 'markdown' | 'plain' | 'json';
  */
 function handleSelectableRowClick(e: React.MouseEvent<HTMLDivElement>, toggle: () => void): void {
   const target = e.target as HTMLElement | null;
-  if (target?.closest('button, a, input, label, textarea, select, [role="button"]')) return;
+  if (target?.closest('button, a, input, label, textarea, select, [role="button"], .qc-detail-panel')) return;
   toggle();
 }
 
@@ -155,6 +160,9 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
   const [externalDraft, setExternalDraft] = useState<BugDraft | null>(null);
   const [showByoImport, setShowByoImport] = useState(false);
   const [byoJsonInput, setByoJsonInput] = useState('');
+  const [redactionCategoryFilter, setRedactionCategoryFilter] = useState<string | null>(null);
+  const [showAllTimeline, setShowAllTimeline] = useState(false);
+  const [showTechJson, setShowTechJson] = useState(false);
 
   // Canlı eklenti kayıt oturumu (yalnızca extension modunda aktiftir)
   const [liveSession, setLiveSession] = useState<LiveSessionSnapshot>({
@@ -184,6 +192,9 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
     setShowJiraExportView(false);
     setInlineAlert(null);
     setExpanded(null);
+    setRedactionCategoryFilter(null);
+    setShowAllTimeline(false);
+    setShowTechJson(false);
   }
 
   // Panel kapalıyken (kısayol) veya önceki oturumda yakalanan son bulgu geri yüklenir; canlı bulgu varsa ezilmez
@@ -344,6 +355,26 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
     return redactEvidenceBundle(filteredBundle, redactionOptions);
   }, [filteredBundle, redactionOptions]);
 
+  // Adım 1 hata inceleyicisi asla ham (maskelenmemiş) veri göstermez veya panoya kopyalamaz
+  const step1MaskedErrors = useMemo(() => {
+    if (!bundle) return { networkErrors: [], consoleErrors: [] };
+    if (selected.errors && redactionResult) {
+      return {
+        networkErrors: redactionResult.sanitized.networkErrors,
+        consoleErrors: redactionResult.sanitized.consoleErrors,
+      };
+    }
+    if (expanded !== 'errors') return { networkErrors: [], consoleErrors: [] };
+    const masked = redactEvidenceBundle(
+      { ...bundle, steps: [], files: [], userNote: undefined },
+      redactionOptions,
+    );
+    return {
+      networkErrors: masked.sanitized.networkErrors,
+      consoleErrors: masked.sanitized.consoleErrors,
+    };
+  }, [bundle, selected.errors, redactionResult, expanded, redactionOptions]);
+
   // Araç-agnostik bulgu kaydı (deterministik veya BYO-Chat doğrulamalı)
   const draft = useMemo(() => {
     const base =
@@ -368,8 +399,11 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
     [redactionResult],
   );
   const timeline = useMemo(
-    () => (redactionResult ? buildTimeline(redactionResult.sanitized) : { items: [], hiddenCount: 0 }),
-    [redactionResult],
+    () =>
+      redactionResult
+        ? buildTimeline(redactionResult.sanitized, { max: showAllTimeline ? 200 : 8 })
+        : { items: [], hiddenCount: 0 },
+    [redactionResult, showAllTimeline],
   );
   const otherFiles = useMemo(
     () => bundle?.files.filter((f) => f.kind !== 'screenshot') ?? [],
@@ -497,6 +531,15 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
     return () => window.removeEventListener('paste', onPaste);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [showSettings, showJiraExportView, blurTargetId, teamConfig]);
+
+  async function handleCopySnippet(text: string, successMessage: string) {
+    const ok = await bridge.copyText(text);
+    if (ok) {
+      notify(successMessage);
+    } else {
+      notify('Panoya kopyalanamadı; metni seçip elle kopyalayabilirsin.');
+    }
+  }
 
   async function handleCopyDraft() {
     if (!draft) return;
@@ -1053,23 +1096,13 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
                           {bundle.noiseFilteredCount > 0 ? ` · ${bundle.noiseFilteredCount} normal kayıt elendi` : ''}
                         </div>
                         {expanded === 'errors' && (
-                          <div className="qc-detail-panel">
-                            {bundle.networkErrors.map((ne) => (
-                              <div className="qc-detail-line" key={ne.id}>
-                                <span style={{ display: 'inline-flex', gap: 6 }}>
-                                  <span className="qc-dot-danger" aria-hidden="true" />
-                                  <span className="qc-mono">
-                                    {ne.method} {ne.url} → {ne.status}
-                                  </span>
-                                </span>
-                              </div>
-                            ))}
-                            {bundle.consoleErrors.map((ce) => (
-                              <div className="qc-detail-line" key={ce.id}>
-                                <span className="qc-mono">{ce.message}</span>
-                              </div>
-                            ))}
-                          </div>
+                          <NetworkErrorInspector
+                            networkErrors={step1MaskedErrors.networkErrors}
+                            consoleErrors={step1MaskedErrors.consoleErrors}
+                            onCopyText={(text, label) => {
+                              void handleCopySnippet(text, label);
+                            }}
+                          />
                         )}
                       </div>
                     </div>
@@ -1117,14 +1150,17 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
                             : 'Otomatik adım yok; not veya dosya üzerinden özetlenir.'}
                         </div>
                         {expanded === 'steps' && (
-                          <div className="qc-detail-panel">
-                            {bundle.steps.map((s) => (
-                              <div className="qc-detail-line" key={s.id}>
-                                <span>{s.label}</span>
-                                <span className="qc-mono qc-tabular">{s.timestamp}</span>
-                              </div>
-                            ))}
-                          </div>
+                          <StepTimelineList
+                            steps={bundle.steps}
+                            onRemoveStep={(stepId) => {
+                              setBundle((prev) =>
+                                prev
+                                  ? { ...prev, steps: prev.steps.filter((item) => item.id !== stepId) }
+                                  : prev,
+                              );
+                              notify('Adım paketten çıkarıldı');
+                            }}
+                          />
                         )}
                       </div>
                     </div>
@@ -1267,29 +1303,101 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
                     </span>
                   </div>
 
-                  <div className="qc-card">
-                    {redactionResult.report.findings.length === 0 ? (
-                      <StateView
-                        variant="empty"
-                        title="Maskelenecek hassas metin bulunmadı"
-                        description="Seçili kanıtlarda hassas veri tespit edilmedi; bir sonraki adıma geçebilirsin."
-                      />
-                    ) : (
-                      redactionResult.report.findings.map((f) => (
-                        <div className="qc-list-row" key={f.id}>
-                          <div className="qc-row-main">
-                            <div className="qc-row-head">
-                              <span className="qc-row-title">{f.ruleName}</span>
-                              <span className="qc-pill is-safe qc-mono">{f.placeholder}</span>
-                            </div>
-                            <div className="qc-row-meta">
-                              {f.location} · Önizleme: <span className="qc-mono">{f.previewMasked}</span>
-                            </div>
-                          </div>
+                  {screenshotFile?.dataUrl && selected.screenshot && (
+                    <div className="qc-card qc-card-pad qc-handoff-row">
+                      <div>
+                        <div className="qc-row-title">Görsel gizliliği</div>
+                        <div className="qc-row-meta">
+                          {screenshotFile.blurredAreasCount
+                            ? `Görselde ${screenshotFile.blurredAreasCount} alan kalıcı olarak gizlendi.`
+                            : 'Görselde gizlenen alan yok.'}
                         </div>
-                      ))
-                    )}
-                  </div>
+                      </div>
+                      <button
+                        type="button"
+                        className="qc-btn qc-btn-sm"
+                        onClick={() => setBlurTargetId(screenshotFile.id)}
+                      >
+                        <EyeOff size={13} aria-hidden="true" />{' '}
+                        {screenshotFile.blurredAreasCount ? 'Gizlemeyi Düzenle' : 'Alan Gizle'}
+                      </button>
+                    </div>
+                  )}
+
+                  {(() => {
+                    const categoryEntries = Object.entries(redactionResult.report.byCategory).filter(
+                      ([, count]) => count > 0,
+                    );
+                    const activeFilter =
+                      redactionCategoryFilter &&
+                      categoryEntries.some(([cat]) => cat === redactionCategoryFilter)
+                        ? redactionCategoryFilter
+                        : null;
+                    const visibleFindings = activeFilter
+                      ? redactionResult.report.findings.filter((f) => f.category === activeFilter)
+                      : redactionResult.report.findings;
+
+                    return (
+                      <>
+                        {categoryEntries.length > 0 && (
+                          <div
+                            className="qc-filter-bar"
+                            role="group"
+                            aria-label="Maskeleme kategori özeti"
+                          >
+                            <button
+                              type="button"
+                              className="qc-filter-chip"
+                              aria-pressed={activeFilter === null}
+                              onClick={() => setRedactionCategoryFilter(null)}
+                            >
+                              Tümü ({redactionResult.report.findings.length})
+                            </button>
+                            {categoryEntries.map(([category, count]) => (
+                              <button
+                                key={category}
+                                type="button"
+                                className="qc-filter-chip"
+                                aria-pressed={activeFilter === category}
+                                onClick={() =>
+                                  setRedactionCategoryFilter(activeFilter === category ? null : category)
+                                }
+                              >
+                                {formatRedactionCategory(category)} ({count})
+                              </button>
+                            ))}
+                          </div>
+                        )}
+
+                        <div className="qc-card">
+                          {visibleFindings.length === 0 ? (
+                            <StateView
+                              variant="empty"
+                              title="Maskelenecek hassas metin bulunmadı"
+                              description="Seçili kanıtlarda hassas veri tespit edilmedi; bir sonraki adıma geçebilirsin."
+                            />
+                          ) : (
+                            visibleFindings.map((f) => (
+                              <div className="qc-list-row" key={f.id}>
+                                <div className="qc-row-main">
+                                  <div className="qc-row-head">
+                                    <span className="qc-row-title">{f.ruleName}</span>
+                                    <span className="qc-pill is-safe qc-mono">{f.placeholder}</span>
+                                  </div>
+                                  <div className="qc-row-meta qc-meta-pair">
+                                    <span>{f.location}</span>
+                                    <span>
+                                      Önizleme: <span className="qc-mono">{f.previewMasked}</span>
+                                    </span>
+                                  </div>
+                                </div>
+                              </div>
+                            ))
+                          )}
+                        </div>
+                      </>
+                    );
+                  })()}
                 </>
               )}
 
@@ -1311,7 +1419,16 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
                     }}
                   />
 
-                  <TimelineView items={timeline.items} hiddenCount={timeline.hiddenCount} />
+                  <TimelineView
+                    items={timeline.items}
+                    hiddenCount={timeline.hiddenCount}
+                    expanded={showAllTimeline}
+                    onToggleExpand={
+                      timeline.hiddenCount > 0 || showAllTimeline
+                        ? () => setShowAllTimeline((v) => !v)
+                        : undefined
+                    }
+                  />
 
                   <div className="qc-card qc-report">
                     <div className="qc-report-fields">
@@ -1387,7 +1504,7 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
                           <span style={{ fontSize: 'var(--fs-sm)', color: 'var(--text-secondary)' }}>
                             ChatGPT / Claude / Copilot sohbetinde iyileştir
                           </span>
-                          <div style={{ display: 'flex', gap: 8 }}>
+                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
                             <button type="button" className="qc-btn qc-btn-sm" onClick={handleCopyByoPrompt}>
                               {copiedByo ? <Check size={13} /> : <Copy size={13} />}{' '}
                               {copiedByo ? 'Kopyalandı' : 'İstem Kopyala'}
@@ -1467,9 +1584,45 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
                           </ul>
                         </div>
                       )}
+
+                      {draft.technicalEvidenceJson && (
+                        <div className="qc-tech-evidence">
+                          <div className="qc-tech-evidence-head">
+                            <button
+                              type="button"
+                              className="qc-link-btn"
+                              aria-expanded={showTechJson}
+                              onClick={() => setShowTechJson((v) => !v)}
+                            >
+                              {showTechJson
+                                ? 'Teknik kanıt özetini gizle'
+                                : 'Teknik kanıt özeti (JSON)'}
+                            </button>
+                            {showTechJson && (
+                              <button
+                                type="button"
+                                className="qc-btn qc-btn-sm"
+                                onClick={() =>
+                                  void handleCopySnippet(
+                                    draft.technicalEvidenceJson!,
+                                    'Teknik kanıt JSON kopyalandı',
+                                  )
+                                }
+                              >
+                                <Copy size={13} aria-hidden="true" /> Kopyala
+                              </button>
+                            )}
+                          </div>
+                          {showTechJson && (
+                            <pre className="qc-code qc-code-compact" tabIndex={0}>
+                              {draft.technicalEvidenceJson}
+                            </pre>
+                          )}
+                        </div>
+                      )}
                     </div>
                   ) : (
-                    <pre className="qc-code">
+                    <pre className="qc-code" tabIndex={0}>
                       {draftView === 'plain'
                         ? formatPlainText(draft)
                         : draftView === 'json'
@@ -1626,9 +1779,10 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
         <BlurModal
           imageDataUrl={screenshotFile.dataUrl}
           onClose={() => setBlurTargetId(null)}
-          onSave={(redactedUrl, count) => {
+          onSave={(redactedUrl, count, summary) => {
             const comma = redactedUrl.indexOf(',');
             const approxBytes = comma >= 0 ? Math.round(((redactedUrl.length - comma - 1) * 3) / 4) : undefined;
+            const highlighted = summary?.highlightedAreasCount ?? 0;
             setBundle((prev) =>
               prev
                 ? {
@@ -1640,7 +1794,7 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
                             dataUrl: redactedUrl,
                             mimeType: 'image/png',
                             ...(approxBytes ? { sizeBytes: approxBytes } : {}),
-                            blurredAreasCount: count,
+                            blurredAreasCount: (f.blurredAreasCount ?? 0) + count,
                           }
                         : f,
                     ),
@@ -1648,7 +1802,15 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
                 : prev,
             );
             setBlurTargetId(null);
-            notify(count > 0 ? `${count} görsel alanı kalıcı olarak gizlendi` : 'Görsel güncellendi');
+            if (count > 0 && highlighted > 0) {
+              notify(`${count} alan gizlendi, ${highlighted} alan vurgulandı`);
+            } else if (count > 0) {
+              notify(`${count} görsel alanı kalıcı olarak gizlendi`);
+            } else if (highlighted > 0) {
+              notify(`${highlighted} hata bölgesi vurgulandı`);
+            } else {
+              notify('Görsel güncellendi');
+            }
           }}
         />
       )}

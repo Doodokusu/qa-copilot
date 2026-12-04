@@ -1,0 +1,343 @@
+import { useMemo, useState } from 'react';
+import { ChevronDown, ChevronRight, Copy, Lock, Trash2 } from 'lucide-react';
+import type { ConsoleError, NetworkError, UserStep } from '@qa-copilot/core';
+
+export const REDACTION_CATEGORY_LABELS: Record<string, string> = {
+  HEADER_SECRET: 'İstek başlığı',
+  JSON_SECRET: 'JSON gizli alanı',
+  JWT: 'JWT belirteci',
+  API_KEY: 'API anahtarı',
+  PRIVATE_KEY: 'Özel anahtar',
+  TCKN: 'TCKN',
+  IBAN: 'IBAN',
+  CREDIT_CARD: 'Kart numarası',
+  EMAIL: 'E-posta',
+  PHONE_TR: 'Telefon',
+  CUSTOM: 'Özel kural',
+};
+
+export function formatRedactionCategory(category: string): string {
+  return REDACTION_CATEGORY_LABELS[category] ?? category;
+}
+
+const STEP_ACTION_LABELS: Record<UserStep['action'], string> = {
+  click: 'Tıkla',
+  input: 'Girdi',
+  navigate: 'Sayfa',
+  submit: 'Form',
+  'sensitive-input-blocked': 'Engellendi',
+};
+
+const MAX_BODY_CHARS = 1500;
+
+function shortPathOf(url: string): string {
+  try {
+    const parsed = new URL(url);
+    return parsed.pathname || '/';
+  } catch {
+    return url.length > 72 ? `${url.slice(0, 72)}…` : url;
+  }
+}
+
+function formatMaskedBody(raw: string): string {
+  const trimmed = raw.trim();
+  let formatted = trimmed;
+  if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
+    try {
+      formatted = JSON.stringify(JSON.parse(trimmed), null, 2);
+    } catch {
+      formatted = trimmed;
+    }
+  }
+  if (formatted.length > MAX_BODY_CHARS) {
+    return `${formatted.slice(0, MAX_BODY_CHARS)}\n… (kısaltıldı)`;
+  }
+  return formatted;
+}
+
+function formatNetworkCopyPayload(item: NetworkError, occurrences: number): string {
+  const statusText = item.status === 0 ? 'Ağ hatası' : `HTTP ${item.status}`;
+  const duration = item.durationMs !== undefined ? ` (${Math.round(item.durationMs)} ms)` : '';
+  const repeat = occurrences > 1 ? ` [×${occurrences}]` : '';
+  const lines = [`${item.method} ${item.url} -> ${statusText}${duration}${repeat}`];
+  if (item.errorText) lines.push(`Hata: ${item.errorText}`);
+  if (item.requestHeaders && Object.keys(item.requestHeaders).length > 0) {
+    lines.push('İstek başlıkları:');
+    for (const [k, v] of Object.entries(item.requestHeaders)) {
+      lines.push(`  ${k}: ${v}`);
+    }
+  }
+  if (item.requestBody) {
+    lines.push('İstek gövdesi:');
+    lines.push(formatMaskedBody(item.requestBody));
+  }
+  if (item.responseBody) {
+    lines.push('Yanıt gövdesi:');
+    lines.push(formatMaskedBody(item.responseBody));
+  }
+  return lines.join('\n');
+}
+
+function formatConsoleCopyPayload(item: ConsoleError): string {
+  const loc = item.source ? ` (${item.source}${item.line !== undefined ? `:${item.line}` : ''})` : '';
+  const lines = [`[${item.level === 'warn' ? 'Uyarı' : 'Hata'}] ${item.message}${loc}`];
+  if (item.stack) lines.push(formatMaskedBody(item.stack));
+  return lines.join('\n');
+}
+
+interface NetworkErrorGroup {
+  key: string;
+  primary: NetworkError;
+  items: NetworkError[];
+  shortPath: string;
+}
+
+export interface NetworkErrorInspectorProps {
+  /** YALNIZCA redactEvidenceBundle çıktısı (maskelenmiş) listeler verilmelidir. */
+  networkErrors: NetworkError[];
+  consoleErrors: ConsoleError[];
+  onCopyText: (text: string, label: string) => void;
+}
+
+/**
+ * Adım 1 için maskelenmiş ağ ve konsol hatası inceleyici.
+ * Aynı method + path + status ağ hatalarını ×N olarak gruplar; tek tıkla kopyalama her zaman maskelenmiş veriyi kopyalar.
+ */
+export function NetworkErrorInspector({
+  networkErrors,
+  consoleErrors,
+  onCopyText,
+}: NetworkErrorInspectorProps) {
+  const [openIds, setOpenIds] = useState<Record<string, boolean>>({});
+
+  const groups = useMemo<NetworkErrorGroup[]>(() => {
+    const map = new Map<string, NetworkErrorGroup>();
+    for (const ne of networkErrors) {
+      const sp = shortPathOf(ne.url);
+      const key = `${ne.method.toUpperCase()}|${sp}|${ne.status}`;
+      const existing = map.get(key);
+      if (existing) {
+        existing.items.push(ne);
+      } else {
+        map.set(key, { key, primary: ne, items: [ne], shortPath: sp });
+      }
+    }
+    return Array.from(map.values());
+  }, [networkErrors]);
+
+  function toggleOpen(id: string) {
+    setOpenIds((prev) => ({ ...prev, [id]: !prev[id] }));
+  }
+
+  return (
+    <div className="qc-detail-panel">
+      {groups.map((group) => {
+        const ne = group.primary;
+        const isOpen = Boolean(openIds[group.key]);
+        const statusTone = ne.status === 0 || ne.status >= 500 ? 'is-danger' : ne.status >= 400 ? 'is-warn' : '';
+        const statusLabel = ne.status === 0 ? 'Ağ' : String(ne.status);
+        const headers = ne.requestHeaders ? Object.entries(ne.requestHeaders) : [];
+        return (
+          <div className="qc-inspector-item" key={group.key}>
+            <div className="qc-inspector-row">
+              <button
+                type="button"
+                className="qc-inspector-toggle"
+                aria-expanded={isOpen}
+                onClick={() => toggleOpen(group.key)}
+              >
+                {isOpen ? (
+                  <ChevronDown size={14} aria-hidden="true" />
+                ) : (
+                  <ChevronRight size={14} aria-hidden="true" />
+                )}
+                <span className={`qc-pill ${statusTone} qc-mono`}>{statusLabel}</span>
+                <span className="qc-inspector-path qc-mono">
+                  {ne.method} {group.shortPath}
+                </span>
+                {group.items.length > 1 && (
+                  <span className="qc-pill qc-tabular" aria-label={`${group.items.length} tekrar`}>
+                    ×{group.items.length}
+                  </span>
+                )}
+                {ne.durationMs !== undefined && (
+                  <span className="qc-inspector-meta qc-tabular">{Math.round(ne.durationMs)} ms</span>
+                )}
+              </button>
+              <button
+                type="button"
+                className="qc-icon-btn"
+                aria-label={`Maskelenmiş isteği kopyala: ${ne.method} ${group.shortPath}`}
+                title="Maskelenmiş isteği kopyala"
+                onClick={() =>
+                  onCopyText(
+                    formatNetworkCopyPayload(ne, group.items.length),
+                    'Maskelenmiş ağ hatası kopyalandı',
+                  )
+                }
+              >
+                <Copy size={13} aria-hidden="true" />
+              </button>
+            </div>
+
+            {isOpen && (
+              <div className="qc-inspector-drawer">
+                <div className="qc-inspector-kv">
+                  <span className="qc-inspector-k">Adres</span>
+                  <span className="qc-mono qc-inspector-v">{ne.url}</span>
+                </div>
+                {ne.errorText && (
+                  <div className="qc-inspector-kv">
+                    <span className="qc-inspector-k">Hata</span>
+                    <span className="qc-inspector-v">{ne.errorText}</span>
+                  </div>
+                )}
+                {group.items.length > 1 && (
+                  <div className="qc-inspector-kv">
+                    <span className="qc-inspector-k">Tekrarlar</span>
+                    <span className="qc-mono qc-tabular qc-inspector-v">
+                      {group.items.map((item) => item.timestamp).join(', ')}
+                    </span>
+                  </div>
+                )}
+                {headers.length > 0 && (
+                  <div className="qc-inspector-block">
+                    <span className="qc-inspector-k">İstek başlıkları (maskelenmiş)</span>
+                    <pre className="qc-code qc-code-compact" tabIndex={0}>
+                      {headers.map(([k, v]) => `${k}: ${v}`).join('\n')}
+                    </pre>
+                  </div>
+                )}
+                {ne.requestBody && (
+                  <div className="qc-inspector-block">
+                    <span className="qc-inspector-k">İstek gövdesi (maskelenmiş)</span>
+                    <pre className="qc-code qc-code-compact" tabIndex={0}>
+                      {formatMaskedBody(ne.requestBody)}
+                    </pre>
+                  </div>
+                )}
+                {ne.responseBody && (
+                  <div className="qc-inspector-block">
+                    <span className="qc-inspector-k">Yanıt gövdesi (maskelenmiş)</span>
+                    <pre className="qc-code qc-code-compact" tabIndex={0}>
+                      {formatMaskedBody(ne.responseBody)}
+                    </pre>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        );
+      })}
+
+      {consoleErrors.map((ce) => {
+        const isOpen = Boolean(openIds[ce.id]);
+        const tone = ce.level === 'warn' ? 'is-warn' : 'is-danger';
+        const hasDetail = Boolean(ce.stack || ce.source);
+        return (
+          <div className="qc-inspector-item" key={ce.id}>
+            <div className="qc-inspector-row">
+              {hasDetail ? (
+                <button
+                  type="button"
+                  className="qc-inspector-toggle"
+                  aria-expanded={isOpen}
+                  onClick={() => toggleOpen(ce.id)}
+                >
+                  {isOpen ? (
+                    <ChevronDown size={14} aria-hidden="true" />
+                  ) : (
+                    <ChevronRight size={14} aria-hidden="true" />
+                  )}
+                  <span className={`qc-pill ${tone}`}>
+                    {ce.level === 'warn' ? 'Uyarı' : 'Konsol'}
+                  </span>
+                  <span className="qc-inspector-path qc-mono">{ce.message}</span>
+                </button>
+              ) : (
+                <div className="qc-inspector-static">
+                  <span className={`qc-pill ${tone}`}>
+                    {ce.level === 'warn' ? 'Uyarı' : 'Konsol'}
+                  </span>
+                  <span className="qc-inspector-path qc-mono">{ce.message}</span>
+                </div>
+              )}
+              <button
+                type="button"
+                className="qc-icon-btn"
+                aria-label="Maskelenmiş konsol hatasını kopyala"
+                title="Maskelenmiş konsol hatasını kopyala"
+                onClick={() =>
+                  onCopyText(formatConsoleCopyPayload(ce), 'Maskelenmiş konsol hatası kopyalandı')
+                }
+              >
+                <Copy size={13} aria-hidden="true" />
+              </button>
+            </div>
+
+            {isOpen && hasDetail && (
+              <div className="qc-inspector-drawer">
+                {ce.source && (
+                  <div className="qc-inspector-kv">
+                    <span className="qc-inspector-k">Kaynak</span>
+                    <span className="qc-mono qc-inspector-v">
+                      {ce.source}
+                      {ce.line !== undefined ? `:${ce.line}` : ''}
+                    </span>
+                  </div>
+                )}
+                {ce.stack && (
+                  <div className="qc-inspector-block">
+                    <span className="qc-inspector-k">Yığın izi (maskelenmiş)</span>
+                    <pre className="qc-code qc-code-compact" tabIndex={0}>
+                      {formatMaskedBody(ce.stack)}
+                    </pre>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+export interface StepTimelineListProps {
+  steps: UserStep[];
+  onRemoveStep?: (stepId: string) => void;
+}
+
+/** Adım 1 için kompakt eylem izi listesi: eylem etiketi, saat ve isteğe bağlı tek adım çıkarma. */
+export function StepTimelineList({ steps, onRemoveStep }: StepTimelineListProps) {
+  return (
+    <div className="qc-detail-panel">
+      <ol className="qc-step-trace" aria-label="Kaydedilen kullanıcı adımları">
+        {steps.map((s) => {
+          const isBlocked = s.action === 'sensitive-input-blocked';
+          return (
+            <li className="qc-step-trace-item" key={s.id}>
+              <span className={`qc-pill ${isBlocked ? 'is-safe' : ''}`}>
+                {isBlocked && <Lock size={11} aria-hidden="true" />}
+                {STEP_ACTION_LABELS[s.action]}
+              </span>
+              <span className="qc-step-trace-label">{s.label}</span>
+              <time className="qc-step-trace-time qc-mono qc-tabular">{s.timestamp}</time>
+              {onRemoveStep && (
+                <button
+                  type="button"
+                  className="qc-icon-btn"
+                  aria-label={`Adımı çıkar: ${s.label}`}
+                  title="Bu adımı paketten çıkar"
+                  onClick={() => onRemoveStep(s.id)}
+                >
+                  <Trash2 size={13} aria-hidden="true" />
+                </button>
+              )}
+            </li>
+          );
+        })}
+      </ol>
+    </div>
+  );
+}

@@ -242,3 +242,84 @@ describe('AppShell — eklenti: canlı kayıt, sekme bağlamı ve yakalama sonra
     expect(screen.getByText('Ekran görüntüsü alınamadı; sekme arka planda.')).toBeInTheDocument();
   });
 });
+
+describe('AppShell — Dalga 8.3 maskelenmiş kanıt inceleyici, kategori filtresi ve teknik JSON', () => {
+  const SAMPLE_IMG =
+    'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+
+  it('Adım 1 inceleyici ham PII göstermez/kopyalamaz ve detay paneline tıklamak checkbox’ı değiştirmez', async () => {
+    const { bridge, copyText } = makeWebBridge();
+    const sample = createSampleEvidenceBundle(SAMPLE_IMG);
+    render(<AppShell bridge={bridge} initialBundle={sample} />);
+
+    const errCheckbox = document.getElementById('chk-errors') as HTMLInputElement;
+    expect(errCheckbox.checked).toBe(true);
+
+    // İncele -> detay çekmecesini aç
+    await userEvent.click(screen.getByRole('button', { name: 'Ağ ve konsol hatalarını incele' }));
+    const detailBtn = screen.getByRole('button', { name: /^500 POST \/api\/cart\/coupon/i });
+    await userEvent.click(detailBtn);
+
+    // Maskelenmiş yer tutucular görünür, detay panelinde ham TCKN/e-posta/Bearer asla görünmez
+    const detailPanel = document.querySelector('.qc-detail-panel')!;
+    expect(detailPanel).toBeTruthy();
+    expect(detailPanel.textContent).toContain('[REDACTED:HEADER_SECRET_1]');
+    expect(detailPanel.textContent).toContain('[REDACTED:EMAIL_1]');
+    expect(detailPanel.textContent).not.toContain('10000000146');
+    expect(detailPanel.textContent).not.toContain('ahmet.ornek@test.internal');
+
+    // Detay panelindeki metne tıklamak üst satırın checkbox'ını kapatmamalı
+    await userEvent.click(screen.getByText('İstek başlıkları (maskelenmiş)'));
+    expect(errCheckbox.checked).toBe(true);
+
+    // Tek tıkla kopyalama maskelenmiş metin kopyalar
+    await userEvent.click(
+      screen.getByRole('button', { name: /Maskelenmiş isteği kopyala: POST \/api\/cart\/coupon/i }),
+    );
+    expect(copyText).toHaveBeenCalledTimes(1);
+    const copied = copyText.mock.calls[0]?.[0] as string;
+    expect(copied).toContain('[REDACTED:HEADER_SECRET_1]');
+    expect(copied).not.toContain('10000000146');
+    expect(copied).not.toContain('ahmet.ornek@test.internal');
+
+    // Hata kategorisi işaretsizken bile inceleyici ham PII göstermemeli
+    await userEvent.click(errCheckbox);
+    expect(errCheckbox.checked).toBe(false);
+    const detailPanelAfterUncheck = document.querySelector('.qc-detail-panel')!;
+    expect(detailPanelAfterUncheck.textContent).toContain('[REDACTED:HEADER_SECRET_1]');
+    expect(detailPanelAfterUncheck.textContent).not.toContain('10000000146');
+    expect(detailPanelAfterUncheck.textContent).not.toContain('ahmet.ornek@test.internal');
+  });
+
+  it('Adım 2 kategori filtresi ve Adım 3 açılır teknik JSON özeti çalışır', async () => {
+    const { bridge, copyText } = makeWebBridge();
+    render(<AppShell bridge={bridge} initialBundle={createSampleEvidenceBundle(SAMPLE_IMG)} />);
+
+    // Adım 2: kategori özet çipleri ve filtreleme
+    await userEvent.click(screen.getAllByRole('button', { name: /Kontrol Et/ })[0]!);
+    expect(screen.getByRole('group', { name: 'Maskeleme kategori özeti' })).toBeInTheDocument();
+    const emailChip = screen.getByRole('button', { name: /E-posta \(/ });
+    await userEvent.click(emailChip);
+    expect(emailChip).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getAllByText('[REDACTED:EMAIL_1]').length).toBeGreaterThanOrEqual(1);
+    expect(screen.queryByText('[REDACTED:HEADER_SECRET_1]')).toBeNull();
+
+    // Tümü filtresine dön ve Adım 3'e geç
+    await userEvent.click(screen.getByRole('button', { name: /Tümü \(/ }));
+    expect(screen.getByText('[REDACTED:HEADER_SECRET_1]')).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: /Bulgu Kaydını Hazırla/ }));
+    const techToggle = screen.getByRole('button', { name: 'Teknik kanıt özeti (JSON)' });
+    expect(techToggle).toHaveAttribute('aria-expanded', 'false');
+    await userEvent.click(techToggle);
+    expect(screen.getByRole('button', { name: 'Teknik kanıt özetini gizle' })).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Kopyala' }));
+    expect(copyText).toHaveBeenCalledTimes(1);
+    const copiedJson = copyText.mock.calls[0]?.[0] as string;
+    expect(copiedJson).not.toContain('10000000146');
+    expect(copiedJson).not.toContain('ahmet.ornek@test.internal');
+  });
+});

@@ -160,8 +160,8 @@ test.describe('1280px Masaüstü düzeni ve hiza rayı', () => {
   });
 });
 
-test.describe('Bulgu kaydı ekranı: hizalama ve ölçek (360–1280px)', () => {
-  for (const width of [360, 420, 768, 1280]) {
+test.describe('Bulgu kaydı ekranı: hizalama ve ölçek (320–1280px)', () => {
+  for (const width of [320, 360, 420, 768, 1280]) {
     test(`${width}px: sekmeler eşit/aynı hizada, sayaçlar eşit, hiçbir şey taşmaz ve görsel kartın içinde kalır`, async ({ page }) => {
       await page.setViewportSize({ width, height: 900 });
       await page.goto('/');
@@ -214,8 +214,8 @@ test.describe('Bulgu kaydı ekranı: hizalama ve ölçek (360–1280px)', () => 
   }
 });
 
-test.describe('Tüm ekranlar: taşma ve düğme etiketi taraması (360–1280px)', () => {
-  const widths = [360, 420, 768, 1280];
+test.describe('Tüm ekranlar: taşma ve düğme etiketi taraması (320–1280px)', () => {
+  const widths = [320, 360, 420, 768, 1280];
   for (const width of widths) {
     test(`${width}px: hiçbir ekranda yatay taşma, kırılan ya da kırpılan düğme/sekme/başlık yok`, async ({ page }) => {
       await page.setViewportSize({ width, height: 900 });
@@ -260,6 +260,35 @@ test.describe('Tüm ekranlar: taşma ve düğme etiketi taraması (360–1280px)
       await page.getByRole('button', { name: /Teste Dön/i }).click();
       await page.getByRole('button', { name: /Jira'ya Aktar/i }).click();
       await sweep('Jira aktarımı');
+    });
+  }
+
+  for (const width of [320, 360]) {
+    test(`${width}px: PAT bağlı Jira footer tek satırda kalır ve yatay taşma üretmez`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto('/');
+      await page.getByRole('button', { name: 'Örnek vakayla dene' }).click();
+      await page.getByRole('button', { name: 'Ayarlar' }).click();
+      await page.getByRole('switch', { name: 'Bulgu ekranında Jira aktarımını göster' }).click();
+      const syntheticPat = ['test', 'session', 'jira', 'token'].join('-');
+      await page.locator('#pref-jira-pat').fill(syntheticPat);
+      await page.getByRole('button', { name: 'Kaydet', exact: true }).click();
+      await page.getByRole('button', { name: /Teste Dön/i }).click();
+      await page.getByRole('button', { name: /Bulgu Kaydı/ }).first().click();
+      await page.getByRole('button', { name: /Jira'ya Aktar/i }).click();
+      await expect(page.getByRole('heading', { name: "Jira'ya aktar" })).toBeVisible();
+
+      const overflow = await page.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      );
+      expect(overflow, `PAT bağlı Jira @ ${width}px yatay taşma`).toBeLessThanOrEqual(0);
+
+      const footer = page.locator('.qc-footer');
+      const primary = footer.getByRole('button', { name: /Jira Kaydı Oluştur/i });
+      await expect(primary).toBeVisible();
+      for (const el of await footer.locator('button, a').all()) {
+        expect((await box(el)).height, `PAT bağlı Jira footer eylemi @ ${width}px`).toBeLessThanOrEqual(44);
+      }
     });
   }
 });

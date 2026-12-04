@@ -1,17 +1,30 @@
 import { useEffect, useRef, useState } from 'react';
-import { X } from 'lucide-react';
+import { EyeOff, Square, Undo2, X } from 'lucide-react';
+import { isMacPlatform } from '../platform.js';
 
-interface BlurRect {
+export type AnnotationTool = 'blur' | 'highlight';
+
+export interface CanvasAnnotation {
+  tool: AnnotationTool;
   x: number;
   y: number;
   w: number;
   h: number;
 }
 
+export interface BlurModalSaveSummary {
+  blurredAreasCount: number;
+  highlightedAreasCount: number;
+}
+
 export interface BlurModalProps {
   imageDataUrl: string;
   onClose: () => void;
-  onSave: (redactedDataUrl: string, blurredAreasCount: number) => void;
+  /**
+   * 2. parametre geriye dönük uyumluluk için YALNIZCA gizlenen (blur) alan sayısını döner;
+   * vurgulanan çerçeveler gizlilik sayacını şişirmez (özet 3. parametrede verilir).
+   */
+  onSave: (redactedDataUrl: string, blurredAreasCount: number, summary?: BlurModalSaveSummary) => void;
 }
 
 const FOCUSABLE_SELECTOR =
@@ -23,20 +36,24 @@ function readThemeToken(name: string): string {
 }
 
 /**
- * Odaklı Görsel Maskeleme (Blur) Modalı.
- * - Seçilen pikseller HTML5 Canvas üzerinde geri alınamaz blok pikselizasyonuyla ezilir
+ * Odaklı Görsel Düzenleme (Gizle & Vurgula) Modalı.
+ * - "Gizle": seçilen pikseller HTML5 Canvas üzerinde geri alınamaz blok pikselizasyonuyla ezilir
  *   ve yeni PNG olarak dışa aktarılır (EXIF metadata otomatik silinir).
- * - Pointer Events (fare + dokunmatik + kalem), Escape ile kapatma, odak hapsi ve odak geri verme destekli.
- * - Sıfır sabit hex renk: seçim katmanı renkleri tokens.css değişkenlerinden okunur.
+ * - "Vurgula": hata bölgesini çift halkalı yüksek kontrastlı çerçeveyle işaretler.
+ * - Pointer Events (fare + dokunmatik + kalem), Escape, Tab odak hapsi ve Ctrl/⌘+Z geri alma destekli.
+ * - Sıfır sabit hex renk: tüm çizim renkleri tokens.css değişkenlerinden okunur.
  */
 export function BlurModal({ imageDataUrl, onClose, onSave }: BlurModalProps) {
   const modalRef = useRef<HTMLDivElement | null>(null);
   const closeBtnRef = useRef<HTMLButtonElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const imgRef = useRef<HTMLImageElement | null>(null);
-  const [rects, setRects] = useState<BlurRect[]>([]);
-  const [draftRect, setDraftRect] = useState<BlurRect | null>(null);
+  const [tool, setTool] = useState<AnnotationTool>('blur');
+  const [annotations, setAnnotations] = useState<CanvasAnnotation[]>([]);
+  const [draftRect, setDraftRect] = useState<CanvasAnnotation | null>(null);
+  const [announcement, setAnnouncement] = useState('');
   const dragStart = useRef<{ x: number; y: number } | null>(null);
+  const undoShortcutLabel = isMacPlatform() ? '⌘Z' : 'Ctrl+Z';
 
   // onClose çoğu zaman satır içi bir fonksiyondur (her render'da yeni kimlik). Efekt ona bağlanırsa üst bileşenin
   // her yeniden render'ında (ör. toast kapanışı) odak yeniden Kapat düğmesine sıçrar: güncel değeri ref'te tut.
@@ -45,8 +62,8 @@ export function BlurModal({ imageDataUrl, onClose, onSave }: BlurModalProps) {
     onCloseRef.current = onClose;
   }, [onClose]);
 
-  // Odak yönetimi: açılışta modal içine odaklan, Escape ile kapat, Tab ile odak hapsi kur, kapanışta eski odağı geri ver.
-  // Yalnızca modal açılırken/kapanırken çalışır (bağımlılık yok).
+  // Odak yönetimi: açılışta modal içine odaklan, Escape ile kapat, Tab ile odak hapsi kur,
+  // Ctrl/⌘+Z ile son işlemi geri al, kapanışta eski odağı geri ver. Yalnızca mount/unmount'ta çalışır.
   useEffect(() => {
     const previouslyFocused = document.activeElement as HTMLElement | null;
     closeBtnRef.current?.focus();
@@ -55,6 +72,15 @@ export function BlurModal({ imageDataUrl, onClose, onSave }: BlurModalProps) {
       if (e.key === 'Escape') {
         e.preventDefault();
         onCloseRef.current();
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'z') {
+        e.preventDefault();
+        setAnnotations((prev) => {
+          if (prev.length === 0) return prev;
+          setAnnouncement('Son çizim geri alındı.');
+          return prev.slice(0, -1);
+        });
         return;
       }
       if (e.key === 'Tab' && modalRef.current) {
@@ -92,11 +118,40 @@ export function BlurModal({ imageDataUrl, onClose, onSave }: BlurModalProps) {
   }, [imageDataUrl]);
 
   useEffect(() => {
-    drawCanvas(rects, draftRect);
+    drawCanvas(annotations, draftRect);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rects, draftRect]);
+  }, [annotations, draftRect]);
 
-  function drawCanvas(currentRects: BlurRect[], preview: BlurRect | null) {
+  function drawHighlightRect(
+    ctx: CanvasRenderingContext2D,
+    cw: number,
+    r: CanvasAnnotation,
+    isPreview: boolean,
+  ) {
+    const danger = readThemeToken('--status-danger');
+    const halo = readThemeToken('--focus-ring-gap');
+    const lineWidth = Math.max(3, Math.round(cw / 260));
+
+    if (isPreview && danger) {
+      ctx.save();
+      ctx.globalAlpha = 0.16;
+      ctx.fillStyle = danger;
+      ctx.fillRect(r.x, r.y, r.w, r.h);
+      ctx.restore();
+    }
+    if (halo) {
+      ctx.strokeStyle = halo;
+      ctx.lineWidth = lineWidth + 2;
+      ctx.strokeRect(r.x, r.y, r.w, r.h);
+    }
+    if (danger) {
+      ctx.strokeStyle = danger;
+      ctx.lineWidth = lineWidth;
+      ctx.strokeRect(r.x, r.y, r.w, r.h);
+    }
+  }
+
+  function drawCanvas(current: CanvasAnnotation[], preview: CanvasAnnotation | null) {
     const canvas = canvasRef.current;
     const img = imgRef.current;
     if (!canvas || !img) return;
@@ -110,21 +165,33 @@ export function BlurModal({ imageDataUrl, onClose, onSave }: BlurModalProps) {
 
     ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
 
-    for (const r of currentRects) {
-      pixelateRegion(ctx, canvas.width, canvas.height, r);
+    // Önce tüm kalıcı gizlemeler (pikselizasyon), ardından vurgu çerçeveleri çizilir
+    for (const item of current) {
+      if (item.tool === 'blur') {
+        pixelateRegion(ctx, canvas.width, canvas.height, item);
+      }
+    }
+    for (const item of current) {
+      if (item.tool === 'highlight') {
+        drawHighlightRect(ctx, canvas.width, item, false);
+      }
     }
 
     if (preview) {
-      const overlay = readThemeToken('--canvas-overlay');
-      const stroke = readThemeToken('--canvas-stroke');
-      if (overlay) {
-        ctx.fillStyle = overlay;
-        ctx.fillRect(preview.x, preview.y, preview.w, preview.h);
-      }
-      if (stroke) {
-        ctx.strokeStyle = stroke;
-        ctx.lineWidth = 2;
-        ctx.strokeRect(preview.x, preview.y, preview.w, preview.h);
+      if (preview.tool === 'highlight') {
+        drawHighlightRect(ctx, canvas.width, preview, true);
+      } else {
+        const overlay = readThemeToken('--canvas-overlay');
+        const stroke = readThemeToken('--canvas-stroke');
+        if (overlay) {
+          ctx.fillStyle = overlay;
+          ctx.fillRect(preview.x, preview.y, preview.w, preview.h);
+        }
+        if (stroke) {
+          ctx.strokeStyle = stroke;
+          ctx.lineWidth = 2;
+          ctx.strokeRect(preview.x, preview.y, preview.w, preview.h);
+        }
       }
     }
   }
@@ -133,7 +200,7 @@ export function BlurModal({ imageDataUrl, onClose, onSave }: BlurModalProps) {
     ctx: CanvasRenderingContext2D,
     cw: number,
     ch: number,
-    r: BlurRect,
+    r: CanvasAnnotation,
   ) {
     const x = Math.max(0, Math.round(r.x));
     const y = Math.max(0, Math.round(r.y));
@@ -181,13 +248,14 @@ export function BlurModal({ imageDataUrl, onClose, onSave }: BlurModalProps) {
     e.currentTarget.setPointerCapture?.(e.pointerId);
     const pt = getPoint(e);
     dragStart.current = pt;
-    setDraftRect({ x: pt.x, y: pt.y, w: 0, h: 0 });
+    setDraftRect({ tool, x: pt.x, y: pt.y, w: 0, h: 0 });
   }
 
   function handlePointerMove(e: React.PointerEvent<HTMLCanvasElement>) {
     if (!dragStart.current) return;
     const pt = getPoint(e);
     setDraftRect({
+      tool,
       x: Math.min(dragStart.current.x, pt.x),
       y: Math.min(dragStart.current.y, pt.y),
       w: Math.abs(pt.x - dragStart.current.x),
@@ -204,16 +272,44 @@ export function BlurModal({ imageDataUrl, onClose, onSave }: BlurModalProps) {
     }
     dragStart.current = null;
     if (draftRect && draftRect.w > 10 && draftRect.h > 8) {
-      setRects((prev) => [...prev, draftRect]);
+      setAnnotations((prev) => [...prev, draftRect]);
+      setAnnouncement(
+        draftRect.tool === 'blur' ? 'Gizlenecek alan eklendi.' : 'Vurgu çerçevesi eklendi.',
+      );
     }
     setDraftRect(null);
+  }
+
+  function handleUndo() {
+    setAnnotations((prev) => {
+      if (prev.length === 0) return prev;
+      setAnnouncement('Son çizim geri alındı.');
+      return prev.slice(0, -1);
+    });
+  }
+
+  const blurredCount = annotations.filter((a) => a.tool === 'blur').length;
+  const highlightedCount = annotations.filter((a) => a.tool === 'highlight').length;
+
+  function statusSummaryLabel(): string {
+    if (blurredCount > 0 && highlightedCount > 0) {
+      return `${blurredCount} gizlendi, ${highlightedCount} vurgulandı`;
+    }
+    if (highlightedCount > 0) {
+      return `${highlightedCount} alan vurgulandı`;
+    }
+    return `${blurredCount} alan gizlendi`;
   }
 
   function handleSave() {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    drawCanvas(rects, null);
-    onSave(canvas.toDataURL('image/png'), rects.length);
+    drawCanvas(annotations, null);
+    const dataUrl = typeof canvas.toDataURL === 'function' ? canvas.toDataURL('image/png') : imageDataUrl;
+    onSave(dataUrl, blurredCount, {
+      blurredAreasCount: blurredCount,
+      highlightedAreasCount: highlightedCount,
+    });
   }
 
   return (
@@ -228,12 +324,14 @@ export function BlurModal({ imageDataUrl, onClose, onSave }: BlurModalProps) {
     >
       <div className="qc-modal" ref={modalRef}>
         <div className="qc-modal-head">
-          <div>
+          <div style={{ minWidth: 0 }}>
             <h2 id="blur-modal-title" style={{ margin: 0, fontSize: 'var(--fs-lg)', fontWeight: 650 }}>
-              Görselde hassas alan gizle
+              Görselde alan gizle ve vurgula
             </h2>
             <p style={{ margin: '2px 0 0', fontSize: 'var(--fs-xs)', color: 'var(--text-secondary)' }}>
-              Gizlemek istediğin bölgeyi sürükleyerek seç. Seçilen pikseller kalıcı olarak kapatılır.
+              {tool === 'blur'
+                ? 'Gizlemek istediğin bölgeyi sürükleyerek seç. Seçilen pikseller kalıcı olarak kapatılır.'
+                : 'Öne çıkarmak istediğin hata bölgesini sürükleyerek çerçevele.'}
             </p>
           </div>
           <button
@@ -243,17 +341,47 @@ export function BlurModal({ imageDataUrl, onClose, onSave }: BlurModalProps) {
             onClick={onClose}
             aria-label="Kapat"
           >
-            <X size={16} />
+            <X size={16} aria-hidden="true" />
           </button>
         </div>
 
         <div className="qc-modal-body">
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+            <div className="qc-seg" role="group" aria-label="Görsel araçları">
+              <button
+                type="button"
+                aria-pressed={tool === 'blur'}
+                onClick={() => {
+                  setTool('blur');
+                  setAnnouncement('Gizle aracı seçildi.');
+                }}
+              >
+                <EyeOff size={14} aria-hidden="true" /> Gizle
+              </button>
+              <button
+                type="button"
+                aria-pressed={tool === 'highlight'}
+                onClick={() => {
+                  setTool('highlight');
+                  setAnnouncement('Vurgula aracı seçildi.');
+                }}
+              >
+                <Square size={14} aria-hidden="true" /> Vurgula
+              </button>
+            </div>
+            <span className="qc-pill">{statusSummaryLabel()}</span>
+          </div>
+
           <div className="qc-canvas-frame">
             <canvas
               ref={canvasRef}
               className="qc-canvas"
               role="img"
-              aria-label="Ekran görüntüsü maskeleme alanı; gizlemek istediğin bölgeleri sürükleyerek seç"
+              aria-label={
+                tool === 'blur'
+                  ? 'Ekran görüntüsü maskeleme alanı; gizlemek istediğin bölgeleri sürükleyerek seç'
+                  : 'Ekran görüntüsü maskeleme alanı; vurgulamak istediğin hata bölgelerini sürükleyerek çerçevele'
+              }
               onPointerDown={handlePointerDown}
               onPointerMove={handlePointerMove}
               onPointerUp={finishPointerDrag}
@@ -261,21 +389,22 @@ export function BlurModal({ imageDataUrl, onClose, onSave }: BlurModalProps) {
             />
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
-            <span className="qc-pill">{rects.length} alan gizlendi</span>
-            <div style={{ display: 'flex', gap: 8 }}>
-              <button
-                type="button"
-                className="qc-btn qc-btn-sm qc-btn-ghost"
-                disabled={rects.length === 0}
-                onClick={() => setRects((prev) => prev.slice(0, -1))}
-              >
-                Geri Al
-              </button>
-              <button type="button" className="qc-btn qc-btn-sm qc-btn-primary" onClick={handleSave}>
-                Kaydet
-              </button>
-            </div>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', flexWrap: 'wrap', gap: 8 }}>
+            <button
+              type="button"
+              className="qc-btn qc-btn-sm qc-btn-ghost"
+              disabled={annotations.length === 0}
+              onClick={handleUndo}
+              title={`Son çizimi geri al (${undoShortcutLabel})`}
+            >
+              <Undo2 size={14} aria-hidden="true" /> Geri Al
+            </button>
+            <button type="button" className="qc-btn qc-btn-sm qc-btn-primary" onClick={handleSave}>
+              Kaydet
+            </button>
+          </div>
+          <div className="qc-sr-only" role="status" aria-live="polite" aria-atomic="true">
+            {announcement}
           </div>
         </div>
       </div>

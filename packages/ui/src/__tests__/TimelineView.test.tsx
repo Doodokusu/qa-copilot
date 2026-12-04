@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 import '@testing-library/jest-dom/vitest';
 import { cleanup, render, screen, within } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import userEvent from '@testing-library/user-event';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { TimelineView } from '../components/TimelineView.js';
 import type { TimelineItem } from '../timeline.js';
 
@@ -38,6 +39,23 @@ describe('TimelineView', () => {
   it('gizlenen olay varsa kaç tane olduğunu ve raporda yer aldıklarını söyler', () => {
     render(<TimelineView items={items} hiddenCount={4} />);
     expect(screen.getByText('4 olay daha raporda yer alıyor')).toBeInTheDocument();
+  });
+
+  it('onToggleExpand verilince Tümünü göster / Daha az göster düğmesi çalışır (Dalga 8.3)', async () => {
+    const onToggle = vi.fn();
+    const { rerender } = render(
+      <TimelineView items={items} hiddenCount={4} expanded={false} onToggleExpand={onToggle} />,
+    );
+    const btn = screen.getByRole('button', { name: 'Tümünü göster' });
+    expect(btn).toHaveAttribute('aria-expanded', 'false');
+    await userEvent.click(btn);
+    expect(onToggle).toHaveBeenCalledTimes(1);
+
+    rerender(
+      <TimelineView items={items} hiddenCount={0} expanded={true} onToggleExpand={onToggle} />,
+    );
+    const collapseBtn = screen.getByRole('button', { name: 'Daha az göster' });
+    expect(collapseBtn).toHaveAttribute('aria-expanded', 'true');
   });
 
   it('olay yoksa boş durum gösterir', () => {

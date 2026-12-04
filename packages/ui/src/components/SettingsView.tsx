@@ -123,8 +123,8 @@ export function SettingsView({
 
   return (
     <div className="qc-stack" style={{ maxWidth: 640, margin: '0 auto' }}>
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-        <div>
+      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+        <div style={{ minWidth: 0 }}>
           <h1 className="qc-page-title">Ayarlar</h1>
           <p className="qc-page-sub">Görünüm, gizlilik, AI sağlayıcı ve opsiyonel Jira bağlantısı.</p>
         </div>
@@ -439,7 +439,7 @@ export function SettingsView({
                 Yalnızca bu oturum belleğinde tutulur; ekip ayar dosyasına asla yazılmaz.
               </div>
               {hasPat && (
-                <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 8 }}>
                   <button
                     type="button"
                     className="qc-btn qc-btn-sm"
