@@ -75,7 +75,9 @@ function extractDetail(bodyText: string): string {
 
 /**
  * Başarısız yanıtı `LlmHttpError`a çevirir. `secrets` (ör. API anahtarı) gövdede geçse bile asla taşınmaz.
- * 401/403'te ayrıntı hiç taşınmaz (anahtar yankısı riski).
+ * Ayrıntı her durumda tek satıra, en çok 200 karaktere indirilir ve PII maskelenir. 401/403 gövdesi de gösterilir:
+ * Azure Foundry gibi sağlayıcılarda gerçek neden (ağ kısıtı, kapalı anahtar kimlik doğrulaması, yanlış kaynak)
+ * yalnızca burada yazar; ayrıntı olmadan kullanıcı "anahtar reddedildi" ile kalıyordu.
  */
 export async function throwIfNotOk(
   res: Response,
@@ -85,18 +87,16 @@ export async function throwIfNotOk(
   if (res.ok) return;
 
   let detail: string | undefined;
-  if (res.status !== 401 && res.status !== 403) {
-    try {
-      let text = extractDetail((await res.text()).slice(0, MAX_BODY_READ_CHARS));
-      for (const secret of secrets) {
-        if (secret && secret.length >= 6) text = text.split(secret).join('[gizli]');
-      }
-      text = redactText(text.replace(/\s+/g, ' ').trim()).sanitized;
-      text = text.replace(/\s+/g, ' ').trim().slice(0, MAX_DETAIL_CHARS);
-      detail = text.length > 0 ? text : undefined;
-    } catch {
-      detail = undefined; // gövde okunamadı: yine de durum koduyla fırlat
+  try {
+    let text = extractDetail((await res.text()).slice(0, MAX_BODY_READ_CHARS));
+    for (const secret of secrets) {
+      if (secret && secret.length >= 6) text = text.split(secret).join('[gizli]');
     }
+    text = redactText(text.replace(/\s+/g, ' ').trim()).sanitized;
+    text = text.replace(/\s+/g, ' ').trim().slice(0, MAX_DETAIL_CHARS);
+    detail = text.length > 0 ? text : undefined;
+  } catch {
+    detail = undefined; // gövde okunamadı: yine de durum koduyla fırlat
   }
   throw new LlmHttpError(providerLabel, res.status, detail);
 }
@@ -132,7 +132,7 @@ export function describeLlmFailure(kind: LlmFailureKind, opts: { status?: number
   const st = opts.status ? ` (${opts.status})` : '';
   switch (kind) {
     case 'auth':
-      return `Anahtar reddedildi${st}. Ayarlar'dan API anahtarını kontrol et.`;
+      return `Anahtar reddedildi${st}${opts.detail ? ` (${opts.detail})` : ''}. Ayarlar'dan API anahtarını ve adresi kontrol et.`;
     case 'not-found':
       return `Model ya da sunucu adresi bulunamadı${st}${opts.detail ? ` (${opts.detail})` : ''}. Ayarlar'dan modeli ve adresi kontrol et.`;
     case 'rate-limit':

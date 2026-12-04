@@ -108,14 +108,35 @@ describe('throwIfNotOk — HTTP gövdesi güvenle okunur', () => {
     expect(err.detail).toBe('model "x" does not support json_object');
   });
 
-  it('güvenlik: bilinen API anahtarı ve e-posta gövdeden SIZMAZ; auth hatasında ayrıntı hiç taşınmaz', async () => {
+  it('güvenlik: bilinen API anahtarı ve e-posta gövdeden SIZMAZ; 401/403 ayrıntısı gösterilir ama maskelenir', async () => {
     const body = `Incorrect API key provided: ${KEY}. Contact musteri@kurum.internal`;
     const bad = await throwIfNotOk(resp(400, body), 'openai', [KEY]).catch((e) => e);
     expect(`${bad.message} ${bad.detail}`).not.toContain(KEY);
     expect(`${bad.message} ${bad.detail}`).not.toContain('musteri@kurum.internal');
-    const auth = await throwIfNotOk(resp(401, body), 'openai', [KEY]).catch((e) => e);
-    expect(auth.detail).toBeUndefined();
-    expect(auth.message).not.toContain(KEY);
+    for (const status of [401, 403]) {
+      const auth = await throwIfNotOk(resp(status, body), 'openai', [KEY]).catch((e) => e);
+      expect(auth.detail, String(status)).toContain('Incorrect API key provided');
+      expect(`${auth.message} ${auth.detail}`).not.toContain(KEY);
+      expect(`${auth.message} ${auth.detail}`).not.toContain('musteri@kurum.internal');
+    }
+  });
+
+  it('güvenlik: hiçbir PII/anahtar desenine uymayan düz anahtar da yalnızca secrets listesiyle maskelenir (401/403 dahil)', async () => {
+    const plain = ['dusuk', 'entropi', 'duz', 'anahtar'].join(' ');
+    for (const status of [401, 403, 400]) {
+      const err = await throwIfNotOk(resp(status, `unknown subscription key: ${plain}`), 'azure-claude', [plain]).catch((e) => e);
+      expect(err.detail, String(status)).toContain('unknown subscription key');
+      expect(`${err.message} ${err.detail}`, String(status)).not.toContain(plain);
+    }
+  });
+
+  it('401/403 ayrıntısı (Azure gerekçesi) kullanıcı mesajına girer, 200 karakterle sınırlıdır', async () => {
+    const azure = await throwIfNotOk(resp(403, { error: { message: 'Public access is disabled. Please configure private endpoint.' } }), 'azure-claude').catch((e) => e);
+    const info = explainLlmError(azure);
+    expect(info.kind).toBe('auth');
+    expect(info.message).toContain('Public access is disabled');
+    const long = await throwIfNotOk(resp(401, 'x'.repeat(5000)), 'azure-claude').catch((e) => e);
+    expect(long.detail.length).toBeLessThanOrEqual(200);
   });
 
   it('negatif: gövde okunamazsa yine HTTP hatası fırlatır', async () => {
