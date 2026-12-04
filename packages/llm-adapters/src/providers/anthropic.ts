@@ -1,6 +1,6 @@
 import type { BugDraft } from '@qa-copilot/jira-kit';
 import { buildSessionSummaryPrompt, type SessionReport } from '@qa-copilot/prompts';
-import { assertNotTruncated, fetchWithResilience } from '../http-utils.js';
+import { DRAFT_MAX_OUTPUT_TOKENS, SUMMARY_MAX_OUTPUT_TOKENS, assertNotTruncated, fetchWithResilience } from '../http-utils.js';
 import { throwIfNotOk } from '../errors.js';
 import { extractBase64FromDataUrl, parseJsonBugDraft, parseJsonSessionReport } from '../json-guard.js';
 import type {
@@ -107,7 +107,7 @@ export class AnthropicMessagesProvider implements LlmProvider {
         headers: this.buildHeaders(),
         body: JSON.stringify({
           model: this.cfg.model,
-          max_tokens: 2048,
+          max_tokens: DRAFT_MAX_OUTPUT_TOKENS,
           temperature: 0.1,
           system: req.prompt.systemPrompt,
           messages: [{ role: 'user', content }],
@@ -133,7 +133,7 @@ export class AnthropicMessagesProvider implements LlmProvider {
         headers: this.buildHeaders(),
         body: JSON.stringify({
           model: this.cfg.model,
-          max_tokens: 1024,
+          max_tokens: SUMMARY_MAX_OUTPUT_TOKENS,
           temperature: 0.1,
           system: built.systemPrompt,
           messages: [{ role: 'user', content: built.userPrompt }],

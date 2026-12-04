@@ -5,6 +5,15 @@ export const DEFAULT_LLM_MAX_RETRIES = 2;
 export const DEFAULT_LLM_RETRY_BASE_DELAY_MS = 250;
 const MAX_RETRY_AFTER_MS = 5_000;
 
+/**
+ * Çıktı token tavanı: yalnızca çıktı sınırını ZORUNLU tutan (Anthropic Messages, Bedrock Converse) ya da
+ * kullanıcıya söz verilen sağlayıcılar kullanır. Neden 2048/1024 yetmedi: Claude Türkçe ve 13 alanlı JSON'da
+ * (`evidenceRefs`, adımlar, beklenen/gerçek sonuç) bu tavanı aşıp "Yanıt token sınırında kesildi" veriyordu.
+ * Kota notu: Foundry'de kullandıkça öde varsayılanı dakikada ~8.000 çıktı token'ıdır; 4096 tek çağrıya sığar.
+ */
+export const DRAFT_MAX_OUTPUT_TOKENS = 4096;
+export const SUMMARY_MAX_OUTPUT_TOKENS = 2048;
+
 export interface ResilientFetchOptions {
   timeoutMs?: number | undefined;
   signal?: AbortSignal | undefined;

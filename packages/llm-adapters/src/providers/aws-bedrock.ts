@@ -1,6 +1,6 @@
 import type { BugDraft } from '@qa-copilot/jira-kit';
 import { buildSessionSummaryPrompt, type SessionReport } from '@qa-copilot/prompts';
-import { assertNotTruncated, fetchWithResilience } from '../http-utils.js';
+import { DRAFT_MAX_OUTPUT_TOKENS, SUMMARY_MAX_OUTPUT_TOKENS, assertNotTruncated, fetchWithResilience } from '../http-utils.js';
 import { throwIfNotOk } from '../errors.js';
 import { parseJsonBugDraft, parseJsonSessionReport } from '../json-guard.js';
 import type {
@@ -77,7 +77,7 @@ export class AwsBedrockProvider implements LlmProvider {
               content: [{ text: req.prompt.userPrompt }],
             },
           ],
-          inferenceConfig: { temperature: 0.1, maxTokens: 2048 },
+          inferenceConfig: { temperature: 0.1, maxTokens: DRAFT_MAX_OUTPUT_TOKENS },
         }),
       },
       this.resilienceOptions(req),
@@ -106,7 +106,7 @@ export class AwsBedrockProvider implements LlmProvider {
           modelId: this.cfg.modelId,
           system: [{ text: built.systemPrompt }],
           messages: [{ role: 'user', content: [{ text: built.userPrompt }] }],
-          inferenceConfig: { temperature: 0.1, maxTokens: 1024 },
+          inferenceConfig: { temperature: 0.1, maxTokens: SUMMARY_MAX_OUTPUT_TOKENS },
         }),
       },
       this.resilienceOptions(req),
