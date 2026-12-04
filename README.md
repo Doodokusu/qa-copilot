@@ -41,8 +41,12 @@
 Windows ve macOS farkları, güncelleme ve geri bildirim için: [Pilot rehberi](docs/pilot-rehberi.md).
 
 <p align="center">
-  <img src="docs/assets/bulgu-kaydi.png" alt="Bulgu kaydı ekranı: başlık, bulgu türü, Önizleme/Markdown/Düz Metin/JSON sekmeleri, yazım tonu, maskelenmiş rapor ve paket özeti" width="860">
-  <br><sub>Masaüstü web paneli: başlık, biçim sekmeleri, yazım tonu ve maskelenmiş rapor tek bakışta; kanıt görseli ve olay izi hemen altında.</sub>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/bulgu-kaydi-koyu.png">
+    <source media="(prefers-color-scheme: light)" srcset="docs/assets/bulgu-kaydi.png">
+    <img src="docs/assets/bulgu-kaydi.png" alt="Bulgu kaydı ekranı: başlık, bulgu türü, Önizleme/Markdown/Düz Metin/JSON sekmeleri, yazım tonu, maskelenmiş rapor ve paket özeti" width="860">
+  </picture>
+  <br><sub>Masaüstü web paneli (açık/koyu tema otomatik uyumlu): başlık, biçim sekmeleri, yazım tonu ve maskelenmiş rapor tek bakışta.</sub>
 </p>
 
 ---
@@ -80,6 +84,8 @@ Windows ve macOS farkları, güncelleme ve geri bildirim için: [Pilot rehberi](
    * **Chrome / Edge MV3 Side Panel (`apps/extension`):** Debugger uyarı bandı çıkarmadan sessiz `console.error`, `4xx/5xx` network, tıklama/gezinme/form gönderimi adımı kaydı (şifre ve hassas alan değerleri okunmaz), platforma duyarlı yakalama kısayolu (`⌥⇧B` / `Alt+Shift+B`), native araç çubuğu rozeti (`●` / hata sayısı) ve kayıtlı sekme bağlamı (*"Sekmeye dön"* + kapalı sekmede başka sekmenin kanıtını karıştırmama koruması). Yakalanan son bulgu IndexedDB'de saklanır ve panel yeniden açılınca geri yüklenir. İsteğe bağlı izinler minimumda tutulur (`https://*/*`, `http://localhost/*`, `http://127.0.0.1/*`).
    * **Standalone Web Paneli (`apps/web`):** Eklenti kurmadan mobil ekran görüntüsü, Android Logcat (threadtime/brief) ve iOS crash raporu, `.har` (base64 gövde, bozuk girdiye dayanıklı) ve Chrome "Copy as cURL" (`$'...'`) kanıtlarını işleme.
    * **Erişilebilirlik & Ölçek:** Tek petrol yeşili vurgu, self-hosted `IBM Plex Sans` + `JetBrains Mono` değişken fontları, Light/Dark tema ve **`320–1280px`** WCAG 1.4.10 Reflow + WCAG 2.1 AA uyumu.
+
+![Görselde kalıcı gizle ve vurgula düzenleyicisi ile koyu temada kanıt kartı ve olay zaman çizgisi](docs/assets/vitrin.png)
 
 ---
 
@@ -137,7 +143,7 @@ Her değişiklik aşağıdaki 8 otomatik kapıdan geçer (GitHub Actions CI ile 
 | Komut | Ne Doğrular? |
 | :--- | :--- |
 | `pnpm typecheck` | Tüm 10 monorepo paketinde katı TypeScript (`strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`) |
-| `pnpm test` | **553** test (518 birim/bileşen + 35 eval): çekirdek şemalar, pozitif+negatif PII testleri, Jira dinamik alan/client, prompt + ekran görüntüsü rızası, LLM adaptörleri (`redirect: 'error'`, loopback/IPv6/credential kuralları), UI bileşenleri (`GuideModal` dahil), eklenti ve Gateway |
+| `pnpm test` | **559** test (524 birim/bileşen + 35 eval): çekirdek şemalar, pozitif+negatif PII testleri, Jira dinamik alan/client, prompt + ekran görüntüsü rızası, LLM adaptörleri (`redirect: 'error'`, loopback/IPv6/credential kuralları), UI bileşenleri (`GuideModal` ve `DESIGN.md` renk eşleşmesi dahil), eklenti ve Gateway |
 | `pnpm eval` | **25 sentetik altın vaka** + 6 düşmanca "kötü LLM" fikstürü üzerinde deterministik Hard-Gate'ler: PII=0 sızıntı (prompt, taslak, Wiki, `.zip`, Jira payload, oturum özeti), Prompt Injection izolasyonu, şema/Wiki geçerliliği, kanıt bağı (halüsinasyon). Gerçek LLM değil Mock ile koşar. |
 | `pnpm build` | `apps/web`, `apps/extension` (MV3 `dist/`) ve `apps/gateway` (`dist/server.mjs`) üretim paketleri; Side Panel bundle bütçesi (`JS ≤ 560 KB`, `CSS ≤ 38 KB`, `font ≤ 240 KB`) ve enjekte edilen eklenti betikleri (`≤ 30 KB`) için otomatik bekçi |
 | `pnpm test:e2e` | Playwright + `@axe-core/playwright`: **37** Web E2E testi (**320–1280px** tüm ekran taraması, stepper simetrisi, checkbox-başlık ve rozet hizalama ölçümleri, **320/360px** PAT bağlı Jira footer, **320/420px** canlı LLM ekran görüntüsü rızası + uygulama içi `GuideModal` Light & Dark, **0 WCAG 2.1 AA ihlali**, **0 yatay taşma**) + **3** gerçek Chromium `--load-extension` MV3 testi (kayıt, sekme bağlamı, yakalama, araç çubuğu rozeti, simge ve sürüm gösterimi). **Not:** e2e derlenmiş paketi sunar; kaynağı değiştirdiysen önce `pnpm build` çalıştır. |
