@@ -61,17 +61,23 @@ function resolveEndpoint(providerId: LlmProviderId, custom?: string): string {
  * Anthropic Messages uç noktasını tamamlar. Neden: kullanıcılar Azure AI Foundry'de kaynak adresini
  * (`https://<kaynak>.services.ai.azure.com`) ya da `/anthropic` köküne kadar olanı yapıştırıyor; adaptör adresi
  * olduğu gibi POST ettiği için sunucu 405 (Method Not Allowed) dönüyordu. Yalnızca bilinen eksik biçimler
- * tamamlanır (kök, `/anthropic`, `/v1`, `/anthropic/v1`); özel bir geçit yolu (`/proxy/claude` gibi) ya da
- * zaten `/messages` ile biten adres olduğu gibi bırakılır. Sorgu dizesi korunur.
+ * tamamlanır; özel bir geçit yolu (`/proxy/claude` gibi) ya da zaten `/messages` ile biten adres olduğu gibi
+ * kalır. Sorgu dizesi korunur.
+ *
+ * `/anthropic` ön eki YALNIZCA gerçek Foundry ana bilgisayarına (`*.services.ai.azure.com`) aittir. Kurumsal
+ * bir vekilde (ör. LiteLLM) `/anthropic/...` vekilin "geçiş" yoludur: vekilin kendi anahtarını değil istemcinin
+ * Anthropic anahtarını bekler ("No anthropic credential is configured on this proxy"). Bu yüzden Foundry dışı
+ * adreslerde yalnızca `/v1/messages` tamamlanır, `/anthropic` asla eklenmez.
  */
 export function completeAnthropicEndpoint(providerId: 'anthropic' | 'azure-claude', endpoint: string): string {
   const url = new URL(endpoint);
   const path = url.pathname.replace(/\/+$/, '');
-  const full = providerId === 'azure-claude' ? '/anthropic/v1/messages' : '/v1/messages';
+  const foundry = providerId === 'azure-claude' && url.hostname.toLowerCase().endsWith('.services.ai.azure.com');
+  const full = foundry ? '/anthropic/v1/messages' : '/v1/messages';
   const completions: Record<string, string> = {
     '': full,
     '/v1': '/v1/messages',
-    ...(providerId === 'azure-claude' ? { '/anthropic': full, '/anthropic/v1': full } : {}),
+    ...(foundry ? { '/anthropic': full, '/anthropic/v1': full } : {}),
   };
   const next = completions[path];
   if (next === undefined) return endpoint;

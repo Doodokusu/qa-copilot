@@ -158,6 +158,21 @@ describe('Anthropic Messages uç noktası tamamlama (Foundry 405 hatası)', () =
     expect(completeAnthropicEndpoint('anthropic', 'https://gw.example.test/anthropic')).toBe('https://gw.example.test/anthropic');
   });
 
+  it('Foundry dışı vekil (LiteLLM): /anthropic geçiş yolu ASLA eklenmez; kök ve /v1 yalnızca /v1/messages olur', () => {
+    const gw = 'https://litellm.kurum.example.test';
+    expect(completeAnthropicEndpoint('azure-claude', gw)).toBe(`${gw}/v1/messages`);
+    expect(completeAnthropicEndpoint('azure-claude', `${gw}/v1`)).toBe(`${gw}/v1/messages`);
+    expect(completeAnthropicEndpoint('azure-claude', `${gw}/v1/messages`)).toBe(`${gw}/v1/messages`);
+    // Başka bir Azure/benzer alan adı Foundry sayılmaz (yalnızca *.services.ai.azure.com)
+    expect(completeAnthropicEndpoint('azure-claude', 'https://kurum.azure.com')).toBe('https://kurum.azure.com/v1/messages');
+    expect(completeAnthropicEndpoint('azure-claude', 'https://evilservices.ai.azure.com.example.test')).toBe(
+      'https://evilservices.ai.azure.com.example.test/v1/messages',
+    );
+    // Kullanıcı bilerek geçiş yolunu yazdıysa dokunulmaz
+    expect(completeAnthropicEndpoint('azure-claude', `${gw}/anthropic`)).toBe(`${gw}/anthropic`);
+    expect(completeAnthropicEndpoint('azure-claude', `${gw}/anthropic/v1/messages`)).toBe(`${gw}/anthropic/v1/messages`);
+  });
+
   it('fabrika üzerinden: yalnızca kaynak adresi girilse de istek tam yola gider', async () => {
     const urls: string[] = [];
     const f: FetchLike = async (url) => {
