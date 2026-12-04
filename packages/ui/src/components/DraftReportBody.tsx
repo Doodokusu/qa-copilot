@@ -1,0 +1,122 @@
+import { AlertCircle, CheckCircle2, Copy } from 'lucide-react';
+import { FINDING_CATEGORY_LABELS } from '@qa-copilot/core';
+import {
+  formatFindingJson,
+  formatPlainText,
+  formatStandardMarkdown,
+  type BugDraft,
+} from '@qa-copilot/jira-kit';
+import type { DraftViewMode } from '../flow-types.js';
+
+export interface DraftReportBodyProps {
+  draft: BugDraft;
+  draftView: DraftViewMode;
+  showTechJson: boolean;
+  onToggleTechJson: () => void;
+  onCopySnippet: (text: string, successMessage: string) => void;
+}
+
+/** Adım 3 rapor gövdesi: Önizleme görünümü ya da Markdown / Düz Metin / JSON kod bloğu. */
+export function DraftReportBody({
+  draft,
+  draftView,
+  showTechJson,
+  onToggleTechJson,
+  onCopySnippet,
+}: DraftReportBodyProps) {
+  return draftView === 'preview' ? (
+      <div className="qc-stack" style={{ gap: 14 }}>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+          <span className="qc-pill">{FINDING_CATEGORY_LABELS[draft.findingCategory]}</span>
+          <span className="qc-pill is-safe">{draft.redactionsApplied} veri maskelendi</span>
+        </div>
+        <p className="qc-report-env">{draft.environmentSummary}</p>
+
+        <div>
+          <h2 className="qc-h3">Yeniden Üretme Adımları</h2>
+          <ol className="qc-steps-ol">
+            {draft.stepsToReproduce.map((s, idx) => (
+              <li key={idx}>{s}</li>
+            ))}
+          </ol>
+        </div>
+
+        <div className="qc-two-col">
+          <div className="qc-subbox">
+            <h2 className="qc-h3 qc-h3-icon">
+              <CheckCircle2 size={14} strokeWidth={1.8} aria-hidden="true" />
+              Beklenen
+            </h2>
+            <div>{draft.expectedResult}</div>
+          </div>
+          <div className="qc-subbox">
+            <h2 className="qc-h3 qc-h3-icon">
+              <AlertCircle size={14} strokeWidth={1.8} aria-hidden="true" />
+              Gerçekleşen
+            </h2>
+            <div>{draft.actualResult}</div>
+          </div>
+        </div>
+
+        <div>
+          <h2 className="qc-h3">Ön Değerlendirme</h2>
+          <div style={{ fontSize: 'var(--fs-sm)', color: 'var(--text-secondary)' }}>{draft.triageReasoning}</div>
+        </div>
+
+        {draft.missingInformation.length > 0 && (
+          <div className="qc-subbox">
+            <h2 className="qc-h3">Doğrulanması Önerilen Noktalar</h2>
+            <ul style={{ margin: 0, paddingLeft: 16, fontSize: 'var(--fs-sm)', color: 'var(--text-secondary)' }}>
+              {draft.missingInformation.map((m, i) => (
+                <li key={i}>{m}</li>
+              ))}
+            </ul>
+          </div>
+        )}
+
+        {draft.technicalEvidenceJson && (
+          <div className="qc-tech-evidence">
+            <div className="qc-tech-evidence-head">
+              <button
+                type="button"
+                className="qc-link-btn"
+                aria-expanded={showTechJson}
+                onClick={() => onToggleTechJson()}
+              >
+                {showTechJson
+                  ? 'Teknik kanıt özetini gizle'
+                  : 'Teknik kanıt özeti (JSON)'}
+              </button>
+              {showTechJson && (
+                <button
+                  type="button"
+                  className="qc-btn qc-btn-sm"
+                  onClick={() =>
+                    onCopySnippet(
+                      draft.technicalEvidenceJson!,
+                      'Teknik kanıt JSON kopyalandı',
+                    )
+                  }
+                >
+                  <Copy size={13} aria-hidden="true" /> Kopyala
+                </button>
+              )}
+            </div>
+            {showTechJson && (
+              <pre className="qc-code qc-code-compact" tabIndex={0}>
+                {draft.technicalEvidenceJson}
+              </pre>
+            )}
+          </div>
+        )}
+      </div>
+  ) : (
+      <pre className="qc-code" tabIndex={0}>
+        {draftView === 'plain'
+          ? formatPlainText(draft)
+          : draftView === 'json'
+            ? formatFindingJson(draft)
+            : formatStandardMarkdown(draft)}
+      </pre>
+  );
+}
