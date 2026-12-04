@@ -2,13 +2,10 @@ name: Web paneli — GitHub Pages
 
 # Web paneli (apps/web) statik bir sitedir; tüm işlem tarayıcıda yapılır (veri sunucuya gitmez).
 # Yayın adresi: https://<kullanıcı>.github.io/<depo>/  (Ayarlar -> Pages -> Source: GitHub Actions olmalı)
+# Pages depo ayarlarında etkinleştirilene kadar YALNIZCA elle tetiklenir (aksi halde her push kırmızı koşu üretir).
+# Etkinleştirince otomatik yayın için şu tetikleyiciyi geri ekle:
+#   push: { branches: [main], paths: ['apps/web/**', 'packages/**', '.github/workflows/pages.yml'] }
 on:
-  push:
-    branches: [main]
-    paths:
-      - 'apps/web/**'
-      - 'packages/**'
-      - '.github/workflows/pages.yml'
   workflow_dispatch:
 
 permissions:
