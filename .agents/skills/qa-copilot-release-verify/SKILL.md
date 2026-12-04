@@ -33,7 +33,7 @@ Değişikliğin kapsamına göre aşağıdaki kapıları sırayla çalıştır v
 | 8 | `pnpm secrets:check` | `gitleaks` ile 0 sır/PAT sızıntısı | Her teslimatta zorunlu |
 
 ### Bundle Bütçesi Sınırları (`apps/extension/scripts/build-extension.mjs`)
-* Side Panel: **JS ≤ 560 KB**, **CSS ≤ 30 KB**, **font ≤ 240 KB**.
+* Side Panel: **JS ≤ 560 KB**, **CSS ≤ 36 KB**, **font ≤ 240 KB**.
 * Enjekte edilen içerik betikleri (`content.js`, `page-interceptor.js`): **≤ 30 KB**.
 * Bütçe aşılırsa eşiği artırmadan önce büyümeye neyin yol açtığını incele.
 

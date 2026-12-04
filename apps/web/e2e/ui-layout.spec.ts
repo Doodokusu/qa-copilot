@@ -159,3 +159,57 @@ test.describe('1280px Masaüstü düzeni ve hiza rayı', () => {
     await expect(page.getByRole('complementary', { name: 'Paket Özeti' })).toBeVisible();
   });
 });
+
+test.describe('Bulgu kaydı ekranı: hizalama ve ölçek (360–1280px)', () => {
+  for (const width of [360, 420, 768, 1280]) {
+    test(`${width}px: sekmeler eşit/aynı hizada, sayaçlar eşit, hiçbir şey taşmaz ve görsel kartın içinde kalır`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto('/');
+      await page.getByRole('button', { name: 'Örnek vakayla dene' }).click();
+      await page.getByRole('button', { name: /Bulgu Kaydını Hazırla|Kontrol Et/ }).first().click();
+      await page.getByRole('button', { name: /Bulgu Kaydını Hazırla/ }).click();
+      await expect(page.getByRole('heading', { name: 'Bulgu kaydın hazır' })).toBeVisible();
+      await expect(page.getByRole('img', { name: 'Yakalanan ekran görüntüsü' })).toBeVisible();
+
+      const problems = await page.evaluate(() => {
+        const out: string[] = [];
+        const tabs = [...document.querySelectorAll('.qc-tab')].map((t) => t.getBoundingClientRect());
+        if (new Set(tabs.map((r) => Math.round(r.top))).size > 1) out.push('sekmeler aynı hizada değil');
+        if (new Set(tabs.map((r) => Math.round(r.width))).size > 1) out.push('sekmeler eşit genişlikte değil');
+        for (const t of document.querySelectorAll('.qc-tab')) {
+          if (t.scrollWidth > t.clientWidth + 1) out.push(`sekme kırpılıyor: ${t.textContent}`);
+        }
+        const facts = [...document.querySelectorAll('.qc-facts li')];
+        for (const f of facts) {
+          for (const s of f.querySelectorAll('span')) {
+            if (s.scrollWidth > s.clientWidth + 1) out.push(`sayaç etiketi kırpılıyor: ${s.textContent}`);
+          }
+        }
+        const fig = document.querySelector('.qc-evidence-figure')!.getBoundingClientRect();
+        const img = document.querySelector('.qc-evidence-img')!.getBoundingClientRect();
+        if (img.right > fig.right + 0.5 || img.left < fig.left - 0.5) out.push('görsel kartından taşıyor');
+        const card = document.querySelector('.qc-evidence')!.getBoundingClientRect();
+        if (fig.right > card.right || fig.left < card.left) out.push('görsel çerçevesi karttan taşıyor');
+        const nodes = [...document.querySelectorAll('.qc-timeline-node')].map((n) => Math.round(n.getBoundingClientRect().left));
+        if (new Set(nodes).size > 1) out.push('zaman çizgisi düğümleri aynı eksende değil');
+        const times = [...document.querySelectorAll('.qc-timeline-time')].map((n) => Math.round(n.getBoundingClientRect().left));
+        if (new Set(times).size > 1) out.push('saat sütunu hizasız');
+        if (document.documentElement.scrollWidth > document.documentElement.clientWidth) out.push('yatay taşma');
+        return out;
+      });
+      expect(problems).toEqual([]);
+
+      // Sekmeler klavyeyle çalışır: ok tuşu Markdown'a geçirir ve panel içeriği değişir
+      await page.getByRole('tab', { name: 'Önizleme' }).focus();
+      await page.keyboard.press('ArrowRight');
+      await expect(page.getByRole('tab', { name: 'Markdown' })).toHaveAttribute('aria-selected', 'true');
+      await expect(page.locator('pre.qc-code')).toContainText('# [WEB]');
+
+      // Kanıt kartından görsel gizleme açılır ve Escape ile kapanır (odak yönetimi BlurModal testlerinde)
+      await page.getByRole('button', { name: 'Görselde alan gizle' }).click();
+      await expect(page.getByRole('dialog')).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+    });
+  }
+});

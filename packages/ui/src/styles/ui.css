@@ -1463,3 +1463,279 @@ select:focus-visible,
     display: none;
   }
 }
+
+/* ============================================================================
+   BULGU KAYDI (adım 3): kanıt, zaman çizgisi, rapor
+   ============================================================================ */
+.qc-h2 {
+  margin: 0;
+  font-size: var(--fs-lg);
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+.qc-h3 {
+  margin: 0 0 var(--space-1);
+  font-size: var(--fs-md);
+  font-weight: 650;
+}
+
+/* Kanıt kartı */
+.qc-evidence {
+  padding: 0;
+}
+
+.qc-evidence-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-4) var(--space-4) var(--space-3);
+}
+
+.qc-evidence-note {
+  font-size: var(--fs-sm);
+  color: var(--text-secondary);
+}
+
+.qc-evidence-note.is-hidden {
+  padding: 2px var(--space-3);
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--accent-border);
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+  font-weight: 600;
+}
+
+.qc-evidence-figure {
+  margin: 0 var(--space-4);
+  padding: var(--space-2);
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  background-color: var(--bg-subtle);
+  background-image: radial-gradient(var(--grid-dot) 1px, transparent 1.2px);
+  background-size: 12px 12px;
+}
+
+.qc-evidence-img {
+  display: block;
+  max-width: 100%;
+  max-height: 280px;
+  object-fit: contain;
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-sm);
+}
+
+.qc-evidence > .qc-state {
+  margin: 0 var(--space-4);
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-md);
+}
+
+.qc-facts {
+  list-style: none;
+  margin: var(--space-4) 0 0;
+  padding: var(--space-3) var(--space-4) var(--space-4);
+  border-top: 1px solid var(--border-subtle);
+  display: grid;
+  grid-template-columns: 1fr 1.4fr 0.8fr;
+}
+
+.qc-facts li {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding-left: var(--space-3);
+  border-left: 1px solid var(--border-subtle);
+}
+
+.qc-facts li:first-child {
+  padding-left: 0;
+  border-left: 0;
+}
+
+.qc-facts b {
+  font-size: var(--fs-2xl);
+  font-weight: 650;
+  line-height: 1.15;
+}
+
+.qc-facts li.has-error b {
+  color: var(--status-danger);
+}
+
+.qc-facts span {
+  font-size: var(--fs-sm);
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Zaman çizgisi: dikey iz; hata düğümü dolu ve haleli */
+.qc-timeline {
+  list-style: none;
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  position: relative;
+}
+
+.qc-timeline::before {
+  content: '';
+  position: absolute;
+  left: 5px;
+  top: 14px;
+  bottom: 14px;
+  width: 2px;
+  background: var(--border-strong);
+}
+
+.qc-timeline-item {
+  position: relative;
+  display: grid;
+  grid-template-columns: 12px 64px minmax(0, 1fr);
+  column-gap: var(--space-3);
+  padding: var(--space-2) 0;
+}
+
+.qc-timeline-node {
+  width: 12px;
+  height: 12px;
+  margin-top: 4px;
+  border-radius: 50%;
+  border: 2px solid var(--accent);
+  background: var(--bg-surface);
+  position: relative;
+  z-index: var(--z-raise);
+}
+
+.qc-timeline-item.is-error .qc-timeline-node {
+  background: var(--status-danger);
+  border-color: var(--status-danger);
+  box-shadow: 0 0 0 4px var(--status-danger-soft);
+}
+
+.qc-timeline-item.is-warn .qc-timeline-node {
+  background: var(--status-warn);
+  border-color: var(--status-warn);
+}
+
+.qc-timeline-time {
+  font-size: var(--fs-sm);
+  color: var(--text-secondary);
+  padding-top: 1px;
+}
+
+.qc-timeline-body {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.qc-timeline-item.is-error .qc-timeline-text {
+  font-family: var(--font-mono);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+
+.qc-timeline-detail {
+  font-size: var(--fs-sm);
+  color: var(--status-danger);
+}
+
+.qc-timeline-more {
+  margin: var(--space-2) 0 0;
+  font-size: var(--fs-sm);
+  color: var(--text-secondary);
+}
+
+/* Rapor kartı: alanlar, altı çizgili sekmeler, gövde */
+.qc-report {
+  padding: 0;
+}
+
+.qc-report-fields {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-4);
+}
+
+.qc-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  padding: 0 var(--space-4);
+  border-top: 1px solid var(--border-subtle);
+  border-bottom: 1px solid var(--border-strong);
+}
+
+.qc-tab {
+  min-height: 44px;
+  padding: 0 var(--space-1);
+  border: 0;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+  transition: color var(--dur-fast) var(--dur-ease), border-color var(--dur-fast) var(--dur-ease);
+}
+
+.qc-tab:hover {
+  color: var(--text-primary);
+}
+
+.qc-tab[aria-selected='true'] {
+  color: var(--text-primary);
+  border-bottom-color: var(--accent);
+}
+
+.qc-report-body {
+  padding: var(--space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.qc-report-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.qc-report-tools-label {
+  font-size: var(--fs-sm);
+  color: var(--text-secondary);
+}
+
+/* Segment kontrol: seçili durum vurgu rengiyle */
+.qc-seg button[aria-pressed='true'] {
+  color: var(--accent-strong);
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1px var(--accent-border);
+}
+
+.qc-seg button {
+  font-size: var(--fs-sm);
+}
+
+.qc-evidence-action {
+  margin-left: auto;
+}
+
+.qc-report-env {
+  margin: calc(var(--space-2) * -1) 0 0;
+  font-size: var(--fs-sm);
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}

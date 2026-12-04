@@ -83,7 +83,7 @@ describe('AppShell — 3 adımlı uçtan uca akış ve güvenlik sözleşmesi', 
     expect(screen.queryByRole('button', { name: /Jira'ya Aktar/ })).toBeNull();
 
     // Markdown ve JSON görünümü geçişi + kopyalama + .zip indirme
-    await userEvent.click(screen.getByRole('button', { name: 'Markdown' }));
+    await userEvent.click(screen.getByRole('tab', { name: 'Markdown' }));
     await userEvent.click(screen.getByRole('button', { name: /Raporu Kopyala/ }));
     expect(copyText).toHaveBeenCalledTimes(1);
     expect(copyText.mock.calls[0]![0]).not.toContain('10000000146');

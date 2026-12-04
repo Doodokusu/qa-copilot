@@ -1,0 +1,97 @@
+import type { EvidenceBundle } from '@qa-copilot/core';
+
+export type TimelineKind = 'step' | 'network' | 'console';
+export type TimelineSeverity = 'normal' | 'error' | 'warn';
+
+export interface TimelineItem {
+  id: string;
+  kind: TimelineKind;
+  /** Kayıttaki özgün saat metni (ör. 14:20:07). */
+  time: string;
+  text: string;
+  detail?: string;
+  severity: TimelineSeverity;
+}
+
+export interface Timeline {
+  items: TimelineItem[];
+  /** Sınır yüzünden gösterilmeyen olay sayısı. */
+  hiddenCount: number;
+}
+
+const MAX_CONSOLE_CHARS = 140;
+
+function toSeconds(ts: string): number | null {
+  const m = /(\d{1,2}):(\d{2}):(\d{2})/.exec(ts);
+  if (!m) return null;
+  return Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3]);
+}
+
+function pathOf(url: string): string {
+  try {
+    const u = new URL(url);
+    return u.pathname || '/';
+  } catch {
+    return url.length > 80 ? `${url.slice(0, 80)}…` : url;
+  }
+}
+
+function clip(text: string, max: number): string {
+  const first = text.split('\n')[0] ?? '';
+  return first.length > max ? `${first.slice(0, max)}…` : first;
+}
+
+/**
+ * Maskelenmiş paketten tek bir "neler yaşandı" zaman çizgisi kurar.
+ * Yalnızca verilen (zaten maskelenmiş) paket okunur; URL sorgu dizisi bilinçle atılır.
+ */
+export function buildTimeline(bundle: EvidenceBundle, options: { max?: number } = {}): Timeline {
+  const max = options.max ?? 8;
+  const all: TimelineItem[] = [
+    ...bundle.steps.map<TimelineItem>((s) => ({
+      id: s.id,
+      kind: 'step',
+      time: s.timestamp,
+      text: s.label,
+      severity: 'normal',
+    })),
+    ...bundle.networkErrors.map<TimelineItem>((n) => {
+      const detail =
+        n.status === 0
+          ? (n.errorText ?? 'bağlantı kurulamadı')
+          : `${n.status} döndü${n.durationMs !== undefined ? `, ${Math.round(n.durationMs)} ms` : ''}`;
+      return {
+        id: n.id,
+        kind: 'network',
+        time: n.timestamp,
+        text: `${n.method} ${pathOf(n.url)}`,
+        detail,
+        severity: 'error',
+      };
+    }),
+    ...bundle.consoleErrors.map<TimelineItem>((c) => ({
+      id: c.id,
+      kind: 'console',
+      time: c.timestamp,
+      text: clip(c.message, MAX_CONSOLE_CHARS),
+      severity: c.level === 'warn' ? 'warn' : 'error',
+    })),
+  ];
+
+  const keys = all.map((i) => toSeconds(i.time));
+  const sortable = keys.every((k) => k !== null);
+  const order = all.map((_, idx) => idx);
+  if (sortable) order.sort((a, b) => keys[a]! - keys[b]! || a - b);
+  const ordered = order.map((idx) => all[idx]!);
+
+  if (ordered.length <= max) return { items: ordered, hiddenCount: 0 };
+
+  // Hatalar atılmaz; kalan yer en yeni olağan olaylarla doldurulur, özgün sıra korunur
+  const keep = new Set<number>();
+  ordered.forEach((it, idx) => {
+    if (it.severity !== 'normal') keep.add(idx);
+  });
+  for (let idx = ordered.length - 1; idx >= 0 && keep.size < max; idx--) keep.add(idx);
+  const items = ordered.filter((_, idx) => keep.has(idx));
+  return { items, hiddenCount: ordered.length - items.length };
+}

@@ -139,7 +139,7 @@ Bir ekran veya bileşen tamamlandı sayılmadan önce şu 4 denetimden geçirilm
 
 ## 11. Bundle Bütçesi
 
-* Side Panel: JS ≤ 560 KB, CSS ≤ 30 KB, font ≤ 240 KB; sayfaya enjekte edilen betikler ≤ 30 KB (`apps/extension/scripts/build-extension.mjs`, aşılırsa build düşer). Aşılırsa önce neyin büyüdüğünü bul (yeni bağımlılık? tüm font alt kümeleri?); bütçeyi yükseltmek son çaredir.
+* Side Panel: JS ≤ 560 KB, CSS ≤ 36 KB (B yönü tasarım sistemi için 30'dan yükseltildi), font ≤ 240 KB; sayfaya enjekte edilen betikler ≤ 30 KB (`apps/extension/scripts/build-extension.mjs`, aşılırsa build düşer). Aşılırsa önce neyin büyüdüğünü bul (yeni bağımlılık? tüm font alt kümeleri?); bütçeyi yükseltmek son çaredir.
 
 ---
 

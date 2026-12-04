@@ -40,12 +40,16 @@ import type { HostBridge, LiveSessionSnapshot, UiPreferences } from './host-brid
 import { ingestEvidenceText, newEvidenceId } from './ingest.js';
 import { createSampleEvidenceBundle, generateSampleScreenshotDataUrl } from './sample-data.js';
 import { BlurModal } from './components/BlurModal.js';
+import { EvidenceCard } from './components/EvidenceCard.js';
 import { HelpTip } from './components/HelpTip.js';
 import { LiveBadge } from './components/LiveBadge.js';
 import { LiveSessionPanel } from './components/LiveSessionPanel.js';
 import { JiraExportView } from './components/JiraExportView.js';
 import { SettingsView } from './components/SettingsView.js';
 import { StateView } from './components/StateView.js';
+import { TimelineView } from './components/TimelineView.js';
+import { ViewTabs, tabPanelProps } from './components/ViewTabs.js';
+import { buildTimeline } from './timeline.js';
 
 export interface AppShellProps {
   bridge: HostBridge;
@@ -69,6 +73,13 @@ function handleSelectableRowClick(e: React.MouseEvent<HTMLDivElement>, toggle: (
   if (target?.closest('button, a, input, label, textarea, select, [role="button"]')) return;
   toggle();
 }
+
+const REPORT_VIEWS = [
+  ['preview', 'Önizleme'],
+  ['markdown', 'Markdown'],
+  ['plain', 'Düz Metin'],
+  ['json', 'JSON'],
+] as const;
 
 const CHANNEL_LABEL_TR: Record<'web' | 'mobile' | 'api', string> = {
   web: 'Web',
@@ -338,6 +349,14 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
   const screenshotFile = useMemo(
     () => bundle?.files.find((f) => f.kind === 'screenshot') ?? null,
     [bundle],
+  );
+  const sanitizedScreenshot = useMemo(
+    () => redactionResult?.sanitized.files.find((f) => f.kind === 'screenshot'),
+    [redactionResult],
+  );
+  const timeline = useMemo(
+    () => (redactionResult ? buildTimeline(redactionResult.sanitized) : { items: [], hiddenCount: 0 }),
+    [redactionResult],
   );
   const otherFiles = useMemo(
     () => bundle?.files.filter((f) => f.kind !== 'screenshot') ?? [],
@@ -1259,91 +1278,94 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
               )}
 
               {/* -------------------- ADIM 3: BULGU KAYDI (ARAÇ-AGNOSTİK BİTİŞ) -------------------- */}
-              {step === 3 && draft && (
+              {step === 3 && draft && redactionResult && (
                 <>
                   <div>
                     <h1 className="qc-page-title">Bulgu kaydın hazır</h1>
                     <p className="qc-page-sub">Başlığı ve türü seç, raporu kopyala veya .zip olarak indir.</p>
                   </div>
 
-                  <div className="qc-card qc-card-pad qc-stack" style={{ gap: 12 }}>
-                    <div>
-                      <label className="qc-label" htmlFor="draft-title">
-                        Bulgu Başlığı
-                      </label>
-                      <input
-                        id="draft-title"
-                        className="qc-input"
-                        value={draft.title}
-                        onChange={(e) => setCustomTitle(e.target.value)}
-                      />
-                    </div>
+                  <EvidenceCard
+                    screenshot={sanitizedScreenshot}
+                    onHideAreas={screenshotFile ? () => setBlurTargetId(screenshotFile.id) : undefined}
+                    facts={{
+                      network: redactionResult.sanitized.networkErrors.length,
+                      console: redactionResult.sanitized.consoleErrors.length,
+                      steps: redactionResult.sanitized.steps.length,
+                    }}
+                  />
 
-                    <div>
-                      <label className="qc-label" htmlFor="draft-category">
-                        Bulgu Türü
-                      </label>
-                      <select
-                        id="draft-category"
-                        className="qc-select"
-                        value={draft.findingCategory}
-                        onChange={(e) => setCustomCategory(e.target.value as FindingCategory)}
-                      >
-                        {(Object.entries(FINDING_CATEGORY_LABELS) as [FindingCategory, string][]).map(
-                          ([catKey, catLabel]) => (
-                            <option key={catKey} value={catKey}>
-                              {catLabel}
-                            </option>
-                          ),
-                        )}
-                      </select>
-                    </div>
+                  <TimelineView items={timeline.items} hiddenCount={timeline.hiddenCount} />
 
-                    <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-                      <div className="qc-seg" role="group" aria-label="Görünüm biçimi">
-                        {(
-                          [
-                            ['preview', 'Önizleme'],
-                            ['markdown', 'Markdown'],
-                            ['plain', 'Düz Metin'],
-                            ['json', 'JSON'],
-                          ] as const
-                        ).map(([k, lbl]) => (
-                          <button
-                            key={k}
-                            type="button"
-                            aria-pressed={draftView === k}
-                            onClick={() => setDraftView(k)}
-                          >
-                            {lbl}
-                          </button>
-                        ))}
+                  <div className="qc-card qc-report">
+                    <div className="qc-report-fields">
+                      <div>
+                        <label className="qc-label" htmlFor="draft-title">
+                          Bulgu Başlığı
+                        </label>
+                        <input
+                          id="draft-title"
+                          className="qc-input"
+                          value={draft.title}
+                          onChange={(e) => setCustomTitle(e.target.value)}
+                        />
                       </div>
-
-                      <div className="qc-seg" role="group" aria-label="Yazım tonu">
-                        {(
-                          [
-                            ['standard', 'Standart'],
-                            ['short', 'Kısa'],
-                            ['technical', 'Teknik'],
-                          ] as const
-                        ).map(([k, lbl]) => (
-                          <button
-                            key={k}
-                            type="button"
-                            aria-pressed={tone === k}
-                            onClick={() => {
-                              setExternalDraft(null);
-                              setTone(k);
-                            }}
-                          >
-                            {lbl}
-                          </button>
-                        ))}
+                      <div>
+                        <label className="qc-label" htmlFor="draft-category">
+                          Bulgu Türü
+                        </label>
+                        <select
+                          id="draft-category"
+                          className="qc-select"
+                          value={draft.findingCategory}
+                          onChange={(e) => setCustomCategory(e.target.value as FindingCategory)}
+                        >
+                          {(Object.entries(FINDING_CATEGORY_LABELS) as [FindingCategory, string][]).map(
+                            ([catKey, catLabel]) => (
+                              <option key={catKey} value={catKey}>
+                                {catLabel}
+                              </option>
+                            ),
+                          )}
+                        </select>
                       </div>
                     </div>
 
-                    {prefs.llmProvider === 'byo-chat' && (
+                    <ViewTabs
+                      label="Görünüm biçimi"
+                      idBase="report-view"
+                      value={draftView}
+                      options={REPORT_VIEWS}
+                      onChange={setDraftView}
+                    />
+
+                    <div className="qc-report-body" {...tabPanelProps('report-view', draftView)}>
+                      <div className="qc-report-tools">
+                        <span className="qc-report-tools-label">Yazım tonu</span>
+                        <div className="qc-seg" role="group" aria-label="Yazım tonu">
+                          {(
+                            [
+                              ['standard', 'Standart'],
+                              ['short', 'Kısa'],
+                              ['technical', 'Teknik'],
+                            ] as const
+                          ).map(([k, lbl]) => (
+                            <button
+                              key={k}
+                              type="button"
+                              aria-pressed={tone === k}
+                              onClick={() => {
+                                setExternalDraft(null);
+                                setTone(k);
+                              }}
+                            >
+                              {lbl}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
+                      {prefs.llmProvider === 'byo-chat' && (
                       <div style={{ paddingTop: 10, borderTop: '1px solid var(--border-subtle)', display: 'flex', flexDirection: 'column', gap: 10 }}>
                         <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
                           <span style={{ fontSize: 'var(--fs-sm)', color: 'var(--text-secondary)' }}>
@@ -1385,18 +1407,17 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
                         )}
                       </div>
                     )}
-                  </div>
 
-                  {draftView === 'preview' ? (
-                    <div className="qc-card qc-card-pad qc-stack" style={{ gap: 14 }}>
+                      {draftView === 'preview' ? (
+                    <div className="qc-stack" style={{ gap: 14 }}>
                       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
                         <span className="qc-pill">{FINDING_CATEGORY_LABELS[draft.findingCategory]}</span>
-                        <span className="qc-pill">{draft.environmentSummary}</span>
                         <span className="qc-pill is-safe">{draft.redactionsApplied} veri maskelendi</span>
                       </div>
+                      <p className="qc-report-env">{draft.environmentSummary}</p>
 
                       <div>
-                        <h2 className="qc-section-kicker">Yeniden Üretme Adımları</h2>
+                        <h2 className="qc-h3">Yeniden Üretme Adımları</h2>
                         <ol className="qc-steps-ol">
                           {draft.stepsToReproduce.map((s, idx) => (
                             <li key={idx}>{s}</li>
@@ -1406,23 +1427,23 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
 
                       <div className="qc-two-col">
                         <div className="qc-subbox">
-                          <h2 className="qc-section-kicker">Beklenen</h2>
+                          <h2 className="qc-h3">Beklenen</h2>
                           <div>{draft.expectedResult}</div>
                         </div>
                         <div className="qc-subbox">
-                          <h2 className="qc-section-kicker">Gerçekleşen</h2>
+                          <h2 className="qc-h3">Gerçekleşen</h2>
                           <div>{draft.actualResult}</div>
                         </div>
                       </div>
 
                       <div>
-                        <h2 className="qc-section-kicker">Ön Değerlendirme</h2>
+                        <h2 className="qc-h3">Ön Değerlendirme</h2>
                         <div style={{ fontSize: 'var(--fs-sm)', color: 'var(--text-secondary)' }}>{draft.triageReasoning}</div>
                       </div>
 
                       {draft.missingInformation.length > 0 && (
                         <div className="qc-subbox">
-                          <h2 className="qc-section-kicker">Doğrulanması Önerilen Noktalar</h2>
+                          <h2 className="qc-h3">Doğrulanması Önerilen Noktalar</h2>
                           <ul style={{ margin: 0, paddingLeft: 16, fontSize: 'var(--fs-sm)', color: 'var(--text-secondary)' }}>
                             {draft.missingInformation.map((m, i) => (
                               <li key={i}>{m}</li>
@@ -1440,6 +1461,8 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
                           : formatStandardMarkdown(draft)}
                     </pre>
                   )}
+                    </div>
+                  </div>
 
                   {/* İsteğe Bağlı Jira Aktarım Geçişi (Jira kullanmayanlar burada süreci bitirir) */}
                   {prefs.showJiraExport && (

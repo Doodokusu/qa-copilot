@@ -107,7 +107,7 @@ for (const file of ['content.js', 'page-interceptor.js']) {
 //    Ölçülen (2026-12): JS ≈ 446 KB, CSS ≈ 17 KB, font ≈ 189 KB. Bütçe ≈ %25 pay bırakır.
 const BUDGETS = {
   js: Number(process.env.QA_BUDGET_JS_BYTES ?? 560_000),
-  css: Number(process.env.QA_BUDGET_CSS_BYTES ?? 30_000),
+  css: Number(process.env.QA_BUDGET_CSS_BYTES ?? 36_000),
   font: Number(process.env.QA_BUDGET_FONT_BYTES ?? 240_000),
 };
 const assetsDir = path.join(outDir, 'assets');
