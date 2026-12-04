@@ -903,6 +903,7 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
               screenshotCount={screenshotFiles.length}
               totalBlurredAreas={totalBlurredAreas}
               findingCategory={draft?.findingCategory}
+              reportCopied={copiedDraft}
             />
           </div>
         )}

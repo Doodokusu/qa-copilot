@@ -70,7 +70,7 @@ export function FlowFooter({
                 <Download size={14} /> .zip İndir
               </button>
               <button type="button" className="qc-btn qc-btn-primary" onClick={onCopyDraft}>
-                {copiedDraft ? <Check size={14} /> : <Copy size={14} />}{' '}
+                {copiedDraft ? <Check size={14} className="qc-pop" /> : <Copy size={14} />}{' '}
                 {copiedDraft
                   ? 'Kopyalandı'
                   : draftView === 'plain'
