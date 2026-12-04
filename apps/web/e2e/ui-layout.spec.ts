@@ -25,6 +25,11 @@ const box = async (loc: import('@playwright/test').Locator) => {
 test.describe('420px Side Panel düzeni', () => {
   test.use({ viewport: { width: 420, height: 780 } });
 
+  test('dar ekranda (rehber paneli yok) adım satırı görünür kalır', async ({ page }) => {
+    await page.goto('/');
+    await expect(page.locator('.qc-steps-hint')).toBeVisible();
+  });
+
   test('Jira footer: en fazla 2 eylem, hiçbiri 3 satıra kırılmaz; bağlan bağlantısı sayfa içinde', async ({ page }) => {
     await openJiraExport(page);
     const footer = page.locator('.qc-footer');
@@ -98,24 +103,27 @@ test.describe('Koyu tema metin hiyerarşisi', () => {
     expect(contrast(v.secondary, v.surface)).toBeGreaterThan(contrast(v.muted, v.surface)); // hiyerarşi: secondary daha belirgin
   });
 
-  test('çift halkalı odak (focus-ring vs focus-ring-gap) koyu temada ≥ 7:1 kontrast verir', async ({ page }) => {
-    await page.goto('/');
-    const ring = await page.evaluate(() => {
-      const cs = getComputedStyle(document.documentElement);
-      return {
-        ring: cs.getPropertyValue('--focus-ring').trim(),
-        gap: cs.getPropertyValue('--focus-ring-gap').trim(),
+  for (const scheme of ['light', 'dark'] as const) {
+    test(`çift halkalı odak (focus-ring vs focus-ring-gap) ${scheme} temada ≥ 7:1 kontrast verir`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.goto('/');
+      const ring = await page.evaluate(() => {
+        const cs = getComputedStyle(document.documentElement);
+        return {
+          ring: cs.getPropertyValue('--focus-ring').trim(),
+          gap: cs.getPropertyValue('--focus-ring-gap').trim(),
+        };
+      });
+      const lum = (hex: string) => {
+        const [r, g, b] = [1, 3, 5]
+          .map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
+          .map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+        return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
       };
+      const [hi, lo] = [lum(ring.ring), lum(ring.gap)].sort((a, b) => b - a);
+      expect((hi! + 0.05) / (lo! + 0.05)).toBeGreaterThanOrEqual(7);
     });
-    const lum = (hex: string) => {
-      const [r, g, b] = [1, 3, 5]
-        .map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
-        .map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
-      return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
-    };
-    const [hi, lo] = [lum(ring.ring), lum(ring.gap)].sort((a, b) => b - a);
-    expect((hi! + 0.05) / (lo! + 0.05)).toBeGreaterThanOrEqual(7);
-  });
+  }
 });
 
 test.describe('1280px Masaüstü düzeni ve hiza rayı', () => {
@@ -131,6 +139,12 @@ test.describe('1280px Masaüstü düzeni ve hiza rayı', () => {
     const brand = await box(page.locator('.qc-brand'));
     const heading = await box(page.getByRole('heading', { name: 'Yeni bulgu kaydı oluştur' }));
     expect(Math.abs(brand.x - heading.x), 'marka ve ana başlık aynı sol rayda olmalı').toBeLessThanOrEqual(2);
+  });
+
+  test('sağ rehber paneli adımları anlatırken ana kolondaki tekrar eden adım satırı gizlenir', async ({ page }) => {
+    await page.goto('/');
+    await expect(page.getByRole('complementary', { name: 'Çalışma tezgâhı özeti' })).toBeVisible();
+    await expect(page.locator('.qc-steps-hint')).toBeHidden();
   });
 
   test('aktif akışta üst bar, stepper ve sayfa başlığı aynı sol raydadır; Paket Özeti görünürdür', async ({ page }) => {

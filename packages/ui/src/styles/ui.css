@@ -299,6 +299,11 @@ select:focus-visible,
     flex-direction: column;
     gap: var(--space-3);
   }
+
+  /* Rehber paneli aynı üç adımı anlattığı için ana kolondaki tek satırlık özet tekrar olur */
+  .qc-onboarding-main .qc-steps-hint {
+    display: none;
+  }
 }
 
 .qc-workbench-list {

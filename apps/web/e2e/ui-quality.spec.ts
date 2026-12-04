@@ -43,7 +43,15 @@ for (const vp of [
 
       // 1. İlk açılış (Zero-Confusion): Tek sözlük ("bulgu"), 3 adım ipucu, yatay taşma yok
       await expect(page.getByRole('heading', { name: 'Yeni bulgu kaydı oluştur' })).toBeVisible();
-      await expect(page.getByText('1. Yakala · 2. Gizliliği kontrol et · 3. Paylaş')).toBeVisible();
+      if (vp.width >= 960) {
+        // Geniş ekranda aynı üç adımı sağ rehber paneli anlatır; tek satırlık özet tekrar olacağı için gizlenir
+        const guide = page.getByRole('complementary', { name: 'Çalışma tezgâhı özeti' });
+        for (const t of ['Kanıtı topla', 'Gizliliği doğrula', 'Raporu paylaş']) {
+          await expect(guide.getByText(t)).toBeVisible();
+        }
+      } else {
+        await expect(page.getByText('1. Yakala · 2. Gizliliği kontrol et · 3. Paylaş')).toBeVisible();
+      }
       await assertNoHorizontalOverflow(page);
       await assertWcagAA(page, `${vp.name} / İlk Açılış (Light)`);
 
