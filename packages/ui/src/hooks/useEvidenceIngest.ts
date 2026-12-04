@@ -1,0 +1,191 @@
+import { useEffect, type Dispatch, type SetStateAction } from 'react';
+import { MAX_BUNDLE_SCREENSHOTS, resolveCaptureSettings, type EvidenceBundle, type TeamConfig } from '@qa-copilot/core';
+import { stripImageMetadataFromDataUrl } from '@qa-copilot/jira-kit';
+import type { EvidenceSelection, FlowStep } from '../flow-types.js';
+import { MAX_TEXT_INGEST_BYTES, ingestEvidenceText, newEvidenceId } from '../ingest.js';
+
+function createEmptyBundle(channel: 'web' | 'mobile' | 'api' = 'api'): EvidenceBundle {
+  return {
+    id: newEvidenceId('bundle'),
+    createdAt: new Date().toISOString(),
+    channel,
+    environment: {
+      platform: channel,
+      browser: typeof navigator !== 'undefined' ? navigator.userAgent.slice(0, 48) : 'Tarayıcı',
+    },
+    steps: [],
+    networkErrors: [],
+    consoleErrors: [],
+    files: [],
+    noiseFilteredCount: 0,
+  };
+}
+
+export interface UseEvidenceIngestArgs {
+  /** Şema doğrulamalı paket kurucusu (AGENTS.md §2) — ham `setState` değildir. */
+  setBundle: (update: SetStateAction<EvidenceBundle | null>) => void;
+  setSelected: Dispatch<SetStateAction<EvidenceSelection>>;
+  setInlineAlert: Dispatch<SetStateAction<{ text: string; tone: 'warn' | 'danger' } | null>>;
+  setStep: Dispatch<SetStateAction<FlowStep>>;
+  notify: (message: string) => void;
+  teamConfig: TeamConfig | null;
+  /** Ayarlar/Jira/blur/kılavuz açıkken global yapıştırma yok sayılır (kullanıcı başka bir işte). */
+  pasteBlocked: boolean;
+}
+
+/**
+ * Kanıt alımı: dosya seçici/sürükle-bırak, yapıştırılan metin (cURL/HAR/log) ve global ⌘V / Ctrl+V.
+ *
+ * Davranış AppShell'den birebir taşındı (DOM eşitliği kanıtlı). Değişmezler: EXIF/GPS görsel yüklenir yüklenmez
+ * silinir; ayrıştırma hataları sessizce yutulmaz (`notice` kullanıcıya gösterilir); görsel sayısı
+ * `MAX_BUNDLE_SCREENSHOTS` ile sınırlıdır; metin/dosya alanında yazarken yapıştırma yakalanmaz.
+ */
+export function useEvidenceIngest({
+  setBundle,
+  setSelected,
+  setInlineAlert,
+  setStep,
+  notify,
+  teamConfig,
+  pasteBlocked,
+}: UseEvidenceIngestArgs) {
+  function handleIngestFiles(fileList: FileList | null) {
+    if (!fileList || fileList.length === 0) return;
+    setInlineAlert(null);
+
+    Array.from(fileList).forEach((file) => {
+      if (file.size === 0) {
+        setInlineAlert({ text: `"${file.name}" dosyası boş; eklenmedi.`, tone: 'warn' });
+        return;
+      }
+      if (file.type.startsWith('image/')) {
+        const reader = new FileReader();
+        reader.onerror = () => {
+          setInlineAlert({ text: `"${file.name}" görseli okunamadı.`, tone: 'danger' });
+        };
+        reader.onload = () => {
+          // EXIF/GPS/cihaz bilgisi yüklenir yüklenmez silinir (blur yapılmasa da dışarı çıkmaz)
+          const dataUrl = stripImageMetadataFromDataUrl(String(reader.result));
+          let added = false;
+          setBundle((prev) => {
+            const base = prev ?? createEmptyBundle('mobile');
+            const existingShots = base.files.filter((f) => f.kind === 'screenshot').length;
+            if (existingShots >= MAX_BUNDLE_SCREENSHOTS) return base;
+            added = true;
+            return {
+              ...base,
+              files: [
+                ...base.files,
+                {
+                  id: newEvidenceId('shot'),
+                  name: file.name,
+                  mimeType: file.type,
+                  sizeBytes: file.size,
+                  kind: 'screenshot',
+                  dataUrl,
+                  blurredAreasCount: 0,
+                },
+              ],
+            };
+          });
+          if (!added) {
+            setInlineAlert({
+              text: `En fazla ${MAX_BUNDLE_SCREENSHOTS} ekran görüntüsü eklenebilir; öncekilerden birini çıkarıp yenisini ekleyebilirsin.`,
+              tone: 'warn',
+            });
+            notify(`En fazla ${MAX_BUNDLE_SCREENSHOTS} ekran görüntüsü eklenebilir`);
+            return;
+          }
+          setSelected((s) => (s.screenshot ? s : { ...s, screenshot: true }));
+          setStep(1);
+          notify(`${file.name} eklendi`);
+        };
+        reader.readAsDataURL(file);
+        return;
+      }
+
+      if (file.size > MAX_TEXT_INGEST_BYTES) {
+        // Tüm dosyayı belleğe okumadan reddet; HAR'ı ilgili isteklerle sınırlamak kullanıcıda
+        const limitMb = Math.round(MAX_TEXT_INGEST_BYTES / 1048576);
+        const sizeMb = Math.round(file.size / 1048576);
+        setInlineAlert({
+          text: `"${file.name}" çok büyük (${sizeMb} MB; üst sınır ${limitMb} MB). HAR'ı yalnızca ilgili isteklerle dışa aktarıp tekrar dene.`,
+          tone: 'warn',
+        });
+        return;
+      }
+
+      const reader = new FileReader();
+      reader.onerror = () => {
+        setInlineAlert({ text: `"${file.name}" dosyası okunamadı.`, tone: 'danger' });
+      };
+      reader.onload = () => {
+        const text = String(reader.result);
+        ingestTextContent(text, file.name, file.size);
+      };
+      reader.readAsText(file);
+    });
+  }
+
+  function ingestTextContent(text: string, filename: string, sizeBytes: number) {
+    const resolvedCapture = resolveCaptureSettings(teamConfig?.capture);
+    // Ayrıştırma saf fonksiyonda yapılır; hatalar/uyarılar kullanıcıya bildirilir (sessiz düşme yok)
+    const result = ingestEvidenceText(text, filename, sizeBytes, {
+      noise: {
+        ignoredDomains: resolvedCapture.ignoredDomains,
+        ignoredExtensions: resolvedCapture.ignoredExtensions,
+      },
+    });
+    if (result.files.length === 0) {
+      setInlineAlert({ text: result.notice, tone: 'warn' });
+      notify(result.notice);
+      return;
+    }
+    const defaultChannel = result.files.some((f) => f.kind === 'logcat') ? 'mobile' : 'api';
+    setBundle((prev) => {
+      const base = prev ?? createEmptyBundle(defaultChannel);
+      return {
+        ...base,
+        networkErrors: [...base.networkErrors, ...result.networkErrors],
+        consoleErrors: [...base.consoleErrors, ...result.consoleErrors],
+        files: [...base.files, ...result.files],
+        noiseFilteredCount: base.noiseFilteredCount + result.noiseFilteredCount,
+      };
+    });
+    if (result.level === 'warn') {
+      setInlineAlert({ text: result.notice, tone: 'warn' });
+    } else {
+      setInlineAlert(null);
+    }
+    notify(result.notice);
+    setStep(1);
+  }
+
+  // Global ⌘V / Ctrl+V ile ekran görüntüsü veya metin yapıştırma (yalnızca ana akışta)
+  useEffect(() => {
+    function onPaste(e: ClipboardEvent) {
+      if (pasteBlocked) return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)
+      ) {
+        return;
+      }
+      const files = e.clipboardData?.files;
+      if (files && files.length > 0) {
+        handleIngestFiles(files);
+        return;
+      }
+      const pastedText = e.clipboardData?.getData('text/plain');
+      if (pastedText && pastedText.trim().length > 8) {
+        ingestTextContent(pastedText, 'pano-kaniti.txt', pastedText.length);
+      }
+    }
+    window.addEventListener('paste', onPaste);
+    return () => window.removeEventListener('paste', onPaste);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pasteBlocked, teamConfig]);
+
+  return { handleIngestFiles, ingestTextContent };
+}

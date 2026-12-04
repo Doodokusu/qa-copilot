@@ -77,6 +77,89 @@ function tokenizeShell(input: string): string[] {
   return tokens;
 }
 
+/**
+ * Windows cmd.exe çıktısı mı? Chrome/Edge/Firefox "Copy as cURL (cmd)" kaçış için `^` kullanır:
+ * `^"` (tırnak), `^\^"` (gövde içi tırnak) ve satır sonunda ` ^` (devam). POSIX ayrıştırıcısı bunları
+ * yanlış okurdu (URL'ye `^` yapışır, gövde bozulur).
+ */
+function looksLikeWindowsCmd(input: string): boolean {
+  return /\^"/.test(input) || /\^\r?\n/.test(input);
+}
+
+/**
+ * Windows cmd çıktısını iki katmanda çözer: (1) cmd.exe — gerçek tırnak dışında `^x` → `x`, `^`+satır sonu
+ * devamdır (ardından boş satır gelirse gövde içi satır sonu kalır); (2) MS C çalışma zamanı argv kuralları — boşluk bölücüdür,
+ * `"` kipi açıp kapar, `\"` düz tırnaktır. Gerçek tırnak içinde `^` düz karakterdir (cmd orada kaçış tanımaz).
+ */
+function tokenizeWindowsCmd(input: string): string[] {
+  const src = input.replace(/\r\n/g, '\n').trim();
+
+  // Katman 1: cmd.exe
+  let flat = '';
+  let cmdQuote = false;
+  for (let i = 0; i < src.length; i++) {
+    const ch = src[i]!;
+    if (ch === '"') {
+      cmdQuote = !cmdQuote;
+      flat += ch;
+    } else if (ch === '^' && !cmdQuote) {
+      const next = src[i + 1];
+      if (next === undefined) break;
+      if (next === '\n') {
+        // `^`+LF devam; ardından gelen boş satırın LF'si kendiliğinden kalır (tırnak içi gerçek satır sonu)
+        i += 1;
+      } else {
+        flat += next; // `^"` burada düz `"` olur ve cmd tırnak durumunu değiştirmez
+        i += 1;
+      }
+    } else {
+      flat += ch;
+    }
+  }
+
+  // Katman 2: argv ayrıştırma
+  const tokens: string[] = [];
+  let current = '';
+  let started = false;
+  let inQuote = false;
+  for (let i = 0; i < flat.length; i++) {
+    const ch = flat[i]!;
+    if (ch === '\\') {
+      let n = 0;
+      while (flat[i] === '\\') {
+        n++;
+        i++;
+      }
+      if (flat[i] === '"') {
+        current += '\\'.repeat(Math.floor(n / 2));
+        if (n % 2 === 1) {
+          current += '"';
+        } else {
+          inQuote = !inQuote;
+        }
+      } else {
+        current += '\\'.repeat(n);
+        i--;
+      }
+      started = true;
+    } else if (ch === '"') {
+      inQuote = !inQuote;
+      started = true;
+    } else if (!inQuote && /\s/.test(ch)) {
+      if (started) {
+        tokens.push(current);
+        current = '';
+        started = false;
+      }
+    } else {
+      current += ch;
+      started = true;
+    }
+  }
+  if (started) tokens.push(current);
+  return tokens;
+}
+
 export interface ParsedCurlRequest {
   method: string;
   url: string;
@@ -103,9 +186,10 @@ function utf8ToBase64(text: string): string {
 /**
  * Ham cURL komutunu yapısal HTTP isteğine dönüştürür (Chrome/Firefox "Copy as cURL" dahil).
  * Desteklenen: -X/-XPOST, -H, -d/--data*, --data-urlencode, --json, -F, -G, -I, -b, -u, -A, -e, --url.
+ * Windows cmd (`^` kaçışlı "Copy as cURL (cmd)") ve POSIX (bash) biçimleri otomatik ayırt edilir.
  */
 export function parseCurl(raw: string): ParsedCurlRequest {
-  const tokens = tokenizeShell(raw);
+  const tokens = looksLikeWindowsCmd(raw) ? tokenizeWindowsCmd(raw) : tokenizeShell(raw);
   if (tokens.length === 0 || tokens[0]?.toLowerCase() !== 'curl') {
     throw new Error('Geçerli bir cURL komutu bulunamadı (komut "curl" ile başlamalıdır).');
   }

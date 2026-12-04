@@ -11,6 +11,12 @@ import {
 
 type EvidenceFile = EvidenceBundle['files'][number];
 
+/**
+ * Okunacak metin dosyasının (HAR/log/cURL) üst boyutu. Ölçüm: 77 MB HAR ≈ 75 ms'de ayrışıyor (CPU sorun değil);
+ * asıl risk sınırsız okumada bellektir (düz dosya bir kez dizeye, sonra kırpılmış kopyalara çevrilir).
+ */
+export const MAX_TEXT_INGEST_BYTES = 100 * 1024 * 1024;
+
 /** Pakete giren ham dosya metni üst sınırı; gerçek boyut `sizeBytes`'ta korunur. */
 const MAX_FILE_TEXT_CHARS = 200_000;
 

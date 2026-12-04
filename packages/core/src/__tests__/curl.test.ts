@@ -84,3 +84,57 @@ describe('parseCurl — Chrome "Copy as cURL" ve yaygın bayraklar', () => {
     expect(() => parseCurl('wget https://a.test')).toThrow(/curl/i);
   });
 });
+
+describe('parseCurl — Windows cmd ("Copy as cURL (cmd)") biçimi', () => {
+  // Chrome/Edge çıktısının gerçek kalıbı: düz "..." (özel karaktersiz), ^"...^" (özel karakterli),
+  // gövde içi tırnak ^\^", satır sonu devamı " ^"
+  const CMD = [
+    'curl "https://api.shop.test/v1/checkout?x=1&y=2" ^',
+    '  -H "accept: application/json" ^',
+    '  -H "authorization: Bearer abc.def" ^',
+    '  -H ^"content-type: application/json^" ^',
+    '  --data-raw ^"^{^\\^"coupon^\\^":^\\^"SAVE 10^\\^",^\\^"qty^\\^":2^}^" ^',
+    '  --compressed',
+  ].join('\r\n');
+
+  it('pozitif: ^ kaçışları ve satır devamı çözülür; URL, başlıklar ve JSON gövde doğru çıkar', () => {
+    const p = parseCurl(CMD);
+    expect(p.url).toBe('https://api.shop.test/v1/checkout?x=1&y=2');
+    expect(p.method).toBe('POST');
+    expect(p.headers['accept']).toBe('application/json');
+    expect(p.headers['authorization']).toBe('Bearer abc.def');
+    expect(p.headers['content-type']).toBe('application/json');
+    expect(JSON.parse(p.body!)).toEqual({ coupon: 'SAVE 10', qty: 2 });
+  });
+
+  it('pozitif: LF satır sonlarıyla aynı sonucu verir', () => {
+    expect(parseCurl(CMD.replace(/\r\n/g, '\n'))).toEqual(parseCurl(CMD));
+  });
+
+  it('pozitif: gövde içi satır sonu (^ + boş satır) ve % işareti korunur', () => {
+    const cmd = [
+      'curl ^"https://a.test/n^" ^',
+      '  --data-raw ^"satir1^',
+      '',
+      'satir2 %%25 ve ^&^"',
+    ].join('\n');
+    const p = parseCurl(cmd);
+    expect(p.url).toBe('https://a.test/n');
+    expect(p.body).toBe('satir1\nsatir2 %%25 ve &');
+  });
+
+  it('negatif: gerçek tırnak içindeki ^ cmd.exe\'de kaçış değildir ve korunur', () => {
+    const p = parseCurl(['curl "https://a.test/x" ^', '  -H "X-A: b^c"'].join('\n'));
+    expect(p.headers['X-A']).toBe('b^c');
+  });
+
+  it('negatif: cmd biçimi algılanınca bash ayrıştırıcısı bozulmaz (^ içermeyen komut aynı kalır)', () => {
+    const p = parseCurl(`curl 'https://a.test/x' -H 'X-A: b^c'`);
+    expect(p.url).toBe('https://a.test/x');
+    expect(p.headers['X-A']).toBe('b^c');
+  });
+
+  it('negatif: cmd biçiminde bile curl ile başlamayan metin reddedilir', () => {
+    expect(() => parseCurl('wget ^"https://a.test^"')).toThrow(/curl/);
+  });
+});

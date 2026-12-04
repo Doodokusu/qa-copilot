@@ -4,8 +4,6 @@ import {
   DEFAULT_CAPTURE_SETTINGS,
   EvidenceBundleSchema,
   FINDING_CATEGORY_LABELS,
-  MAX_BUNDLE_SCREENSHOTS,
-  resolveCaptureSettings,
   type EvidenceBundle,
   type FindingCategory,
   type TeamConfig,
@@ -14,7 +12,6 @@ import { redactEvidenceBundle, type RedactionOptions } from '@qa-copilot/redacti
 import {
   buildDraftFromBundle,
   createEvidenceZip,
-  stripImageMetadataFromDataUrl,
   formatFindingJson,
   formatPlainText,
   formatStandardMarkdown,
@@ -25,12 +22,9 @@ import {
   MockLlmProvider,
   PROVIDER_PRESETS,
   ResilientLlmClient,
-  buildCopyableByoChatPrompt,
-  parseByoChatResponse,
 } from '@qa-copilot/llm-adapters';
 import type { HostBridge, UiPreferences } from './host-bridge.js';
 import { isMacPlatform } from './platform.js';
-import { ingestEvidenceText, newEvidenceId } from './ingest.js';
 import { createSampleEvidenceBundle, generateSampleScreenshotDataUrl } from './sample-data.js';
 import { BlurTargetModal } from './components/BlurTargetModal.js';
 import { BundleSummaryAside } from './components/BundleSummaryAside.js';
@@ -55,6 +49,8 @@ import { TimelineView } from './components/TimelineView.js';
 import { ViewTabs, tabPanelProps } from './components/ViewTabs.js';
 import { buildTimeline } from './timeline.js';
 import { useAiDraft } from './hooks/useAiDraft.js';
+import { useByoChat } from './hooks/useByoChat.js';
+import { useEvidenceIngest } from './hooks/useEvidenceIngest.js';
 import { useLiveSession } from './hooks/useLiveSession.js';
 
 export interface AppShellProps {
@@ -68,23 +64,6 @@ const REPORT_VIEWS = [
   ['plain', 'Düz Metin'],
   ['json', 'JSON'],
 ] as const;
-
-function createEmptyBundle(channel: 'web' | 'mobile' | 'api' = 'api'): EvidenceBundle {
-  return {
-    id: newEvidenceId('bundle'),
-    createdAt: new Date().toISOString(),
-    channel,
-    environment: {
-      platform: channel,
-      browser: typeof navigator !== 'undefined' ? navigator.userAgent.slice(0, 48) : 'Tarayıcı',
-    },
-    steps: [],
-    networkErrors: [],
-    consoleErrors: [],
-    files: [],
-    noiseFilteredCount: 0,
-  };
-}
 
 export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
   const [prefs, setPrefs] = useState<UiPreferences>(() => {
@@ -100,7 +79,6 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
   const [bundle, setBundleUnchecked] = useState<EvidenceBundle | null>(initialBundle);
   const [inlineAlert, setInlineAlert] = useState<{ text: string; tone: 'warn' | 'danger' } | null>(null);
   const [copiedDraft, setCopiedDraft] = useState(false);
-  const [copiedByo, setCopiedByo] = useState(false);
   /**
    * AGENTS.md §2: kanıt paketi şemadan geçmeden state'e girmez (yakalama, dosya/pano ayrıştırma, eklenti olayı).
    * Geçersiz sonuç reddedilir, önceki paket korunur.
@@ -139,8 +117,6 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
   const [customTitle, setCustomTitle] = useState<string | null>(null);
   const [customCategory, setCustomCategory] = useState<FindingCategory | null>(null);
   const [externalDraft, setExternalDraft] = useState<BugDraft | null>(null);
-  const [showByoImport, setShowByoImport] = useState(false);
-  const [byoJsonInput, setByoJsonInput] = useState('');
   const [redactionCategoryFilter, setRedactionCategoryFilter] = useState<string | null>(null);
   const [showAllTimeline, setShowAllTimeline] = useState(false);
   const [showTechJson, setShowTechJson] = useState(false);
@@ -362,6 +338,36 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
     [bundle],
   );
 
+  const { handleIngestFiles, ingestTextContent } = useEvidenceIngest({
+    setBundle,
+    setSelected,
+    setInlineAlert,
+    setStep,
+    notify,
+    teamConfig,
+    // Ayarlar, Jira, blur ve kılavuz ekranlarında global yapıştırma yok sayılır
+    pasteBlocked: showSettings || showJiraExportView || blurTargetId !== null || showGuide,
+  });
+
+  const {
+    copiedByo,
+    showByoImport,
+    setShowByoImport,
+    byoJsonInput,
+    setByoJsonInput,
+    handleCopyByoPrompt,
+    handleApplyByoResponse,
+  } = useByoChat({
+    bridge,
+    filteredBundle,
+    tone,
+    redactionOptions,
+    setInlineAlert,
+    setExternalDraft,
+    setCustomTitle,
+    notify,
+  });
+
   function startWithSample() {
     const sampleImg = generateSampleScreenshotDataUrl();
     setBundle(createSampleEvidenceBundle(sampleImg));
@@ -370,132 +376,6 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
     notify('Örnek vaka yüklendi');
   }
 
-  function handleIngestFiles(fileList: FileList | null) {
-    if (!fileList || fileList.length === 0) return;
-    setInlineAlert(null);
-
-    Array.from(fileList).forEach((file) => {
-      if (file.size === 0) {
-        setInlineAlert({ text: `"${file.name}" dosyası boş; eklenmedi.`, tone: 'warn' });
-        return;
-      }
-      if (file.type.startsWith('image/')) {
-        const reader = new FileReader();
-        reader.onerror = () => {
-          setInlineAlert({ text: `"${file.name}" görseli okunamadı.`, tone: 'danger' });
-        };
-        reader.onload = () => {
-          // EXIF/GPS/cihaz bilgisi yüklenir yüklenmez silinir (blur yapılmasa da dışarı çıkmaz)
-          const dataUrl = stripImageMetadataFromDataUrl(String(reader.result));
-          let added = false;
-          setBundle((prev) => {
-            const base = prev ?? createEmptyBundle('mobile');
-            const existingShots = base.files.filter((f) => f.kind === 'screenshot').length;
-            if (existingShots >= MAX_BUNDLE_SCREENSHOTS) return base;
-            added = true;
-            return {
-              ...base,
-              files: [
-                ...base.files,
-                {
-                  id: newEvidenceId('shot'),
-                  name: file.name,
-                  mimeType: file.type,
-                  sizeBytes: file.size,
-                  kind: 'screenshot',
-                  dataUrl,
-                  blurredAreasCount: 0,
-                },
-              ],
-            };
-          });
-          if (!added) {
-            setInlineAlert({
-              text: `En fazla ${MAX_BUNDLE_SCREENSHOTS} ekran görüntüsü eklenebilir; öncekilerden birini çıkarıp yenisini ekleyebilirsin.`,
-              tone: 'warn',
-            });
-            notify(`En fazla ${MAX_BUNDLE_SCREENSHOTS} ekran görüntüsü eklenebilir`);
-            return;
-          }
-          setSelected((s) => (s.screenshot ? s : { ...s, screenshot: true }));
-          setStep(1);
-          notify(`${file.name} eklendi`);
-        };
-        reader.readAsDataURL(file);
-        return;
-      }
-
-      const reader = new FileReader();
-      reader.onerror = () => {
-        setInlineAlert({ text: `"${file.name}" dosyası okunamadı.`, tone: 'danger' });
-      };
-      reader.onload = () => {
-        const text = String(reader.result);
-        ingestTextContent(text, file.name, file.size);
-      };
-      reader.readAsText(file);
-    });
-  }
-
-  function ingestTextContent(text: string, filename: string, sizeBytes: number) {
-    const resolvedCapture = resolveCaptureSettings(teamConfig?.capture);
-    // Ayrıştırma saf fonksiyonda yapılır; hatalar/uyarılar kullanıcıya bildirilir (sessiz düşme yok)
-    const result = ingestEvidenceText(text, filename, sizeBytes, {
-      noise: {
-        ignoredDomains: resolvedCapture.ignoredDomains,
-        ignoredExtensions: resolvedCapture.ignoredExtensions,
-      },
-    });
-    if (result.files.length === 0) {
-      setInlineAlert({ text: result.notice, tone: 'warn' });
-      notify(result.notice);
-      return;
-    }
-    const defaultChannel = result.files.some((f) => f.kind === 'logcat') ? 'mobile' : 'api';
-    setBundle((prev) => {
-      const base = prev ?? createEmptyBundle(defaultChannel);
-      return {
-        ...base,
-        networkErrors: [...base.networkErrors, ...result.networkErrors],
-        consoleErrors: [...base.consoleErrors, ...result.consoleErrors],
-        files: [...base.files, ...result.files],
-        noiseFilteredCount: base.noiseFilteredCount + result.noiseFilteredCount,
-      };
-    });
-    if (result.level === 'warn') {
-      setInlineAlert({ text: result.notice, tone: 'warn' });
-    } else {
-      setInlineAlert(null);
-    }
-    notify(result.notice);
-    setStep(1);
-  }
-
-  // Global ⌘V / Ctrl+V ile ekran görüntüsü veya metin yapıştırma (yalnızca ana akışta)
-  useEffect(() => {
-    function onPaste(e: ClipboardEvent) {
-      if (showSettings || showJiraExportView || blurTargetId !== null || showGuide) return;
-      const target = e.target as HTMLElement | null;
-      if (
-        target &&
-        (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)
-      ) {
-        return;
-      }
-      const files = e.clipboardData?.files;
-      if (files && files.length > 0) {
-        handleIngestFiles(files);
-        return;
-      }
-      const pastedText = e.clipboardData?.getData('text/plain');
-      if (pastedText && pastedText.trim().length > 8) {
-        ingestTextContent(pastedText, 'pano-kaniti.txt', pastedText.length);
-      }
-    }
-    window.addEventListener('paste', onPaste);
-    return () => window.removeEventListener('paste', onPaste);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [showSettings, showJiraExportView, blurTargetId, showGuide, teamConfig]);
 
   async function handleCopySnippet(text: string, successMessage: string): Promise<boolean> {
     const ok = await bridge.copyText(text);
@@ -641,41 +521,6 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
       enableCreditCard: cfg.redaction.enableBuiltinCreditCard,
       enableJwt: cfg.redaction.enableBuiltinJwt,
     }));
-  }
-
-  async function handleCopyByoPrompt() {
-    if (!filteredBundle) return;
-    setInlineAlert(null);
-    const { fullPrompt, redactionsCount } = buildCopyableByoChatPrompt(filteredBundle, {
-      tone,
-      redactionOptions,
-    });
-    const ok = await bridge.copyText(fullPrompt);
-    if (ok) {
-      setCopiedByo(true);
-      window.setTimeout(() => setCopiedByo(false), 2000);
-      notify(`Maskelenmiş istem kopyalandı (${redactionsCount} hassas veri temiz)`);
-    } else {
-      const msg = 'Panoya kopyalanamadı; tarayıcı pano iznini kontrol et.';
-      setInlineAlert({ text: msg, tone: 'warn' });
-      notify(msg);
-    }
-  }
-
-  function handleApplyByoResponse() {
-    setInlineAlert(null);
-    try {
-      const parsed = parseByoChatResponse(byoJsonInput);
-      setExternalDraft(parsed);
-      setCustomTitle(null);
-      setByoJsonInput('');
-      setShowByoImport(false);
-      notify('Sohbetten gelen bulgu taslağı doğrulandı');
-    } catch {
-      const msg = 'Geçerli taslak JSON biçimi bulunamadı; tam yanıtı yapıştırdığından emin ol.';
-      setInlineAlert({ text: msg, tone: 'warn' });
-      notify(msg);
-    }
   }
 
   const selectedCount = [

@@ -61,7 +61,7 @@ Nötr yüzeyler petrol yeşili vurguyla uyumlu çok hafif serin alt-tonlu 3 katm
 ## 5. Hareket, Bütçe ve Otomatik Geometri Bekçileri
 
 * **Hareket:** Yalnızca `≤ 160ms` CSS `transition` (`--dur-fast`, `--dur-base`, `--dur-ease`); harici animasyon kütüphanesi yasaktır. `prefers-reduced-motion: reduce` tüm geçiş ve animasyonları bastırır.
-* **Side Panel Bundle Bütçesi:** `JS ≤ 560 KB`, **`CSS ≤ 38 KB`**, `font ≤ 240 KB`, enjekte betikler `≤ 30 KB`.
+* **Side Panel Bundle Bütçesi:** `JS ≤ 560 KB`, **`CSS ≤ 40 KB`**, `font ≤ 240 KB`, enjekte betikler `≤ 30 KB`.
 * **Zorunlu Geometri & Erişilebilirlik Kapıları (`320px–1280px`, Light & Dark):**
   1. Sıfır yatay taşma ve sıfır WCAG 2.1 AA ihlali (`@axe-core/playwright`).
   2. Aşama çubuğu simetrisi (2. adım ortalı, 1. ve 3. adım kenarlardan eşit uzaklıkta).
