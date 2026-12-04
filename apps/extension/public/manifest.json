@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "QA Exploratory Co-Pilot",
-  "version": "0.3.4",
+  "version": "0.3.5",
   "description": "Keşifsel testte ekran görüntüsü, adım ve hataları yerelde maskeleyip paylaşılabilir bulgu kaydına çevirir.",
   "icons": {
     "16": "icons/icon-16.png",

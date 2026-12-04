@@ -8,7 +8,7 @@ Bu sayfa pilot katılımcıları içindir: 5 dakikada kur, dene ve geri bildirim
 
 ## 1. Kurulum (Chrome veya Edge)
 
-1. Pilot sorumlusunun paylaştığı `qa-copilot-extension-v0.3.4.zip` (güncel sürüm: **v0.3.4**) dosyasını indir (GitHub Releases sayfasında da bulunur).
+1. Pilot sorumlusunun paylaştığı `qa-copilot-extension-v0.3.5.zip` (güncel sürüm: **v0.3.5**) dosyasını indir (GitHub Releases sayfasında da bulunur).
 2. Zip'i **kalıcı bir klasöre** aç (ör. `Belgeler/qa-copilot`). İçinden `qa-copilot-extension` klasörü çıkar. *Bu klasörü silme; eklenti oradan çalışır.*
 3. Tarayıcıda `chrome://extensions` (Edge'de `edge://extensions`) adresini aç ve sağ üstten **Geliştirici modu**'nu aç.
 4. **Paketlenmemiş öğe yükle** → `qa-copilot-extension` klasörünü seç.
@@ -20,7 +20,7 @@ Bu sayfa pilot katılımcıları içindir: 5 dakikada kur, dene ve geri bildirim
 
 | | Windows | macOS |
 | :--- | :--- | :--- |
-| Zip'i açma | Sağ tık → **Tümünü ayıkla**. Windows bir klasör daha ekler: `qa-copilot-extension-v0.3.4\qa-copilot-extension`. **İçteki** klasörü seç (içinde `manifest.json` olan). | Çift tıkla; `İndirilenler`'de çıkan `qa-copilot-extension` klasörünü `Belgeler`'e taşı. |
+| Zip'i açma | Sağ tık → **Tümünü ayıkla**. Windows bir klasör daha ekler: `qa-copilot-extension-v0.3.5\qa-copilot-extension`. **İçteki** klasörü seç (içinde `manifest.json` olan). | Çift tıkla; `İndirilenler`'de çıkan `qa-copilot-extension` klasörünü `Belgeler`'e taşı. |
 | Edge'de geliştirici modu | `edge://extensions` → sol alttaki **Geliştirici modu**, ardından üstte **Paketlenmemiş öğe yükle**. | Aynı. |
 | Ekran görüntüsü ekleme kısayolu | `Alt+Shift+B` | `⌥⇧B` (Option+Shift+B) |
 | Yapıştırma (log, cURL, görsel) | `Ctrl+V` | `⌘V` |
