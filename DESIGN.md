@@ -60,7 +60,10 @@ Nötr yüzeyler petrol yeşili vurguyla uyumlu çok hafif serin alt-tonlu 3 katm
 
 ## 5. Hareket, Bütçe ve Otomatik Geometri Bekçileri
 
-* **Hareket:** Yalnızca `≤ 160ms` CSS `transition` (`--dur-fast`, `--dur-base`, `--dur-ease`); harici animasyon kütüphanesi yasaktır. `prefers-reduced-motion: reduce` tüm geçiş ve animasyonları bastırır.
+* **Hareket:** Yalnızca `≤ 160ms` CSS `transition`/`animation` (`--dur-fast`, `--dur-base`, `--dur-ease`); harici animasyon kütüphanesi yasaktır. `prefers-reduced-motion: reduce` tüm geçiş ve animasyonları bastırır. Adım içeriği yalnızca opaklıkla belirir (`qc-fade`; konum kaydırılmaz, ölçüm testleri kararlı kalır); toast ayrıca 4px yükselir (`qc-enter`).
+* **Bildirim (Toast):** Yükseltilmiş nötr yüzey (`--bg-surface` + `--border-strong`) ve 6px vurgu noktası. Dolu `--accent` yalnızca birincil eylemindir; bildirim onunla yarışmaz.
+* **Sistem Ayrıntıları:** `::selection`, `accent-color`, `caret-color` ve ince kaydırma çubuğu vurgu rengine bağlıdır; başlıklarda `text-wrap: balance`, açıklamalarda `pretty`.
+* **Giriş Animasyonu ve Testler:** axe, geçiş bitmeden ölçerse ara opaklığı kontrast ihlali sanır. e2e'de `settleAnimations` (sonsuz olmayan tüm animasyonların bitmesini bekler) axe'ten önce çağrılır; yeni giriş animasyonu eklerken bu yardımcıyı kullan.
 * **Side Panel Bundle Bütçesi:** `JS ≤ 560 KB`, **`CSS ≤ 40 KB`**, `font ≤ 240 KB`, enjekte betikler `≤ 30 KB`.
 * **Zorunlu Geometri & Erişilebilirlik Kapıları (`320px–1280px`, Light & Dark):**
   1. Sıfır yatay taşma ve sıfır WCAG 2.1 AA ihlali (`@axe-core/playwright`).

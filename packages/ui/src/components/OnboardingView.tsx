@@ -105,7 +105,12 @@ export function OnboardingView({
             onFilesDropped(e.dataTransfer.files);
           }}
         >
-                          <span className="qc-dropzone-icon" aria-hidden="true">
+          {/* "İz" motifi: kayıt hattı ve ucunda düğüm (süs; ekran okuyucudan gizli) */}
+          <svg className="qc-dropzone-trace" viewBox="0 0 120 16" aria-hidden="true">
+            <path d="M2 8h30l6-5 8 10 6-5h58" />
+            <circle cx="112" cy="8" r="3" />
+          </svg>
+          <span className="qc-dropzone-icon" aria-hidden="true">
             <Upload size={18} />
           </span>
           <span className="qc-dropzone-title">

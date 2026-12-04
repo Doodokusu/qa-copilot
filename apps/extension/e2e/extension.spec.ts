@@ -4,6 +4,20 @@ import path from 'node:path';
 import { chromium, expect, test } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 
+/** Giriş geçişleri bitmeden axe ölçerse ara opaklıktaki renkleri kontrast sanır; sonsuz animasyonlar beklenmez. */
+async function analyzeSettled(page: import('@playwright/test').Page) {
+  await page.evaluate(() =>
+    Promise.all(
+      document
+        .getAnimations()
+        .filter((a) => a.effect?.getComputedTiming().iterations !== Infinity)
+        .map((a) => a.finished.catch(() => undefined)),
+    ),
+  );
+  return new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze();
+}
+
+
 const distPath = path.resolve(import.meta.dirname, '../dist');
 
 test('Chrome MV3 eklentisi yüklenir, Service Worker canlı kayıt başlatır/durdurur ve 420px Side Panel 0 WCAG ihlali verir', async () => {
@@ -60,7 +74,7 @@ test('Chrome MV3 eklentisi yüklenir, Service Worker canlı kayıt başlatır/du
     );
     expect(overflow).toBeLessThanOrEqual(0);
 
-    const axeBefore = await new AxeBuilder({ page: panel }).withTags(['wcag2a', 'wcag2aa']).analyze();
+    const axeBefore = await analyzeSettled(panel);
     expect(axeBefore.violations).toEqual([]);
 
     // 4. Gerçek Background Service Worker üzerinden kaydı başlat (chrome.storage.session gidiş-gelişi!)
@@ -92,7 +106,7 @@ test('Chrome MV3 eklentisi yüklenir, Service Worker canlı kayıt başlatır/du
     }
     await panel.setViewportSize({ width: 420, height: 780 });
 
-    const axeRecording = await new AxeBuilder({ page: panel }).withTags(['wcag2a', 'wcag2aa']).analyze();
+    const axeRecording = await analyzeSettled(panel);
     expect(axeRecording.violations).toEqual([]);
 
     // 4b. Kalıcılık (Dalga 3.3): yakalanan bulgu IndexedDB'ye yazılır, panel yenilenince geri gelir, "Yeni Kayıt" atar
@@ -303,7 +317,7 @@ test('canlı kayıtta birden fazla ekran görüntüsü kayıt ekranından çıkm
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
     );
     expect(overflow).toBeLessThanOrEqual(0);
-    const axe = await new AxeBuilder({ page: panel }).withTags(['wcag2a', 'wcag2aa']).analyze();
+    const axe = await analyzeSettled(panel);
     expect(axe.violations).toEqual([]);
   } finally {
     await context.close();

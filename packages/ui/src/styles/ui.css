@@ -27,6 +27,35 @@ select {
   color: inherit;
 }
 
+/* Sistem ayrıntıları: seçim, imleç, işaret kutusu ve kaydırma çubuğu vurgu rengiyle tutarlı */
+:root {
+  accent-color: var(--accent);
+  caret-color: var(--accent);
+}
+
+::selection {
+  background: color-mix(in srgb, var(--accent) 28%, transparent);
+  color: var(--text-primary);
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+}
+
+/* Başlıklar dengeli, açıklamalar yetim sözcük bırakmadan kırılır */
+h1,
+h2,
+h3 {
+  text-wrap: balance;
+}
+
+p,
+.qc-page-sub,
+.qc-dropzone-hint {
+  text-wrap: pretty;
+}
+
 a:focus-visible,
 button:focus-visible,
 input:focus-visible,
@@ -456,7 +485,7 @@ select:focus-visible,
 @media (min-width: 960px) {
   .qc-onboarding {
     max-width: var(--container-max);
-    margin: var(--space-4) auto 0;
+    margin: clamp(var(--space-4), 7vh, var(--space-8)) auto 0;
     display: grid;
     grid-template-columns: minmax(0, 1fr) 320px;
     gap: var(--space-6);
@@ -522,6 +551,27 @@ select:focus-visible,
 .qc-dropzone.is-dragover {
   border-color: var(--accent);
   background-color: var(--accent-soft);
+}
+
+.qc-dropzone-trace {
+  width: 120px;
+  height: 16px;
+  fill: none;
+  stroke: var(--text-muted);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: stroke var(--dur-base) var(--dur-ease);
+}
+
+.qc-dropzone-trace circle {
+  fill: var(--accent);
+  stroke: none;
+}
+
+.qc-dropzone:hover .qc-dropzone-trace,
+.qc-dropzone.is-dragover .qc-dropzone-trace {
+  stroke: var(--accent);
 }
 
 .qc-dropzone-icon {
@@ -1230,15 +1280,30 @@ select:focus-visible,
 }
 
 .qc-toast {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
   max-width: 100%;
-  background: var(--action-primary-bg);
-  color: var(--action-primary-fg);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  border: 1px solid var(--border-strong);
   padding: 10px 14px;
   border-radius: var(--radius-md);
   font-size: var(--fs-sm);
   font-weight: 500;
   box-shadow: var(--shadow-modal);
   pointer-events: auto;
+  animation: qc-enter var(--dur-base) var(--dur-ease) both;
+}
+
+/* Dolu vurgu yalnızca birincil eyleme aittir; bildirim yalnızca küçük bir vurgu noktası taşır */
+.qc-toast::before {
+  content: '';
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: var(--radius-pill);
+  background: var(--accent);
 }
 
 .qc-inline-alert {
@@ -1343,6 +1408,24 @@ select:focus-visible,
 
 .qc-skeleton-stack {
   gap: var(--space-2);
+}
+
+/* Adım geçişi yalnızca opaklık (ölçüm testleri konumu kaydırmasın); toast ayrıca 4px yükselir */
+@keyframes qc-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes qc-enter {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+.qc-grid.has-aside > .qc-stack > * {
+  animation: qc-fade var(--dur-base) var(--dur-ease) both;
 }
 
 @keyframes qc-pulse {

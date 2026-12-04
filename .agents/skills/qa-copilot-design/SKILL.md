@@ -101,7 +101,7 @@ Bir ekran veya bileşen tamamlandı sayılmadan önce şu 4 denetimden geçirilm
 
 ## 7. Hareket
 
-* Yalnızca CSS `transition` (≤ 200ms). Hareket kütüphanesi (`motion`, `framer-motion` vb.) **eklenmez**. Hareket tek başına bilgi taşımaz.
+* Yalnızca CSS `transition`/`animation` (≤ 200ms). Giriş animasyonları (`qc-fade` adım içeriği: yalnızca opaklık; `qc-enter` toast: opaklık + 4px) eklenirse e2e'de axe'ten önce animasyonların bitmesi beklenir (`settleAnimations`); aksi hâlde axe ara opaklığı kontrast ihlali sanar. Hareket kütüphanesi (`motion`, `framer-motion` vb.) **eklenmez**. Hareket tek başına bilgi taşımaz.
 * `prefers-reduced-motion: reduce` kuralı `ui.css` içindedir; yeni animasyon eklerken `transform`/`opacity` dışındakini de bastırdığını doğrula.
 
 ---

@@ -19,7 +19,23 @@ async function assertNoHorizontalOverflow(page: import('@playwright/test').Page)
   expect(overflow, 'Yatay taşma (horizontal overflow) olmamalıdır').toBeLessThanOrEqual(0);
 }
 
+/**
+ * Giriş geçişleri (adım solması, toast) bitmeden axe ölçerse ara opaklıktaki renkleri kontrast sanır (yanlış pozitif).
+ * Sonsuz animasyonlar (iskelet nabzı) beklenmez.
+ */
+async function settleAnimations(page: import('@playwright/test').Page) {
+  await page.evaluate(() =>
+    Promise.all(
+      document
+        .getAnimations()
+        .filter((a) => a.effect?.getComputedTiming().iterations !== Infinity)
+        .map((a) => a.finished.catch(() => undefined)),
+    ),
+  );
+}
+
 async function assertWcagAA(page: import('@playwright/test').Page, label: string) {
+  await settleAnimations(page);
   const results = await new AxeBuilder({ page })
     .withTags(['wcag2a', 'wcag2aa'])
     .analyze();
