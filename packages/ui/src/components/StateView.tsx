@@ -45,7 +45,7 @@ export function StateView({
       role={variant === 'error' ? 'alert' : 'status'}
     >
       {variant === 'empty' && (
-        <span className="qc-icon-well" aria-hidden="true" style={{ width: 28, height: 28 }}>
+        <span className="qc-icon-well" aria-hidden="true">
           <svg width="16" height="16" viewBox="0 0 26 26" fill="none">
             <circle cx="13" cy="13" r="10" stroke="currentColor" strokeWidth="1.8" />
             <path

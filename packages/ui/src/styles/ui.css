@@ -498,11 +498,6 @@ select:focus-visible,
   color: var(--text-primary);
 }
 
-.qc-dropzone-hint {
-  font-size: var(--fs-sm);
-  color: var(--text-secondary);
-}
-
 .qc-trust-line {
   display: flex;
   align-items: center;
@@ -1256,6 +1251,11 @@ select:focus-visible,
   color: var(--status-danger);
 }
 
+.qc-state .qc-icon-well {
+  width: 28px;
+  height: 28px;
+}
+
 .qc-state-title {
   font-size: var(--fs-sm);
   font-weight: 600;
@@ -1466,7 +1466,8 @@ select:focus-visible,
   border-left: 1px solid var(--accent-border);
 }
 
-.qc-live-stats li:first-child {
+.qc-live-stats li:first-child,
+.qc-facts li:first-child {
   padding-left: 0;
   border-left: 0;
 }
@@ -1477,13 +1478,12 @@ select:focus-visible,
   line-height: 1.2;
 }
 
-.qc-live-stats li.has-error b {
+.qc-live-stats li.has-error b,
+.qc-facts li.has-error b {
   color: var(--status-danger);
 }
 
 .qc-live-stats span {
-  font-size: var(--fs-sm);
-  color: var(--text-secondary);
   white-space: nowrap;
 }
 
@@ -1532,6 +1532,18 @@ select:focus-visible,
   font-weight: 650;
 }
 
+/* Başlık sembolü: anlamı biçim taşır (tik / ünlem), renk nötr kalır (tek vurgu kuralı) */
+.qc-h3-icon {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.qc-h3-icon svg {
+  color: var(--text-secondary);
+  flex-shrink: 0;
+}
+
 /* Kanıt kartı */
 .qc-evidence {
   padding: 0;
@@ -1544,11 +1556,6 @@ select:focus-visible,
   justify-content: space-between;
   gap: var(--space-2) var(--space-3);
   padding: var(--space-4) var(--space-4) var(--space-3);
-}
-
-.qc-evidence-note {
-  font-size: var(--fs-sm);
-  color: var(--text-secondary);
 }
 
 .qc-evidence-note.is-hidden {
@@ -1602,24 +1609,10 @@ select:focus-visible,
   border-left: 1px solid var(--border-subtle);
 }
 
-.qc-facts li:first-child {
-  padding-left: 0;
-  border-left: 0;
-}
-
 .qc-facts b {
   font-size: var(--fs-2xl);
   font-weight: 650;
   line-height: 1.15;
-}
-
-.qc-facts li.has-error b {
-  color: var(--status-danger);
-}
-
-.qc-facts span {
-  font-size: var(--fs-sm);
-  color: var(--text-secondary);
 }
 
 /* Zaman çizgisi: dikey iz; hata düğümü dolu ve haleli */
@@ -1754,7 +1747,8 @@ select:focus-visible,
   gap: var(--space-4);
 }
 
-.qc-report-tools {
+.qc-report-tools,
+.qc-tech-evidence-head {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -1762,6 +1756,11 @@ select:focus-visible,
   gap: var(--space-2);
 }
 
+/* İkincil küçük metin (tek tanım) */
+.qc-dropzone-hint,
+.qc-evidence-note,
+.qc-facts span,
+.qc-live-stats span,
 .qc-report-tools-label {
   font-size: var(--fs-sm);
   color: var(--text-secondary);
@@ -1981,14 +1980,6 @@ select:focus-visible,
 .qc-tech-evidence {
   border-top: 1px solid var(--border-subtle);
   padding-top: var(--space-3);
-  gap: var(--space-2);
-}
-
-.qc-tech-evidence-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
   gap: var(--space-2);
 }
 

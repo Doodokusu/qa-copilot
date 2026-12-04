@@ -2,6 +2,8 @@
 
 Bu belge, **QA Exploratory Co-Pilot** arayüzünün görsel dilini, yüzey katmanlarını, ikon/form kurallarını ve otomatik doğrulanan düzen sınırlarını tanımlar. Uygulamadaki tek kaynak gerçek [tokens.css](packages/ui/src/styles/tokens.css) ve [ui.css](packages/ui/src/styles/ui.css) dosyalarıdır; kurallar [design-tokens.test.ts](packages/ui/src/__tests__/design-tokens.test.ts) ve [ui-layout.spec.ts](apps/web/e2e/ui-layout.spec.ts) ile CI'da zorunlu denetlenir.
 
+> **Öncelik sırası:** Bağlayıcı kurallar [AGENTS.md](AGENTS.md) §4 ve [tasarım skill'i §13](.agents/skills/qa-copilot-design/SKILL.md) içindedir. Bu belge onların insan okuru için ayrıntılı başvurusudur; çelişki olursa onlar geçerlidir. Aşağıdaki tablodaki renk değerleri `tokens.css` ile otomatik karşılaştırılır (`design-tokens.test.ts`).
+
 ---
 
 ## 1. Tasarım Karakteri: "İz" (Sakin Çalışma Alanı)
@@ -38,15 +40,16 @@ Nötr yüzeyler petrol yeşili vurguyla uyumlu çok hafif serin alt-tonlu 3 katm
 ## 3. Tipografi ve Biçimleme
 
 * **Fontlar (self-host, OFL-1.1, sıfır CDN):** Gövde `IBM Plex Sans Variable`, kod/maskelenmiş etiket/adres `JetBrains Mono Variable` (`latin` + `latin-ext` Türkçe alt kümeleri).
-* **7 Kademeli Ölçek:** `--fs-2xs` (11) · `--fs-xs` (12) · `--fs-sm` (13, Side Panel gövde alt sınırı) · `--fs-md` (14) · `--fs-lg` (15) · `--fs-xl` (18) · `--fs-2xl` (28). Ham `px` font boyutu yasaktır.
+* **7 Kademeli Ölçek:** `--fs-2xs` (11), `--fs-xs` (12), `--fs-sm` (13, Side Panel gövde alt sınırı), `--fs-md` (14), `--fs-lg` (15), `--fs-xl` (18), `--fs-2xl` (28). Ham `px` font boyutu yasaktır.
 * **Metin Dili:** Cümle düzeni (`text-transform: uppercase` yasak). Orta nokta (`·`) ile birleştirilmiş meta satırları yerine virgül, parantez veya ayrı satır/sütun kullanılır. Sayısal sayaçlarda `.qc-tabular` (`tabular-nums`) zorunludur.
 
 ---
 
 ## 4. İkonlar, Semboller ve Form Kontrolleri
 
-* **Tek İkon Ailesi:** Yalnızca `lucide-react` (`ISC`). 13–16px ikonlarda `strokeWidth={1.75}`, 17–20px araç çubuğu ikonlarında `strokeWidth={1.85}` tercih edilir. Dekoratif ikonlarda `aria-hidden="true"`, yalnızca ikonlu butonlarda `aria-label` zorunludur.
+* **Tek İkon Ailesi:** Yalnızca `lucide-react` (`ISC`). İkon yuvası ve başlık sembolü gibi 13–14px ikonlarda `strokeWidth={1.8}`, diğer ikonlarda lucide varsayılanı (2) kullanılır. Dekoratif ikonlarda `aria-hidden="true"`, yalnızca ikonlu butonlarda `aria-label` zorunludur.
 * **Nötr İkon Yuvası (`.qc-icon-well`):** Kanıt kategorilerini renk karmaşası yaratmadan görsel olarak çapalamak için `22×22px` `--bg-subtle` dolgulu, `--border-subtle` kenarlıklı mini yuva (320px dar ekranda tek satır bütünlüğü için gizlenir).
+* **Başlık Sembolleri Nötrdür:** Adım 3'te `Beklenen` (tik) ve `Gerçekleşen` (ünlem) ayrımını **biçim** taşır, renk değil; ikisi de `--text-secondary` (`.qc-h3-icon`). Kırmızı yalnızca gerçek hata içindir.
 * **Tutarlı Eylem Dili:** Tüm 3 adımda görsel gizleme eylemi tek Türkçe etiketle çağrılır (`Alan gizle` / `Alanı düzenle`; İngilizce "Blur" kullanılmaz).
 * **Özel Çapraz-Platform Form Kontrolleri (sıfır SVG veri URI'si, Light/Dark uyumlu):**
   * `.qc-select`: `appearance: none`, `var(--text-secondary)` saf CSS ok göstergesi ve `38px` sabit yükseklik (yanındaki `.qc-input` ile birebir hizalı).
@@ -58,7 +61,7 @@ Nötr yüzeyler petrol yeşili vurguyla uyumlu çok hafif serin alt-tonlu 3 katm
 ## 5. Hareket, Bütçe ve Otomatik Geometri Bekçileri
 
 * **Hareket:** Yalnızca `≤ 160ms` CSS `transition` (`--dur-fast`, `--dur-base`, `--dur-ease`); harici animasyon kütüphanesi yasaktır. `prefers-reduced-motion: reduce` tüm geçiş ve animasyonları bastırır.
-* **Side Panel Bundle Bütçesi:** `JS ≤ 560 KB`, **`CSS ≤ 36 KB`**, `font ≤ 240 KB`, enjekte betikler `≤ 30 KB`.
+* **Side Panel Bundle Bütçesi:** `JS ≤ 560 KB`, **`CSS ≤ 38 KB`**, `font ≤ 240 KB`, enjekte betikler `≤ 30 KB`.
 * **Zorunlu Geometri & Erişilebilirlik Kapıları (`320px–1280px`, Light & Dark):**
   1. Sıfır yatay taşma ve sıfır WCAG 2.1 AA ihlali (`@axe-core/playwright`).
   2. Aşama çubuğu simetrisi (2. adım ortalı, 1. ve 3. adım kenarlardan eşit uzaklıkta).

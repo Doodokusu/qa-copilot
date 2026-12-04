@@ -1861,15 +1861,15 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
 
                       <div className="qc-two-col">
                         <div className="qc-subbox">
-                          <h2 className="qc-h3" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                            <CheckCircle2 size={14} strokeWidth={1.8} aria-hidden="true" style={{ color: 'var(--status-safe)' }} />
+                          <h2 className="qc-h3 qc-h3-icon">
+                            <CheckCircle2 size={14} strokeWidth={1.8} aria-hidden="true" />
                             Beklenen
                           </h2>
                           <div>{draft.expectedResult}</div>
                         </div>
                         <div className="qc-subbox">
-                          <h2 className="qc-h3" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                            <AlertCircle size={14} strokeWidth={1.8} aria-hidden="true" style={{ color: 'var(--status-danger)' }} />
+                          <h2 className="qc-h3 qc-h3-icon">
+                            <AlertCircle size={14} strokeWidth={1.8} aria-hidden="true" />
                             Gerçekleşen
                           </h2>
                           <div>{draft.actualResult}</div>

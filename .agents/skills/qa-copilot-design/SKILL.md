@@ -141,7 +141,7 @@ Bir ekran veya bileşen tamamlandı sayılmadan önce şu 4 denetimden geçirilm
 
 ## 11. Bundle Bütçesi
 
-* Side Panel: JS ≤ 560 KB, CSS ≤ 36 KB (B yönü tasarım sistemi için 30'dan yükseltildi), font ≤ 240 KB; sayfaya enjekte edilen betikler ≤ 30 KB (`apps/extension/scripts/build-extension.mjs`, aşılırsa build düşer). Aşılırsa önce neyin büyüdüğünü bul (yeni bağımlılık? tüm font alt kümeleri?); bütçeyi yükseltmek son çaredir.
+* Side Panel: JS ≤ 560 KB, CSS ≤ 38 KB (B yönü için 30 → 36, v0.3.1'de ölü kod/yinelenen kural temizliğinden sonra 36 → 38), font ≤ 240 KB; sayfaya enjekte edilen betikler ≤ 30 KB (`apps/extension/scripts/build-extension.mjs`, aşılırsa build düşer). Aşılırsa önce neyin büyüdüğünü bul (yeni bağımlılık? tüm font alt kümeleri?); bütçeyi yükseltmek son çaredir.
 
 ---
 
@@ -162,4 +162,6 @@ Bir ekran veya bileşen tamamlandı sayılmadan önce şu 4 denetimden geçirilm
 * **Sekmeler:** altı çizgili `ViewTabs` (WAI-ARIA, ok tuşları). Segment kontrol (`qc-seg`) yalnızca küçük seçenekler (ton) içindir.
 * **Hizalama kanıtı:** her yeni ekran/bileşen için `ui-layout.spec.ts` (web) ya da `extension.spec.ts` ölçüm testine eklenir: aynı sıradaki öğeler aynı `top`/`height`, sayaç sütunları eşit, hiçbir şey taşmaz/kırılmaz (**320–1280px**, Dalga 8.1 ile 320px dahil). "Tüm ekranlar" taraması yeni ekranı da kapsamalıdır.
 * **Dar ekran:** etiketli düğme ≤ 559px'te (`qc-btn-collapse`) ya da ≤ 399px'te (`qc-btn-collapse-sm`) yalnızca simgeye iner; erişilebilir ad `aria-label`'dan gelir.
+* **Ayrıntılı başvuru:** yüzey katmanları, gölge/ışık, özel `select`/`checkbox`, ikon yuvası ve geometri bekçilerinin insan okuru için açıklaması [`DESIGN.md`](../../../DESIGN.md) içindedir. Kural değişikliği önce bu bölüme ve `AGENTS.md`'ye yazılır; `DESIGN.md` onu izler (renk tablosu `design-tokens.test.ts` ile `tokens.css`'e bağlıdır).
+* **Başlık sembolleri nötrdür:** bir başlığa sembol eklenirse anlamı biçim taşır, renk `--text-secondary` kalır (`.qc-h3-icon`); aynı kartta yeşil ve kırmızı yan yana gelmez.
 * **Yüksek çözünürlük:** marka mührü ve tüm simgeler vektördür (SVG); raster süs görseli yoktur. Kanıt ekran görüntüsü kendi çözünürlüğünde gösterilir (`object-fit: contain`).

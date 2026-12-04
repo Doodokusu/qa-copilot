@@ -123,3 +123,31 @@ describe('etiket dili (B yönü)', () => {
     expect(bad, `büyük harfli etiket: ${JSON.stringify(bad)}`).toEqual([]);
   });
 });
+
+describe('DESIGN.md renk tablosu tokens.css ile eşleşir', () => {
+  const designMd = readFileSync(join(SRC, '..', '..', '..', 'DESIGN.md'), 'utf-8');
+  const darkStart = tokensCss.indexOf("html[data-theme='dark']");
+  const light = tokensCss.slice(0, darkStart);
+  const dark = tokensCss.slice(darkStart);
+  const valueOf = (block: string, token: string) =>
+    new RegExp(`${token}:\\s*([^;]+);`).exec(block)?.[1]?.trim().toLowerCase();
+
+  const rows = designMd
+    .split('\n')
+    .filter((l) => l.startsWith('|') && l.includes('`--'))
+    .map((l) => l.split('|').map((c) => c.trim()));
+
+  it('tabloda en az 5 katman satırı vardır', () => {
+    expect(rows.length).toBeGreaterThanOrEqual(5);
+  });
+
+  it.each(rows.map((r) => [r[1], r]))('%s satırındaki açık/koyu değerler güncel', (_name, r) => {
+    const tokens = [...r[2]!.matchAll(/`(--[a-z-]+)`/g)].map((m) => m[1]!);
+    const lightVals = [...r[3]!.matchAll(/`([^`]+)`/g)].map((m) => m[1]!.replace(/\s/g, '').toLowerCase());
+    const darkVals = [...r[4]!.matchAll(/`([^`]+)`/g)].map((m) => m[1]!.replace(/\s/g, '').toLowerCase());
+    tokens.forEach((t, i) => {
+      expect(valueOf(light, t)?.replace(/\s/g, ''), `${t} (açık)`).toBe(lightVals[i]);
+      expect(valueOf(dark, t)?.replace(/\s/g, ''), `${t} (koyu)`).toBe(darkVals[i]);
+    });
+  });
+});
