@@ -253,6 +253,64 @@ describe('SettingsView — oturumluk LLM API anahtarı (Aşama 3)', () => {
   });
 });
 
+describe('SettingsView — AI "Bağlantıyı Test Et"', () => {
+  function renderLlm(provider: UiPreferences['llmProvider'], testConnection = vi.fn()) {
+    const { bridge } = makeBridge();
+    bridge.llm = {
+      hasSessionApiKey: vi.fn(async () => true),
+      setSessionApiKey: vi.fn(),
+      clearSessionApiKey: vi.fn(),
+      generateDraft: vi.fn(),
+      summarizeSession: vi.fn(),
+      testConnection,
+    };
+    const utils = render(
+      <SettingsView
+        bridge={bridge}
+        prefs={{ ...DEFAULT_UI_PREFERENCES, llmProvider: provider, llmEndpoint: 'http://127.0.0.1:11434/v1', llmModel: 'llama3' }}
+        onChangePrefs={vi.fn()}
+        onBack={vi.fn()}
+        onNotify={vi.fn()}
+        onDownloadConfig={vi.fn()}
+        onImportConfig={vi.fn()}
+      />,
+    );
+    return { testConnection, ...utils };
+  }
+
+  it('pozitif: ayarlardaki sağlayıcı/adres/model ile test eder; başarı durum olarak gösterilir', async () => {
+    const testConnection = vi.fn().mockResolvedValue({ ok: true, message: 'Bağlantı başarılı (120 ms).', latencyMs: 120 });
+    renderLlm('ollama', testConnection);
+    await userEvent.click(screen.getByRole('button', { name: 'Bağlantıyı Test Et' }));
+    expect(testConnection).toHaveBeenCalledWith({ provider: 'ollama', endpoint: 'http://127.0.0.1:11434/v1', model: 'llama3' });
+    expect(await screen.findByRole('status')).toHaveTextContent('Bağlantı başarılı (120 ms).');
+  });
+
+  it('negatif: başarısız sonuç neden metniyle uyarı (alert) olarak görünür', async () => {
+    const testConnection = vi.fn().mockResolvedValue({ ok: false, kind: 'auth', message: "Anahtar reddedildi (401). Ayarlar'dan API anahtarını kontrol et.", latencyMs: 90 });
+    renderLlm('openai', testConnection);
+    await userEvent.click(screen.getByRole('button', { name: 'Bağlantıyı Test Et' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(/Anahtar reddedildi/);
+  });
+
+  it('negatif: köprü hatası (ör. izin reddi) yutulmaz, mesajı gösterilir; düğme tekrar açılır', async () => {
+    const testConnection = vi.fn().mockRejectedValue(new Error('Adres izni verilmedi.'));
+    renderLlm('ollama', testConnection);
+    const btn = screen.getByRole('button', { name: 'Bağlantıyı Test Et' });
+    await userEvent.click(btn);
+    expect(await screen.findByRole('alert')).toHaveTextContent('Adres izni verilmedi.');
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Bağlantıyı Test Et' })).toBeEnabled());
+  });
+
+  it('negatif: Mock ve BYO-Chat için düğme gösterilmez', () => {
+    for (const p of ['mock', 'byo-chat'] as const) {
+      const { unmount } = renderLlm(p);
+      expect(screen.queryByRole('button', { name: 'Bağlantıyı Test Et' })).toBeNull();
+      unmount();
+    }
+  });
+});
+
 describe('SettingsView — sürüm bilgisi (pilot geri bildirimi için)', () => {
   function renderWith(appVersion?: string) {
     const { bridge } = makeBridge();

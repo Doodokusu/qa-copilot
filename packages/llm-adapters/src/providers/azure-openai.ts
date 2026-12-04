@@ -1,6 +1,7 @@
 import type { BugDraft } from '@qa-copilot/jira-kit';
 import { buildSessionSummaryPrompt, type SessionReport } from '@qa-copilot/prompts';
 import { assertNotTruncated, fetchWithResilience } from '../http-utils.js';
+import { throwIfNotOk } from '../errors.js';
 import { parseJsonBugDraft, parseJsonSessionReport } from '../json-guard.js';
 import type {
   FetchLike,
@@ -99,9 +100,7 @@ export class AzureOpenAiProvider implements LlmProvider {
       this.resilienceOptions(req),
     );
 
-    if (!res.ok) {
-      throw new Error(`Azure OpenAI HTTP ${res.status}`);
-    }
+    await throwIfNotOk(res, 'Azure OpenAI', [this.cfg.apiKey]);
 
     const data = (await res.json()) as { choices?: AzureChoice[] };
     const choice = data.choices?.[0];
@@ -129,7 +128,7 @@ export class AzureOpenAiProvider implements LlmProvider {
       },
       this.resilienceOptions(req),
     );
-    if (!res.ok) throw new Error(`Azure OpenAI HTTP ${res.status}`);
+    await throwIfNotOk(res, 'Azure OpenAI', [this.cfg.apiKey]);
     const data = (await res.json()) as { choices?: AzureChoice[] };
     const choice = data.choices?.[0];
     assertNotTruncated(choice?.finish_reason, ['length'], this.id);
@@ -139,6 +138,20 @@ export class AzureOpenAiProvider implements LlmProvider {
       charterTitle: req.charterTitle,
       bugsCapturedCount: req.bundles.length,
     });
+  }
+
+  /** Bağlantı testi: küçük, kanıtsız, JSON-modsuz tek istek. */
+  async ping(req: LlmRequestControlOptions = {}): Promise<void> {
+    const res = await fetchWithResilience(
+      this.url,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'api-key': this.cfg.apiKey },
+        body: JSON.stringify({ messages: [{ role: 'user', content: 'Yalnızca OK yaz.' }] }),
+      },
+      this.resilienceOptions(req),
+    );
+    await throwIfNotOk(res, 'Azure OpenAI', [this.cfg.apiKey]);
   }
 
   async healthCheck(): Promise<ProviderHealth> {

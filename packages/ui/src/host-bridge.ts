@@ -13,6 +13,8 @@ import type {
 } from '@qa-copilot/jira-kit';
 import {
   PROVIDER_PRESETS,
+  type ConnectionTestResult,
+  type LlmFailureKind,
   type LlmProviderId,
   type SessionReport,
 } from '@qa-copilot/llm-adapters';
@@ -101,6 +103,9 @@ export interface LlmGenerateDraftResponse {
   providerId: LlmProviderId;
   usedFallback: boolean;
   fallbackReason?: string | undefined;
+  /** Yedeğe düşme nedeninin sınıfı ve kullanıcıya gösterilebilir Türkçe metni (UI bunları gösterir). */
+  fallbackKind?: LlmFailureKind | undefined;
+  fallbackMessage?: string | undefined;
   latencyMs: number;
 }
 
@@ -120,8 +125,20 @@ export interface LlmSummarizeSessionResponse {
   providerId: LlmProviderId;
   usedFallback: boolean;
   fallbackReason?: string | undefined;
+  /** Yedeğe düşme nedeninin sınıfı ve kullanıcıya gösterilebilir Türkçe metni (UI bunları gösterir). */
+  fallbackKind?: LlmFailureKind | undefined;
+  fallbackMessage?: string | undefined;
   latencyMs: number;
 }
+
+/** "Bağlantıyı test et": kanıt göndermeden sağlayıcıya tek küçük istek. */
+export interface LlmTestConnectionRequest {
+  provider: LlmProviderId;
+  endpoint?: string | undefined;
+  model?: string | undefined;
+}
+
+export type LlmTestConnectionResponse = ConnectionTestResult;
 
 /**
  * Canlı LLM sağlayıcıları ve Keşif Oturumu Özeti (SessionReport) için izole köprü.
@@ -133,6 +150,8 @@ export interface LlmHostBridge {
   clearSessionApiKey(): Promise<void>;
   generateDraft(req: LlmGenerateDraftRequest): Promise<LlmGenerateDraftResponse>;
   summarizeSession(req: LlmSummarizeSessionRequest): Promise<LlmSummarizeSessionResponse>;
+  /** Gerçek (küçük) istekle anahtar + model + adres doğrulaması; hata Türkçe nedene çevrilir. */
+  testConnection(req: LlmTestConnectionRequest): Promise<LlmTestConnectionResponse>;
 }
 
 /**

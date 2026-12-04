@@ -547,6 +547,46 @@ describe('AppShell — Aşama 3 canlı LLM geliştirme, iptal, yedekleme ve Otur
     expect(await screen.findByText('AI yanıt vermedi; yerel taslak kullanıldı.')).toBeInTheDocument();
   });
 
+  it('canlı LLM yedeklemesinde neden (fallbackMessage) AI uyarısında gösterilir', async () => {
+    const { bridge } = makeWebBridge({ prefs: { llmProvider: 'ollama' } });
+    bridge.llm = {
+      hasSessionApiKey: vi.fn(async () => false),
+      setSessionApiKey: vi.fn(),
+      clearSessionApiKey: vi.fn(),
+      generateDraft: vi.fn(async () => ({
+        draft: {
+          title: '[WEB] Yerel yedek taslak',
+          findingCategory: 'functional' as const,
+          severity: 'high' as const,
+          suspectedLayer: 'backend' as const,
+          triageReasoning: 'Yedek taslak kullanıldı.',
+          environmentSummary: 'Chrome 131',
+          preconditions: [],
+          stepsToReproduce: ['Adım 1'],
+          expectedResult: '200 OK',
+          actualResult: '500',
+          missingInformation: [],
+          evidenceRefs: [],
+          redactionsApplied: 4,
+        },
+        providerId: 'mock' as const,
+        usedFallback: true,
+        fallbackReason: 'ollama HTTP 503',
+        fallbackKind: 'server' as const,
+        fallbackMessage: 'Sağlayıcı şu an yanıt vermiyor (503); biraz sonra tekrar dene.',
+        latencyMs: 80,
+      })),
+      summarizeSession: vi.fn(),
+      testConnection: vi.fn(),
+    };
+    render(<AppShell bridge={bridge} initialBundle={createSampleEvidenceBundle(SAMPLE_IMG)} />);
+    await userEvent.click(screen.getAllByRole('button', { name: /Bulgu Kaydı/ })[0]!);
+    await userEvent.click(await screen.findByRole('button', { name: 'AI ile Geliştir' }));
+    expect(
+      await screen.findByText('Sağlayıcı şu an yanıt vermiyor (503); biraz sonra tekrar dene. Yerel taslak kullanıldı.'),
+    ).toBeInTheDocument();
+  });
+
   it('Adım 3 Oturum Özeti çevrimdışı modda bile maskelenmiş SessionReport üretir ve kopyalar', async () => {
     const { bridge, copyText } = makeWebBridge();
     render(<AppShell bridge={bridge} initialBundle={createSampleEvidenceBundle(SAMPLE_IMG)} />);

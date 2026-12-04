@@ -93,6 +93,18 @@ describe('validateIncomingMessage — gönderici ve payload doğrulaması', () =
     }
   });
 
+  it('LLM_TEST_CONNECTION: yalnızca panelden ve şemaya uyan yükle kabul edilir', () => {
+    const ok = { type: 'LLM_TEST_CONNECTION', payload: { provider: 'openai', endpoint: 'https://api.openai.com/v1', model: 'gpt-4o' } };
+    expect(validateIncomingMessage(ok, fromPanel, RUNTIME).ok).toBe(true);
+    expect(validateIncomingMessage({ type: 'LLM_TEST_CONNECTION', payload: { provider: 'ollama' } }, fromPanel, RUNTIME).ok).toBe(true);
+    // sayfa bağlamı (content script) gönderemez
+    expect(validateIncomingMessage(ok, fromPage, RUNTIME).ok).toBe(false);
+    // negatif: yük yok, bilinmeyen sağlayıcı, fazladan alan (anahtar sızdırma denemesi), aşırı uzun adres, yanlış tür
+    for (const payload of [undefined, {}, { provider: 'evil' }, { provider: 'openai', apiKey: 'x' }, { provider: 'openai', endpoint: 'h'.repeat(3000) }, { provider: 'openai', model: 5 }, 'openai']) {
+      expect(validateIncomingMessage({ type: 'LLM_TEST_CONNECTION', payload }, fromPanel, RUNTIME).ok, JSON.stringify(payload)?.slice(0, 40)).toBe(false);
+    }
+  });
+
   it('çoklu ekran görüntüsü ve paket saklama mesajları yalnızca panelden ve geçerli şemayla kabul edilir', () => {
     const validBundle = {
       id: 'ext-1',

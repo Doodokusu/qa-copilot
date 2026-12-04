@@ -1,6 +1,7 @@
 import type { BugDraft } from '@qa-copilot/jira-kit';
 import { buildSessionSummaryPrompt, type SessionReport } from '@qa-copilot/prompts';
 import { assertNotTruncated, fetchWithResilience } from '../http-utils.js';
+import { throwIfNotOk } from '../errors.js';
 import { parseJsonBugDraft, parseJsonSessionReport } from '../json-guard.js';
 import type {
   FetchLike,
@@ -82,7 +83,7 @@ export class AwsBedrockProvider implements LlmProvider {
       this.resilienceOptions(req),
     );
 
-    if (!res.ok) throw new Error(`AWS Bedrock HTTP ${res.status}`);
+    await throwIfNotOk(res, 'AWS Bedrock', [this.cfg.gatewayAuthToken]);
     const data = (await res.json()) as BedrockResponse;
     assertNotTruncated(data.stopReason ?? data.stop_reason, ['max_tokens'], this.id);
     const text = data.output?.message?.content?.[0]?.text;
@@ -111,7 +112,7 @@ export class AwsBedrockProvider implements LlmProvider {
       this.resilienceOptions(req),
     );
 
-    if (!res.ok) throw new Error(`AWS Bedrock HTTP ${res.status}`);
+    await throwIfNotOk(res, 'AWS Bedrock', [this.cfg.gatewayAuthToken]);
     const data = (await res.json()) as BedrockResponse;
     assertNotTruncated(data.stopReason ?? data.stop_reason, ['max_tokens'], this.id);
     const text = data.output?.message?.content?.[0]?.text;

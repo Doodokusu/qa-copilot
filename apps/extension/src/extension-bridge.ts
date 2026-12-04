@@ -35,6 +35,8 @@ import {
   type LlmHostBridge,
   type LlmSummarizeSessionRequest,
   type LlmSummarizeSessionResponse,
+  type LlmTestConnectionRequest,
+  type LlmTestConnectionResponse,
   type UiPreferences,
 } from '@qa-copilot/ui';
 import { resolveLlmEndpointForPermission } from '@qa-copilot/ui/llm-runtime';
@@ -222,6 +224,12 @@ export function createExtensionHostBridge(): HostBridge {
 
     async clearSessionApiKey(): Promise<void> {
       await sendJiraRpc<boolean>({ type: 'LLM_CLEAR_KEY' });
+    },
+
+    async testConnection(req: LlmTestConnectionRequest): Promise<LlmTestConnectionResponse> {
+      const permUrl = resolveLlmEndpointForPermission(req.provider, req.endpoint);
+      if (permUrl) await ensureHostOriginPermission(permUrl);
+      return sendJiraRpc<LlmTestConnectionResponse>({ type: 'LLM_TEST_CONNECTION', payload: req });
     },
 
     async generateDraft(req: LlmGenerateDraftRequest): Promise<LlmGenerateDraftResponse> {

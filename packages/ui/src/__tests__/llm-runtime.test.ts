@@ -1,6 +1,6 @@
 import type { EvidenceBundle } from '@qa-copilot/core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { resolveLlmEndpointForPermission, runLlmDraftGeneration } from '../llm-runtime.js';
+import { resolveLlmEndpointForPermission, runLlmConnectionTest, runLlmDraftGeneration } from '../llm-runtime.js';
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -90,5 +90,49 @@ describe('resolveLlmEndpointForPermission — izin penceresi yalnızca güvenli 
     expect(resolveLlmEndpointForPermission('azure-openai', 'https://<kaynak>.openai.azure.com')).toBeNull();
     expect(resolveLlmEndpointForPermission('mock')).toBeNull();
     expect(resolveLlmEndpointForPermission('byo-chat')).toBeNull();
+  });
+});
+
+
+describe('runLlmConnectionTest — yapılandırma ve sağlayıcı hataları', () => {
+  it('anahtar yok → ağa çıkmadan kind=config ve Türkçe neden', async () => {
+    const f = vi.fn();
+    vi.stubGlobal('fetch', f);
+    const res = await runLlmConnectionTest({ provider: 'openai' }, null);
+    expect(res.ok).toBe(false);
+    expect(res.kind).toBe('config');
+    expect(res.message).toMatch(/anahtar/i);
+    expect(f).not.toHaveBeenCalled();
+  });
+
+  it('geçersiz (placeholder) adres → ağa çıkmadan kind=config', async () => {
+    const f = vi.fn();
+    vi.stubGlobal('fetch', f);
+    const res = await runLlmConnectionTest({ provider: 'azure-openai', model: 'd' }, FAKE_KEY);
+    expect(res.kind).toBe('config');
+    expect(f).not.toHaveBeenCalled();
+  });
+
+  it('401 → kind=auth; anahtar sonuçta geçmez', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(`bad ${FAKE_KEY}`, { status: 401 })));
+    const res = await runLlmConnectionTest(
+      { provider: 'openai-compatible', endpoint: 'https://llm.example.test/v1', model: 'm' },
+      FAKE_KEY,
+    );
+    expect(res).toMatchObject({ ok: false, kind: 'auth' });
+    expect(JSON.stringify(res)).not.toContain(FAKE_KEY);
+  });
+
+  it('200 → ok; Mock sağlayıcı ağ çağrısı yapmadan ok', async () => {
+    const f = vi.fn(async () => new Response(JSON.stringify({ choices: [{ message: { content: 'OK' } }] }), { status: 200 }));
+    vi.stubGlobal('fetch', f);
+    const ok = await runLlmConnectionTest(
+      { provider: 'openai-compatible', endpoint: 'https://llm.example.test/v1', model: 'm' },
+      FAKE_KEY,
+    );
+    expect(ok.ok).toBe(true);
+    f.mockClear();
+    expect((await runLlmConnectionTest({ provider: 'mock' }, null)).ok).toBe(true);
+    expect(f).not.toHaveBeenCalled();
   });
 });

@@ -1,6 +1,7 @@
 import type { BugDraft } from '@qa-copilot/jira-kit';
 import { buildSessionSummaryPrompt, type SessionReport } from '@qa-copilot/prompts';
 import { assertNotTruncated, fetchWithResilience } from '../http-utils.js';
+import { throwIfNotOk } from '../errors.js';
 import { extractBase64FromDataUrl, parseJsonBugDraft, parseJsonSessionReport } from '../json-guard.js';
 import type {
   FetchLike,
@@ -92,7 +93,7 @@ export class GeminiApiProvider implements LlmProvider {
       this.resilienceOptions(req),
     );
 
-    if (!res.ok) throw new Error(`Gemini API HTTP ${res.status}`);
+    await throwIfNotOk(res, 'Gemini API', [this.cfg.apiKey]);
     const data = (await res.json()) as { candidates?: GeminiCandidate[] };
     const candidate = data.candidates?.[0];
     assertNotTruncated(candidate?.finishReason, ['MAX_TOKENS'], this.id);
@@ -116,7 +117,7 @@ export class GeminiApiProvider implements LlmProvider {
       },
       this.resilienceOptions(req),
     );
-    if (!res.ok) throw new Error(`Gemini API HTTP ${res.status}`);
+    await throwIfNotOk(res, 'Gemini API', [this.cfg.apiKey]);
     const data = (await res.json()) as { candidates?: GeminiCandidate[] };
     const candidate = data.candidates?.[0];
     assertNotTruncated(candidate?.finishReason, ['MAX_TOKENS'], this.id);
@@ -126,6 +127,20 @@ export class GeminiApiProvider implements LlmProvider {
       charterTitle: req.charterTitle,
       bugsCapturedCount: req.bundles.length,
     });
+  }
+
+  /** Bağlantı testi: küçük, kanıtsız, JSON-modsuz tek istek. */
+  async ping(req: LlmRequestControlOptions = {}): Promise<void> {
+    const res = await fetchWithResilience(
+      this.url,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': this.cfg.apiKey },
+        body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: 'Yalnızca OK yaz.' }] }] }),
+      },
+      this.resilienceOptions(req),
+    );
+    await throwIfNotOk(res, 'Gemini API', [this.cfg.apiKey]);
   }
 
   async healthCheck(): Promise<ProviderHealth> {

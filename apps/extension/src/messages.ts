@@ -9,6 +9,7 @@ import type {
   LiveSessionSnapshot,
   LlmGenerateDraftRequest,
   LlmSummarizeSessionRequest,
+  LlmTestConnectionRequest,
 } from '@qa-copilot/ui';
 
 export type ExtensionRequestMessage =
@@ -64,6 +65,7 @@ export type ExtensionRequestMessage =
       requestId: string;
       payload: Omit<LlmSummarizeSessionRequest, 'signal'>;
     }
+  | { type: 'LLM_TEST_CONNECTION'; payload: LlmTestConnectionRequest }
   | { type: 'LLM_ABORT'; requestId: string };
 
 export type JiraRpcResponse<T> = { ok: true; data: T } | { ok: false; error: string; aborted?: boolean };

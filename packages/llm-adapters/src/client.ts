@@ -2,6 +2,7 @@ import type { EvidenceBundle } from '@qa-copilot/core';
 import type { DraftTone } from '@qa-copilot/jira-kit';
 import { buildBugDraftPrompt, type BuildBugPromptOptions } from '@qa-copilot/prompts';
 import { redactEvidenceBundle, redactText, type RedactionOptions } from '@qa-copilot/redaction';
+import { LlmUserFacingError, explainLlmError, type LlmFailureInfo } from './errors.js';
 import { sanitizeBugDraftOutput, sanitizeSessionReportOutput } from './json-guard.js';
 import { MockLlmProvider } from './providers/mock.js';
 import type {
@@ -44,6 +45,25 @@ function pickControlOptions(
   };
 }
 
+
+/**
+ * Hata sonrası karar: kullanıcı iptali / Mock / yedek kapalı → ham hata. Kalıcı yapılandırma hatası
+ * (anahtar, model, adres) → Türkçe, sır içermeyen `LlmUserFacingError` (sessiz Mock yanıltıcı olurdu).
+ * Geçici hata (kota, kesinti, zaman aşımı, bozuk çıktı) → Mock yedeği için sınıflandırılmış bilgi döner.
+ */
+function failureForFallback(
+  err: unknown,
+  providerId: string,
+  options: { signal?: AbortSignal | undefined; enableFallbackToMock?: boolean | undefined },
+): LlmFailureInfo {
+  if (options.signal?.aborted || options.enableFallbackToMock === false || providerId === 'mock') {
+    throw err;
+  }
+  const info = explainLlmError(err);
+  if (info.permanent) throw new LlmUserFacingError(info.message, info.kind, err);
+  return info;
+}
+
 /**
  * ResilientLlmClient — Güvenli ve Kesintisiz Üretim Hattı
  *
@@ -53,9 +73,10 @@ function pickControlOptions(
  * 3. Seçili kurumsal LLM sağlayıcısını çağırıp Zod şemasıyla doğrular; çıktıda `evidenceRefs`
  *    gerçek ID'lerle kesiştirilir, `redactionsApplied` yerel rapordan atanır ve tüm metin alanları
  *    PII sızıntısına karşı yeniden maskelenir.
- * 4. Ağ hatası, zaman aşımı, kesilmiş çıktı veya bozuk JSON olursa kullanıcıyı yarı yolda bırakmadan
- *    otomatik olarak MockLlmProvider yedeğine düşer (Graceful Degradation). Kullanıcı iptali
- *    (`AbortSignal`) asla yutulmaz.
+ * 4. Geçici hata (ağ, kota, kesinti, zaman aşımı, kesilmiş/bozuk çıktı) olursa kullanıcıyı yarı yolda
+ *    bırakmadan MockLlmProvider yedeğine düşer (Graceful Degradation) ve NEDENİ (`fallbackKind`/
+ *    `fallbackMessage`) sonuca yazar. Kalıcı yapılandırma hatası (401/403/404) sessizce yutulmaz:
+ *    `LlmUserFacingError` fırlatılır. Kullanıcı iptali (`AbortSignal`) asla yutulmaz.
  */
 export class ResilientLlmClient {
   private readonly fallback = new MockLlmProvider();
@@ -100,13 +121,7 @@ export class ResilientLlmClient {
         estimatedTokens: safePrompt.estimatedTokens,
       };
     } catch (err) {
-      if (
-        options.signal?.aborted ||
-        options.enableFallbackToMock === false ||
-        this.provider.id === 'mock'
-      ) {
-        throw err;
-      }
+      const info = failureForFallback(err, this.provider.id, options);
       const rawFallback = await this.fallback.generateBugDraft(req);
       const fallbackDraft = sanitizeBugDraftOutput(
         rawFallback,
@@ -120,6 +135,8 @@ export class ResilientLlmClient {
         promptVersion: safePrompt.version,
         usedFallback: true,
         fallbackReason: err instanceof Error ? err.message : String(err),
+        fallbackKind: info.kind,
+        fallbackMessage: info.message,
         latencyMs: Date.now() - started,
         estimatedTokens: safePrompt.estimatedTokens,
       };
@@ -159,13 +176,7 @@ export class ResilientLlmClient {
         latencyMs: Date.now() - started,
       };
     } catch (err) {
-      if (
-        options.signal?.aborted ||
-        options.enableFallbackToMock === false ||
-        this.provider.id === 'mock'
-      ) {
-        throw err;
-      }
+      const info = failureForFallback(err, this.provider.id, options);
       const rawFallback = await this.fallback.summarizeSession(req);
       const report = sanitizeSessionReportOutput(rawFallback, options.redactionOptions);
       return {
@@ -173,6 +184,8 @@ export class ResilientLlmClient {
         providerId: 'mock',
         usedFallback: true,
         fallbackReason: err instanceof Error ? err.message : String(err),
+        fallbackKind: info.kind,
+        fallbackMessage: info.message,
         latencyMs: Date.now() - started,
       };
     }

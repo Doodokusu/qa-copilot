@@ -1,6 +1,7 @@
 import type { EvidenceBundle } from '@qa-copilot/core';
 import type { BugDraft, DraftTone } from '@qa-copilot/jira-kit';
 import type { RedactionReport } from '@qa-copilot/redaction';
+import type { LlmFailureKind } from './errors.js';
 import type { BuiltPrompt, SessionReport } from '@qa-copilot/prompts';
 
 export type { SessionReport };
@@ -171,6 +172,10 @@ export interface BugDraftGenerationResult {
   promptVersion: string;
   usedFallback: boolean;
   fallbackReason?: string;
+  /** Yedeğe düşme nedeninin sınıfı (UI'da nedene göre yönlendirme). */
+  fallbackKind?: LlmFailureKind;
+  /** Kullanıcıya gösterilebilir, Türkçe ve sır içermeyen kısa neden. */
+  fallbackMessage?: string;
   latencyMs: number;
   estimatedTokens: number;
 }
@@ -192,6 +197,10 @@ export interface SessionSummaryResult {
   providerId: LlmProviderId;
   usedFallback: boolean;
   fallbackReason?: string;
+  /** Yedeğe düşme nedeninin sınıfı (UI'da nedene göre yönlendirme). */
+  fallbackKind?: LlmFailureKind;
+  /** Kullanıcıya gösterilebilir, Türkçe ve sır içermeyen kısa neden. */
+  fallbackMessage?: string;
   latencyMs: number;
 }
 
@@ -206,6 +215,8 @@ export interface LlmProvider {
   generateBugDraft(req: GenerateBugDraftRequest): Promise<BugDraft>;
   summarizeSession(req: SummarizeSessionRequest): Promise<SessionReport>;
   healthCheck(): Promise<ProviderHealth>;
+  /** Gerçek ağ isteğiyle bağlantı testi (kanıt göndermez). Yoksa `healthCheck` kullanılır. */
+  ping?(opts?: LlmRequestControlOptions): Promise<void>;
 }
 
 export type FetchLike = typeof fetch;

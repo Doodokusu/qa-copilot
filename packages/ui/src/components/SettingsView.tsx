@@ -37,8 +37,14 @@ export function SettingsView({
   const [llmKeyInput, setLlmKeyInput] = useState('');
   const [hasLlmKey, setHasLlmKey] = useState(false);
   const [testingConn, setTestingConn] = useState(false);
+  const [testingLlm, setTestingLlm] = useState(false);
+  const [llmTest, setLlmTest] = useState<{ ok: boolean; message: string } | null>(null);
   const [settingsError, setSettingsError] = useState<string | null>(null);
   const configFileInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    setLlmTest(null); // ayar değişince eski sonuç yanıltmasın
+  }, [prefs.llmProvider, prefs.llmEndpoint, prefs.llmModel]);
 
   useEffect(() => {
     bridge.jira?.hasSessionPat().then(setHasPat).catch(() => setHasPat(false));
@@ -118,6 +124,25 @@ export function SettingsView({
     await bridge.llm.clearSessionApiKey();
     setHasLlmKey(false);
     onNotify('AI oturum API anahtarı temizlendi');
+  }
+
+  async function handleTestLlm() {
+    if (!bridge.llm) return;
+    setLlmTest(null);
+    setTestingLlm(true);
+    try {
+      const res = await bridge.llm.testConnection({
+        provider: prefs.llmProvider,
+        ...(prefs.llmEndpoint.trim() ? { endpoint: prefs.llmEndpoint.trim() } : {}),
+        ...(prefs.llmModel.trim() ? { model: prefs.llmModel.trim() } : {}),
+      });
+      setLlmTest({ ok: res.ok, message: res.message });
+    } catch (err) {
+      // Köprü/izin hatası (ör. eklentide adres izni reddedildi) da kullanıcıya açıkça gösterilir
+      setLlmTest({ ok: false, message: err instanceof Error ? err.message : 'AI bağlantısı test edilemedi.' });
+    } finally {
+      setTestingLlm(false);
+    }
   }
 
   async function handleTestJira() {
@@ -396,6 +421,28 @@ export function SettingsView({
                 >
                   Anahtarı Temizle
                 </button>
+              </div>
+            )}
+          </div>
+        )}
+
+        {bridge.llm && prefs.llmProvider !== 'mock' && prefs.llmProvider !== 'byo-chat' && (
+          <div>
+            <button
+              type="button"
+              className="qc-btn qc-btn-sm"
+              disabled={testingLlm}
+              onClick={handleTestLlm}
+            >
+              {testingLlm ? 'Test ediliyor...' : 'Bağlantıyı Test Et'}
+            </button>
+            {llmTest && (
+              <div
+                className={llmTest.ok ? 'qc-row-meta' : 'qc-inline-alert is-danger'}
+                role={llmTest.ok ? 'status' : 'alert'}
+                style={{ marginTop: 8 }}
+              >
+                {llmTest.message}
               </div>
             )}
           </div>

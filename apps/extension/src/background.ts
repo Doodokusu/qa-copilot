@@ -27,7 +27,7 @@ import type {
   LiveSessionSnapshot,
   ScreenshotIssue,
 } from '@qa-copilot/ui';
-import { runLlmDraftGeneration, runLlmSessionSummary } from '@qa-copilot/ui/llm-runtime';
+import { runLlmConnectionTest, runLlmDraftGeneration, runLlmSessionSummary } from '@qa-copilot/ui/llm-runtime';
 import {
   DEFAULT_SESSION_DATA,
   CAPTURE_SETTINGS_KEY,
@@ -825,6 +825,19 @@ chrome.runtime.onMessage.addListener((rawMsg: unknown, sender, sendResponse) => 
           activeLlmControllers.delete(msg.requestId);
         }
         sendResponse(true);
+        return;
+      }
+      case 'LLM_TEST_CONNECTION': {
+        try {
+          const apiKey = await loadSessionLlmKey();
+          const data = await runLlmConnectionTest(msg.payload, apiKey);
+          sendResponse({ ok: true, data } satisfies JiraRpcResponse<typeof data>);
+        } catch (err) {
+          sendResponse({
+            ok: false,
+            error: err instanceof Error ? err.message : String(err),
+          } satisfies JiraRpcResponse<never>);
+        }
         return;
       }
       case 'LLM_GENERATE_DRAFT': {

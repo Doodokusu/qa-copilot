@@ -1,4 +1,5 @@
 import { ConsoleErrorSchema, EvidenceBundleSchema, NetworkErrorSchema, UserStepSchema } from '@qa-copilot/core';
+import { LlmTestConnectionRequestSchema } from '@qa-copilot/ui/llm-runtime';
 import type { ExtensionRequestMessage } from './messages.js';
 
 /** AGENTS.md §2: gelen her mesaj Zod şemasından geçmeden işlenmez. */
@@ -47,6 +48,7 @@ const PANEL_ONLY_TYPES = new Set([
   'LLM_CLEAR_KEY',
   'LLM_GENERATE_DRAFT',
   'LLM_SUMMARIZE_SESSION',
+  'LLM_TEST_CONNECTION',
   'LLM_ABORT',
 ]);
 
@@ -104,6 +106,13 @@ export function validateIncomingMessage(raw: unknown, sender: SenderLike, runtim
       return parsed.success
         ? { ok: true, msg: { type: 'SAVE_PENDING_BUNDLE', payload: parsed.data } }
         : { ok: false, reason: 'Geçersiz bulgu paketi.' };
+    }
+    case 'LLM_TEST_CONNECTION': {
+      if (fromPage) return { ok: false, reason: 'Sayfa bağlamı bu mesajı gönderemez.' };
+      const parsed = LlmTestConnectionRequestSchema.safeParse(msg.payload);
+      return parsed.success
+        ? { ok: true, msg: { type: 'LLM_TEST_CONNECTION', payload: parsed.data } }
+        : { ok: false, reason: 'Geçersiz bağlantı testi isteği.' };
     }
     default:
       // Panel mesajları: gövde şekli ilgili işleyicide kullanılır; tür beyaz listede olmalı

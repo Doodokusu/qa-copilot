@@ -1,6 +1,7 @@
 import type { BugDraft } from '@qa-copilot/jira-kit';
 import { buildSessionSummaryPrompt, type SessionReport } from '@qa-copilot/prompts';
 import { assertNotTruncated, fetchWithResilience } from '../http-utils.js';
+import { throwIfNotOk } from '../errors.js';
 import { parseJsonBugDraft, parseJsonSessionReport } from '../json-guard.js';
 import type {
   FetchLike,
@@ -110,7 +111,7 @@ export class OpenAiCompatibleProvider implements LlmProvider {
       this.resilienceOptions(req),
     );
 
-    if (!res.ok) throw new Error(`${this.id} HTTP ${res.status}`);
+    await throwIfNotOk(res, this.id, [this.cfg.apiKey]);
     const data = (await res.json()) as { choices?: OpenAiChoice[] };
     const choice = data.choices?.[0];
     assertNotTruncated(choice?.finish_reason, ['length'], this.id);
@@ -138,7 +139,7 @@ export class OpenAiCompatibleProvider implements LlmProvider {
       },
       this.resilienceOptions(req),
     );
-    if (!res.ok) throw new Error(`${this.id} HTTP ${res.status}`);
+    await throwIfNotOk(res, this.id, [this.cfg.apiKey]);
     const data = (await res.json()) as { choices?: OpenAiChoice[] };
     const choice = data.choices?.[0];
     assertNotTruncated(choice?.finish_reason, ['length'], this.id);
@@ -148,6 +149,23 @@ export class OpenAiCompatibleProvider implements LlmProvider {
       charterTitle: req.charterTitle,
       bugsCapturedCount: req.bundles.length,
     });
+  }
+
+  /** Bağlantı testi: küçük, kanıtsız, JSON-modsuz tek istek (anahtar + model + adres birlikte doğrulanır). */
+  async ping(req: LlmRequestControlOptions = {}): Promise<void> {
+    const res = await fetchWithResilience(
+      this.url,
+      {
+        method: 'POST',
+        headers: this.buildHeaders(),
+        body: JSON.stringify({
+          model: this.cfg.model,
+          messages: [{ role: 'user', content: 'Yalnızca OK yaz.' }],
+        }),
+      },
+      this.resilienceOptions(req),
+    );
+    await throwIfNotOk(res, this.id, [this.cfg.apiKey]);
   }
 
   async healthCheck(): Promise<ProviderHealth> {

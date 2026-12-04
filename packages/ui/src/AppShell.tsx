@@ -816,8 +816,12 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
       setCustomTitle(null);
       setCustomCategory(null);
       if (res.usedFallback) {
-        setAiNotice('AI yanıt vermedi; yerel taslak kullanıldı.');
-        notify('AI yanıt vermedi; yerel taslak kullanıldı');
+        // Neden açıkça gösterilir (yanlış model/kota/kesinti ayırt edilebilsin); neden yoksa eski genel metin
+        const text = res.fallbackMessage
+          ? `${res.fallbackMessage} Yerel taslak kullanıldı.`
+          : 'AI yanıt vermedi; yerel taslak kullanıldı.';
+        setAiNotice(text);
+        notify(text.replace(/\.$/, ''));
       } else {
         setAiNotice(`${PROVIDER_PRESETS[res.providerId].label} ile güncellendi.`);
         notify('Bulgu taslağı AI ile güncellendi');
@@ -853,7 +857,11 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
         redactionOptions,
         signal,
       });
-      return { report: res.report, usedFallback: res.usedFallback };
+      return {
+        report: res.report,
+        usedFallback: res.usedFallback,
+        ...(res.fallbackMessage ? { fallbackMessage: res.fallbackMessage } : {}),
+      };
     }
     const localClient = new ResilientLlmClient(new MockLlmProvider());
     const res = await localClient.summarizeSessionFromRaw(charterTitle, [filteredBundle], notes, {

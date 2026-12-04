@@ -37,7 +37,7 @@ export interface SessionSummaryCardProps {
   onGenerate: (
     charterTitle: string,
     signal: AbortSignal,
-  ) => Promise<{ report: SessionReport; usedFallback: boolean }>;
+  ) => Promise<{ report: SessionReport; usedFallback: boolean; fallbackMessage?: string }>;
   onCopyMarkdown: (markdown: string) => Promise<boolean>;
 }
 
@@ -86,7 +86,11 @@ export function SessionSummaryCard({
       if (ctrl.signal.aborted) return;
       setReport(res.report);
       if (res.usedFallback) {
-        setNotice('AI yanıt vermedi; yerel oturum özeti kullanıldı.');
+        setNotice(
+          res.fallbackMessage
+            ? `${res.fallbackMessage} Yerel oturum özeti kullanıldı.`
+            : 'AI yanıt vermedi; yerel oturum özeti kullanıldı.',
+        );
       }
     } catch (err) {
       if (ctrl.signal.aborted || (err instanceof Error && err.name === 'AbortError')) {

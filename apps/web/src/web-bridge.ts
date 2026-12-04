@@ -14,7 +14,7 @@ import {
   type JiraSubmissionResult,
   type JiraUserIdentity,
 } from '@qa-copilot/jira-kit';
-import { runLlmDraftGeneration, runLlmSessionSummary } from '@qa-copilot/ui/llm-runtime';
+import { runLlmConnectionTest, runLlmDraftGeneration, runLlmSessionSummary } from '@qa-copilot/ui/llm-runtime';
 import {
   sanitizePreferences,
   type HostBridge,
@@ -25,6 +25,8 @@ import {
   type LlmHostBridge,
   type LlmSummarizeSessionRequest,
   type LlmSummarizeSessionResponse,
+  type LlmTestConnectionRequest,
+  type LlmTestConnectionResponse,
   type UiPreferences,
 } from '@qa-copilot/ui';
 
@@ -263,6 +265,10 @@ export function createWebHostBridge(): HostBridge {
 
     async summarizeSession(req: LlmSummarizeSessionRequest): Promise<LlmSummarizeSessionResponse> {
       return runLlmSessionSummary(req, sessionLlmApiKey);
+    },
+
+    async testConnection(req: LlmTestConnectionRequest): Promise<LlmTestConnectionResponse> {
+      return runLlmConnectionTest(req, sessionLlmApiKey);
     },
   };
 

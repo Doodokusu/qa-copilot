@@ -1,0 +1,182 @@
+import { ZodError } from 'zod';
+import { redactText } from '@qa-copilot/redaction';
+import { LlmTruncatedOutputError, isTimeoutError } from './http-utils.js';
+
+/**
+ * LLM hatalarının kullanıcıya anlamlı sınıflandırılması.
+ *
+ * Neden: önceden her hata "openai HTTP 401" gibi bir metne dönüşüyor, UI da hepsini "AI yanıt vermedi" diye
+ * gösteriyordu; yanlış anahtar ile geçici kesinti ayırt edilemiyordu. Burada hata (a) sınıflandırılır,
+ * (b) Türkçe kısa bir nedene çevrilir, (c) kalıcı yapılandırma hatalarında (anahtar/model/adres) sessiz Mock
+ * yedeğine düşülmez. Sağlayıcı gövdesi SIZINTI riski taşır: tek satıra indirilir, bilinen anahtar ve PII
+ * maskelenir, kimlik doğrulama hatasında ayrıntı hiç taşınmaz.
+ */
+export type LlmFailureKind =
+  | 'auth'
+  | 'not-found'
+  | 'rate-limit'
+  | 'bad-request'
+  | 'server'
+  | 'timeout'
+  | 'network'
+  | 'truncated'
+  | 'invalid-output'
+  | 'config'
+  | 'unknown';
+
+const MAX_DETAIL_CHARS = 200;
+const MAX_BODY_READ_CHARS = 4000;
+
+export class LlmHttpError extends Error {
+  readonly status: number;
+  readonly providerId: string;
+  readonly detail?: string;
+
+  constructor(providerId: string, status: number, detail?: string) {
+    super(`${providerId} HTTP ${status}${detail ? `: ${detail}` : ''}`);
+    this.name = 'LlmHttpError';
+    this.status = status;
+    this.providerId = providerId;
+    if (detail !== undefined) this.detail = detail;
+  }
+}
+
+/** Kullanıcıya olduğu gibi gösterilebilecek (Türkçe, sır içermeyen) hata; UI'da satır içi uyarıya gider. */
+export class LlmUserFacingError extends Error {
+  readonly kind: LlmFailureKind;
+  readonly technicalMessage: string;
+
+  constructor(message: string, kind: LlmFailureKind, cause?: unknown) {
+    super(message);
+    this.name = 'LlmUserFacingError';
+    this.kind = kind;
+    this.technicalMessage = cause instanceof Error ? cause.message : cause === undefined ? message : String(cause);
+  }
+}
+
+function extractDetail(bodyText: string): string {
+  let text = bodyText;
+  try {
+    const parsed: unknown = JSON.parse(bodyText);
+    if (parsed && typeof parsed === 'object') {
+      const rec = parsed as Record<string, unknown>;
+      const err = rec['error'];
+      const msg =
+        (err && typeof err === 'object' ? (err as Record<string, unknown>)['message'] : undefined) ??
+        (typeof err === 'string' ? err : undefined) ??
+        rec['message'];
+      if (typeof msg === 'string') text = msg;
+    }
+  } catch {
+    // JSON değil: ham metin
+  }
+  return text;
+}
+
+/**
+ * Başarısız yanıtı `LlmHttpError`a çevirir. `secrets` (ör. API anahtarı) gövdede geçse bile asla taşınmaz.
+ * 401/403'te ayrıntı hiç taşınmaz (anahtar yankısı riski).
+ */
+export async function throwIfNotOk(
+  res: Response,
+  providerLabel: string,
+  secrets: ReadonlyArray<string | undefined> = [],
+): Promise<void> {
+  if (res.ok) return;
+
+  let detail: string | undefined;
+  if (res.status !== 401 && res.status !== 403) {
+    try {
+      let text = extractDetail((await res.text()).slice(0, MAX_BODY_READ_CHARS));
+      for (const secret of secrets) {
+        if (secret && secret.length >= 6) text = text.split(secret).join('[gizli]');
+      }
+      text = redactText(text.replace(/\s+/g, ' ').trim()).sanitized;
+      text = text.replace(/\s+/g, ' ').trim().slice(0, MAX_DETAIL_CHARS);
+      detail = text.length > 0 ? text : undefined;
+    } catch {
+      detail = undefined; // gövde okunamadı: yine de durum koduyla fırlat
+    }
+  }
+  throw new LlmHttpError(providerLabel, res.status, detail);
+}
+
+const NETWORK_MESSAGE_RE = /fetch|network|load failed|connect|econn|enotfound|redirect/i;
+const INVALID_OUTPUT_RE = /geçerli JSON|dengeli ve geçerli|boş yanıt/i;
+
+export function classifyLlmError(err: unknown): LlmFailureKind {
+  if (err instanceof LlmHttpError) {
+    const s = err.status;
+    if (s === 401 || s === 403) return 'auth';
+    if (s === 404) return 'not-found';
+    if (s === 429) return 'rate-limit';
+    if (s >= 500) return 'server';
+    if (s >= 400) return 'bad-request';
+    return 'unknown';
+  }
+  if (err instanceof LlmTruncatedOutputError) return 'truncated';
+  if (isTimeoutError(err)) return 'timeout';
+  if (err instanceof ZodError || (err instanceof Error && err.name === 'ZodError')) return 'invalid-output';
+  if (err instanceof SyntaxError) return 'invalid-output';
+  if (err instanceof Error && INVALID_OUTPUT_RE.test(err.message)) return 'invalid-output';
+  if (err instanceof TypeError && NETWORK_MESSAGE_RE.test(err.message)) return 'network';
+  return 'unknown';
+}
+
+/** Kalıcı yapılandırma hatası: tekrar denemek veya sessiz yedeğe düşmek yanıltıcıdır. */
+export function isPermanentConfigFailure(kind: LlmFailureKind): boolean {
+  return kind === 'auth' || kind === 'not-found' || kind === 'config';
+}
+
+export function describeLlmFailure(kind: LlmFailureKind, opts: { status?: number; detail?: string } = {}): string {
+  const st = opts.status ? ` (${opts.status})` : '';
+  switch (kind) {
+    case 'auth':
+      return `Anahtar reddedildi${st}. Ayarlar'dan API anahtarını kontrol et.`;
+    case 'not-found':
+      return `Model ya da sunucu adresi bulunamadı${st}. Ayarlar'dan modeli ve adresi kontrol et.`;
+    case 'rate-limit':
+      return `Kota ya da hız sınırı aşıldı${st}; biraz sonra tekrar dene.`;
+    case 'bad-request':
+      return `Sağlayıcı isteği reddetti${st}${opts.detail ? `: ${opts.detail}` : '.'}`;
+    case 'server':
+      return `Sağlayıcı şu an yanıt vermiyor${st}; biraz sonra tekrar dene.`;
+    case 'timeout':
+      return 'Yanıt zaman aşımına uğradı; tekrar dene.';
+    case 'network':
+      return 'Sunucuya ulaşılamadı; bağlantıyı ve sunucu adresini kontrol et.';
+    case 'truncated':
+      return 'Yanıt token sınırında kesildi; kanıtı azaltıp tekrar dene.';
+    case 'invalid-output':
+      return 'Model yanıtı beklenen biçimde değildi.';
+    case 'config':
+      return "AI ayarları eksik ya da geçersiz; Ayarlar'ı kontrol et.";
+    case 'unknown':
+      return 'AI isteği başarısız oldu.';
+  }
+}
+
+export interface LlmFailureInfo {
+  kind: LlmFailureKind;
+  message: string;
+  status?: number;
+  detail?: string;
+  permanent: boolean;
+}
+
+export function explainLlmError(err: unknown): LlmFailureInfo {
+  const kind = classifyLlmError(err);
+  const http = err instanceof LlmHttpError ? err : undefined;
+  const status = http?.status;
+  const detail = http?.detail;
+  return {
+    kind,
+    message: describeLlmFailure(kind, {
+      ...(status !== undefined ? { status } : {}),
+      ...(detail !== undefined ? { detail } : {}),
+    }),
+    ...(status !== undefined ? { status } : {}),
+    ...(detail !== undefined ? { detail } : {}),
+    permanent: isPermanentConfigFailure(kind),
+  };
+}

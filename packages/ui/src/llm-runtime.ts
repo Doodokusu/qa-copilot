@@ -2,7 +2,9 @@ import {
   PROVIDER_PRESETS,
   ResilientLlmClient,
   createLlmProvider,
+  describeLlmFailure,
   isLoopbackHostname,
+  testLlmConnection,
   type LlmProviderId,
 } from '@qa-copilot/llm-adapters';
 import type {
@@ -10,6 +12,8 @@ import type {
   LlmGenerateDraftResponse,
   LlmSummarizeSessionRequest,
   LlmSummarizeSessionResponse,
+  LlmTestConnectionRequest,
+  LlmTestConnectionResponse,
 } from './host-bridge.js';
 
 /**
@@ -17,6 +21,8 @@ import type {
  * Web köprüsü ve Chrome/Edge Service Worker bu ortak giriş noktasını kullanarak
  * yerel maskeleme + şema doğrulama + Mock yedekleme zincirini tek yerden çalıştırır.
  */
+export { LlmTestConnectionRequestSchema } from '@qa-copilot/llm-adapters';
+
 export async function runLlmDraftGeneration(
   req: LlmGenerateDraftRequest,
   apiKey: string | null,
@@ -40,6 +46,8 @@ export async function runLlmDraftGeneration(
     providerId: res.providerId,
     usedFallback: res.usedFallback,
     ...(res.fallbackReason ? { fallbackReason: res.fallbackReason } : {}),
+    ...(res.fallbackKind ? { fallbackKind: res.fallbackKind } : {}),
+    ...(res.fallbackMessage ? { fallbackMessage: res.fallbackMessage } : {}),
     latencyMs: res.latencyMs,
   };
 }
@@ -69,8 +77,37 @@ export async function runLlmSessionSummary(
     providerId: res.providerId,
     usedFallback: res.usedFallback,
     ...(res.fallbackReason ? { fallbackReason: res.fallbackReason } : {}),
+    ...(res.fallbackKind ? { fallbackKind: res.fallbackKind } : {}),
+    ...(res.fallbackMessage ? { fallbackMessage: res.fallbackMessage } : {}),
     latencyMs: res.latencyMs,
   };
+}
+
+/**
+ * Bağlantı testi. Sağlayıcı kurulamıyorsa (ör. anahtar/adres eksik) ağa hiç çıkmadan 'config' hatası döner;
+ * `createLlmProvider` mesajı yalnızca yapılandırma bilgisi içerir (sır içermez).
+ */
+export async function runLlmConnectionTest(
+  req: LlmTestConnectionRequest,
+  apiKey: string | null,
+): Promise<LlmTestConnectionResponse> {
+  let provider;
+  try {
+    provider = createLlmProvider({
+      providerId: req.provider,
+      endpoint: req.endpoint,
+      model: req.model,
+      apiKey: apiKey ?? undefined,
+    });
+  } catch (err) {
+    return {
+      ok: false,
+      kind: 'config',
+      message: err instanceof Error && err.message ? err.message : describeLlmFailure('config'),
+      latencyMs: 0,
+    };
+  }
+  return testLlmConnection(provider);
 }
 
 /** Eklenti host izni istemek için hedef sağlayıcının çözümlenmiş URL'ini döner (çevrimdışıysa null). */

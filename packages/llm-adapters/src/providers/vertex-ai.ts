@@ -1,6 +1,7 @@
 import type { BugDraft } from '@qa-copilot/jira-kit';
 import { buildSessionSummaryPrompt, type SessionReport } from '@qa-copilot/prompts';
 import { assertNotTruncated, fetchWithResilience } from '../http-utils.js';
+import { throwIfNotOk } from '../errors.js';
 import { extractBase64FromDataUrl, parseJsonBugDraft, parseJsonSessionReport } from '../json-guard.js';
 import type {
   FetchLike,
@@ -89,7 +90,7 @@ export class VertexAiProvider implements LlmProvider {
       this.resilienceOptions(req),
     );
 
-    if (!res.ok) throw new Error(`Vertex AI HTTP ${res.status}`);
+    await throwIfNotOk(res, 'Vertex AI', []);
     const data = (await res.json()) as { candidates?: VertexCandidate[] };
     const candidate = data.candidates?.[0];
     assertNotTruncated(candidate?.finishReason, ['MAX_TOKENS'], this.id);
@@ -116,7 +117,7 @@ export class VertexAiProvider implements LlmProvider {
       },
       this.resilienceOptions(req),
     );
-    if (!res.ok) throw new Error(`Vertex AI HTTP ${res.status}`);
+    await throwIfNotOk(res, 'Vertex AI', []);
     const data = (await res.json()) as { candidates?: VertexCandidate[] };
     const candidate = data.candidates?.[0];
     assertNotTruncated(candidate?.finishReason, ['MAX_TOKENS'], this.id);

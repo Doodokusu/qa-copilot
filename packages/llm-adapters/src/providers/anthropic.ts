@@ -1,6 +1,7 @@
 import type { BugDraft } from '@qa-copilot/jira-kit';
 import { buildSessionSummaryPrompt, type SessionReport } from '@qa-copilot/prompts';
 import { assertNotTruncated, fetchWithResilience } from '../http-utils.js';
+import { throwIfNotOk } from '../errors.js';
 import { extractBase64FromDataUrl, parseJsonBugDraft, parseJsonSessionReport } from '../json-guard.js';
 import type {
   FetchLike,
@@ -115,7 +116,7 @@ export class AnthropicMessagesProvider implements LlmProvider {
       this.resilienceOptions(req),
     );
 
-    if (!res.ok) throw new Error(`${this.id} HTTP ${res.status}`);
+    await throwIfNotOk(res, this.id, [this.cfg.apiKey]);
     const data = (await res.json()) as AnthropicResponse;
     assertNotTruncated(data.stop_reason, ['max_tokens'], this.id);
     const text = data.content?.find((c) => c.type === 'text')?.text ?? data.content?.[0]?.text;
@@ -140,7 +141,7 @@ export class AnthropicMessagesProvider implements LlmProvider {
       },
       this.resilienceOptions(req),
     );
-    if (!res.ok) throw new Error(`${this.id} HTTP ${res.status}`);
+    await throwIfNotOk(res, this.id, [this.cfg.apiKey]);
     const data = (await res.json()) as AnthropicResponse;
     assertNotTruncated(data.stop_reason, ['max_tokens'], this.id);
     const text = data.content?.find((c) => c.type === 'text')?.text ?? data.content?.[0]?.text;
@@ -149,6 +150,24 @@ export class AnthropicMessagesProvider implements LlmProvider {
       charterTitle: req.charterTitle,
       bugsCapturedCount: req.bundles.length,
     });
+  }
+
+  /** Bağlantı testi: küçük, kanıtsız tek istek (max_tokens Anthropic'te zorunlu). */
+  async ping(req: LlmRequestControlOptions = {}): Promise<void> {
+    const res = await fetchWithResilience(
+      this.cfg.endpoint,
+      {
+        method: 'POST',
+        headers: this.buildHeaders(),
+        body: JSON.stringify({
+          model: this.cfg.model,
+          max_tokens: 8,
+          messages: [{ role: 'user', content: 'Yalnızca OK yaz.' }],
+        }),
+      },
+      this.resilienceOptions(req),
+    );
+    await throwIfNotOk(res, this.id, [this.cfg.apiKey]);
   }
 
   async healthCheck(): Promise<ProviderHealth> {

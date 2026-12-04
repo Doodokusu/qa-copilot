@@ -66,6 +66,27 @@ describe('SessionSummaryCard — Keşif Oturumu Özeti (Aşama 3)', () => {
     expect(await screen.findByRole('status')).toHaveTextContent(/yerel oturum özeti kullanıldı/i);
   });
 
+  it('fallbackMessage varsa yedekleme uyarısı NEDENİ de gösterir', async () => {
+    const onGenerate = vi.fn(async () => ({
+      report: SAMPLE_REPORT,
+      usedFallback: true,
+      fallbackMessage: 'Kota ya da hız sınırı aşıldı (429); biraz sonra tekrar dene.',
+    }));
+    render(
+      <SessionSummaryCard
+        defaultCharter="Sepet kupon akışı"
+        providerLabel="OpenAI API"
+        onGenerate={onGenerate}
+        onCopyMarkdown={async () => true}
+      />,
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Oturum Özeti' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Özet Oluştur' }));
+    const status = await screen.findByRole('status');
+    expect(status).toHaveTextContent(/Kota ya da hız sınırı aşıldı/);
+    expect(status).toHaveTextContent(/yerel oturum özeti kullanıldı/i);
+  });
+
   it('yükleme sırasında İptal tıklanınca AbortSignal tetiklenir', async () => {
     let capturedSignal: AbortSignal | undefined;
     const onGenerate = vi.fn(

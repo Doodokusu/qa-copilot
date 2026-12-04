@@ -1,5 +1,7 @@
 export * from './types.js';
 export * from './http-utils.js';
+export * from './errors.js';
+export * from './connection-test.js';
 export * from './json-guard.js';
 export * from './byo-chat.js';
 export * from './providers/mock.js';
