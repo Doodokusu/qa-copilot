@@ -813,8 +813,13 @@ export function JiraExportView({
       {/* Yapışkan Alt Çubuk — Tek birincil aksiyon */}
       <div className="qc-footer" role="region" aria-label="Jira aktarım işlemleri">
         <div className="qc-footer-inner">
-          <button type="button" className="qc-btn qc-btn-ghost" onClick={onBack}>
-            <ArrowLeft size={14} /> Bulguya Dön
+          <button
+            type="button"
+            className="qc-btn qc-btn-ghost qc-btn-collapse-sm"
+            aria-label="Bulguya Dön"
+            onClick={onBack}
+          >
+            <ArrowLeft size={14} aria-hidden="true" /> <span className="qc-btn-label">Bulguya Dön</span>
           </button>
 
           <div className="qc-footer-right">

@@ -83,7 +83,7 @@ Bir ekran veya bileşen tamamlandı sayılmadan önce şu 4 denetimden geçirilm
 ## 5. Tipografi ve Font
 
 * **Fontlar:** gövde `IBM Plex Sans Variable`, yalnızca maskelenmiş değerler/kod/kimlik için `JetBrains Mono Variable`. İkisi de **self-host** (`fonts.css`, OFL-1.1) ve yalnızca `latin` + `latin-ext` alt kümelerini yükler (Türkçe: ş, ğ, İ, ı, ö, ü, ç). Uzak font/CDN isteği **yasaktır** (MV3). Yeni font adı yalnızca `tokens.css`'te geçer.
-* **Ölçek (6 kademe):** `--fs-2xs` 11 (yalnızca rozet/sayaç rakamı) · `--fs-xs` 12 (meta, alt başlık) · `--fs-sm` 13 (gövde ve açıklama; Side Panel'de **minimum**) · `--fs-md` 14 (ana metin) · `--fs-lg` 15 (bölüm başlığı) · `--fs-xl` 18 (sayfa başlığı). Yarım piksel ara değer (12.5px vb.) eklenmez; en yakın kademeyi kullan.
+* **Ölçek (7 kademe):** `--fs-2xs` 11 (yalnızca rozet/sayaç rakamı) · `--fs-xs` 12 (meta, alt başlık) · `--fs-sm` 13 (gövde ve açıklama; Side Panel'de **minimum**) · `--fs-md` 14 (ana metin) · `--fs-lg` 15 (bölüm başlığı) · `--fs-xl` 18 (sayfa başlığı) · `--fs-2xl` 28 (yalnızca canlı sayaç gibi tek bir vurgu rakamı). Yarım piksel ara değer (12.5px vb.) eklenmez; en yakın kademeyi kullan.
 * Font gerçekten yükleniyor mu `apps/web/e2e/fonts.spec.ts` ile doğrulanır (`document.fonts.check` bilinmeyen aileler için de `true` döndüğünden `FontFace` durumuna bakılır).
 
 ---
@@ -146,3 +146,18 @@ Bir ekran veya bileşen tamamlandı sayılmadan önce şu 4 denetimden geçirilm
 ## 12. Harici Araç Sınırı
 
 * Figma gibi ticari/SaaS tasarım araçları repoya **bağımlılık, token senkronu veya CI adımı olarak eklenmez** (AGENTS.md §1). Penpot (MPL-2.0, self-host) ve Excalidraw (MIT) yalnızca repo dışı çizim araçları olarak kullanılabilir; çıktıları kaynak gerçek (`tokens.css`) yerine geçmez.
+
+---
+
+## 13. "İz" Tasarım Dili (kullanıcı kararı: B yönü)
+
+Ürün bir **olay izi** tutar: ne yaptığını ve ne zaman yaptığını gösteren şey çizgi üzerindeki düğümlerdir.
+
+* **Tek vurgu rengi:** `--accent` (petrol yeşili). Yalnızca birincil eylem, aktif durum (canlı kayıt, geçerli adım), seçim ve "gizlendi/güvenli" onayında kullanılır. Hata kırmızısı yalnızca gerçek hata içindir. "Güvenli" yeşili ayrı bir renk değildir; `--accent-strong` ailesine bağlıdır (petrol ile zümrüt birbirine çok yakın görünüp karışırdı).
+* **İz motifi:** stepper (çizgi üstünde noktalar), zaman çizgisi (dikey iz, hata düğümü dolu ve haleli), canlı kayıt göstergesi (nabız atan nokta). Yeni bir "sıra/akış" gösterimi bu motifi kullanır; numaralı işaret yalnızca içerik gerçekten bir sıra ise kullanılır.
+* **Doku:** `--grid-dot` nokta ızgarası (bırakma alanı, kanıt çerçevesi), `--hero-wash` vurgu yıkaması (canlı kayıt kartı). Başka dekoratif gradyan eklenmez.
+* **Etiket dili:** cümle düzeni; **büyük harfli, aralıklı etiket yok** (`design-tokens.test.ts` bunu denetler). Orta noktayla birleştirilmiş meta satırı yerine ayrı satır/sütun. Mono yazı yalnızca gerçek veri (adres, kod, kimlik) içindir.
+* **Sekmeler:** altı çizgili `ViewTabs` (WAI-ARIA, ok tuşları). Segment kontrol (`qc-seg`) yalnızca küçük seçenekler (ton) içindir.
+* **Hizalama kanıtı:** her yeni ekran/bileşen için `ui-layout.spec.ts` (web) ya da `extension.spec.ts` ölçüm testine eklenir: aynı sıradaki öğeler aynı `top`/`height`, sayaç sütunları eşit, hiçbir şey taşmaz/kırılmaz (360–1280px). "Tüm ekranlar" taraması yeni ekranı da kapsamalıdır.
+* **Dar ekran:** etiketli düğme ≤ 559px'te (`qc-btn-collapse`) ya da ≤ 399px'te (`qc-btn-collapse-sm`) yalnızca simgeye iner; erişilebilir ad `aria-label`'dan gelir.
+* **Yüksek çözünürlük:** marka mührü ve tüm simgeler vektördür (SVG); raster süs görseli yoktur. Kanıt ekran görüntüsü kendi çözünürlüğünde gösterilir (`object-fit: contain`).

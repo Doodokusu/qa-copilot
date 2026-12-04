@@ -213,3 +213,53 @@ test.describe('Bulgu kaydı ekranı: hizalama ve ölçek (360–1280px)', () => 
     });
   }
 });
+
+test.describe('Tüm ekranlar: taşma ve düğme etiketi taraması (360–1280px)', () => {
+  const widths = [360, 420, 768, 1280];
+  for (const width of widths) {
+    test(`${width}px: hiçbir ekranda yatay taşma, kırılan ya da kırpılan düğme/sekme/başlık yok`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      const sweep = async (label: string) => {
+        await page.waitForTimeout(120);
+        const problems = await page.evaluate(() => {
+          const out: string[] = [];
+          if (document.documentElement.scrollWidth > document.documentElement.clientWidth) out.push('yatay taşma');
+          const sel = '.qc-btn, .qc-seg button, .qc-tab, .qc-step-item, .qc-header .qc-brand, .qc-footer *, .qc-pill';
+          for (const el of document.querySelectorAll(sel)) {
+            if (!(el as HTMLElement).offsetParent && getComputedStyle(el).position !== 'fixed') continue;
+            const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+            for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+              const text = n.textContent?.trim();
+              if (!text) continue;
+              const range = document.createRange();
+              range.selectNodeContents(n);
+              const tops = new Set([...range.getClientRects()].map((r) => Math.round(r.top)));
+              if (tops.size > 1) out.push(`satır kırılıyor: "${text.slice(0, 28)}"`);
+            }
+            if (el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).overflow === 'visible') {
+              out.push(`içerik taşıyor: ${el.className} "${(el.textContent ?? '').trim().slice(0, 24)}"`);
+            }
+          }
+          return out;
+        });
+        expect(problems, `${label} @ ${width}px`).toEqual([]);
+      };
+
+      await page.goto('/');
+      await sweep('ilk açılış');
+      await page.getByRole('button', { name: 'Örnek vakayla dene' }).click();
+      await sweep('adım 1');
+      await page.getByRole('button', { name: /Kontrol Et/ }).first().click();
+      await sweep('adım 2');
+      await page.getByRole('button', { name: /Bulgu Kaydını Hazırla/ }).click();
+      await sweep('adım 3');
+      await page.getByRole('button', { name: 'Ayarlar' }).click();
+      await sweep('ayarlar');
+      await page.getByRole('switch', { name: 'Bulgu ekranında Jira aktarımını göster' }).click();
+      await sweep('ayarlar (Jira açık)');
+      await page.getByRole('button', { name: /Teste Dön/i }).click();
+      await page.getByRole('button', { name: /Jira'ya Aktar/i }).click();
+      await sweep('Jira aktarımı');
+    });
+  }
+});

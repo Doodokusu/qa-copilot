@@ -120,3 +120,24 @@ Kaynak: UI analiz ajanı (36 ekran görüntüsü, 420/1280 × Light/Dark) + ara�
 
 ## Önerilen sıra ve iş bölümü
 Dalga 1 → 2 → 3 → 4 → 5. Paket bazlı ayrım (çakışma yok): Claude Code: Dalga 1 (llm-adapters, gateway, jira-kit) ve Dalga 2 (core). Antigravity: Dalga 4 (packages/ui). Eklenti işleri (1.7, 1.8, 3.x) sırayla, tek ajan.
+
+## Dalga 7 — "İz" tasarım dili (B yönü) ✅ TAMAMLANDI
+
+Kullanıcı kararı: tasarım dilini yeniden kurmak (öğrenci projesi izlenimi, kendine has kimlik, hizalama ve ölçek, ürünün ne yaptığını hissettirmek).
+
+| Kalem | Sonuç |
+|---|---|
+| Yön seçimi | 3 statik prototip (Karartma, İz, Dosya) aynı gerçek içerikle çizildi; kullanıcı B (İz) dedi |
+| Temel | Petrol vurgu paleti (açık ≥ 4.97:1, koyu ≥ 9.5:1), IBM Plex Sans, doku token'ları; `AGENTS.md` §4.2 "tek vurgu rengi" olarak güncellendi |
+| Üst çubuk + stepper | Vektör marka mührü, çizgi üstünde noktalı stepper, `LiveBadge` (nabız, gerçek geçen süre, durdurma) |
+| Canlı kayıt ekranı | `LiveSessionPanel`: durum, sayaç, sekme, tek birincil eylem |
+| Bulgu kaydı | `EvidenceCard` (gerçek görsel + "Alan gizle"), `TimelineView` (maskelenmiş paketten `buildTimeline`), `ViewTabs` |
+| Kalan ekranlar | İlk açılış, adım 1/2, paket özeti, Ayarlar, Jira, BlurModal yeni paleti/dili miras aldı; büyük harfli etiketler kaldırıldı (lint ile korunuyor) |
+| Testler | UI 118 birim testi; ölçüm e2e: üst çubuk, canlı panel, bulgu kaydı, **tüm ekranlar taraması** (360–1280px). Her ölçüm testi mutasyonla doğrulandı |
+| Bundle | JS 459.7/560 KB, CSS 30.9/**36** KB (30'dan yükseltildi: yeni tasarım sistemi), font 132/240 KB |
+
+**Bilinen sınırlar**
+- Canlı olay akışı (kayıt sırasında son adımlar) yok: `LiveSessionSnapshot` yalnızca sayaç taşıyor; eklenti sözleşmesi değişikliği gerektirir.
+- Gerçek Chrome'da izin penceresi, `Alt+Shift+B`, yenilemede kayıt devamı hâlâ elle doğrulanmalı.
+- Örnek ekran görüntüsünün kendi içindeki yazı (TCKN vb.) görsel gizleme yapılana kadar okunur; kanıt kartı bunu "gizlenen alan yok" ve "Alan gizle" ile açıkça gösteriyor.
+- Görsel son kontrol pilot öncesi insan gözüyle yapılmalı (ekran görüntüleri otomatik taramadan farklı bir sinyal).

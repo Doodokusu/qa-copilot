@@ -893,7 +893,7 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
                 <ol className="qc-workbench-list">
                   <li className="qc-workbench-step">
                     <span className="qc-workbench-idx" aria-hidden="true">
-                      01
+                      1
                     </span>
                     <div>
                       <div className="qc-row-title">Kanıtı topla</div>
@@ -902,7 +902,7 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
                   </li>
                   <li className="qc-workbench-step">
                     <span className="qc-workbench-idx" aria-hidden="true">
-                      02
+                      2
                     </span>
                     <div>
                       <div className="qc-row-title">Gizliliği doğrula</div>
@@ -911,7 +911,7 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
                   </li>
                   <li className="qc-workbench-step">
                     <span className="qc-workbench-idx" aria-hidden="true">
-                      03
+                      3
                     </span>
                     <div>
                       <div className="qc-row-title">Raporu paylaş</div>
@@ -924,10 +924,10 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
                     Kabul edilen biçimler
                   </span>
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 4 }}>
-                    <span className="qc-pill qc-mono">PNG/JPG</span>
-                    <span className="qc-pill qc-mono">HAR</span>
-                    <span className="qc-pill qc-mono">cURL</span>
-                    <span className="qc-pill qc-mono">Logcat / iOS</span>
+                    <span className="qc-pill">PNG/JPG</span>
+                    <span className="qc-pill">HAR</span>
+                    <span className="qc-pill">cURL</span>
+                    <span className="qc-pill">Logcat / iOS</span>
                   </div>
                 </div>
               </div>
@@ -1558,8 +1558,13 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
 
             {step === 2 && (
               <>
-                <button type="button" className="qc-btn qc-btn-ghost" onClick={() => setStep(1)}>
-                  <ArrowLeft size={14} /> Geri
+                <button
+                  type="button"
+                  className="qc-btn qc-btn-ghost qc-btn-collapse-sm"
+                  aria-label="Geri"
+                  onClick={() => setStep(1)}
+                >
+                  <ArrowLeft size={14} aria-hidden="true" /> <span className="qc-btn-label">Geri</span>
                 </button>
                 <div className="qc-footer-right">
                   <button type="button" className="qc-btn qc-btn-primary" onClick={() => setStep(3)}>
@@ -1571,8 +1576,13 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
 
             {step === 3 && (
               <>
-                <button type="button" className="qc-btn qc-btn-ghost" onClick={() => setStep(2)}>
-                  <ArrowLeft size={14} /> Geri
+                <button
+                  type="button"
+                  className="qc-btn qc-btn-ghost qc-btn-collapse-sm"
+                  aria-label="Geri"
+                  onClick={() => setStep(2)}
+                >
+                  <ArrowLeft size={14} aria-hidden="true" /> <span className="qc-btn-label">Geri</span>
                 </button>
                 <div className="qc-footer-right">
                   <button type="button" className="qc-btn" onClick={handleDownloadZip}>

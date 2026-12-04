@@ -116,3 +116,10 @@ describe('boşluk, hareket ve katman (z-index) tokenları', () => {
     expect(rawZ, `ham sayısal z-index: ${JSON.stringify(rawZ)}`).toEqual([]);
   });
 });
+
+describe('etiket dili (B yönü)', () => {
+  it('ui.css büyük harfli, aralıklı etiket (text-transform: uppercase) kullanmaz', () => {
+    const bad = lines(uiCss).filter(({ text }) => /text-transform:\s*uppercase/.test(text));
+    expect(bad, `büyük harfli etiket: ${JSON.stringify(bad)}`).toEqual([]);
+  });
+});
