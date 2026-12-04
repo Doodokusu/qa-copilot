@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import '@testing-library/jest-dom/vitest';
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { act, cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AppShell } from '../AppShell.js';
@@ -337,8 +337,33 @@ describe('AppShell — eklenti: canlı kayıt, sekme bağlamı ve yakalama sonra
     expect(await screen.findByText('Ekran görüntüsü alınamadı; sekme arka planda.')).toBeInTheDocument();
 
     // Geç gelen aynı ID'li yayın resetDraftOverrides ile uyarıyı silmemeli
+    const stateCallsBefore = vi.mocked(bridge.getSessionState!).mock.calls.length;
     emitBugCaptured(sharedBundle);
     expect(screen.getByText('Ekran görüntüsü alınamadı; sekme arka planda.')).toBeInTheDocument();
+    // İkinci uygulama son durumu yeniden kursa da araya sıfırlama girer; asıl kanıt: yinelenen paket hiç işlenmez
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 30));
+    });
+    expect(screen.getByText('Ekran görüntüsü alınamadı; sekme arka planda.')).toBeInTheDocument();
+    expect(vi.mocked(bridge.getSessionState!).mock.calls.length).toBe(stateCallsBefore);
+  });
+
+  it('önceki oturumdan geri yüklenen bulgu hemen geri kaydedilmez, kullanıcı düzenleyince kaydedilir', async () => {
+    const pending = { ...createSampleEvidenceBundle(IMG), id: 'pending-restore-1' };
+    const { bridge, savePendingBundle } = makeExtensionBridge(live());
+    bridge.loadPendingBundle = vi.fn(async () => pending);
+    render(<AppShell bridge={bridge} />);
+    expect(await screen.findByText('Son yakalanan bulgu geri yüklendi')).toBeInTheDocument();
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 30));
+    });
+    expect(savePendingBundle).not.toHaveBeenCalled();
+
+    await userEvent.click(screen.getByRole('button', { name: '+ Görüntü çek' }));
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 30));
+    });
+    expect(savePendingBundle).toHaveBeenCalled();
   });
 });
 
@@ -548,6 +573,54 @@ describe('AppShell — Aşama 3 canlı LLM geliştirme, iptal, yedekleme ve Otur
     // 2. Fallback akışı
     await userEvent.click(await screen.findByRole('button', { name: 'AI ile Geliştir' }));
     expect(await screen.findByText('AI yanıt vermedi; yerel taslak kullanıldı.')).toBeInTheDocument();
+  });
+
+  function makePendingLlmBridge() {
+    const { bridge } = makeWebBridge({ prefs: { llmProvider: 'ollama' } });
+    const signals: AbortSignal[] = [];
+    bridge.llm = {
+      hasSessionApiKey: vi.fn(async () => false),
+      setSessionApiKey: vi.fn(),
+      clearSessionApiKey: vi.fn(),
+      // Hiç çözülmez: istek "askıda" kalır; yalnızca iptal sinyali sonlandırır
+      generateDraft: vi.fn(
+        (req: { signal?: AbortSignal | undefined }) =>
+          new Promise<never>((_resolve, reject) => {
+            if (req.signal) signals.push(req.signal);
+            req.signal?.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')));
+          }),
+      ),
+      summarizeSession: vi.fn(),
+      testConnection: vi.fn(),
+    };
+    return { bridge, signals };
+  }
+
+  it('bekleyen AI isteği varken "Yeni Kayıt" istek sinyalini iptal eder (eski yanıt yeni kaydı ezmez)', async () => {
+    const { bridge, signals } = makePendingLlmBridge();
+    render(<AppShell bridge={bridge} initialBundle={createSampleEvidenceBundle(SAMPLE_IMG)} />);
+    await userEvent.click(screen.getAllByRole('button', { name: /Bulgu Kaydı/ })[0]!);
+    await userEvent.click(screen.getByRole('button', { name: 'AI ile Geliştir' }));
+    await screen.findByRole('button', { name: 'İptal' });
+    expect(signals).toHaveLength(1);
+    expect(signals[0]!.aborted).toBe(false);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Yeni Kayıt' }));
+    expect(signals[0]!.aborted).toBe(true);
+  });
+
+  it('bekleyen AI isteği varken bileşen kaldırılırsa istek iptal edilir', async () => {
+    const { bridge, signals } = makePendingLlmBridge();
+    const { unmount } = render(
+      <AppShell bridge={bridge} initialBundle={createSampleEvidenceBundle(SAMPLE_IMG)} />,
+    );
+    await userEvent.click(screen.getAllByRole('button', { name: /Bulgu Kaydı/ })[0]!);
+    await userEvent.click(screen.getByRole('button', { name: 'AI ile Geliştir' }));
+    await screen.findByRole('button', { name: 'İptal' });
+    expect(signals[0]!.aborted).toBe(false);
+
+    unmount();
+    expect(signals[0]!.aborted).toBe(true);
   });
 
   it('canlı LLM yedeklemesinde neden (fallbackMessage) AI uyarısında gösterilir', async () => {

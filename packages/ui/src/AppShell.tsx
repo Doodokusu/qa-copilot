@@ -7,7 +7,6 @@ import {
   MAX_BUNDLE_SCREENSHOTS,
   resolveCaptureSettings,
   type EvidenceBundle,
-  type EvidenceFile,
   type FindingCategory,
   type TeamConfig,
 } from '@qa-copilot/core';
@@ -29,8 +28,7 @@ import {
   buildCopyableByoChatPrompt,
   parseByoChatResponse,
 } from '@qa-copilot/llm-adapters';
-import type { HostBridge, LiveSessionSnapshot, UiPreferences } from './host-bridge.js';
-import { screenshotIssueMessage } from './capture-hints.js';
+import type { HostBridge, UiPreferences } from './host-bridge.js';
 import { isMacPlatform } from './platform.js';
 import { ingestEvidenceText, newEvidenceId } from './ingest.js';
 import { createSampleEvidenceBundle, generateSampleScreenshotDataUrl } from './sample-data.js';
@@ -56,6 +54,8 @@ import { SettingsView } from './components/SettingsView.js';
 import { TimelineView } from './components/TimelineView.js';
 import { ViewTabs, tabPanelProps } from './components/ViewTabs.js';
 import { buildTimeline } from './timeline.js';
+import { useAiDraft } from './hooks/useAiDraft.js';
+import { useLiveSession } from './hooks/useLiveSession.js';
 
 export interface AppShellProps {
   bridge: HostBridge;
@@ -145,34 +145,12 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
   const [showAllTimeline, setShowAllTimeline] = useState(false);
   const [showTechJson, setShowTechJson] = useState(false);
   const [hasLlmKey, setHasLlmKey] = useState(false);
-  const [generatingAi, setGeneratingAi] = useState(false);
-  // Ekran görüntüsü AI'ya YALNIZCA kullanıcı işaretlerse gider (görseldeki yazı metin maskelemesinden geçmez)
-  const [sendScreenshotToAi, setSendScreenshotToAi] = useState(false);
-  const [aiNotice, setAiNotice] = useState<string | null>(null);
-  const aiAbortRef = useRef<AbortController | null>(null);
-
-  // Canlı eklenti kayıt oturumu (yalnızca extension modunda aktiftir)
-  const [liveSession, setLiveSession] = useState<LiveSessionSnapshot>({
-    recording: false,
-    stepsCount: 0,
-    errorsCount: 0,
-    noiseFilteredCount: 0,
-    screenshotsCount: 0,
-  });
-  const [liveScreenshots, setLiveScreenshots] = useState<EvidenceFile[]>([]);
-  const [capturingLive, setCapturingLive] = useState(false);
 
   // Toast bildirimi
   const [toast, setToast] = useState<string | null>(null);
   const toastTimer = useRef<number | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const imageInputRef = useRef<HTMLInputElement | null>(null);
-  const bundleRef = useRef<EvidenceBundle | null>(bundle);
-  bundleRef.current = bundle;
-  const skipNextPersistRef = useRef(false);
-  // Aynı yakalama paketinin hem RPC yanıtı hem BUG_CAPTURED yayınıyla çift işlenip uyarıyı silmesini önler
-  const lastAppliedCaptureIdRef = useRef<string | null>(null);
-  const lastAppliedShotIdRef = useRef<string | null>(null);
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', prefs.theme);
@@ -187,18 +165,8 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
     bridge.llm.hasSessionApiKey().then(setHasLlmKey).catch(() => setHasLlmKey(false));
   }, [bridge, showSettings, prefs.llmProvider]);
 
-  useEffect(() => {
-    return () => {
-      aiAbortRef.current?.abort();
-    };
-  }, []);
-
   function resetDraftOverrides() {
-    aiAbortRef.current?.abort();
-    aiAbortRef.current = null;
-    setGeneratingAi(false);
-    setSendScreenshotToAi(false);
-    setAiNotice(null);
+    resetAiState();
     setCustomTitle(null);
     setCustomCategory(null);
     setExternalDraft(null);
@@ -210,265 +178,34 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
     setShowTechJson(false);
   }
 
-  // Panel kapalıyken (kısayol) veya önceki oturumda yakalanan son bulgu geri yüklenir; canlı bulgu varsa ezilmez
-  useEffect(() => {
-    if (!bridge.loadPendingBundle) return;
-    let cancelled = false;
-    bridge
-      .loadPendingBundle()
-      .then((restored) => {
-        if (cancelled || !restored) return;
-        skipNextPersistRef.current = true;
-        setBundle((prev) => prev ?? restored);
-        notify('Son yakalanan bulgu geri yüklendi');
-      })
-      .catch(() => {});
-    return () => {
-      cancelled = true;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [bridge]);
-
-  // Açık paketteki yerel düzenlemeler (yeni görsel, çıkarma, alan gizleme) yenilemede kaybolmasın
-  useEffect(() => {
-    if (!bundle || !bridge.savePendingBundle) return;
-    if (skipNextPersistRef.current) {
-      skipNextPersistRef.current = false;
-      return;
-    }
-    void bridge.savePendingBundle(bundle);
-  }, [bundle, bridge]);
-
-  async function applyCapturedLiveBundle(captured: EvidenceBundle) {
-    if (lastAppliedCaptureIdRef.current === captured.id) return;
-    lastAppliedCaptureIdRef.current = captured.id;
-    skipNextPersistRef.current = true;
-    setBundle(captured);
-    setLiveScreenshots([]);
-    resetDraftOverrides();
-    setStep(1);
-    setShowSettings(false);
-    const shotCount = captured.files.filter((f) => f.kind === 'screenshot').length;
-    // Ekran görüntüsü alınamadıysa neden kaybolmasın: hem düğme hem kısayol (BUG_CAPTURED) yolunda Adım 1'de kalır
-    const after = await bridge.getSessionState?.().catch(() => undefined);
-    if (after) setLiveSession(after);
-    const issueText = shotCount === 0 ? screenshotIssueMessage(after?.screenshotIssue) : '';
-    if (issueText) {
-      setInlineAlert({ text: issueText, tone: 'warn' });
-      notify('Adımlar ve hatalar yakalandı (ekran görüntüsü yok)');
-    } else if (shotCount > 1) {
-      notify(`${shotCount} ekran görüntüsü, adımlar ve hatalar hazır`);
-    } else {
-      notify(shotCount === 1 ? 'Ekran görüntüsü, adımlar ve hatalar yakalandı' : 'Adımlar ve hatalar yakalandı');
-    }
-  }
-
-  useEffect(() => {
-    if (bridge.mode !== 'extension') return;
-    bridge.getSessionState?.().then((snap) => setLiveSession(snap)).catch(() => {});
-    bridge.loadSessionScreenshots?.().then((shots) => setLiveScreenshots(shots)).catch(() => {});
-    const unsubSession = bridge.subscribeSessionUpdates?.((snap) => {
-      setLiveSession(snap);
-      if (snap.screenshotsCount === 0) setLiveScreenshots([]);
-    });
-    const unsubBug = bridge.subscribeBugCaptured?.((captured) => {
-      void applyCapturedLiveBundle(captured);
-    });
-    const unsubShot = bridge.subscribeScreenshotCaptured?.(({ file, target }) => {
-      if (lastAppliedShotIdRef.current === file.id) return;
-      lastAppliedShotIdRef.current = file.id;
-      if (target === 'bundle' || bundleRef.current !== null) {
-        let addedCount = 0;
-        let wasDuplicate = false;
-        skipNextPersistRef.current = target === 'bundle';
-        setBundle((prev) => {
-          if (!prev) return prev;
-          const existing = prev.files.filter((f) => f.kind === 'screenshot');
-          if (existing.some((f) => f.id === file.id)) {
-            wasDuplicate = true;
-            return prev;
-          }
-          if (existing.length >= MAX_BUNDLE_SCREENSHOTS) return prev;
-          addedCount = existing.length + 1;
-          return { ...prev, files: [...prev.files, file] };
-        });
-        if (!wasDuplicate && addedCount > 0) {
-          setSelected((s) => (s.screenshot ? s : { ...s, screenshot: true }));
-          notify(`Ekran görüntüsü eklendi (${addedCount}/${MAX_BUNDLE_SCREENSHOTS})`);
-        }
-        return;
-      }
-      setLiveScreenshots((prev) => {
-        if (prev.some((f) => f.id === file.id) || prev.length >= MAX_BUNDLE_SCREENSHOTS) return prev;
-        const next = [...prev, file];
-        notify(`Ekran görüntüsü eklendi (${next.length}/${MAX_BUNDLE_SCREENSHOTS})`);
-        return next;
-      });
-    });
-    return () => {
-      unsubSession?.();
-      unsubBug?.();
-      unsubShot?.();
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [bridge]);
-
-  async function handleStartLiveSession() {
-    if (!bridge.startSession) return;
-    setInlineAlert(null);
-    try {
-      const snap = await bridge.startSession();
-      setLiveSession(snap);
-      setLiveScreenshots([]);
-      if (!snap.recording) {
-        setInlineAlert({
-          text: 'Canlı kayıt başlatılamadı; aktif sekmeyi kontrol edip tekrar dene.',
-          tone: 'warn',
-        });
-        return;
-      }
-      notify('Canlı kayıt başladı — normal testine devam edebilirsin');
-    } catch {
-      setInlineAlert({
-        text: 'Canlı kayıt başlatılamadı; eklenti iznini veya aktif sekmeyi kontrol et.',
-        tone: 'danger',
-      });
-    }
-  }
-
-  async function handleStopLiveSession() {
-    if (!bridge.stopSession) return;
-    try {
-      const snap = await bridge.stopSession();
-      setLiveSession(snap);
-      notify('Canlı kayıt durduruldu');
-    } catch {
-      setInlineAlert({ text: 'Kayıt durdurulurken bağlantı hatası oluştu.', tone: 'warn' });
-    }
-  }
-
-  async function handleCaptureLiveScreenshot() {
-    if (!bridge.captureScreenshot) return;
-    if (liveScreenshots.length >= MAX_BUNDLE_SCREENSHOTS) {
-      notify(`En fazla ${MAX_BUNDLE_SCREENSHOTS} ekran görüntüsü eklenebilir`);
-      return;
-    }
-    setInlineAlert(null);
-    setCapturingLive(true);
-    try {
-      const res = await bridge.captureScreenshot({ addToSession: true });
-      const after = await bridge.getSessionState?.().catch(() => undefined);
-      if (after) setLiveSession(after);
-      if (res.limitReached) {
-        notify(`En fazla ${MAX_BUNDLE_SCREENSHOTS} ekran görüntüsü eklenebilir`);
-        return;
-      }
-      if (!res.file) {
-        const msg = screenshotIssueMessage(res.issue ?? after?.screenshotIssue) || 'Ekran görüntüsü alınamadı.';
-        notify(msg);
-        return;
-      }
-      const capturedFile = res.file;
-      lastAppliedShotIdRef.current = capturedFile.id;
-      setLiveScreenshots((prev) => {
-        if (prev.some((f) => f.id === capturedFile.id)) return prev;
-        const next = [...prev, capturedFile];
-        notify(`Ekran görüntüsü eklendi (${next.length}/${MAX_BUNDLE_SCREENSHOTS})`);
-        return next;
-      });
-    } catch {
-      notify('Ekran görüntüsü alınamadı; tekrar dene');
-    } finally {
-      setCapturingLive(false);
-    }
-  }
-
-  async function handleRemoveLiveScreenshot(id: string) {
-    if (bridge.removeSessionScreenshot) {
-      try {
-        const remaining = await bridge.removeSessionScreenshot(id);
-        setLiveScreenshots(remaining);
-        setLiveSession((prev) => ({ ...prev, screenshotsCount: remaining.length }));
-        notify('Ekran görüntüsü kaldırıldı');
-        return;
-      } catch {
-        // yerel listeden yine de çıkar
-      }
-    }
-    setLiveScreenshots((prev) => prev.filter((f) => f.id !== id));
-    notify('Ekran görüntüsü kaldırıldı');
-  }
-
-  async function handleCaptureBundleScreenshot() {
-    if (!bridge.captureScreenshot || !bundle) return;
-    if (screenshotFiles.length >= MAX_BUNDLE_SCREENSHOTS) {
-      setInlineAlert({
-        text: `En fazla ${MAX_BUNDLE_SCREENSHOTS} ekran görüntüsü eklenebilir; öncekilerden birini çıkarıp yenisini ekleyebilirsin.`,
-        tone: 'warn',
-      });
-      return;
-    }
-    setInlineAlert(null);
-    setCapturingLive(true);
-    try {
-      const res = await bridge.captureScreenshot({ addToSession: false });
-      const after = await bridge.getSessionState?.().catch(() => undefined);
-      if (after) setLiveSession(after);
-      if (!res.file) {
-        const msg = screenshotIssueMessage(res.issue ?? after?.screenshotIssue) || 'Ekran görüntüsü alınamadı.';
-        setInlineAlert({ text: msg, tone: 'warn' });
-        notify(msg);
-        return;
-      }
-      const capturedFile = res.file;
-      lastAppliedShotIdRef.current = capturedFile.id;
-      let nextCount = screenshotFiles.length + 1;
-      setBundle((prev) => {
-        if (!prev) return prev;
-        const existing = prev.files.filter((f) => f.kind === 'screenshot');
-        if (existing.some((f) => f.id === capturedFile.id) || existing.length >= MAX_BUNDLE_SCREENSHOTS) {
-          return prev;
-        }
-        nextCount = existing.length + 1;
-        return { ...prev, files: [...prev.files, capturedFile] };
-      });
-      setSelected((s) => (s.screenshot ? s : { ...s, screenshot: true }));
-      notify(`Ekran görüntüsü eklendi (${nextCount}/${MAX_BUNDLE_SCREENSHOTS})`);
-    } catch {
-      setInlineAlert({ text: 'Ekran görüntüsü alınamadı; tekrar dene.', tone: 'warn' });
-    } finally {
-      setCapturingLive(false);
-    }
-  }
+  // Canlı eklenti kayıt oturumu (yalnızca extension modunda aktiftir)
+  const {
+    liveSession,
+    liveScreenshots,
+    capturingLive,
+    handleStartLiveSession,
+    handleStopLiveSession,
+    handleCaptureLiveScreenshot,
+    handleRemoveLiveScreenshot,
+    handleCaptureBundleScreenshot,
+    handleCaptureLiveBug,
+    resetLiveForNewRecord,
+  } = useLiveSession({
+    bridge,
+    bundle,
+    setBundle,
+    setSelected,
+    setInlineAlert,
+    setStep,
+    setShowSettings,
+    notify,
+    resetDraftOverrides,
+  });
 
   function handleRemoveBundleScreenshot(id: string) {
     if (blurTargetId === id) setBlurTargetId(null);
     setBundle((prev) => (prev ? { ...prev, files: prev.files.filter((f) => f.id !== id) } : prev));
     notify('Ekran görüntüsü çıkarıldı');
-  }
-
-  async function handleCaptureLiveBug() {
-    if (!bridge.captureBugNow) return;
-    setInlineAlert(null);
-    setCapturingLive(true);
-    try {
-      const captured = await bridge.captureBugNow();
-      if (!captured) {
-        setInlineAlert({
-          text: 'Aktif sekmeden bulgu yakalanamadı; dosya bırakarak devam edebilirsin.',
-          tone: 'warn',
-        });
-        return;
-      }
-      await applyCapturedLiveBundle(captured);
-    } catch {
-      setInlineAlert({
-        text: 'Bulgu yakalama sırasında hata oluştu; tekrar dene veya dosya ekle.',
-        tone: 'danger',
-      });
-    } finally {
-      setCapturingLive(false);
-    }
   }
 
   function notify(message: string) {
@@ -583,17 +320,36 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
   const sanitizedImageIdsKey = sanitizedImageFiles.map((f) => f.id).join(',');
   const llmNeedsKey = PROVIDER_PRESETS[prefs.llmProvider].requiresApiKey && !hasLlmKey;
   const aiCanSendScreenshot = sanitizedImageFiles.length > 0 && prefs.llmProvider !== 'ollama' && !llmNeedsKey;
-  const aiSendsScreenshot = aiCanSendScreenshot && sendScreenshotToAi;
+  const {
+    generatingAi,
+    sendScreenshotToAi,
+    setSendScreenshotToAi,
+    aiNotice,
+    setAiNotice,
+    aiSendsScreenshot,
+    handleGenerateAiDraft,
+    cancelAiDraft,
+    resetAiState,
+  } = useAiDraft({
+    bridge,
+    prefs,
+    filteredBundle,
+    redactionOptions,
+    tone,
+    aiCanSendScreenshot,
+    sanitizedImageIdsKey,
+    setExternalDraft,
+    setCustomTitle,
+    setCustomCategory,
+    setInlineAlert,
+    notify,
+  });
   const unblurredAiImages = useMemo(
     () => sanitizedImageFiles.filter((f) => (f.blurredAreasCount ?? 0) === 0),
     [sanitizedImageFiles],
   );
   const hasUnblurredAiImage = unblurredAiImages.length > 0;
 
-  // Görsel veya hedef sağlayıcı/adres değiştiğinde önceki görsele/sağlayıcıya verilen rıza taşınmaz
-  useEffect(() => {
-    setSendScreenshotToAi(false);
-  }, [sanitizedImageIdsKey, prefs.llmProvider, prefs.llmEndpoint]);
   const timeline = useMemo(
     () =>
       redactionResult
@@ -749,58 +505,6 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
       notify('Panoya kopyalanamadı; metni seçip elle kopyalayabilirsin.');
     }
     return ok;
-  }
-
-  async function handleGenerateAiDraft() {
-    if (!bridge.llm || !filteredBundle) return;
-    aiAbortRef.current?.abort();
-    const ctrl = new AbortController();
-    aiAbortRef.current = ctrl;
-    setGeneratingAi(true);
-    setAiNotice(null);
-    setInlineAlert(null);
-    try {
-      const res = await bridge.llm.generateDraft({
-        provider: prefs.llmProvider,
-        endpoint: prefs.llmEndpoint || undefined,
-        model: prefs.llmModel || undefined,
-        ...(prefs.llmTimeoutSec > 0 ? { timeoutMs: prefs.llmTimeoutSec * 1000 } : {}),
-        bundle: filteredBundle,
-        redactionOptions,
-        tone,
-        includeScreenshots: aiSendsScreenshot,
-        signal: ctrl.signal,
-      });
-      if (ctrl.signal.aborted) return;
-      // AGENTS.md §3: ekran görüntüsü rızası tek istek içindir; sonraki istekte yeniden açık onay gerekir
-      setSendScreenshotToAi(false);
-      setExternalDraft(res.draft);
-      setCustomTitle(null);
-      setCustomCategory(null);
-      if (res.usedFallback) {
-        // Neden açıkça gösterilir (yanlış model/kota/kesinti ayırt edilebilsin); neden yoksa eski genel metin
-        const text = res.fallbackMessage
-          ? `${res.fallbackMessage} Yerel taslak kullanıldı.`
-          : 'AI yanıt vermedi; yerel taslak kullanıldı.';
-        setAiNotice(text);
-        notify(text.replace(/\.$/, ''));
-      } else {
-        setAiNotice(`${PROVIDER_PRESETS[res.providerId].label} ile güncellendi.`);
-        notify('Bulgu taslağı AI ile güncellendi');
-      }
-    } catch (err) {
-      if (ctrl.signal.aborted || (err instanceof Error && err.name === 'AbortError')) {
-        setAiNotice('AI isteği iptal edildi.');
-        notify('AI isteği iptal edildi');
-      } else {
-        const msg = err instanceof Error ? err.message : 'AI taslağı oluşturulamadı.';
-        setInlineAlert({ text: msg, tone: 'warn' });
-        notify(msg);
-      }
-    } finally {
-      if (aiAbortRef.current === ctrl) aiAbortRef.current = null;
-      setGeneratingAi(false);
-    }
   }
 
   async function handleGenerateSessionSummary(charterTitle: string, signal: AbortSignal) {
@@ -986,10 +690,8 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
   const pasteShortcut = isMacPlatform() ? '⌘V' : 'Ctrl+V';
 
   function handleNewRecord() {
-    lastAppliedCaptureIdRef.current = null;
-    lastAppliedShotIdRef.current = null;
+    resetLiveForNewRecord();
     setBundle(null);
-    setLiveScreenshots([]);
     void bridge.clearPendingBundle?.(); // saklanan bulgu ve oturum görselleri atılır; yenilemede geri gelmesin
     resetDraftOverrides();
     setStep(1);
@@ -1087,10 +789,8 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
               setShowSettings(true);
             }}
             onStartNew={() => {
-              lastAppliedCaptureIdRef.current = null;
-              lastAppliedShotIdRef.current = null;
+              resetLiveForNewRecord();
               setBundle(null);
-              setLiveScreenshots([]);
               void bridge.clearPendingBundle?.();
               setCustomTitle(null);
               setCustomCategory(null);
@@ -1276,7 +976,7 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
                           unblurredImageCount={unblurredAiImages.length}
                           firstUnblurredImageId={unblurredAiImages[0]?.id}
                           onOpenSettings={() => setShowSettings(true)}
-                          onCancel={() => aiAbortRef.current?.abort()}
+                          onCancel={cancelAiDraft}
                           onGenerate={() => void handleGenerateAiDraft()}
                           onRevertToLocal={() => {
                             setExternalDraft(null);
