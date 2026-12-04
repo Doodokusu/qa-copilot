@@ -225,3 +225,49 @@ test.describe('BlurModal odak kararlılığı', () => {
     expect(after).toBe(movedTo);
   });
 });
+
+test.describe('Canlı LLM ekran görüntüsü rızası: 320px Reflow & Light/Dark WCAG AA', () => {
+  for (const width of [320, 420]) {
+    test(`${width}px: anahtar yokken gizli; anahtar girilince onay kutusu + uyarı Light & Dark 0 WCAG ihlali ve 0 taşma verir`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 840 });
+      await page.goto('/');
+      await page.getByRole('button', { name: 'Örnek vakayla dene' }).click();
+
+      // OpenAI seç, anahtar girmeden Adım 3'e git -> onay kutusu gizli olmalı
+      await page.getByRole('button', { name: 'Ayarlar' }).click();
+      await page.locator('#pref-llm-provider').selectOption('openai');
+      await page.getByRole('button', { name: /Teste Dön/i }).click();
+      await page.getByRole('button', { name: /Bulgu Kaydı/ }).first().click();
+      await expect(page.getByRole('button', { name: /Ayarlar'dan API anahtarı gir/i })).toBeVisible();
+      await expect(page.getByRole('checkbox', { name: 'Ekran görüntüsünü de gönder' })).toHaveCount(0);
+
+      // Ayarlar'dan oturumluk sentetik API anahtarı kaydet
+      await page.getByRole('button', { name: /Ayarlar'dan API anahtarı gir/i }).click();
+      const syntheticKey = ['test', 'session', 'llm', 'value'].join('-');
+      await page.locator('#pref-llm-api-key').fill(syntheticKey);
+      await page.getByRole('button', { name: 'Anahtarı Kaydet' }).click();
+      await page.getByRole('button', { name: /Teste Dön/i }).click();
+
+      // Varsayılan işaretsiz; işaretlenince uyarı + Alan gizle görünür (Light)
+      const consent = page.getByRole('checkbox', { name: 'Ekran görüntüsünü de gönder' });
+      await expect(consent).toBeVisible();
+      await expect(consent).not.toBeChecked();
+      await consent.check();
+      await expect(
+        page.getByText('Görselde gizlenen alan yok; okunur veriler gönderilebilir.'),
+      ).toBeVisible();
+      await assertNoHorizontalOverflow(page);
+      await assertWcagAA(page, `${width}px / Canlı LLM Görsel Rızası (Light)`);
+
+      // Koyu temada da 0 WCAG AA ihlali ve 0 taşma
+      await page.getByRole('button', { name: 'Ayarlar' }).click();
+      await page.getByRole('switch', { name: 'Koyu Tema' }).click();
+      await page.getByRole('button', { name: /Teste Dön/i }).click();
+      await expect(consent).toBeChecked();
+      await assertNoHorizontalOverflow(page);
+      await assertWcagAA(page, `${width}px / Canlı LLM Görsel Rızası (Dark)`);
+    });
+  }
+});

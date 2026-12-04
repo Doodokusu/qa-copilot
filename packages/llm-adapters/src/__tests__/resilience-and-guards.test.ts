@@ -559,4 +559,19 @@ describe('Madde 5.2 — fetchWithResilience (Timeout, Retry, Retry-After, Abort)
       }),
     ).rejects.toBeInstanceOf(LlmTruncatedOutputError);
   });
+
+  it('fetchWithResilience varsayılan olarak redirect:"error" gönderir (API anahtarı yönlendirmeyle sızmasın)', async () => {
+    let seenRedirect: RequestRedirect | undefined;
+    const mockFetch: FetchLike = async (_url, init) => {
+      seenRedirect = init?.redirect;
+      return new Response('{"ok":true}', { status: 200 });
+    };
+    const res = await fetchWithResilience(
+      'https://llm.example.test/v1/chat/completions',
+      { method: 'POST', headers: { 'x-api-key': 'test-key' } },
+      { fetchImpl: mockFetch, maxRetries: 0 },
+    );
+    expect(res.ok).toBe(true);
+    expect(seenRedirect).toBe('error');
+  });
 });

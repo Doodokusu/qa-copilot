@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isSensitiveInput, pushRingItem } from '../capture-guard.js';
+import { isSensitiveInput, pushRingItem, toChromeOriginPattern } from '../capture-guard.js';
 
 describe('@qa-copilot/extension — Kayıt Anı Hassas Alan Blokajı (Pozitif + Negatif)', () => {
   it('password, cc-*, one-time-code, cvv, otp, pin, tckn, iban ve data-sensitive alanlarını kesinlikle bloklar', () => {
@@ -40,5 +40,23 @@ describe('@qa-copilot/extension — Halka Tampon (Ring Buffer)', () => {
     expect(steps).toHaveLength(50);
     expect(steps[0]).toBe(16);
     expect(steps[49]).toBe(65);
+  });
+});
+
+describe('@qa-copilot/extension — toChromeOriginPattern (portsuz MV3 eşleşme deseni)', () => {
+  it('port numarasını düşürerek geçerli Chrome MV3 deseni üretir', () => {
+    expect(toChromeOriginPattern('http://localhost:11434/v1')).toBe('http://localhost/*');
+    expect(toChromeOriginPattern('http://127.0.0.1:1234/v1')).toBe('http://127.0.0.1/*');
+    expect(toChromeOriginPattern('https://jira.kurum.internal:8443/rest/api/2')).toBe(
+      'https://jira.kurum.internal/*',
+    );
+  });
+
+  it('uzak düz http, kimlik bilgisi içeren URL ve IPv6 literali için null döner', () => {
+    expect(toChromeOriginPattern('http://llm.example.test/v1')).toBeNull();
+    expect(toChromeOriginPattern('http://localhost.evil.test/v1')).toBeNull();
+    expect(toChromeOriginPattern('https://user:pass@llm.example.test/v1')).toBeNull();
+    expect(toChromeOriginPattern('http://[::1]:8080/v1')).toBeNull();
+    expect(toChromeOriginPattern('not-a-url')).toBeNull();
   });
 });

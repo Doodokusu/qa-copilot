@@ -11,7 +11,8 @@
   ],
   "optional_host_permissions": [
     "https://*/*",
-    "http://localhost/*"
+    "http://localhost/*",
+    "http://127.0.0.1/*"
   ],
   "action": {
     "default_title": "QA Exploratory Co-Pilot Side Panel'i Aç"

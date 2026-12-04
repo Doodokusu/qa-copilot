@@ -355,6 +355,31 @@ export function badgeFor(session: ExtensionSessionData): BadgeState {
   return { text: errors > 99 ? '99+' : String(errors), tone: 'error' };
 }
 
+/**
+ * Verilen URL'yi Chrome MV3 `optional_host_permissions` ile uyumlu, portsüz eşleşme desenine çevirir.
+ * Chrome eşleşme desenleri `:port` ve IPv6 köşeli parantezlerini kabul etmez (`http://localhost/*` tüm
+ * portları kapsar). Düz `http` yalnızca yerel loopback (`localhost`, `127.0.0.1`) için üretilir.
+ */
+export function toChromeOriginPattern(targetUrl: string): string | null {
+  try {
+    const parsed = new URL(targetUrl);
+    if (parsed.username || parsed.password) return null;
+    if (parsed.hostname.startsWith('[')) return null;
+    if (parsed.protocol === 'https:') {
+      return `https://${parsed.hostname}/*`;
+    }
+    if (
+      parsed.protocol === 'http:' &&
+      (parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1')
+    ) {
+      return `http://${parsed.hostname}/*`;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
 /** Takım yakalama ayarlarının (doğrulanmış CaptureSettings) saklandığı chrome.storage.local anahtarı. */
 export const CAPTURE_SETTINGS_KEY = 'qa_copilot_capture_settings_v1';
 

@@ -535,4 +535,98 @@ describe('AppShell — ekran görüntüsü AI’ya yalnızca kullanıcı onayıy
     await screen.findByRole('button', { name: 'AI ile Geliştir' });
     expect(screen.queryByRole('checkbox', { name: 'Ekran görüntüsünü de gönder' })).toBeNull();
   });
+
+  it('API anahtarı henüz girilmemiş bulut sağlayıcıda onay kutusu gösterilmez', async () => {
+    const { bridge } = makeWebBridge({ prefs: { llmProvider: 'openai' } });
+    bridge.llm = {
+      hasSessionApiKey: vi.fn(async () => false),
+      setSessionApiKey: vi.fn(),
+      clearSessionApiKey: vi.fn(),
+      generateDraft: vi.fn(),
+      summarizeSession: vi.fn(),
+    };
+    render(<AppShell bridge={bridge} initialBundle={createSampleEvidenceBundle(IMG)} />);
+    await openStep3();
+    await screen.findByRole('button', { name: /Ayarlar'dan API anahtarı gir/i });
+    expect(screen.queryByRole('checkbox', { name: 'Ekran görüntüsünü de gönder' })).toBeNull();
+  });
+
+  it('istek tamamlanınca ekran görüntüsü rızası sıfırlanır (her istekte açık onay gerekir)', async () => {
+    const { bridge } = makeWebBridge({ prefs: { llmProvider: 'openai' } });
+    const generateDraft = vi.fn(
+      async (_req: LlmGenerateDraftRequest): Promise<LlmGenerateDraftResponse> => ({
+        draft: {
+          title: '[WEB] AI taslak',
+          findingCategory: 'functional',
+          severity: 'high',
+          suspectedLayer: 'backend',
+          triageReasoning: 'Sunucu 500 döndü.',
+          environmentSummary: 'Chrome 131',
+          preconditions: [],
+          stepsToReproduce: ['Adım 1'],
+          expectedResult: '200 OK',
+          actualResult: '500',
+          missingInformation: [],
+          evidenceRefs: [],
+          redactionsApplied: 4,
+        },
+        providerId: 'openai',
+        usedFallback: false,
+        latencyMs: 50,
+      }),
+    );
+    bridge.llm = {
+      hasSessionApiKey: vi.fn(async () => true),
+      setSessionApiKey: vi.fn(),
+      clearSessionApiKey: vi.fn(),
+      generateDraft,
+      summarizeSession: vi.fn(),
+    };
+    render(<AppShell bridge={bridge} initialBundle={createSampleEvidenceBundle(IMG)} />);
+    await openStep3();
+
+    const checkbox = await screen.findByRole('checkbox', { name: 'Ekran görüntüsünü de gönder' });
+    await userEvent.click(checkbox);
+    expect(checkbox).toBeChecked();
+
+    await userEvent.click(screen.getByRole('button', { name: 'AI ile Geliştir' }));
+    expect(generateDraft.mock.calls[0]?.[0]).toMatchObject({ includeScreenshots: true });
+    expect(checkbox).not.toBeChecked();
+
+    await userEvent.click(screen.getByRole('button', { name: 'AI ile Geliştir' }));
+    expect(generateDraft.mock.calls[1]?.[0]).toMatchObject({ includeScreenshots: false });
+  });
+
+  it('sağlayıcı değiştiğinde önceki sağlayıcıya verilen görsel rızası sıfırlanır', async () => {
+    setup('openai');
+    await openStep3();
+    const checkbox = await screen.findByRole('checkbox', { name: 'Ekran görüntüsünü de gönder' });
+    await userEvent.click(checkbox);
+    expect(checkbox).toBeChecked();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Ayarlar' }));
+    const providerSelect = document.getElementById('pref-llm-provider') as HTMLSelectElement;
+    await userEvent.selectOptions(providerSelect, 'gemini-api');
+    await userEvent.click(screen.getByRole('button', { name: /Teste Dön/i }));
+
+    expect(await screen.findByRole('checkbox', { name: 'Ekran görüntüsünü de gönder' })).not.toBeChecked();
+  });
+
+  it('yeni ekran görüntüsü yüklendiğinde eski görsele verilen rıza yeni görsele taşınmaz', async () => {
+    setup('openai');
+    await openStep3();
+    const checkbox = await screen.findByRole('checkbox', { name: 'Ekran görüntüsünü de gönder' });
+    await userEvent.click(checkbox);
+    expect(checkbox).toBeChecked();
+
+    const fileInput = document.querySelector('input[type="file"]') as HTMLInputElement;
+    const newImage = new File([new Uint8Array([137, 80, 78, 71])], 'yeni-ekran.png', {
+      type: 'image/png',
+    });
+    await userEvent.upload(fileInput, newImage);
+    await screen.findByText('yeni-ekran.png eklendi');
+
+    await openStep3();
+    expect(await screen.findByRole('checkbox', { name: 'Ekran görüntüsünü de gönder' })).not.toBeChecked();
+  });
 });

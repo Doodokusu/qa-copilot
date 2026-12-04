@@ -218,6 +218,9 @@ export async function fetchWithResilience(
     try {
       const response = await fetchImpl(url, {
         ...init,
+        // Güvenlik: 301/302 yönlendirme takibi x-api-key / api-key / x-goog-api-key başlıklarını
+        // düz HTTP'ye veya başka bir sunucuya sızdırabilir; LLM istekleri yönlendirme takip etmez.
+        redirect: init.redirect ?? 'error',
         signal: attemptHandle.signal,
       });
 

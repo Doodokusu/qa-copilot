@@ -432,9 +432,23 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
     () => redactionResult?.sanitized.files.find((f) => f.kind === 'screenshot'),
     [redactionResult],
   );
-  const aiCanSendScreenshot = Boolean(sanitizedScreenshot?.dataUrl) && prefs.llmProvider !== 'ollama';
+  const sanitizedImageFiles = useMemo(
+    () =>
+      redactionResult?.sanitized.files.filter(
+        (f) => (f.kind === 'screenshot' || f.mimeType.toLowerCase().startsWith('image/')) && Boolean(f.dataUrl),
+      ) ?? [],
+    [redactionResult],
+  );
+  const sanitizedImageIdsKey = sanitizedImageFiles.map((f) => f.id).join(',');
+  const llmNeedsKey = PROVIDER_PRESETS[prefs.llmProvider].requiresApiKey && !hasLlmKey;
+  const aiCanSendScreenshot = sanitizedImageFiles.length > 0 && prefs.llmProvider !== 'ollama' && !llmNeedsKey;
   const aiSendsScreenshot = aiCanSendScreenshot && sendScreenshotToAi;
-  const screenshotBlurredAreas = sanitizedScreenshot?.blurredAreasCount ?? 0;
+  const hasUnblurredAiImage = sanitizedImageFiles.some((f) => (f.blurredAreasCount ?? 0) === 0);
+
+  // Görsel veya hedef sağlayıcı/adres değiştiğinde önceki görsele/sağlayıcıya verilen rıza taşınmaz
+  useEffect(() => {
+    setSendScreenshotToAi(false);
+  }, [sanitizedImageIdsKey, prefs.llmProvider, prefs.llmEndpoint]);
   const timeline = useMemo(
     () =>
       redactionResult
@@ -599,6 +613,8 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
         signal: ctrl.signal,
       });
       if (ctrl.signal.aborted) return;
+      // AGENTS.md §3: ekran görüntüsü rızası tek istek içindir; sonraki istekte yeniden açık onay gerekir
+      setSendScreenshotToAi(false);
       setExternalDraft(res.draft);
       setCustomTitle(null);
       setCustomCategory(null);
@@ -1675,7 +1691,7 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
                                 {PROVIDER_PRESETS[prefs.llmProvider].label}
                               </span>
                               <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
-                                {PROVIDER_PRESETS[prefs.llmProvider].requiresApiKey && !hasLlmKey ? (
+                                {llmNeedsKey ? (
                                   <button
                                     type="button"
                                     className="qc-link-btn"
@@ -1728,7 +1744,7 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
                                   />
                                   <span>Ekran görüntüsünü de gönder</span>
                                 </label>
-                                {sendScreenshotToAi && screenshotBlurredAreas === 0 && (
+                                {sendScreenshotToAi && hasUnblurredAiImage && (
                                   <div className="qc-mask-warn" role="status" style={{ marginTop: 0 }}>
                                     <span>Görselde gizlenen alan yok; okunur veriler gönderilebilir.</span>{' '}
                                     {screenshotFile && (

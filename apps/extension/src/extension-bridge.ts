@@ -5,7 +5,11 @@ import {
   type EvidenceBundle,
   type TeamConfig,
 } from '@qa-copilot/core';
-import { CAPTURE_SETTINGS_KEY, shouldRequestHostPermission } from './capture-guard.js';
+import {
+  CAPTURE_SETTINGS_KEY,
+  shouldRequestHostPermission,
+  toChromeOriginPattern,
+} from './capture-guard.js';
 import type {
   JiraAttachmentInput,
   JiraCreateMetaSnapshot,
@@ -78,8 +82,9 @@ function makeLlmRequestId(): string {
 
 async function ensureHostOriginPermission(targetUrl: string): Promise<void> {
   if (typeof chrome === 'undefined' || !chrome.permissions?.request) return;
+  const origin = toChromeOriginPattern(targetUrl);
+  if (!origin) return;
   try {
-    const origin = `${new URL(targetUrl).origin}/*`;
     const already = await chrome.permissions.contains({ origins: [origin] });
     if (!already) {
       await chrome.permissions.request({ origins: [origin] });
