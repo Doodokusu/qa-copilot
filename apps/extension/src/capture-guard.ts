@@ -281,6 +281,44 @@ export const DEFAULT_SESSION_DATA: ExtensionSessionData = {
   noiseFilteredCount: 0,
 };
 
+/** Bulgu yakalanacak sekmenin kararı. */
+export type CaptureTabDecision<T> =
+  | { kind: 'recorded'; tab: T }
+  | { kind: 'recorded-closed' }
+  | { kind: 'active'; tab: T }
+  | { kind: 'none' };
+
+/**
+ * Kanıtlar (adımlar, hatalar) kayıtlı sekmeye aittir. Kayıtlı sekme kapandıysa AKTİF sekmeye düşülmez:
+ * aksi halde eski kaydın kanıtı, o an açık olan başka bir sayfanın ekran görüntüsü ve adresiyle karışırdı.
+ * Aktif sekme yalnızca oturumda hiç sekme kaydı yoksa kullanılır.
+ */
+export function resolveCaptureTab<T>(
+  sessionTabId: number | undefined,
+  recordedTab: T | null,
+  activeTab: T | null,
+): CaptureTabDecision<T> {
+  if (sessionTabId !== undefined) {
+    return recordedTab ? { kind: 'recorded', tab: recordedTab } : { kind: 'recorded-closed' };
+  }
+  return activeTab ? { kind: 'active', tab: activeTab } : { kind: 'none' };
+}
+
+/**
+ * Kapanan sekme kayıtlı olansa oturumu "sekme kapandı" olarak işaretler (adımlar ve hatalar korunur);
+ * ilgisiz bir sekme ya da kayıt dışı durumda değişiklik yoktur (null).
+ */
+export function markRecordedTabClosed(
+  session: ExtensionSessionData,
+  removedTabId: number,
+): ExtensionSessionData | null {
+  if (!session.recording || session.tabId !== removedTabId) return null;
+  if (session.screenshotIssue === 'tab-closed') return null;
+  // Sekme yokken eski sınır nedeni (ör. kısıtlı sayfa) anlamsızdır ve yeni ipucunu gizlerdi
+  const { captureLimited: _stale, ...rest } = session;
+  return { ...rest, screenshotIssue: 'tab-closed' };
+}
+
 /** Takım yakalama ayarlarının (doğrulanmış CaptureSettings) saklandığı chrome.storage.local anahtarı. */
 export const CAPTURE_SETTINGS_KEY = 'qa_copilot_capture_settings_v1';
 

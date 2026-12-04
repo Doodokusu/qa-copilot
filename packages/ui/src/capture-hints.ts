@@ -20,6 +20,8 @@ export function screenshotIssueMessage(issue: ScreenshotIssue | undefined): stri
       return 'Ekran görüntüsü alınamadı; sekme arka planda.';
     case 'capture-failed':
       return 'Ekran görüntüsü alınamadı; izni kontrol et.';
+    case 'tab-closed':
+      return 'Kayıtlı sekme kapandı; ekran görüntüsü yok.';
     default:
       return '';
   }

@@ -14,7 +14,7 @@ describe('yakalama ipuçları — AGENTS.md §4.3: 5–8 kelimelik yalın yönle
   });
 
   it('her ekran görüntüsü sorunu için kısa mesaj döner', () => {
-    for (const issue of ['background-tab', 'capture-failed'] as const) {
+    for (const issue of ['background-tab', 'capture-failed', 'tab-closed'] as const) {
       const msg = screenshotIssueMessage(issue);
       expect(words(msg), `${issue}: "${msg}"`).toBeGreaterThanOrEqual(4);
       expect(words(msg), `${issue}: "${msg}"`).toBeLessThanOrEqual(8);

@@ -21,8 +21,10 @@ import {
   canScreenshotTab,
   classifyCaptureLimit,
   isRestrictedUrl,
+  markRecordedTabClosed,
   planInjection,
   pushRingItem,
+  resolveCaptureTab,
   type ExtensionSessionData,
 } from './capture-guard.js';
 import type {
@@ -256,12 +258,20 @@ async function captureBugNow(): Promise<EvidenceBundle | null> {
   // Kanıtlar kaydedilen sekmeye aittir; kullanıcı başka sekmeye geçtiyse onun URL'i/ekranı karışmasın
   const sessionTab =
     session.tabId !== undefined ? await chrome.tabs.get(session.tabId).catch(() => null) : null;
-  const tab = sessionTab ?? (await getActiveTab());
+  // Kayıtlı sekme kapandıysa aktif sekmeye DÜŞÜLMEZ (iki sekmenin kanıtı karışmasın)
+  const decision = resolveCaptureTab(
+    session.tabId,
+    sessionTab,
+    session.tabId === undefined ? await getActiveTab() : null,
+  );
+  const tab = decision.kind === 'recorded' || decision.kind === 'active' ? decision.tab : null;
   let screenshotDataUrl: string | undefined;
   let screenshotIssue: ScreenshotIssue | undefined;
 
-  // captureVisibleTab pencerenin GÖRÜNÜR sekmesini çeker: kayıtlı sekme arka plandaysa görüntü alınmaz
-  if (tab?.windowId !== undefined && canScreenshotTab(tab)) {
+  if (decision.kind === 'recorded-closed') {
+    screenshotIssue = 'tab-closed';
+  } else if (tab?.windowId !== undefined && canScreenshotTab(tab)) {
+    // captureVisibleTab pencerenin GÖRÜNÜR sekmesini çeker: kayıtlı sekme arka plandaysa görüntü alınmaz
     try {
       screenshotDataUrl = await chrome.tabs.captureVisibleTab(tab.windowId, { format: 'png' });
     } catch {
@@ -293,7 +303,7 @@ async function captureBugNow(): Promise<EvidenceBundle | null> {
   const bundle = buildBundleFromSession({
     session,
     browser: navigator.userAgent.includes('Edg/') ? 'Edge' : 'Chrome',
-    url: tab?.url,
+    url: tab?.url ?? session.tabUrl,
     viewport: tab?.width && tab?.height ? `${tab.width}×${tab.height}` : undefined,
     files,
     now: new Date(),
@@ -360,6 +370,11 @@ chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
       await injectAndReport(tabId, tab.url ?? session.tabUrl, plan.immediate);
     }
   })();
+});
+
+// Kayıtlı sekme kapanırsa panel hemen bilgilendirilir; adımlar ve hatalar korunur, kanıt başka sekmeye taşınmaz
+chrome.tabs.onRemoved.addListener((tabId) => {
+  void updateSession((cur) => markRecordedTabClosed(cur, tabId));
 });
 
 // Mesaj yönlendirici (Side Panel & Content Script)

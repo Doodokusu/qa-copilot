@@ -135,3 +135,49 @@ test('Chrome MV3 eklentisi yüklenir, Service Worker canlı kayıt başlatır/du
     fs.rmSync(userDataDir, { recursive: true, force: true });
   }
 });
+
+test('kayıtlı sekme kapanınca panel bilgilendirilir ve yakalama başka sekmenin ekran görüntüsünü/adresini ALMAZ', async () => {
+  const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'qa-copilot-mv3-tab-'));
+  const context = await chromium.launchPersistentContext(userDataDir, {
+    channel: 'chromium',
+    headless: true,
+    args: [`--disable-extensions-except=${distPath}`, `--load-extension=${distPath}`],
+  });
+  try {
+    let [sw] = context.serviceWorkers();
+    if (!sw) sw = await context.waitForEvent('serviceworker', { timeout: 15_000 });
+    const extId = new URL(sw.url()).host;
+
+    // Sekme A: kaydın başladığı (kayıtlı) sekme
+    const recorded = await context.newPage();
+    await recorded.goto(`chrome-extension://${extId}/sidepanel.html`);
+    await recorded.getByRole('button', { name: /Aktif Sekmede Kaydı Başlat/i }).click();
+    await expect(recorded.getByRole('button', { name: /Bulgu yakala/i })).toBeVisible();
+
+    // Sekme B: kullanıcının panelini/aktif sekmesini temsil eder (başka bir sayfa)
+    const other = await context.newPage();
+    await other.goto(`chrome-extension://${extId}/sidepanel.html?diger-sekme`);
+    await expect(other.getByRole('button', { name: /Bulgu yakala/i })).toBeVisible();
+
+    // Kayıtlı sekme kapanır: panel hemen kısa bir yönlendirme gösterir
+    await recorded.close();
+    await expect(other.getByRole('status').filter({ hasText: 'Kayıtlı sekme kapandı' })).toBeVisible();
+
+    // Yakalama yine de çalışır ama B'nin görüntüsü/adresi pakete GİRMEZ: ekran görüntüsü yok
+    await other.getByRole('button', { name: /Bulgu yakala/i }).click();
+    await expect(other.getByRole('navigation', { name: 'Bulgu kaydı adımları' })).toBeVisible();
+    await expect(other.getByText('Henüz ekran görüntüsü eklenmedi.')).toBeVisible();
+    await expect(other.locator('.qc-thumb-row img, .qc-thumb')).toHaveCount(0);
+
+    // Pakete B'nin adresi değil, kayıtlı (kapanan) sekmenin son adresi yazılır
+    await other.getByRole('button', { name: /Kontrol Et/ }).first().click();
+    await other.getByRole('button', { name: /Bulgu Kaydını Hazırla/ }).click();
+    const env = other.locator('.qc-report-env');
+    await expect(env).toBeVisible();
+    await expect(env).not.toContainText('diger-sekme');
+    await expect(env).toContainText('/sidepanel.html');
+  } finally {
+    await context.close();
+    fs.rmSync(userDataDir, { recursive: true, force: true });
+  }
+});
