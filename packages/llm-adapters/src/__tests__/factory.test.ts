@@ -62,4 +62,33 @@ describe('createLlmProvider — sağlayıcı fabrikası', () => {
       createLlmProvider({ providerId: 'ollama', endpoint: 'javascript:alert(1)' }),
     ).toThrow(/http veya https/);
   });
+
+  describe('düz http yalnızca loopback için serbest (API anahtarı ve kanıt düz metin gitmesin)', () => {
+    it('uzak sunucuya http reddedilir, https serbest', () => {
+      expect(() =>
+        createLlmProvider({ providerId: 'openai-compatible', endpoint: 'http://llm.example.test/v1', apiKey: FAKE_KEY }),
+      ).toThrow(/https/i);
+      expect(() =>
+        createLlmProvider({ providerId: 'openai-compatible', endpoint: 'https://llm.example.test/v1', apiKey: FAKE_KEY }),
+      ).not.toThrow();
+    });
+
+    it('localhost, 127.0.0.1 ve [::1] için http serbesttir (Ollama / yerel LLM)', () => {
+      for (const endpoint of ['http://localhost:11434', 'http://127.0.0.1:1234/v1', 'http://[::1]:8080']) {
+        expect(() => createLlmProvider({ providerId: 'ollama', endpoint }), endpoint).not.toThrow();
+      }
+    });
+
+    it('localhost gibi görünen aldatıcı alan adları loopback sayılmaz', () => {
+      for (const endpoint of ['http://localhost.evil.test', 'http://127.0.0.1.evil.test', 'http://evil.test@localhost.evil.test']) {
+        expect(() => createLlmProvider({ providerId: 'ollama', endpoint }), endpoint).toThrow(/https/i);
+      }
+    });
+
+    it('kimlik bilgisi içeren adresler (kullanıcı:parola@) reddedilir', () => {
+      expect(() =>
+        createLlmProvider({ providerId: 'openai-compatible', endpoint: 'https://user:pw@llm.example.test/v1', apiKey: FAKE_KEY }),
+      ).toThrow(/kimlik bilgisi/i);
+    });
+  });
 });

@@ -28,7 +28,7 @@ Bu skill, `AGENTS.md` §2 ve §3'teki sıfır-tolerans kurallarını günlük ge
    * `evidenceRefs` dizisini `sanitizedBundle` içindeki gerçek ID kümesiyle kesiştir (uydurma ID'leri at).
    * `redactionsApplied` değerini yerel `redactionReport.totalRedactions` ile zorunlu ez.
    * Çıktıdaki tüm metin alanlarını (ve `technicalEvidenceJson` içini) `redactText`/`redactObject` ile tekrar temizle.
-4. **Görsel & Yapısal Kırpma:** Vision'a giden tüm görsellerde `stripImageMetadataFromDataUrl` + `maxImageBytes` (4 MB) sınırını uygula; kanıt JSON'unu bütçeye sığdırırken önce yapısal alanları (`requestBody`/`responseBody`/`stack`/`contentText`) kısalt.
+4. **Görsel & Yapısal Kırpma (görsel yalnızca rıza ile):** Ekran görüntüsü varsayılan olarak Vision'a **gönderilmez** (`includeScreenshots` varsayılan `false`; UI'da "Ekran görüntüsünü de gönder" onay kutusu, gizlenen alan yoksa uyarı). Kullanıcı izin verirse Vision'a giden tüm görsellerde `stripImageMetadataFromDataUrl` + `maxImageBytes` (4 MB) sınırını uygula; kanıt JSON'unu bütçeye sığdırırken önce yapısal alanları (`requestBody`/`responseBody`/`stack`/`contentText`) kısalt.
 
 ---
 

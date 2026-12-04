@@ -29,6 +29,11 @@ export interface BuildBugPromptOptions extends BudgetOptions {
   language?: 'tr' | 'en';
   maxEvidenceChars?: number;
   maxImageBytes?: number;
+  /**
+   * Ekran görüntüsünü vision isteğine ekler. VARSAYILAN KAPALI: görselin içindeki yazı (TCKN, kart, e-posta)
+   * metin maskelemesinden geçmez; yalnızca kullanıcı açıkça izin verirse gönderilir.
+   */
+  includeScreenshots?: boolean;
 }
 
 /** Geriye ve ileriye dönük adlandırma alias'ı. */
@@ -134,7 +139,7 @@ export function buildBugDraftPrompt(
   const screenshotDataUrls: string[] = [];
   let skippedImagesCount = 0;
 
-  for (const file of sanitizedBundle.files) {
+  for (const file of options.includeScreenshots === true ? sanitizedBundle.files : []) {
     const isImage =
       file.kind === 'screenshot' || file.mimeType.toLowerCase().startsWith('image/');
     if (!isImage || !file.dataUrl) continue;

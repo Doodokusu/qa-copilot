@@ -8,6 +8,8 @@ import {
   DEFAULT_UI_PREFERENCES,
   type HostBridge,
   type LiveSessionSnapshot,
+  type LlmGenerateDraftRequest,
+  type LlmGenerateDraftResponse,
   type UiPreferences,
 } from '../host-bridge.js';
 import { createSampleEvidenceBundle } from '../sample-data.js';
@@ -463,5 +465,74 @@ describe('AppShell — Aşama 3 canlı LLM geliştirme, iptal, yedekleme ve Otur
     expect(md).toContain('# Keşif Oturumu Özeti');
     expect(md).not.toContain('10000000146');
     expect(md).not.toContain('ahmet.ornek@test.internal');
+  });
+});
+
+describe('AppShell — ekran görüntüsü AI’ya yalnızca kullanıcı onayıyla gider', () => {
+  const IMG =
+    'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+
+  function setup(provider: 'openai' | 'ollama', withScreenshot = true) {
+    const { bridge } = makeWebBridge({ prefs: { llmProvider: provider } });
+    const generateDraft = vi.fn(async (_req: LlmGenerateDraftRequest): Promise<LlmGenerateDraftResponse> => {
+      throw new Error('test: yanıt gerekmez');
+    });
+    bridge.llm = {
+      hasSessionApiKey: vi.fn(async () => true),
+      setSessionApiKey: vi.fn(),
+      clearSessionApiKey: vi.fn(),
+      generateDraft,
+      summarizeSession: vi.fn(),
+    };
+    const initial = createSampleEvidenceBundle(IMG);
+    if (!withScreenshot) initial.files = initial.files.filter((f) => f.kind !== 'screenshot');
+    render(<AppShell bridge={bridge} initialBundle={initial} />);
+    return { generateDraft };
+  }
+
+  async function openStep3() {
+    await userEvent.click(screen.getAllByRole('button', { name: /Bulgu Kaydı/ })[0]!);
+  }
+
+  it('varsayılan: kutu işaretsiz ve istek includeScreenshots:false ile gider', async () => {
+    const { generateDraft } = setup('openai');
+    await openStep3();
+    const box = await screen.findByRole('checkbox', { name: 'Ekran görüntüsünü de gönder' });
+    expect(box).not.toBeChecked();
+    expect(screen.queryByText(/okunur veriler gönderilebilir/)).toBeNull();
+    await userEvent.click(await screen.findByRole('button', { name: 'AI ile Geliştir' }));
+    expect(generateDraft).toHaveBeenCalledTimes(1);
+    expect(generateDraft.mock.calls[0]?.[0]).toMatchObject({ includeScreenshots: false });
+  });
+
+  it('işaretlenince istek includeScreenshots:true gider ve gizlenen alan yoksa uyarı çıkar', async () => {
+    const { generateDraft } = setup('openai');
+    await openStep3();
+    await userEvent.click(await screen.findByRole('checkbox', { name: 'Ekran görüntüsünü de gönder' }));
+    expect(screen.getByText('Görselde gizlenen alan yok; okunur veriler gönderilebilir.')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'AI ile Geliştir' }));
+    expect(generateDraft.mock.calls[0]?.[0]).toMatchObject({ includeScreenshots: true });
+  });
+
+  it('uyarıdaki "Alan gizle" görsel gizleme penceresini açar', async () => {
+    setup('openai');
+    await openStep3();
+    await userEvent.click(await screen.findByRole('checkbox', { name: 'Ekran görüntüsünü de gönder' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Gönderilecek görselde alan gizle' }));
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+  });
+
+  it('ekran görüntüsü yoksa kutu hiç görünmez', async () => {
+    setup('openai', false);
+    await openStep3();
+    await screen.findByRole('button', { name: 'AI ile Geliştir' });
+    expect(screen.queryByRole('checkbox', { name: 'Ekran görüntüsünü de gönder' })).toBeNull();
+  });
+
+  it('yerel Ollama için kutu görünmez (görsel zaten gönderilmez)', async () => {
+    setup('ollama');
+    await openStep3();
+    await screen.findByRole('button', { name: 'AI ile Geliştir' });
+    expect(screen.queryByRole('checkbox', { name: 'Ekran görüntüsünü de gönder' })).toBeNull();
   });
 });

@@ -2,6 +2,7 @@ import {
   PROVIDER_PRESETS,
   ResilientLlmClient,
   createLlmProvider,
+  isLoopbackHostname,
   type LlmProviderId,
 } from '@qa-copilot/llm-adapters';
 import type {
@@ -29,6 +30,8 @@ export async function runLlmDraftGeneration(
   const client = new ResilientLlmClient(provider, { timeoutMs: 30_000, maxRetries: 1 });
   const res = await client.generateFromRawBundle(req.bundle, {
     tone: req.tone,
+    // Varsayılan: ekran görüntüsü gönderilmez (yalnızca açık izinle)
+    includeScreenshots: req.includeScreenshots === true,
     ...(req.redactionOptions ? { redactionOptions: req.redactionOptions } : {}),
     ...(req.signal ? { signal: req.signal } : {}),
   });
@@ -80,7 +83,10 @@ export function resolveLlmEndpointForPermission(
   if (!raw || raw.includes('<') || raw.includes('>')) return null;
   try {
     const parsed = new URL(raw);
-    return parsed.protocol === 'https:' || parsed.protocol === 'http:' ? raw : null;
+    if (parsed.username || parsed.password) return null;
+    if (parsed.protocol === 'https:') return raw;
+    // Düz http yalnızca loopback: uzak sunucu için izin penceresi hiç açılmaz
+    return parsed.protocol === 'http:' && isLoopbackHostname(parsed.hostname) ? raw : null;
   } catch {
     return null;
   }

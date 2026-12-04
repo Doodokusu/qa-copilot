@@ -1,0 +1,92 @@
+import type { EvidenceBundle } from '@qa-copilot/core';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { resolveLlmEndpointForPermission, runLlmDraftGeneration } from '../llm-runtime.js';
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+const PNG =
+  'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+const FAKE_KEY = ['unit', 'test', 'llm', 'key'].join('-');
+
+function bundle(): EvidenceBundle {
+  return {
+    id: 'b-rt-1',
+    createdAt: '2026-12-04T10:00:00Z',
+    channel: 'web',
+    environment: { platform: 'web', browser: 'Chrome 131' },
+    userNote: 'Kupon denendi',
+    steps: [],
+    networkErrors: [],
+    consoleErrors: [],
+    files: [{ id: 'f1', name: 'ekran.png', mimeType: 'image/png', sizeBytes: 68, kind: 'screenshot', dataUrl: PNG }],
+    noiseFilteredCount: 0,
+  };
+}
+
+/** Ağa çıkan gerçek istek gövdelerini yakalar; yanıt geçersiz olduğundan istemci yerel taslağa düşer. */
+function stubFetch() {
+  const bodies: string[] = [];
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (_url: unknown, init?: { body?: unknown }) => {
+      bodies.push(String(init?.body ?? ''));
+      return new Response('{}', { status: 500 });
+    }),
+  );
+  return bodies;
+}
+
+describe('runLlmDraftGeneration — ağa çıkan istekte ekran görüntüsü', () => {
+  const base = {
+    provider: 'openai-compatible' as const,
+    endpoint: 'https://llm.example.test/v1',
+    model: 'test-model',
+    bundle: bundle(),
+    tone: 'standard' as const,
+  };
+
+  it('varsayılan: istek gövdesinde hiçbir görsel yoktur', async () => {
+    const bodies = stubFetch();
+    await runLlmDraftGeneration(base, FAKE_KEY);
+    expect(bodies.length).toBeGreaterThan(0);
+    for (const body of bodies) {
+      expect(body).not.toContain('image_url');
+      expect(body).not.toContain('base64');
+    }
+  });
+
+  it('includeScreenshots:true ile görsel istekte bulunur', async () => {
+    const bodies = stubFetch();
+    await runLlmDraftGeneration({ ...base, includeScreenshots: true }, FAKE_KEY);
+    expect(bodies.some((b) => b.includes('image_url'))).toBe(true);
+  });
+
+  it('includeScreenshots yalnızca true değeriyle açılır (truthy kaçışı yok)', async () => {
+    const bodies = stubFetch();
+    await runLlmDraftGeneration({ ...base, includeScreenshots: 'evet' as unknown as boolean }, FAKE_KEY);
+    for (const body of bodies) expect(body).not.toContain('image_url');
+  });
+});
+
+describe('resolveLlmEndpointForPermission — izin penceresi yalnızca güvenli adresler için', () => {
+  it('https adresi döner', () => {
+    expect(resolveLlmEndpointForPermission('openai-compatible', 'https://llm.example.test/v1')).toBe(
+      'https://llm.example.test/v1',
+    );
+  });
+
+  it('düz http yalnızca loopback için döner; uzak sunucu için null', () => {
+    expect(resolveLlmEndpointForPermission('ollama', 'http://localhost:11434')).toBe('http://localhost:11434');
+    expect(resolveLlmEndpointForPermission('openai-compatible', 'http://llm.example.test/v1')).toBeNull();
+    expect(resolveLlmEndpointForPermission('openai-compatible', 'http://localhost.evil.test')).toBeNull();
+  });
+
+  it('kimlik bilgisi içeren, yer tutuculu ve çevrimdışı profiller için null', () => {
+    expect(resolveLlmEndpointForPermission('openai-compatible', 'https://u:p@llm.example.test')).toBeNull();
+    expect(resolveLlmEndpointForPermission('azure-openai', 'https://<kaynak>.openai.azure.com')).toBeNull();
+    expect(resolveLlmEndpointForPermission('mock')).toBeNull();
+    expect(resolveLlmEndpointForPermission('byo-chat')).toBeNull();
+  });
+});

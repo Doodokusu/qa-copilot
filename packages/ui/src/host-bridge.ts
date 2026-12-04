@@ -77,6 +77,8 @@ export interface LlmGenerateDraftRequest {
   bundle: EvidenceBundle;
   redactionOptions?: RedactionOptions | undefined;
   tone: DraftTone;
+  /** Ekran görüntüsünü de gönder (görseldeki yazı maskelenemez); varsayılan false. */
+  includeScreenshots?: boolean | undefined;
   signal?: AbortSignal | undefined;
 }
 

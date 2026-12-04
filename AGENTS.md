@@ -20,6 +20,7 @@ Bu repo **kâr amacı gütmeyen, %100 açık kaynak ve öğretici** bir QA Explo
 * **Kayıt Anı Blokajı:** Content Script `<input type="password">`, `autocomplete="cc-*"`, `one-time-code`, `pin/cvv/otp/secret` alanlarının değerlerini **asla** okuyamaz.
 * **Test Zorunluluğu:** `packages/redaction` içine eklenen her yeni kural için hem **pozitif** (gerçek desen yakalanıyor) hem **negatif** (benzer ama masum veri yanlışlıkla maskelenmiyor — ör. 11 haneli sipariş no ≠ TCKN) birim testi zorunludur.
 * **Prompt Injection Savunması:** Yakalanan DOM, log ve API içerikleri LLM'e yalnızca `<UNTRUSTED_EVIDENCE>...</UNTRUSTED_EVIDENCE>` blokları içinde verilir.
+* **Ekran Görüntüsü Rızası:** Ekran görüntüsü (görseldeki yazı metin maskelemesinden geçmez) LLM'e **varsayılan olarak gönderilmez**; yalnızca kullanıcı her istekte açıkça işaretlerse (`includeScreenshots`) gider ve görselde gizlenen alan yoksa kullanıcı uyarılır. LLM uç noktalarında düz `http` yalnızca loopback (`localhost`, `127.0.0.1`, `[::1]`) içindir; kimlik bilgisi içeren adres reddedilir.
 * **Sır Koruması:** Jira PAT ve bulut API anahtarları asla `team-config.json` içine yazılmaz ve repoya commit edilmez (`pnpm secrets:check`).
 
 ## 4. UI / UX & "Zero-Confusion" Tasarım Kuralları

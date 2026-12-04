@@ -182,3 +182,9 @@ Kaynak: Paralel iki araştırma ajanı (`Jam.dev`, `Tango`, `Requestly`, `axe De
 | **`apps/web` & `apps/extension`** | Web: oturumluk LLM API anahtarı yalnızca RAM closure'ında. Eklenti: uçucu `chrome.storage.session` + yalnızca Side Panel beyaz listeli `LLM_*` mesajları (`message-guard.ts`) + Service Worker içinde gerçek `AbortController` iptali + isteğe bağlı origin izni |
 | **`SettingsView` & `AppShell` + `SessionSummaryCard`** | Ayarlar'da API anahtarı gerektiren sağlayıcılar için oturumluk parola alanı; Adım 3'te canlı `AI ile Geliştir` (`StateView` + `İptal` + sakin yedekleme notu + `Yerel taslağa dön`) ve varsayılan katlı `Keşif oturumu özeti` (`SessionReport` + Markdown kopyalama) |
 | **Bundle & Testler** | Side Panel `JS 489.8/560 KB`, `CSS 34.9/36 KB` (+0 bayt CSS!), `font 132.3/240 KB`; UI `156`, LLM adaptörleri `34`, Web E2E `30/30` (`320–1280px`), MV3 Eklenti E2E `3/3`, Gateway smoke OK, `154` paket `0` lisans ihlali, `0` gitleaks bulgusu |
+
+### Güvenlik düzeltmesi: ekran görüntüsü rızası ve LLM uç nokta kuralı
+- **Bulgu (Dalga 5 kodu, canlı köprüyle erişilebilir oldu):** `buildBugDraftPrompt` en fazla 3 ekran görüntüsünü, gizlenip gizlenmediğine bakmadan vision isteğine ekliyordu; görseldeki TCKN/kart/e-posta bulut LLM'e okunur gidebilirdi.
+- **Düzeltme:** `includeScreenshots` (varsayılan `false`) istem kurucudan UI'a kadar taşınır; UI'da açık onay kutusu ve "gizlenen alan yok" uyarısı. Düz `http` yalnızca loopback; kimlik bilgili adres reddedilir; izin penceresi aynı kuralla açılır.
+- **Doğrulama:** 4 katmanda test (istem kurucu, istemci, çalışma zamanı gerçek istek gövdesi, UI) ve 4 mutasyon kontrolü.
+- **Sınır:** Görseldeki piksel metni otomatik tespit edilemez (OCR yok); koruma kullanıcının rızasına ve "Alan gizle" akışına dayanır.

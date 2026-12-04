@@ -272,7 +272,7 @@ describe('@qa-copilot/prompts — Görsel Boyut Sınırı ve EXIF Temizliği (Ma
       ],
     });
     const { sanitized, report } = redactEvidenceBundle(bundle);
-    const built = buildBugDraftPrompt(sanitized, report);
+    const built = buildBugDraftPrompt(sanitized, report, { includeScreenshots: true });
 
     expect(built.screenshotDataUrls).toHaveLength(1);
     expect(built.skippedImagesCount).toBe(0);
@@ -291,7 +291,7 @@ describe('@qa-copilot/prompts — Görsel Boyut Sınırı ve EXIF Temizliği (Ma
       ],
     });
     const { sanitized, report } = redactEvidenceBundle(bundle);
-    const built = buildBugDraftPrompt(sanitized, report, { maxImageBytes: 1024 });
+    const built = buildBugDraftPrompt(sanitized, report, { includeScreenshots: true, maxImageBytes: 1024 });
 
     expect(built.screenshotDataUrls).toEqual([smallUrl]);
     expect(built.skippedImagesCount).toBe(1);
@@ -325,5 +325,42 @@ describe('@qa-copilot/prompts — SessionReportSchema Sınırları (Madde 5.1)',
         risksAndQuestions: ['r'.repeat(501)],
       }).success,
     ).toBe(false);
+  });
+});
+
+describe('ekran görüntüsü LLM\'e yalnızca açık izinle gider (görseldeki piksel metinleri maskelenemez)', () => {
+  const PNG =
+    'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+  const withShot = () =>
+    makeMinimalBundle({
+      files: [{ id: 'f1', name: 'ekran.png', mimeType: 'image/png', sizeBytes: 68, kind: 'screenshot', dataUrl: PNG }],
+    });
+  const build = (opts: Parameters<typeof buildBugDraftPrompt>[2] = {}) => {
+    const { sanitized, report } = redactEvidenceBundle(withShot());
+    return buildBugDraftPrompt(sanitized, report, opts);
+  };
+
+  it('varsayılan: hiçbir görsel eklenmez', () => {
+    const p = build();
+    expect(p.screenshotDataUrls).toEqual([]);
+    expect(p.skippedImagesCount).toBe(0);
+  });
+
+  it('includeScreenshots:false de görsel eklemez', () => {
+    expect(build({ includeScreenshots: false }).screenshotDataUrls).toEqual([]);
+  });
+
+  it('includeScreenshots:true görseli ekler (metadata temizlenmiş)', () => {
+    const p = build({ includeScreenshots: true });
+    expect(p.screenshotDataUrls).toHaveLength(1);
+    expect(p.screenshotDataUrls[0]).toMatch(/^data:image\/png;base64,/);
+  });
+
+  it('görsel dataUrl’i metin kanıt bloğuna hiçbir yolla girmez (izin olsun olmasın)', () => {
+    for (const includeScreenshots of [false, true]) {
+      const p = build({ includeScreenshots });
+      expect(p.userPrompt).not.toContain('base64');
+      expect(p.userPrompt).not.toContain(PNG.slice(30, 60));
+    }
   });
 });

@@ -20,6 +20,11 @@ function isPlaceholderUrl(url: string): boolean {
   return url.includes('<') || url.includes('>');
 }
 
+/** Yerel (loopback) adres mi? Düz http yalnızca burada güvenlidir; aldatıcı alan adları (localhost.evil.test) sayılmaz. */
+export function isLoopbackHostname(hostname: string): boolean {
+  return hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '[::1]';
+}
+
 function resolveEndpoint(providerId: LlmProviderId, custom?: string): string {
   const value = (custom?.trim() || PROVIDER_PRESETS[providerId].defaultEndpoint || '').trim();
   if (!value || isPlaceholderUrl(value)) {
@@ -35,6 +40,13 @@ function resolveEndpoint(providerId: LlmProviderId, custom?: string): string {
   }
   if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
     throw new Error('Sunucu adresi yalnızca http veya https protokolünü kullanabilir.');
+  }
+  // API anahtarı ve kanıt düz metin gitmesin: http yalnızca yerel adreslerde (Ollama vb.)
+  if (parsed.protocol === 'http:' && !isLoopbackHostname(parsed.hostname)) {
+    throw new Error('Düz http yalnızca yerel (localhost) adreslerde kullanılabilir; uzak sunucu için https kullanın.');
+  }
+  if (parsed.username || parsed.password) {
+    throw new Error('Sunucu adresi kimlik bilgisi (kullanıcı:parola@) içeremez; anahtarı Ayarlar’dan girin.');
   }
   return value;
 }

@@ -174,6 +174,8 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
   const [showTechJson, setShowTechJson] = useState(false);
   const [hasLlmKey, setHasLlmKey] = useState(false);
   const [generatingAi, setGeneratingAi] = useState(false);
+  // Ekran görüntüsü AI'ya YALNIZCA kullanıcı işaretlerse gider (görseldeki yazı metin maskelemesinden geçmez)
+  const [sendScreenshotToAi, setSendScreenshotToAi] = useState(false);
   const [aiNotice, setAiNotice] = useState<string | null>(null);
   const aiAbortRef = useRef<AbortController | null>(null);
 
@@ -216,6 +218,7 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
     aiAbortRef.current?.abort();
     aiAbortRef.current = null;
     setGeneratingAi(false);
+    setSendScreenshotToAi(false);
     setAiNotice(null);
     setCustomTitle(null);
     setCustomCategory(null);
@@ -429,6 +432,9 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
     () => redactionResult?.sanitized.files.find((f) => f.kind === 'screenshot'),
     [redactionResult],
   );
+  const aiCanSendScreenshot = Boolean(sanitizedScreenshot?.dataUrl) && prefs.llmProvider !== 'ollama';
+  const aiSendsScreenshot = aiCanSendScreenshot && sendScreenshotToAi;
+  const screenshotBlurredAreas = sanitizedScreenshot?.blurredAreasCount ?? 0;
   const timeline = useMemo(
     () =>
       redactionResult
@@ -589,6 +595,7 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
         bundle: filteredBundle,
         redactionOptions,
         tone,
+        includeScreenshots: aiSendsScreenshot,
         signal: ctrl.signal,
       });
       if (ctrl.signal.aborted) return;
@@ -1708,11 +1715,45 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
                                 )}
                               </div>
                             </div>
+                            {aiCanSendScreenshot && (
+                              <div className="qc-stack" style={{ gap: 6 }}>
+                                <label className="qc-check-chip" htmlFor="ai-send-shot">
+                                  <input
+                                    id="ai-send-shot"
+                                    type="checkbox"
+                                    className="qc-checkbox"
+                                    style={{ marginTop: 0 }}
+                                    checked={sendScreenshotToAi}
+                                    onChange={(e) => setSendScreenshotToAi(e.target.checked)}
+                                  />
+                                  <span>Ekran görüntüsünü de gönder</span>
+                                </label>
+                                {sendScreenshotToAi && screenshotBlurredAreas === 0 && (
+                                  <div className="qc-mask-warn" role="status" style={{ marginTop: 0 }}>
+                                    <span>Görselde gizlenen alan yok; okunur veriler gönderilebilir.</span>{' '}
+                                    {screenshotFile && (
+                                      <button
+                                        type="button"
+                                        className="qc-link-btn"
+                                        aria-label="Gönderilecek görselde alan gizle"
+                                        onClick={() => setBlurTargetId(screenshotFile.id)}
+                                      >
+                                        Alan gizle
+                                      </button>
+                                    )}
+                                  </div>
+                                )}
+                              </div>
+                            )}
                             {generatingAi && (
                               <StateView
                                 variant="loading"
                                 title="AI bulgu taslağını iyileştiriyor"
-                                description="Yalnızca yerelde maskelenmiş kanıtlar işleniyor."
+                                description={
+                                  aiSendsScreenshot
+                                    ? 'Maskelenmiş kanıtlar ve ekran görüntüsü gönderiliyor.'
+                                    : 'Yalnızca yerelde maskelenmiş kanıtlar işleniyor.'
+                                }
                               />
                             )}
                             {aiNotice && !generatingAi && (
