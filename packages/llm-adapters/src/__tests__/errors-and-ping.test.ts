@@ -57,6 +57,7 @@ describe('classifyLlmError', () => {
       [401, 'auth'],
       [403, 'auth'],
       [404, 'not-found'],
+      [405, 'not-found'],
       [429, 'rate-limit'],
       [400, 'bad-request'],
       [422, 'bad-request'],

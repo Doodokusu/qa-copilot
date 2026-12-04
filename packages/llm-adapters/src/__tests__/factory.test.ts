@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { testLlmConnection } from '../connection-test.js';
-import { createLlmProvider } from '../factory.js';
+import { completeAnthropicEndpoint, createLlmProvider } from '../factory.js';
 import { GeminiApiProvider } from '../providers/gemini-api.js';
-import { DEFAULT_GEMINI_API_MODEL, PROVIDER_PRESETS } from '../types.js';
+import { DEFAULT_GEMINI_API_MODEL, PROVIDER_PRESETS, type FetchLike } from '../types.js';
 
 const FAKE_KEY = ['unit', 'test', 'llm', 'key'].join('-');
 
@@ -132,3 +132,39 @@ describe('Gemini API varsayılan modeli (canlı doğrulamada eski varsayılanın
   });
 });
 
+
+describe('Anthropic Messages uç noktası tamamlama (Foundry 405 hatası)', () => {
+  const FOUNDRY = 'https://kurum.services.ai.azure.com';
+  const FULL = `${FOUNDRY}/anthropic/v1/messages`;
+
+  it('Azure Claude: kök, /anthropic ve /anthropic/v1 tam yola tamamlanır; sondaki eğik çizgi önemsizdir', () => {
+    for (const given of [FOUNDRY, `${FOUNDRY}/`, `${FOUNDRY}/anthropic`, `${FOUNDRY}/anthropic/`, `${FOUNDRY}/anthropic/v1`]) {
+      expect(completeAnthropicEndpoint('azure-claude', given)).toBe(FULL);
+    }
+  });
+
+  it('zaten tam olan adres, özel geçit yolu ve sorgu dizesi korunur', () => {
+    expect(completeAnthropicEndpoint('azure-claude', FULL)).toBe(FULL);
+    expect(completeAnthropicEndpoint('azure-claude', `${FULL}/`)).toBe(`${FULL}/`);
+    expect(completeAnthropicEndpoint('azure-claude', 'https://gw.example.test/proxy/claude')).toBe(
+      'https://gw.example.test/proxy/claude',
+    );
+    expect(completeAnthropicEndpoint('azure-claude', `${FOUNDRY}/anthropic?x=1`)).toBe(`${FULL}?x=1`);
+  });
+
+  it('Anthropic: kök ve /v1 tamamlanır; Azure\'a özgü /anthropic yolu dokunulmaz', () => {
+    expect(completeAnthropicEndpoint('anthropic', 'https://api.anthropic.com')).toBe('https://api.anthropic.com/v1/messages');
+    expect(completeAnthropicEndpoint('anthropic', 'https://api.anthropic.com/v1')).toBe('https://api.anthropic.com/v1/messages');
+    expect(completeAnthropicEndpoint('anthropic', 'https://gw.example.test/anthropic')).toBe('https://gw.example.test/anthropic');
+  });
+
+  it('fabrika üzerinden: yalnızca kaynak adresi girilse de istek tam yola gider', async () => {
+    const urls: string[] = [];
+    const f: FetchLike = async (url) => {
+      urls.push(String(url));
+      return new Response(JSON.stringify({ content: [{ type: 'text', text: 'OK' }] }), { status: 200 });
+    };
+    await testLlmConnection(createLlmProvider({ providerId: 'azure-claude', endpoint: FOUNDRY, apiKey: FAKE_KEY, fetchImpl: f }));
+    expect(urls[0]).toBe(FULL);
+  });
+});

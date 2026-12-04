@@ -108,7 +108,7 @@ export function classifyLlmError(err: unknown): LlmFailureKind {
   if (err instanceof LlmHttpError) {
     const s = err.status;
     if (s === 401 || s === 403) return 'auth';
-    if (s === 404) return 'not-found';
+    if (s === 404 || s === 405) return 'not-found';
     if (s === 429) return 'rate-limit';
     if (s >= 500) return 'server';
     if (s >= 400) return 'bad-request';

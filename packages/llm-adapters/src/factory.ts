@@ -57,6 +57,28 @@ function resolveEndpoint(providerId: LlmProviderId, custom?: string): string {
   return value;
 }
 
+/**
+ * Anthropic Messages uç noktasını tamamlar. Neden: kullanıcılar Azure AI Foundry'de kaynak adresini
+ * (`https://<kaynak>.services.ai.azure.com`) ya da `/anthropic` köküne kadar olanı yapıştırıyor; adaptör adresi
+ * olduğu gibi POST ettiği için sunucu 405 (Method Not Allowed) dönüyordu. Yalnızca bilinen eksik biçimler
+ * tamamlanır (kök, `/anthropic`, `/v1`, `/anthropic/v1`); özel bir geçit yolu (`/proxy/claude` gibi) ya da
+ * zaten `/messages` ile biten adres olduğu gibi bırakılır. Sorgu dizesi korunur.
+ */
+export function completeAnthropicEndpoint(providerId: 'anthropic' | 'azure-claude', endpoint: string): string {
+  const url = new URL(endpoint);
+  const path = url.pathname.replace(/\/+$/, '');
+  const full = providerId === 'azure-claude' ? '/anthropic/v1/messages' : '/v1/messages';
+  const completions: Record<string, string> = {
+    '': full,
+    '/v1': '/v1/messages',
+    ...(providerId === 'azure-claude' ? { '/anthropic': full, '/anthropic/v1': full } : {}),
+  };
+  const next = completions[path];
+  if (next === undefined) return endpoint;
+  url.pathname = next;
+  return url.toString();
+}
+
 function requireApiKey(providerId: LlmProviderId, apiKey?: string): string {
   const cleaned = apiKey?.trim() ?? '';
   if (!cleaned) {
@@ -124,7 +146,7 @@ export function createLlmProvider(config: CreateLlmProviderConfig): LlmProvider 
     case 'azure-claude':
       return new AnthropicMessagesProvider({
         providerId: config.providerId,
-        endpoint: resolveEndpoint(config.providerId, config.endpoint),
+        endpoint: completeAnthropicEndpoint(config.providerId, resolveEndpoint(config.providerId, config.endpoint)),
         model: model || preset.defaultModel || 'claude-sonnet-4-5',
         apiKey: requireApiKey(config.providerId, config.apiKey),
         ...shared,
