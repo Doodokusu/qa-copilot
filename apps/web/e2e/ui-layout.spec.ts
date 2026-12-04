@@ -694,3 +694,77 @@ for (const scheme of ['light', 'dark'] as const) {
   }
 }
 
+
+for (const scheme of ['light', 'dark'] as const) {
+  for (const width of [320, 420]) {
+    test.describe(`Yüksek kontrast (${scheme}, ${width}px)`, () => {
+      test.use({ colorScheme: scheme, viewport: { width, height: 900 } });
+
+      const settle = (page: Page) =>
+        page.evaluate(() =>
+          Promise.all(
+            document
+              .getAnimations()
+              .filter((a) => a.effect?.getComputedTiming().iterations !== Infinity)
+              .map((a) => a.finished.catch(() => undefined)),
+          ),
+        );
+      const enhanced = async (page: Page) => {
+        await settle(page);
+        const r = await new AxeBuilder({ page }).withRules(['color-contrast-enhanced']).analyze();
+        return r.violations.flatMap((v) => v.nodes.map((n) => n.target.join(' ')));
+      };
+
+      test('Adım 1–3 `prefers-contrast: more` altında 7:1 (axe AAA), kenarlıklar belirgin, yatay taşma yok; normal modda değişmez', async ({ page }) => {
+        // Kontrol: normal modda AAA kuralı ihlal bulur (ölçüm boş geçmiyor) ve ikincil metin birincilden farklıdır.
+        await page.goto('/');
+        await page.getByRole('button', { name: 'Örnek vakayla dene' }).click();
+        const normal = await page.evaluate(() => {
+          const cs = (sel: string) => getComputedStyle(document.querySelector(sel)!);
+          return { secondary: cs('.qc-page-sub').color, primary: cs('.qc-page-title').color, border: cs('.qc-card').borderTopColor };
+        });
+        expect(normal.secondary, 'normal modda ikincil metin sönük').not.toBe(normal.primary);
+        expect((await enhanced(page)).length, 'normal modda AAA ihlali beklenir (ölçüm geçerli)').toBeGreaterThan(0);
+
+        await page.emulateMedia({ contrast: 'more' });
+        const hc = await page.evaluate(() => {
+          const cs = (sel: string) => getComputedStyle(document.querySelector(sel)!);
+          return { secondary: cs('.qc-page-sub').color, primary: cs('.qc-page-title').color, border: cs('.qc-card').borderTopColor };
+        });
+        expect(hc.secondary, 'yüksek kontrastta ikincil metin = birincil').toBe(hc.primary);
+        expect(hc.border).not.toBe(normal.border);
+        // Hiçbir kart/rozet kenarlığı yarı saydam kalmaz (yarı saydam vurgu kenarlığı yüksek kontrastta okunmaz)
+        const translucent = await page.evaluate(() =>
+          [...document.querySelectorAll('.qc-card, .qc-pill, .qc-safe-summary')]
+            .map((el) => ({ cls: el.className, c: getComputedStyle(el).borderTopColor }))
+            .filter((x) => !x.c.startsWith('rgb(')),
+        );
+        expect(translucent, 'yarı saydam kenarlık').toEqual([]);
+        const calm = await page.evaluate(() => {
+          const el = document.querySelector('.qc-card:not(.is-focus)');
+          return el ? getComputedStyle(el).borderTopColor : null;
+        });
+        if (calm) expect(calm, 'sakin kart kenarlığı = mürekkep').toBe(hc.primary);
+
+        // Adım 1
+        expect(await enhanced(page), 'Adım 1').toEqual([]);
+        // Adım 2
+        await page.getByRole('button', { name: /Kontrol Et/ }).first().click();
+        expect(await enhanced(page), 'Adım 2').toEqual([]);
+        // Adım 3 (alan durumları, sınır dolu ve maske rozetiyle)
+        await page.getByRole('button', { name: /Bulgu Kaydını Hazırla/ }).click();
+        await page.locator('#draft-expected').fill('a'.repeat(2000));
+        await page.locator('#draft-actual').fill('Musteri ayse.demir@kurum.example.test ile denedim');
+        await expect(page.locator('.qc-field-meta .is-masked')).toBeVisible();
+        expect(await enhanced(page), 'Adım 3').toEqual([]);
+
+        const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+        expect(overflow, 'yatay taşma').toBeLessThanOrEqual(0);
+        // Odak halkası hâlâ görünür (çift halka korunur)
+        await page.getByRole('button', { name: /Raporu Kopyala/ }).focus();
+        const ring = await page.evaluate(() => getComputedStyle(document.activeElement!).boxShadow);
+        expect(ring, 'odak halkası').not.toBe('none');
+      });
+    });
+  }
+}

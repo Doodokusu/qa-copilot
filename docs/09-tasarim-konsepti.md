@@ -81,6 +81,8 @@ Dokuz durum tek şemada tanımlanır; renk tek başına taşımaz, ikon/etiket d
 * **Gradyanlar:** Vurgu yıkamaları `linear-gradient(in oklch, …)` ile yapılır (sRGB'de ortası grileşir). Yalnızca vurgu→yüzey; ikinci bir hue **yok** (tek vurgu kuralı korunur).
 * Anlam renkleri (tehlike/uyarı) mevcut hue'larını korur (25°, 46°); üretici yalnızca açıklık/chroma'yı eşitler.
 
+**Uygulama notu (Dalga E):** yüksek kontrast, `gen-tokens` üreticisi olmadan **elle yazılmış geçersiz kılma bloğu** olarak uygulandı (`tokens.css` sonu); koruma, token'ları çözüp WCAG oranlarını hesaplayan birim testi ve gerçek Chromium axe AAA taramasıdır. OKLCH üretici ve "üretilen blok ≠ commit edilen blok" senkron testi **uygulanmadı** (bütçe payı 483 B kaldı; ihtiyaç doğarsa ayrı iş). Gradyanların `in oklch` yapılması da ayrı kaldı.
+
 ## 6. Hareket dili
 
 Üç katman, iki eğri. Süs yok.
@@ -125,7 +127,7 @@ Yeni aile yok. İki ses, net iş bölümü:
 | **B — Kayıt anı** | İz şeridi, sayaç tıkı, canlı kayıt düzeni | En görünür kazanım; gerçek Chromium ölçümlü e2e |
 | **C — Mühür & ağırlıklar** | Mühür anı, kart ağırlıkları, stepper çizgisi | Adım 3 hissiyatı |
 | **D — Alan durumları** | Dokuz durum, kaynak/maskeli rozet, sayaç | Input deneyimi |
-| **E — Yüksek kontrast & cila** | `prefers-contrast: more`, açık tema/dar görünüm gözden geçirme | Erişilebilirlik kazanımı |
+| **E — Yüksek kontrast & cila** | `prefers-contrast: more`, açık tema/dar görünüm gözden geçirme | Erişilebilirlik kazanımı. **Uygulandı** (üretici hariç, bkz. §5 notu) |
 
 Aşama 2 (prototip) **B'yi** önce yapar: konseptin en çok risk taşıyan ve en çok değer katan parçası.
 

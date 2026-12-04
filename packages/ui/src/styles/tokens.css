@@ -176,3 +176,28 @@ html[data-theme='dark'],
   --shadow-modal: inset 0 1px 0 rgba(234, 241, 245, 0.1), 0 28px 72px rgba(0, 0, 0, 0.72);
   --shadow-btn: inset 0 1px 0 rgba(255, 255, 255, 0.32), 0 1px 2px rgba(0, 0, 0, 0.45);
 }
+
+/* Yüksek kontrast (prefers-contrast: more): metin ve kenarlıklar mürekkebe, vurgu koyu tona çekilir; tema bağımsız kısım yalnızca
+   mevcut token'lara bağlanır. Anlam renkleri (tehlike/uyarı) tema başına ≥ 7:1 için koyulaşır/açılır. Ölçüm: high-contrast.test.ts + e2e (axe AAA). */
+@media (prefers-contrast: more) {
+  :root,
+  html[data-theme='dark'],
+  [data-theme='dark'] {
+    --text-secondary: var(--text-primary);
+    --text-muted: var(--text-primary);
+    --border-strong: var(--text-primary);
+    --border-subtle: var(--text-primary);
+    --accent: var(--accent-strong);
+    --accent-hover: var(--text-primary);
+    --accent-border: var(--accent-strong);
+    --status-danger-border: var(--status-danger);
+    --status-warn-border: var(--status-warn);
+  }
+  :root {
+    --status-danger: #8f1a20;
+    --status-warn: #78350f;
+  }
+  html[data-theme='dark'] {
+    --status-danger: #fecaca;
+  }
+}

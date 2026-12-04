@@ -28,6 +28,8 @@ Her bulgu aynı 3 sakin adımdan geçer: **`1. Yakala → 2. Kontrol Et → 3. B
 
 > **Alan durumları:** Bulgu Kaydı'nda Başlık, Beklenen ve Gerçekleşen alanlarının altındaki küçük satır metnin kaynağını (otomatik, AI önerisi veya senin düzenlemen) gösterir; düzenlediysen **Otomatik metne dön** / **Öneriye dön** ile geri alabilirsin. Yazdığın metinde hassas veri varsa **"N veri maskeli girer"** rozeti çıkar (değerin kendisi gösterilmez). Sınıra yaklaşınca sayaç uyarır.
 
+> **Yüksek kontrast:** İşletim sistemi ayarlarında "kontrastı artır" açıksa (örneğin macOS: Erişilebilirlik → Ekran → Kontrastı artır) arayüz ikincil metinleri ve kenarlıkları koyulaştırır; ayrıca bir ayar gerekmez.
+
 > **Yeni Kayıt:** Üst çubuktaki (veya Jira ekranındaki) **Yeni Kayıt** düğmesi önce onay ister; onaylarsan mevcut paket, ekran görüntüleri ve taslak bu cihazdan **geri alınamaz** biçimde silinir. **Vazgeç** (veya `Esc`) kaydı olduğu gibi korur. Adım değiştirdiğinde klavye odağı yeni adımın başlığına taşınır.
 
 ### Adım 1 — Kanıtları Yakala veya Ekle
