@@ -1,10 +1,14 @@
 import {
   EvidenceBundleSchema,
   EvidenceFileSchema,
+  FindingReviewSchema,
   MAX_BUNDLE_SCREENSHOTS,
   type EvidenceBundle,
   type EvidenceFile,
+  type FindingReview,
+  type PendingFinding,
 } from '@qa-copilot/core';
+import { redactEvidenceBundle, redactText, type RedactionOptions } from '@qa-copilot/redaction';
 
 /**
  * Yakalanan bulgunun (ekran görüntüsü dahil) kalıcılığı. chrome.storage.local ~10 MB ile sınırlıdır;
@@ -18,29 +22,93 @@ export interface KeyValueStore {
 }
 
 const LATEST_KEY = 'latest_bundle_v1';
+const REVIEW_KEY = 'latest_finding_review_v1';
 const SESSION_SHOTS_KEY = 'session_screenshots_v1';
+export const STORAGE_REDACTION_RULES_KEY = 'qa_copilot_storage_redaction_rules_v1';
 
-export function createBundleStore(kv: KeyValueStore) {
-  return {
-    /** Yalnızca SON bulgu saklanır (yenisi eskisinin üzerine yazar). Depolama hatası çağırana yansır. */
-    async save(bundle: EvidenceBundle): Promise<void> {
-      await kv.set(LATEST_KEY, bundle);
-    },
+function createQueue() {
+  let tail = Promise.resolve();
+  return function enqueue<T>(operation: () => Promise<T>): Promise<T> {
+    const run = tail.then(operation);
+    tail = run.then(() => undefined, () => undefined);
+    return run;
+  };
+}
 
-    /** AGENTS.md §2: okunan kayıt şemadan geçmeden kullanılmaz; bozuksa silinir ve null döner. */
-    async loadLatest(): Promise<EvidenceBundle | null> {
-      const raw = await kv.get(LATEST_KEY);
-      if (raw === undefined || raw === null) return null;
-      const parsed = EvidenceBundleSchema.safeParse(raw);
-      if (!parsed.success) {
-        await kv.delete(LATEST_KEY).catch(() => undefined);
-        return null;
-      }
-      return parsed.data;
-    },
+export function createBundleStore(
+  kv: KeyValueStore,
+  getOptions: () => Promise<Pick<RedactionOptions, 'customRules'>> = async () => ({}),
+) {
+  const enqueue = createQueue();
+  let currentId: string | null | undefined;
 
-    async clear(): Promise<void> {
+  async function writeBundle(bundle: EvidenceBundle): Promise<EvidenceBundle> {
+    const { sanitized } = redactEvidenceBundle(bundle, await getOptions());
+    await kv.set(LATEST_KEY, { bundle: sanitized });
+    currentId = bundle.id;
+    return sanitized;
+  }
+
+  async function readBundle(): Promise<EvidenceBundle | null> {
+    const raw = await kv.get(LATEST_KEY);
+    if (raw == null) {
+      currentId = null;
+      return null;
+    }
+    const payload = typeof raw === 'object' && 'bundle' in raw ? raw.bundle : raw;
+    const parsed = EvidenceBundleSchema.safeParse(payload);
+    if (!parsed.success) {
       await kv.delete(LATEST_KEY);
+      currentId = null;
+      return null;
+    }
+    // Önceki sürüm paketi doğrudan, maskeleme öncesindeki biçimiyle tutuyordu.
+    if (payload === raw) return writeBundle(parsed.data);
+    currentId = parsed.data.id;
+    return parsed.data;
+  }
+
+  return {
+    save(bundle: EvidenceBundle): Promise<void> {
+      return enqueue(async () => { await writeBundle(bundle); });
+    },
+    loadLatest(): Promise<EvidenceBundle | null> {
+      return enqueue(readBundle);
+    },
+    loadPending(): Promise<PendingFinding | null> {
+      return enqueue(async () => {
+        const bundle = await readBundle();
+        if (!bundle) return null;
+        const raw = await kv.get(REVIEW_KEY);
+        if (raw == null) return { bundle };
+        const review = FindingReviewSchema.safeParse(raw);
+        if (review.success && review.data.bundleId === bundle.id) return { bundle, review: review.data };
+        await kv.delete(REVIEW_KEY);
+        return { bundle };
+      });
+    },
+    saveReview(review: FindingReview): Promise<boolean> {
+      return enqueue(async () => {
+        if (currentId === undefined) await readBundle();
+        if (currentId !== review.bundleId) return false;
+        const options = await getOptions();
+        const mask = (value: string | null) =>
+          value === null ? null : redactText(value, options).sanitized;
+        await kv.set(REVIEW_KEY, {
+          ...review,
+          title: mask(review.title),
+          expected: mask(review.expected),
+          actual: mask(review.actual),
+        } satisfies FindingReview);
+        return true;
+      });
+    },
+    clear(): Promise<void> {
+      return enqueue(async () => {
+        await kv.delete(LATEST_KEY);
+        currentId = null;
+        await kv.delete(REVIEW_KEY);
+      });
     },
   };
 }
@@ -50,16 +118,7 @@ export function createBundleStore(kv: KeyValueStore) {
  * Eşzamanlı kısayol basışlarında kayıp yaşanmaması için tüm yazmalar sıraya alınır.
  */
 export function createSessionScreenshotsStore(kv: KeyValueStore) {
-  let queue: Promise<unknown> = Promise.resolve();
-
-  function enqueue<T>(fn: () => Promise<T>): Promise<T> {
-    const run = queue.then(fn, fn);
-    queue = run.then(
-      () => undefined,
-      () => undefined,
-    );
-    return run;
-  }
+  const enqueue = createQueue();
 
   async function readValidated(): Promise<EvidenceFile[]> {
     const raw = await kv.get(SESSION_SHOTS_KEY);

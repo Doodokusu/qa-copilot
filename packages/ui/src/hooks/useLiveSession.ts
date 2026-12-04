@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
-import { MAX_BUNDLE_SCREENSHOTS, type EvidenceBundle, type EvidenceFile } from '@qa-copilot/core';
+import { MAX_BUNDLE_SCREENSHOTS, type EvidenceBundle, type EvidenceFile, type FindingReview } from '@qa-copilot/core';
 import { screenshotIssueMessage } from '../capture-hints.js';
 import type { EvidenceSelection, FlowStep } from '../flow-types.js';
 import type { HostBridge, LiveSessionSnapshot } from '../host-bridge.js';
@@ -7,6 +7,8 @@ import type { HostBridge, LiveSessionSnapshot } from '../host-bridge.js';
 export interface UseLiveSessionArgs {
   bridge: HostBridge;
   bundle: EvidenceBundle | null;
+  review: FindingReview | null;
+  restoreReview: (review: FindingReview) => void;
   /** Şema doğrulamalı paket kurucusu (AGENTS.md §2) — ham `setState` değildir. */
   setBundle: (update: SetStateAction<EvidenceBundle | null>) => void;
   setSelected: Dispatch<SetStateAction<EvidenceSelection>>;
@@ -30,6 +32,8 @@ export interface UseLiveSessionArgs {
 export function useLiveSession({
   bridge,
   bundle,
+  review,
+  restoreReview,
   setBundle,
   setSelected,
   setInlineAlert,
@@ -50,6 +54,7 @@ export function useLiveSession({
   const bundleRef = useRef<EvidenceBundle | null>(bundle);
   bundleRef.current = bundle;
   const skipNextPersistRef = useRef(false);
+  const lastSavedReview = useRef<string | null>(null);
   const lastAppliedCaptureIdRef = useRef<string | null>(null);
   const lastAppliedShotIdRef = useRef<string | null>(null);
   const screenshotFilesCount = bundle ? bundle.files.filter((f) => f.kind === 'screenshot').length : 0;
@@ -61,9 +66,13 @@ export function useLiveSession({
     bridge
       .loadPendingBundle()
       .then((restored) => {
-        if (cancelled || !restored) return;
+        if (cancelled || !restored || bundleRef.current) return;
         skipNextPersistRef.current = true;
-        setBundle((prev) => prev ?? restored);
+        setBundle(restored.bundle);
+        if (restored.review) {
+          lastSavedReview.current = JSON.stringify(restored.review);
+          restoreReview(restored.review);
+        }
         notify('Son yakalanan bulgu geri yüklendi');
       })
       .catch(() => {});
@@ -80,8 +89,24 @@ export function useLiveSession({
       skipNextPersistRef.current = false;
       return;
     }
-    void bridge.savePendingBundle(bundle);
+    void bridge.savePendingBundle(bundle).catch(() => {
+      if (bundleRef.current?.id === bundle.id) {
+        setInlineAlert({ text: 'Kanıt paketi kaydedilemedi.', tone: 'warn' });
+      }
+    });
   }, [bundle, bridge]);
+
+  useEffect(() => {
+    if (!review || !bridge.saveFindingReview) return;
+    const snapshot = JSON.stringify(review);
+    if (lastSavedReview.current === snapshot) return;
+    lastSavedReview.current = snapshot;
+    void bridge.saveFindingReview(review).catch(() => {
+      if (lastSavedReview.current !== snapshot || bundleRef.current?.id !== review.bundleId) return;
+      lastSavedReview.current = null;
+      setInlineAlert({ text: 'Bulgu taslağı kaydedilemedi.', tone: 'warn' });
+    });
+  }, [review, bridge, setInlineAlert]);
 
   async function applyCapturedLiveBundle(captured: EvidenceBundle) {
     if (lastAppliedCaptureIdRef.current === captured.id) return;
@@ -311,6 +336,7 @@ export function useLiveSession({
 
   /** "Yeni kayıt": önceki yakalama/görsel kimlikleri unutulur ve oturum görselleri atılır. */
   function resetLiveForNewRecord() {
+    lastSavedReview.current = null;
     lastAppliedCaptureIdRef.current = null;
     lastAppliedShotIdRef.current = null;
     setLiveScreenshots([]);

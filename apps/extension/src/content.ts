@@ -25,7 +25,7 @@ import { createShadowInputTracker } from './shadow-input.js';
   win.__qaCopilotContentInstalled = true;
 
   function nowTime(): string {
-    return new Date().toTimeString().slice(0, 8);
+    return new Date().toISOString();
   }
 
   function sendToBackground(msg: ExtensionRequestMessage) {

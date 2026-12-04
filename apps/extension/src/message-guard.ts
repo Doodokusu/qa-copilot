@@ -1,4 +1,4 @@
-import { ConsoleErrorSchema, EvidenceBundleSchema, NetworkErrorSchema, UserStepSchema } from '@qa-copilot/core';
+import { ConsoleErrorSchema, EvidenceBundleSchema, FindingReviewSchema, NetworkErrorSchema, UserStepSchema } from '@qa-copilot/core';
 import { LlmTestConnectionRequestSchema } from '@qa-copilot/ui/llm-runtime';
 import type { ExtensionRequestMessage } from './messages.js';
 
@@ -32,6 +32,7 @@ const PANEL_ONLY_TYPES = new Set([
   'CAPTURE_BUG_NOW',
   'GET_PENDING_BUNDLE',
   'SAVE_PENDING_BUNDLE',
+  'SAVE_FINDING_REVIEW',
   'CLEAR_PENDING_BUNDLE',
   'FOCUS_RECORDED_TAB',
   'JIRA_HAS_PAT',
@@ -106,6 +107,13 @@ export function validateIncomingMessage(raw: unknown, sender: SenderLike, runtim
       return parsed.success
         ? { ok: true, msg: { type: 'SAVE_PENDING_BUNDLE', payload: parsed.data } }
         : { ok: false, reason: 'Geçersiz bulgu paketi.' };
+    }
+    case 'SAVE_FINDING_REVIEW': {
+      if (tooLarge(msg.payload)) return { ok: false, reason: 'Bulgu taslağı çok büyük.' };
+      const parsed = FindingReviewSchema.safeParse(msg.payload);
+      return parsed.success
+        ? { ok: true, msg: { type: msg.type, payload: parsed.data } }
+        : { ok: false, reason: 'Geçersiz bulgu taslağı.' };
     }
     case 'LLM_TEST_CONNECTION': {
       if (fromPage) return { ok: false, reason: 'Sayfa bağlamı bu mesajı gönderemez.' };

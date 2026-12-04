@@ -3,10 +3,12 @@ import {
   createBundleStore,
   createIndexedDbKv,
   createSessionScreenshotsStore,
+  STORAGE_REDACTION_RULES_KEY,
 } from './bundle-store.js';
 import { createSerialUpdater } from './session-updater.js';
 import {
   MAX_BUNDLE_SCREENSHOTS,
+  RedactionCustomRuleSchema,
   interpretGatewayResponse,
   isNoisyNetworkRequest,
   resolveCaptureSettings,
@@ -117,7 +119,12 @@ const updateSession = createSerialUpdater<ExtensionSessionData>(loadSession, sav
  * tarayıcı yeniden başlaması veya sekme yenilenmesi sonrasında da kaybolmaz.
  */
 const idbKv = createIndexedDbKv();
-const bundleStore = createBundleStore(idbKv);
+const storageRedactionRulesSchema = RedactionCustomRuleSchema.array();
+const bundleStore = createBundleStore(idbKv, async () => {
+  const stored = await chrome.storage.local.get(STORAGE_REDACTION_RULES_KEY);
+  const rules = storageRedactionRulesSchema.safeParse(stored[STORAGE_REDACTION_RULES_KEY]);
+  return rules.success ? { customRules: rules.data } : {};
+});
 const sessionShotsStore = createSessionScreenshotsStore(idbKv);
 
 /** Yeni kayıt başlarken, henüz bulguya dönüşmemiş (ve saklanan bulgusu olmayan) oturum verisi kaybolmasın. */
@@ -609,12 +616,15 @@ chrome.runtime.onMessage.addListener((rawMsg: unknown, sender, sendResponse) => 
         return;
       }
       case 'GET_PENDING_BUNDLE': {
-        sendResponse(await bundleStore.loadLatest().catch(() => null));
+        sendResponse(await bundleStore.loadPending().catch(() => null));
         return;
       }
       case 'SAVE_PENDING_BUNDLE': {
-        await bundleStore.save(msg.payload).catch(() => undefined);
-        sendResponse(true);
+        sendResponse(await bundleStore.save(msg.payload).then(() => true, () => false));
+        return;
+      }
+      case 'SAVE_FINDING_REVIEW': {
+        sendResponse(await bundleStore.saveReview(msg.payload).catch(() => false));
         return;
       }
       case 'CLEAR_PENDING_BUNDLE': {

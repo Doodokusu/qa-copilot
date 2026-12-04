@@ -27,7 +27,7 @@ import {
   const MAX_BODY_CHARS = 2000;
 
   function nowTime(): string {
-    return new Date().toTimeString().slice(0, 8);
+    return new Date().toISOString();
   }
 
   function postToContent(kind: 'CONSOLE_ERROR' | 'NETWORK_ERROR' | 'NOISE_FILTERED' | 'NAVIGATE', payload: unknown) {

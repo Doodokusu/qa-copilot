@@ -1,4 +1,4 @@
-import type { EvidenceBundle, EvidenceFile, JiraTarget, TeamConfig } from '@qa-copilot/core';
+import type { EvidenceBundle, EvidenceFile, FindingReview, JiraTarget, PendingFinding, TeamConfig } from '@qa-copilot/core';
 import type {
   BugDraft,
   DraftTone,
@@ -187,9 +187,11 @@ export interface HostBridge {
   /** Kayıtlı sekmeyi öne getirir (arka plandaysa "Sekmeye dön"). */
   focusRecordedTab?(): Promise<void>;
   /** Panel kapalıyken (kısayol) veya önceki oturumda yakalanan SON bulgu; yoksa null. */
-  loadPendingBundle?(): Promise<EvidenceBundle | null>;
+  loadPendingBundle?(): Promise<PendingFinding | null>;
   /** Açık paketteki yerel düzenlemeleri (yeni görsel, silme, blur) IndexedDB'ye yansıtır. */
   savePendingBundle?(bundle: EvidenceBundle): Promise<void>;
+  /** Taslak ve kanıt seçimini büyük kanıt dosyalarını yeniden yazmadan saklar. */
+  saveFindingReview?(review: FindingReview): Promise<void>;
   /** "Yeni kayıt": saklanan bulguyu ve tamponu atar. */
   clearPendingBundle?(): Promise<void>;
   subscribeSessionUpdates?(listener: (snapshot: LiveSessionSnapshot) => void): () => void;

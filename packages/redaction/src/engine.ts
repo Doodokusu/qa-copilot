@@ -1,5 +1,6 @@
 import type { EvidenceBundle } from '@qa-copilot/core';
 import { isValidLuhn, isValidTckn, isValidTrIban } from './checksums.js';
+import { RedactionCategorySchema } from './types.js';
 import type {
   RedactionCategory,
   RedactionFinding,
@@ -98,6 +99,7 @@ function isSensitiveJsonKey(key: string): boolean {
 }
 
 const FULLY_REDACTED_RE = /^\[REDACTED:[A-Z0-9_]+_\d+\]$/i;
+const MASK_LABEL_RE = /\[REDACTED:([A-Z0-9_]+)_\d+\]/gi;
 const REDACTED_AUTH_HEADER_RE = /^(?:Bearer|Basic)\s+\[REDACTED:[A-Z0-9_]+_\d+\]$/i;
 
 function isAlreadyRedactedValue(val: string): boolean {
@@ -254,6 +256,30 @@ class PlaceholderVault {
       byCategory: Object.fromEntries(this.byCategory.entries()),
       findings: [...this.findings],
     };
+  }
+
+  reportExisting(value: unknown, location = ''): void {
+    if (typeof value === 'string') {
+      for (const [placeholder, prefix] of value.matchAll(MASK_LABEL_RE)) {
+        const parsed = RedactionCategorySchema.safeParse(prefix);
+        const category = prefix === 'QUERY_SECRET' ? 'JSON_SECRET' : parsed.success ? parsed.data : 'CUSTOM';
+        this.byCategory.set(category, (this.byCategory.get(category) ?? 0) + 1);
+        this.findings.push({
+          id: `red-${this.findings.length + 1}`,
+          category,
+          placeholder,
+          location,
+          ruleName: 'Önceden maskelendi',
+          previewMasked: placeholder,
+        });
+      }
+    } else if (Array.isArray(value)) {
+      value.forEach((item, idx) => this.reportExisting(item, `${location}[${idx}]`));
+    } else if (value && typeof value === 'object') {
+      for (const [key, item] of Object.entries(value)) {
+        if (key !== 'dataUrl') this.reportExisting(item, location ? `${location}.${key}` : key);
+      }
+    }
   }
 }
 
@@ -508,9 +534,10 @@ function redactTextInternal(
       if (!isSafeCustomPattern(rule.pattern)) continue; // ReDoS riski: kural atlanır
       try {
         const re = new RegExp(rule.pattern, 'g');
-        out = out.replace(re, (m) =>
-          vault.redact(m, 'CUSTOM', rule.placeholderPrefix, location, `Özel Kural: ${rule.name}`),
-        );
+        out = out.split(/(\[REDACTED:[A-Z0-9_]+_\d+\])/gi).map((part, idx) => idx % 2 === 1
+          ? part
+          : part.replace(re, (m) => vault.redact(m, 'CUSTOM', rule.placeholderPrefix, location, `Özel Kural: ${rule.name}`)),
+        ).join('');
       } catch {
         // Geçersiz özel regex sessizce atlanır; yerleşik güvenlik kuralları kesintisiz çalışır
       }
@@ -660,8 +687,13 @@ export function redactEvidenceBundle(
   options: RedactionOptions = {},
 ): RedactionResult<EvidenceBundle> {
   const vault = new PlaceholderVault();
+  if (options.reportPreviouslyMasked) vault.reportExisting(bundle);
 
   const sanitizedEnv = { ...bundle.environment };
+  for (const key of ['os', 'browser', 'device', 'appVersion', 'viewport'] as const) {
+    const value = sanitizedEnv[key];
+    if (value) sanitizedEnv[key] = redactTextInternal(value, vault, options, `environment.${key}`);
+  }
   if (sanitizedEnv.url) {
     sanitizedEnv.url = redactTextInternal(
       redactUrlQueryInternal(sanitizedEnv.url, vault, 'environment.url'),
@@ -679,6 +711,7 @@ export function redactEvidenceBundle(
         ...step,
         label: redactTextInternal(step.label, vault, options, `steps[${idx}].label`),
       };
+      if (step.target) next.target = redactTextInternal(step.target, vault, options, `steps[${idx}].target`);
       if (step.url) {
         next.url = redactTextInternal(
           redactUrlQueryInternal(step.url, vault, `steps[${idx}].url`),
@@ -718,15 +751,21 @@ export function redactEvidenceBundle(
         ...ce,
         message: redactTextInternal(ce.message, vault, options, `${loc}.message`),
       };
+      if (ce.source) {
+        next.source = redactTextInternal(redactUrlQueryInternal(ce.source, vault, `${loc}.source`), vault, options, `${loc}.source`);
+      }
       if (ce.stack) {
         next.stack = redactTextInternal(ce.stack, vault, options, `${loc}.stack`);
       }
       return next;
     }),
     files: bundle.files.map((file, idx) => {
-      const next = { ...file };
+      const next = {
+        ...file,
+        name: redactTextInternal(file.name, vault, options, `files[${idx}].name`),
+      };
       if (file.contentText) {
-        next.contentText = redactBodyString(file.contentText, vault, options, `files[${idx}](${file.name})`);
+        next.contentText = redactBodyString(file.contentText, vault, options, `files[${idx}](${next.name})`);
       }
       return next;
     }),

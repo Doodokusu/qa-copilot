@@ -52,6 +52,7 @@ Bu sayfa pilot katılımcıları içindir: 5 dakikada kur, dene ve geri bildirim
 | Varsayılan kullanım | Her şey tarayıcında, yerelde işlenir. Eklenti **hiçbir sunucuya veri göndermez** ve **kullanım istatistiği (telemetri) toplamaz**. |
 | Şifre, kart, CVV, tek kullanımlık kod alanları | Kayıt sırasında **değerleri hiç okunmaz**. |
 | TCKN, IBAN, kart no, e-posta, erişim anahtarları | Rapora girmeden önce yerelde maskelenir (`[REDACTED:…]`). |
+| Eklentide son bulgu ve taslak | Kanıt metni ve elle yazılan taslak alanları yerel depoya yazılmadan maskelenir. Panel açıldığında son adım ve kanıt seçimleri geri gelir. |
 | Ekran görüntüsündeki yazı | Otomatik maskelenmez (görsel). **Alan gizle** ile sen kapatırsın. |
 | Raporu kopyalamak / `.zip` indirmek | Yalnızca senin eyleminle olur; nereye yapıştırdığın sana kalmış. |
 | AI ile Geliştir (isteğe bağlı) | Yalnızca Ayarlar'da bir sağlayıcı seçersen çalışır (bulut sağlayıcılarda oturumluk anahtar da gerekir; yerel Ollama'da veri bilgisayardan çıkmaz); maskelenmiş metin gider. Ekran görüntüsü **yalnızca kutuyu işaretlersen** gider. |

@@ -325,6 +325,53 @@ test('canlı kayıtta birden fazla ekran görüntüsü kayıt ekranından çıkm
   }
 });
 
+test('panel yeniden açıldığında maskelenmiş taslak, adım ve kanıt seçimi geri gelir', async () => {
+  const context = await chromium.launchPersistentContext('', {
+    channel: 'chromium',
+    headless: true,
+    args: [`--disable-extensions-except=${distPath}`, `--load-extension=${distPath}`],
+  });
+  try {
+    const worker = context.serviceWorkers()[0] ?? await context.waitForEvent('serviceworker');
+    const url = `chrome-extension://${new URL(worker.url()).host}/sidepanel.html`;
+    const panel = await context.newPage();
+    await panel.setViewportSize({ width: 320, height: 780 });
+    await panel.goto(url);
+    await panel.getByRole('button', { name: 'Örnek vakayla dene' }).click();
+    await panel.getByRole('checkbox', { name: 'Ekran Görüntüsü' }).uncheck();
+    await panel.getByRole('contentinfo').getByRole('button', { name: 'Kontrol Et' }).click();
+    await panel.getByRole('button', { name: 'Bulgu Kaydını Hazırla' }).click();
+    await panel.getByLabel('Bulgu Başlığı').fill('Ödeme tamamlanamıyor');
+    await panel.getByLabel('Bulgu Türü').selectOption('performance');
+    await panel.getByLabel('Beklenen', { exact: true }).fill('Sipariş onayı gösterilmeli');
+    await panel.getByLabel('Gerçekleşen', { exact: true }).fill('Hata tester@example.test için oluştu');
+    await panel.close();
+
+    const reopened = await context.newPage();
+    await reopened.setViewportSize({ width: 320, height: 780 });
+    await reopened.goto(url);
+    await expect(reopened.getByRole('heading', { name: 'Bulgu kaydı', exact: true })).toBeVisible();
+    await expect(reopened.getByLabel('Bulgu Başlığı')).toHaveValue('Ödeme tamamlanamıyor');
+    await expect(reopened.getByLabel('Bulgu Türü')).toHaveValue('performance');
+    await expect(reopened.getByLabel('Beklenen', { exact: true })).toHaveValue('Sipariş onayı gösterilmeli');
+    await expect(reopened.getByLabel('Gerçekleşen', { exact: true })).toHaveValue('Hata [REDACTED:EMAIL_1] için oluştu');
+    const timeline = reopened.getByRole('list', { name: 'Olay zaman çizgisi' });
+    const evidence = timeline.getByRole('button', { name: /Kanıtı aç.*POST/ });
+    await evidence.focus();
+    await evidence.press('Enter');
+    await expect(timeline.getByText(/NullPointerException/)).toBeVisible();
+    expect(await reopened.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+    expect((await analyzeSettled(reopened)).violations).toEqual([]);
+    await reopened.getByRole('button', { name: /^Yakala/ }).click();
+    await expect(reopened.getByRole('checkbox', { name: 'Ekran Görüntüsü' })).not.toBeChecked();
+    await reopened.getByRole('button', { name: 'Yeni Kayıt' }).click();
+    await reopened.reload();
+    await expect(reopened.getByRole('button', { name: 'Örnek vakayla dene' })).toBeVisible();
+  } finally {
+    await context.close();
+  }
+});
+
 test('gerçek Chromium: div tabanlı öneri listesi, ARIA seçenek, tablo hücresi ve test kimliği tıklamaları anlamlı etiket alır; sayfa metni/alan değeri sızmaz', async () => {
   const browser = await chromium.launch({ channel: 'chromium', headless: true });
   try {

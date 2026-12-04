@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import '@testing-library/jest-dom/vitest';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AppShell } from '../AppShell.js';
@@ -42,6 +42,31 @@ async function copiedMarkdown(copyText: ReturnType<typeof vi.fn>): Promise<strin
 }
 
 describe('AppShell — Beklenen / Gerçekleşen düzenlenebilir', () => {
+  it('zaman çizgisi aynı adresteki ikinci olayın maskelenmiş kanıtını açar', async () => {
+    const { bridge } = makeBridge();
+    const bundle = createSampleEvidenceBundle();
+    bundle.networkErrors.push({
+      ...bundle.networkErrors[0]!,
+      id: 'second-request',
+      timestamp: '14:20:09',
+      responseBody: JSON.stringify({ trace: 'TRACE-SECOND', email: 'second@example.test' }),
+    });
+    render(<AppShell bridge={bridge} initialBundle={bundle} />);
+    await userEvent.click(screen.getAllByRole('button', { name: /Bulgu Kaydı/ })[0]!);
+    const timeline = screen.getByRole('list', { name: 'Olay zaman çizgisi' });
+    const row = within(timeline).getByText('14:20:09').closest('li')!;
+    const button = within(row).getByRole('button', { name: /Kanıtı aç/ });
+    await userEvent.click(button);
+    expect(button).toHaveAttribute('aria-expanded', 'true');
+    expect(row).toHaveTextContent('TRACE-SECOND');
+    expect(row).toHaveTextContent('[REDACTED:');
+    expect(row).not.toHaveTextContent('second@example.test');
+    expect(row).not.toHaveTextContent('tr-991a');
+    await userEvent.click(button);
+    expect(button).toHaveAttribute('aria-expanded', 'false');
+    expect(row).not.toHaveTextContent('TRACE-SECOND');
+  });
+
   it('varsayılan olarak otomatik metinle dolu gelir ve düzenlenebilir alandır', async () => {
     const { bridge } = makeBridge();
     const { expected, actual } = await openStep3(bridge);

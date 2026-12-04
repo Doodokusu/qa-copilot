@@ -18,6 +18,18 @@ function bundle(over: Partial<EvidenceBundle> = {}): EvidenceBundle {
 }
 
 describe('buildTimeline', () => {
+  it('gece yarısını geçen ve saat dilimi farklı HAR olaylarını gerçek zaman sırasına koyar', () => {
+    const events = [
+      { id: 'after', timestamp: '2026-12-04T00:00:00.120Z' },
+      { id: 'before', timestamp: '2026-12-04T02:59:59.870+03:00' },
+      { id: 'middle', timestamp: '2026-12-04T00:00:00.001Z' },
+    ];
+    const timeline = buildTimeline(bundle({
+      networkErrors: events.map((event) => ({ ...event, method: 'GET', url: '/x', status: 500 })),
+    }));
+    expect(timeline.items.map((event) => event.id)).toEqual(['before', 'middle', 'after']);
+  });
+
   it('adım, ağ ve konsol olaylarını saate göre birleştirir', () => {
     const { items } = buildTimeline(
       bundle({

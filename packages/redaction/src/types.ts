@@ -41,6 +41,8 @@ export interface RedactionOptions {
   enableBuiltinEmail?: boolean;
   enableBuiltinPhoneTr?: boolean;
   customRules?: RedactionCustomRule[];
+  /** Önceden maskelenmiş bir paketin inceleme raporunda mevcut etiketleri de say. */
+  reportPreviouslyMasked?: boolean;
 }
 
 export interface RedactionResult<T> {

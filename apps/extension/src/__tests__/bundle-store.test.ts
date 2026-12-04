@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { MAX_BUNDLE_SCREENSHOTS, type EvidenceBundle, type EvidenceFile } from '@qa-copilot/core';
+import { MAX_BUNDLE_SCREENSHOTS, type EvidenceBundle, type EvidenceFile, type FindingReview } from '@qa-copilot/core';
 import {
   createBundleStore,
   createSessionScreenshotsStore,
   type KeyValueStore,
 } from '../bundle-store.js';
 import { buildBundleFromSession } from '../capture-guard.js';
+import { redactEvidenceBundle } from '@qa-copilot/redaction';
 
 function memoryKv(initial: Record<string, unknown> = {}): KeyValueStore & { data: Map<string, unknown> } {
   const data = new Map<string, unknown>(Object.entries(initial));
@@ -34,6 +35,74 @@ const bundle = (id = 'ext-1'): EvidenceBundle => ({
 });
 
 describe('createBundleStore — yakalanan bulgunun kalıcılığı', () => {
+  const email = 'ayse@example.test';
+  const sensitiveBundle: EvidenceBundle = {
+    ...bundle(),
+    userNote: `Sipariş 12345678901 / ${email}`,
+    networkErrors: [{ id: 'req-1', timestamp: '14:20:01', method: 'POST', url: '/checkout', status: 500, requestBody: JSON.stringify({ email }) }],
+    consoleErrors: [{ id: 'error-1', timestamp: '14:20:02', level: 'error', message: 'Test kaydı', source: `https://app.test/${email}` }],
+  };
+  const review: FindingReview = {
+    bundleId: sensitiveBundle.id,
+    step: 3,
+    selected: { screenshot: false, errors: true, steps: true, files: true },
+    title: 'Ödeme hatası',
+    category: null,
+    expected: '',
+    actual: `Hata ${email} için oluştu`,
+  };
+
+  it('yazmadan önce kanıtı ve taslağı maskeler; sıradan sipariş numarasını ve görseli korur', async () => {
+    const kv = memoryKv();
+    const store = createBundleStore(kv);
+    await store.save(sensitiveBundle);
+    await store.saveReview(review);
+    const persisted = JSON.stringify([...kv.data.values()]);
+    expect(persisted).not.toContain(email);
+    expect(persisted).toContain('12345678901');
+    const pending = await store.loadPending();
+    expect(pending?.review).toMatchObject({ ...review, actual: 'Hata [REDACTED:EMAIL_1] için oluştu' });
+    expect(pending?.bundle.files).toEqual(sensitiveBundle.files);
+    expect(redactEvidenceBundle(pending!.bundle, { reportPreviouslyMasked: true }).report.byCategory.EMAIL).toBe(3);
+    expect(sensitiveBundle.userNote).toContain(email);
+  });
+
+  it('ekip kurallarını diske yazmadan uygular ve mevcut maskeleme etiketlerini yeniden değiştirmez', async () => {
+    const customRules = [{ name: 'Kurum vaka numarası', pattern: '\\bCASE-\\d+\\b|\\b77\\b|REDACTED', placeholderPrefix: 'CASE' }];
+    const kv = memoryKv();
+    const store = createBundleStore(kv, async () => ({ customRules }));
+    await store.save({ ...bundle(), userNote: 'CASE-077 ile 77 numaralı senaryo; 12345678901 numaralı sipariş' });
+    const first = (await store.loadLatest())!;
+    expect(first.userNote).toBe('[REDACTED:CASE_1] ile [REDACTED:CASE_2] numaralı senaryo; 12345678901 numaralı sipariş');
+    await store.save(first);
+    expect(await store.loadLatest()).toEqual(first);
+  });
+
+  it('maskeleme uzunluğu artırdığında taslağın kalan metnini kesmez', async () => {
+    const store = createBundleStore(memoryKv());
+    await store.save(sensitiveBundle);
+    const ending = ' — sonuç';
+    const title = 'a@b.co '.repeat(70) + ending;
+    expect(title.length).toBeLessThan(500);
+    await store.saveReview({ ...review, title });
+    const restored = (await store.loadPending())?.review?.title;
+    expect(restored).toContain('[REDACTED:EMAIL_1]');
+    expect(restored?.endsWith(ending)).toBe(true);
+  });
+
+  it('eski ham paketi yeniden yazarken maskeler; bir önceki bulgunun geciken taslağını kabul etmez', async () => {
+    const kv = memoryKv({ latest_bundle_v1: sensitiveBundle });
+    const store = createBundleStore(kv);
+    expect((await store.loadPending())?.bundle.userNote).toContain('[REDACTED:EMAIL_1]');
+    expect(JSON.stringify([...kv.data.values()])).not.toContain(email);
+    await store.saveReview(review);
+    await store.save(bundle('new-finding'));
+    await expect(store.saveReview(review)).resolves.toBe(false);
+    expect(await store.loadPending()).toEqual({ bundle: bundle('new-finding') });
+    await store.clear();
+    expect(kv.data.size).toBe(0);
+  });
+
   it('pozitif: kaydedilen bulgu aynen geri yüklenir (ekran görüntüsü dahil)', async () => {
     const store = createBundleStore(memoryKv());
     await store.save(bundle());

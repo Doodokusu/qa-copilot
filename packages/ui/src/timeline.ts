@@ -23,10 +23,24 @@ export interface Timeline {
 
 const MAX_CONSOLE_CHARS = 140;
 
-function toSeconds(ts: string): number | null {
-  const m = /(\d{1,2}):(\d{2}):(\d{2})/.exec(ts);
-  if (!m) return null;
-  return Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3]);
+const ISO_DATE_TIME = /^\d{4}-\d{2}-\d{2}T/;
+const LOCAL_TIME = /^(?:(\d{2})-(\d{2}) )?(\d{1,2}):(\d{2}):(\d{2})(?:\.(\d{1,3}))?$/;
+
+function eventTime(value: string, captured: Date): number {
+  if (ISO_DATE_TIME.test(value)) return Date.parse(value);
+  const match = LOCAL_TIME.exec(value);
+  if (!match) return NaN;
+  const [, month, day, hours, minutes, seconds, milliseconds = ''] = match;
+  const date = new Date(captured);
+  if (month && day) date.setMonth(Number(month) - 1, Number(day));
+  date.setHours(Number(hours), Number(minutes), Number(seconds), Number(milliseconds.padEnd(3, '0')));
+  return date.getTime();
+}
+
+export function formatEvidenceTime(value: string): string {
+  return ISO_DATE_TIME.test(value) && Number.isFinite(Date.parse(value))
+    ? new Date(value).toTimeString().slice(0, 8)
+    : value;
 }
 
 function pathOf(url: string): string {
@@ -81,8 +95,9 @@ export function buildTimeline(bundle: EvidenceBundle, options: { max?: number } 
     })),
   ];
 
-  const keys = all.map((i) => toSeconds(i.time));
-  const sortable = keys.every((k) => k !== null);
+  const captured = new Date(bundle.createdAt);
+  const keys = all.map((i) => eventTime(i.time, captured));
+  const sortable = keys.every(Number.isFinite);
   const order = all.map((_, idx) => idx);
   if (sortable) order.sort((a, b) => keys[a]! - keys[b]! || a - b);
   const ordered = order.map((idx) => all[idx]!);

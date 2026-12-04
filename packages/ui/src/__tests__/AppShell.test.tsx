@@ -351,7 +351,7 @@ describe('AppShell — eklenti: canlı kayıt, sekme bağlamı ve yakalama sonra
   it('önceki oturumdan geri yüklenen bulgu hemen geri kaydedilmez, kullanıcı düzenleyince kaydedilir', async () => {
     const pending = { ...createSampleEvidenceBundle(IMG), id: 'pending-restore-1' };
     const { bridge, savePendingBundle } = makeExtensionBridge(live());
-    bridge.loadPendingBundle = vi.fn(async () => pending);
+    bridge.loadPendingBundle = vi.fn(async () => ({ bundle: pending }));
     render(<AppShell bridge={bridge} />);
     expect(await screen.findByText('Son yakalanan bulgu geri yüklendi')).toBeInTheDocument();
     await act(async () => {

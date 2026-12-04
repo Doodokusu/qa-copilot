@@ -6,6 +6,7 @@ import {
   FINDING_CATEGORY_LABELS,
   type EvidenceBundle,
   type FindingCategory,
+  type FindingReview,
   type TeamConfig,
 } from '@qa-copilot/core';
 import { redactEvidenceBundle, redactText, type RedactionOptions } from '@qa-copilot/redaction';
@@ -46,6 +47,7 @@ import { SessionSummaryCard } from './components/SessionSummaryCard.js';
 import { SettingsView } from './components/SettingsView.js';
 
 import { TimelineView } from './components/TimelineView.js';
+import { NetworkErrorInspector } from './components/EvidenceInspectors.js';
 import { ViewTabs, tabPanelProps } from './components/ViewTabs.js';
 import { buildTimeline } from './timeline.js';
 import { useAiDraft } from './hooks/useAiDraft.js';
@@ -64,6 +66,7 @@ const REPORT_VIEWS = [
   ['plain', 'Düz Metin'],
   ['json', 'JSON'],
 ] as const;
+const DEFAULT_SELECTION: EvidenceSelection = { screenshot: true, errors: true, steps: true, files: true };
 
 export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
   const [prefs, setPrefs] = useState<UiPreferences>(() => {
@@ -96,12 +99,7 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
   const [step, setStep] = useState<FlowStep>(1);
 
   // Adım 1 seçim durumu (Checkbox ile)
-  const [selected, setSelected] = useState<EvidenceSelection>({
-    screenshot: true,
-    errors: true,
-    steps: true,
-    files: true,
-  });
+  const [selected, setSelected] = useState<EvidenceSelection>(DEFAULT_SELECTION);
   const [expanded, setExpanded] = useState<string | null>(null);
   const [showPasteBox, setShowPasteBox] = useState(false);
   const [pasteInput, setPasteInput] = useState('');
@@ -146,6 +144,7 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
 
   function resetDraftOverrides() {
     resetAiState();
+    setSelected(DEFAULT_SELECTION);
     setCustomTitle(null);
     setCustomCategory(null);
     setCustomExpected(null);
@@ -158,6 +157,17 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
     setShowAllTimeline(false);
     setShowTechJson(false);
   }
+
+  const bundleId = bundle?.id;
+  const findingReview = useMemo<FindingReview | null>(() => bundleId ? {
+    bundleId,
+    step,
+    selected,
+    title: customTitle,
+    category: customCategory,
+    expected: customExpected,
+    actual: customActual,
+  } : null, [bundleId, step, selected, customTitle, customCategory, customExpected, customActual]);
 
   // Canlı eklenti kayıt oturumu (yalnızca extension modunda aktiftir)
   const {
@@ -174,6 +184,15 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
   } = useLiveSession({
     bridge,
     bundle,
+    review: findingReview,
+    restoreReview(review) {
+      setStep(review.step);
+      setSelected(review.selected);
+      setCustomTitle(review.title);
+      setCustomCategory(review.category);
+      setCustomExpected(review.expected);
+      setCustomActual(review.actual);
+    },
     setBundle,
     setSelected,
     setInlineAlert,
@@ -235,7 +254,7 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
   // Canlı yerel hassas veri maskeleme (her değişiklikte sıfır ağ çağrısıyla güncellenir)
   const redactionResult = useMemo(() => {
     if (!filteredBundle) return null;
-    return redactEvidenceBundle(filteredBundle, redactionOptions);
+    return redactEvidenceBundle(filteredBundle, { ...redactionOptions, reportPreviouslyMasked: true });
   }, [filteredBundle, redactionOptions]);
 
   // Adım 1 hata inceleyicisi asla ham (maskelenmemiş) veri göstermez veya panoya kopyalamaz
@@ -656,18 +675,7 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
               setShowJiraExportView(false);
               setShowSettings(true);
             }}
-            onStartNew={() => {
-              resetLiveForNewRecord();
-              setBundle(null);
-              void bridge.clearPendingBundle?.();
-              setCustomTitle(null);
-              setCustomCategory(null);
-              setCustomExpected(null);
-              setCustomActual(null);
-              setExternalDraft(null);
-              setShowJiraExportView(false);
-              setStep(1);
-            }}
+            onStartNew={handleNewRecord}
             onNotify={notify}
           />
         ) : !bundle ? (
@@ -883,9 +891,19 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
                   />
 
                   <TimelineView
+                    key={bundle.id}
                     items={timeline.items}
                     hiddenCount={timeline.hiddenCount}
                     expanded={showAllTimeline}
+                    renderEvidence={(item) => (
+                      <NetworkErrorInspector
+                        key={`${item.kind}:${item.id}`}
+                        initiallyOpen
+                        networkErrors={item.kind === 'network' ? redactionResult.sanitized.networkErrors.filter((entry) => entry.id === item.id) : []}
+                        consoleErrors={item.kind === 'console' ? redactionResult.sanitized.consoleErrors.filter((entry) => entry.id === item.id) : []}
+                        onCopyText={handleCopySnippet}
+                      />
+                    )}
                     onToggleExpand={
                       timeline.hiddenCount > 0 || showAllTimeline
                         ? () => setShowAllTimeline((v) => !v)

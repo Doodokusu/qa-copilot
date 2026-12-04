@@ -1,10 +1,12 @@
 import {
-  EvidenceBundleSchema,
   EvidenceFileSchema,
+  PendingFindingSchema,
   TeamConfigSchema,
   resolveCaptureSettings,
   type EvidenceBundle,
   type EvidenceFile,
+  type FindingReview,
+  type PendingFinding,
   type TeamConfig,
 } from '@qa-copilot/core';
 import {
@@ -12,6 +14,7 @@ import {
   shouldRequestHostPermission,
   toChromeOriginPattern,
 } from './capture-guard.js';
+import { STORAGE_REDACTION_RULES_KEY } from './bundle-store.js';
 import type {
   JiraAttachmentInput,
   JiraCreateMetaSnapshot,
@@ -107,13 +110,12 @@ async function ensureHostOriginPermission(targetUrl: string): Promise<void> {
  * packages/ui içindeki ortak bileşenler bu köprü üzerinden canlı kayıt, ekran görüntüsü
  * ve izole oturum PAT'i ile (CORS olmadan) Jira aktarımı yapar.
  */
-/** Arka plan (service worker) localStorage'a erişemez: doğrulanmış yakalama ayarları chrome.storage.local'a yansıtılır. */
-function mirrorCaptureSettings(config: TeamConfig): void {
-  try {
-    void chrome.storage.local.set({ [CAPTURE_SETTINGS_KEY]: resolveCaptureSettings(config.capture) });
-  } catch {
-    // chrome.storage yoksa (test/önizleme) sessizce geç
-  }
+/** Arka planın kullandığı doğrulanmış ekip ayarları. */
+function mirrorTeamSettings(config: TeamConfig): void {
+  void chrome.storage?.local.set({
+    [CAPTURE_SETTINGS_KEY]: resolveCaptureSettings(config.capture),
+    [STORAGE_REDACTION_RULES_KEY]: config.redaction.customRules,
+  }).catch(() => undefined);
 }
 
 /**
@@ -344,7 +346,7 @@ export function createExtensionHostBridge(): HostBridge {
         const raw = window.localStorage.getItem(TEAM_CONFIG_KEY);
         if (!raw) return null;
         const parsed = TeamConfigSchema.safeParse(JSON.parse(raw));
-        if (parsed.success) mirrorCaptureSettings(parsed.data); // eski kayıtlar için de arka planı senkronla
+        if (parsed.success) mirrorTeamSettings(parsed.data); // eski kayıtlar için de arka planı senkronla
         return parsed.success ? parsed.data : null;
       } catch {
         return null;
@@ -355,7 +357,7 @@ export function createExtensionHostBridge(): HostBridge {
       const validated = TeamConfigSchema.parse(config);
       try {
         window.localStorage.setItem(TEAM_CONFIG_KEY, JSON.stringify(validated));
-        mirrorCaptureSettings(validated);
+        mirrorTeamSettings(validated);
       } catch {
         // Yoksay
       }
@@ -450,10 +452,10 @@ export function createExtensionHostBridge(): HostBridge {
       }
     },
 
-    async loadPendingBundle(): Promise<EvidenceBundle | null> {
+    async loadPendingBundle(): Promise<PendingFinding | null> {
       try {
         const res = await sendRuntimeMessage<unknown>({ type: 'GET_PENDING_BUNDLE' });
-        const parsed = EvidenceBundleSchema.safeParse(res);
+        const parsed = PendingFindingSchema.safeParse(res);
         return parsed.success ? parsed.data : null; // AGENTS.md §2: şemadan geçmeden state'e girmez
       } catch {
         return null;
@@ -461,11 +463,13 @@ export function createExtensionHostBridge(): HostBridge {
     },
 
     async savePendingBundle(bundle: EvidenceBundle): Promise<void> {
-      try {
-        await sendRuntimeMessage<boolean>({ type: 'SAVE_PENDING_BUNDLE', payload: bundle });
-      } catch {
-        // depolama en iyi çabadır
-      }
+      const saved = await sendRuntimeMessage<boolean>({ type: 'SAVE_PENDING_BUNDLE', payload: bundle });
+      if (!saved) throw new Error('Kanıt paketi kaydedilemedi.');
+    },
+
+    async saveFindingReview(review: FindingReview): Promise<void> {
+      const saved = await sendRuntimeMessage<boolean>({ type: 'SAVE_FINDING_REVIEW', payload: review });
+      if (!saved) throw new Error('Bulgu taslağı kaydedilemedi.');
     },
 
     async clearPendingBundle(): Promise<void> {

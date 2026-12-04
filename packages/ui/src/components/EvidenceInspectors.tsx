@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { ChevronDown, ChevronRight, Copy, Lock, Trash2 } from 'lucide-react';
 import type { ConsoleError, NetworkError, UserStep } from '@qa-copilot/core';
+import { formatEvidenceTime } from '../timeline.js';
 
 export const REDACTION_CATEGORY_LABELS: Record<string, string> = {
   HEADER_SECRET: 'İstek başlığı',
@@ -97,6 +98,7 @@ export interface NetworkErrorInspectorProps {
   networkErrors: NetworkError[];
   consoleErrors: ConsoleError[];
   onCopyText: (text: string, label: string) => void;
+  initiallyOpen?: boolean;
 }
 
 /**
@@ -107,6 +109,7 @@ export function NetworkErrorInspector({
   networkErrors,
   consoleErrors,
   onCopyText,
+  initiallyOpen = false,
 }: NetworkErrorInspectorProps) {
   const [openIds, setOpenIds] = useState<Record<string, boolean>>({});
 
@@ -126,14 +129,14 @@ export function NetworkErrorInspector({
   }, [networkErrors]);
 
   function toggleOpen(id: string) {
-    setOpenIds((prev) => ({ ...prev, [id]: !prev[id] }));
+    setOpenIds((prev) => ({ ...prev, [id]: !(prev[id] ?? initiallyOpen) }));
   }
 
   return (
     <div className="qc-detail-panel">
       {groups.map((group) => {
         const ne = group.primary;
-        const isOpen = Boolean(openIds[group.key]);
+        const isOpen = openIds[group.key] ?? initiallyOpen;
         const statusTone = ne.status === 0 || ne.status >= 500 ? 'is-danger' : ne.status >= 400 ? 'is-warn' : '';
         const statusLabel = ne.status === 0 ? 'Ağ' : String(ne.status);
         const headers = ne.requestHeaders ? Object.entries(ne.requestHeaders) : [];
@@ -196,7 +199,7 @@ export function NetworkErrorInspector({
                   <div className="qc-inspector-kv">
                     <span className="qc-inspector-k">Tekrarlar</span>
                     <span className="qc-mono qc-tabular qc-inspector-v">
-                      {group.items.map((item) => item.timestamp).join(', ')}
+                      {group.items.map((item) => formatEvidenceTime(item.timestamp)).join(', ')}
                     </span>
                   </div>
                 )}
@@ -231,7 +234,7 @@ export function NetworkErrorInspector({
       })}
 
       {consoleErrors.map((ce) => {
-        const isOpen = Boolean(openIds[ce.id]);
+        const isOpen = openIds[ce.id] ?? initiallyOpen;
         const tone = ce.level === 'warn' ? 'is-warn' : 'is-danger';
         const hasDetail = Boolean(ce.stack || ce.source);
         return (
@@ -322,7 +325,7 @@ export function StepTimelineList({ steps, onRemoveStep }: StepTimelineListProps)
                 {STEP_ACTION_LABELS[s.action]}
               </span>
               <span className="qc-step-trace-label">{s.label}</span>
-              <time className="qc-step-trace-time qc-mono qc-tabular">{s.timestamp}</time>
+              <time className="qc-step-trace-time qc-mono qc-tabular" title={s.timestamp}>{formatEvidenceTime(s.timestamp)}</time>
               {onRemoveStep && (
                 <button
                   type="button"

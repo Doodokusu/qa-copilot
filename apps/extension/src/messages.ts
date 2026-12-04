@@ -1,4 +1,4 @@
-import type { ConsoleError, EvidenceBundle, EvidenceFile, NetworkError, UserStep } from '@qa-copilot/core';
+import type { ConsoleError, EvidenceBundle, EvidenceFile, FindingReview, NetworkError, UserStep } from '@qa-copilot/core';
 import type {
   JiraAttachmentInput,
   JiraIssueLinkInput,
@@ -22,6 +22,7 @@ export type ExtensionRequestMessage =
   | { type: 'CAPTURE_BUG_NOW' }
   | { type: 'GET_PENDING_BUNDLE' }
   | { type: 'SAVE_PENDING_BUNDLE'; payload: EvidenceBundle }
+  | { type: 'SAVE_FINDING_REVIEW'; payload: FindingReview }
   | { type: 'CLEAR_PENDING_BUNDLE' }
   | { type: 'FOCUS_RECORDED_TAB' }
   | { type: 'PUSH_USER_STEP'; payload: UserStep }

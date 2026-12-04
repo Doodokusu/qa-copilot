@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import {
   Keyboard,
   Lock,
@@ -13,6 +13,7 @@ import {
 import {
   TIMELINE_GROUP_LABELS,
   describeTimelineEvent,
+  formatEvidenceTime,
   type TimelineEventKind,
   type TimelineGroup,
   type TimelineItem,
@@ -38,6 +39,7 @@ export interface TimelineViewProps {
   hiddenCount: number;
   expanded?: boolean;
   onToggleExpand?: (() => void) | undefined;
+  renderEvidence?: (item: TimelineItem) => ReactNode;
 }
 
 /**
@@ -45,8 +47,10 @@ export interface TimelineViewProps {
  * konsol, uyarı). Hata düğümleri dolu kırmızı, uyarı dolu sarı, gizlilik koruması yeşil, olağan olaylar halkadır;
  * önem ayrıca ekran okuyucu metniyle belirtilir. Birden çok grup varsa gruba göre süzülebilir.
  */
-export function TimelineView({ items, hiddenCount, expanded = false, onToggleExpand }: TimelineViewProps) {
+export function TimelineView({ items, hiddenCount, expanded = false, onToggleExpand, renderEvidence }: TimelineViewProps) {
   const [group, setGroup] = useState<TimelineGroup | null>(null);
+  const [openEvidence, setOpenEvidence] = useState<string | null>(null);
+  const evidenceId = useId();
   const events = items.map((item) => ({ item, event: describeTimelineEvent(item) }));
   const counts = new Map<TimelineGroup, number>();
   for (const { event } of events) counts.set(event.group, (counts.get(event.group) ?? 0) + 1);
@@ -86,15 +90,24 @@ export function TimelineView({ items, hiddenCount, expanded = false, onToggleExp
         <ol className="qc-timeline" aria-label="Olay zaman çizgisi">
           {shown.map(({ item, event }) => {
             const Icon = EVENT_ICONS[event.kind];
+            const key = `${item.kind}:${item.id}`;
+            const canOpen = renderEvidence && item.kind !== 'step';
+            const isOpen = canOpen && openEvidence === key;
+            const evidenceLabel = isOpen ? 'Kanıtı kapat' : 'Kanıtı aç';
+            const displayedTime = formatEvidenceTime(item.time);
             return (
             <li
-              key={item.id}
+                key={key}
               className={`qc-timeline-item is-${item.severity}${event.kind === 'blocked' ? ' is-safe' : ''}`}
             >
               <span className="qc-timeline-node" aria-hidden="true" title={event.label}>
                 <Icon size={12} strokeWidth={2.4} />
               </span>
-              <time className="qc-timeline-time qc-tabular">{item.time}</time>
+                <time
+                  className="qc-timeline-time qc-tabular"
+                  dateTime={displayedTime === item.time ? undefined : item.time}
+                  title={displayedTime === item.time ? undefined : item.time}
+                >{displayedTime}</time>
               <span className="qc-timeline-body">
                 {item.severity === 'error' ? (
                   <span className="qc-sr-only">Hata: </span>
@@ -105,7 +118,18 @@ export function TimelineView({ items, hiddenCount, expanded = false, onToggleExp
                 )}
                 <span className="qc-timeline-text">{item.text}</span>
                 {item.detail && <span className="qc-timeline-detail">{item.detail}</span>}
+                  {canOpen && (
+                    <button
+                      type="button"
+                      className="qc-link-btn qc-timeline-evidence-action"
+                      aria-label={`${evidenceLabel}: ${item.text}`}
+                      aria-expanded={Boolean(isOpen)}
+                      aria-controls={isOpen ? evidenceId : undefined}
+                      onClick={() => setOpenEvidence(isOpen ? null : key)}
+                    >{evidenceLabel}</button>
+                  )}
               </span>
+                {isOpen && <div className="qc-timeline-evidence" id={evidenceId}>{renderEvidence(item)}</div>}
             </li>
             );
           })}

@@ -1994,6 +1994,15 @@ select:focus-visible,
   color: var(--status-danger);
 }
 
+.qc-timeline-evidence-action {
+  align-self: flex-start;
+}
+
+.qc-timeline-evidence {
+  grid-column: 2 / -1;
+  min-width: 0;
+}
+
 .qc-timeline-more {
   margin: var(--space-2) 0 0;
   font-size: var(--fs-sm);

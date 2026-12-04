@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { JiraTeamConfigSchema } from './jira-schemas.js';
+import { FindingCategorySchema, JiraTeamConfigSchema } from './jira-schemas.js';
 
 export const EvidenceChannelSchema = z.enum(['web', 'mobile', 'api']);
 export type EvidenceChannel = z.infer<typeof EvidenceChannelSchema>;
@@ -98,6 +98,28 @@ export const EvidenceBundleSchema = z.object({
   noiseFilteredCount: z.number().int().nonnegative().default(0),
 });
 export type EvidenceBundle = z.infer<typeof EvidenceBundleSchema>;
+
+export const FindingReviewSchema = z.object({
+  bundleId: z.string().min(1),
+  step: z.union([z.literal(1), z.literal(2), z.literal(3)]),
+  selected: z.object({
+    screenshot: z.boolean(),
+    errors: z.boolean(),
+    steps: z.boolean(),
+    files: z.boolean(),
+  }).strict(),
+  title: z.string().nullable(),
+  category: FindingCategorySchema.nullable(),
+  expected: z.string().nullable(),
+  actual: z.string().nullable(),
+}).strict();
+export type FindingReview = z.infer<typeof FindingReviewSchema>;
+
+export const PendingFindingSchema = z.object({
+  bundle: EvidenceBundleSchema,
+  review: FindingReviewSchema.optional(),
+}).strict().refine(({ bundle, review }) => !review || review.bundleId === bundle.id);
+export type PendingFinding = z.infer<typeof PendingFindingSchema>;
 
 export const RedactionCustomRuleSchema = z.object({
   name: z.string().min(1),

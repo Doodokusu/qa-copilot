@@ -134,4 +134,17 @@ describe('validateIncomingMessage — gönderici ve payload doğrulaması', () =
     expect(validateIncomingMessage({ type: 'REMOVE_SESSION_SCREENSHOT', id: '   ' }, fromPanel, RUNTIME).ok).toBe(false);
     expect(validateIncomingMessage({ type: 'SAVE_PENDING_BUNDLE', payload: { id: '' } }, fromPanel, RUNTIME).ok).toBe(false);
   });
+
+  it('taslak kaydı yalnızca doğrulanmış panel mesajını kabul eder', () => {
+    const payload = {
+      bundleId: 'ext-1', step: 3,
+      selected: { screenshot: false, errors: true, steps: true, files: true },
+      title: 'Başlık', category: 'functional', expected: '', actual: null,
+    };
+    const request = { type: 'SAVE_FINDING_REVIEW', payload };
+    expect(validateIncomingMessage(request, fromPanel, RUNTIME).ok).toBe(true);
+    expect(validateIncomingMessage(request, fromPage, RUNTIME).ok).toBe(false);
+    expect(validateIncomingMessage({ ...request, payload: { ...payload, step: 4 } }, fromPanel, RUNTIME).ok).toBe(false);
+    expect(validateIncomingMessage({ ...request, payload: { ...payload, actual: 'x'.repeat(100_000) } }, fromPanel, RUNTIME).ok).toBe(false);
+  });
 });
