@@ -147,8 +147,13 @@ describe('AppShell — eklenti: canlı kayıt, sekme bağlamı ve yakalama sonra
     ...over,
   });
 
-  function makeExtensionBridge(initial: LiveSessionSnapshot, afterCapture?: LiveSessionSnapshot) {
+  function makeExtensionBridge(
+    initial: LiveSessionSnapshot,
+    afterCapture?: LiveSessionSnapshot,
+    customBundle?: import('@qa-copilot/core').EvidenceBundle,
+  ) {
     let captured = false;
+    let bugListener: ((b: import('@qa-copilot/core').EvidenceBundle) => void) | null = null;
     const base = makeWebBridge().bridge;
     const focusRecordedTab = vi.fn().mockResolvedValue(undefined);
     const bridge: HostBridge = {
@@ -159,15 +164,27 @@ describe('AppShell — eklenti: canlı kayıt, sekme bağlamı ve yakalama sonra
       stopSession: vi.fn(async () => ({ ...initial, recording: false })),
       captureBugNow: vi.fn(async () => {
         captured = true;
-        return createSampleEvidenceBundle(IMG);
+        return customBundle ?? createSampleEvidenceBundle(IMG);
       }),
       loadPendingBundle: vi.fn(async () => null),
       clearPendingBundle: vi.fn(async () => undefined),
       subscribeSessionUpdates: () => () => {},
-      subscribeBugCaptured: () => () => {},
+      subscribeBugCaptured: (fn) => {
+        bugListener = fn;
+        return () => {
+          bugListener = null;
+        };
+      },
       focusRecordedTab,
     };
-    return { bridge, focusRecordedTab };
+    return {
+      bridge,
+      focusRecordedTab,
+      emitBugCaptured: (b: import('@qa-copilot/core').EvidenceBundle) => {
+        captured = true;
+        bugListener?.(b);
+      },
+    };
   }
 
   it('kayıtlı sekme arka plandayken "Sekmeye dön" köprüyü çağırır', async () => {
@@ -191,5 +208,37 @@ describe('AppShell — eklenti: canlı kayıt, sekme bağlamı ve yakalama sonra
     await userEvent.click(await screen.findByRole('button', { name: /Bulgu yakala/ }));
     await screen.findByRole('navigation', { name: 'Bulgu kaydı adımları' });
     expect(screen.queryByText(/Ekran görüntüsü alınamadı/)).toBeNull();
+  });
+
+  it('klavye kısayolu (BUG_CAPTURED yayını) yolunda da ekran görüntüsü uyarısı Adım 1’de görünür', async () => {
+    const { bridge, emitBugCaptured } = makeExtensionBridge(
+      live({ tabContext: 'background' }),
+      live({ tabContext: 'background', screenshotIssue: 'background-tab' }),
+    );
+    render(<AppShell bridge={bridge} />);
+    await screen.findByRole('button', { name: /Bulgu yakala/ });
+
+    const bundle = { ...createSampleEvidenceBundle(IMG), id: 'shortcut-bundle-1', files: [] };
+    emitBugCaptured(bundle);
+
+    expect(await screen.findByText('Ekran görüntüsü alınamadı; sekme arka planda.')).toBeInTheDocument();
+    expect(screen.getByText(/ekran görüntüsü yok/i)).toBeInTheDocument();
+  });
+
+  it('aynı yakalama paketi hem düğme yanıtı hem geç BUG_CAPTURED yayınıyla gelirse satır içi uyarı silinmez', async () => {
+    const sharedBundle = { ...createSampleEvidenceBundle(IMG), id: 'race-bundle-1', files: [] };
+    const { bridge, emitBugCaptured } = makeExtensionBridge(
+      live({ tabContext: 'background' }),
+      live({ tabContext: 'background', screenshotIssue: 'background-tab' }),
+      sharedBundle,
+    );
+
+    render(<AppShell bridge={bridge} />);
+    await userEvent.click(await screen.findByRole('button', { name: /Bulgu yakala/ }));
+    expect(await screen.findByText('Ekran görüntüsü alınamadı; sekme arka planda.')).toBeInTheDocument();
+
+    // Geç gelen aynı ID'li yayın resetDraftOverrides ile uyarıyı silmemeli
+    emitBugCaptured(sharedBundle);
+    expect(screen.getByText('Ekran görüntüsü alınamadı; sekme arka planda.')).toBeInTheDocument();
   });
 });

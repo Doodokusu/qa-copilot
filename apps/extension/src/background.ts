@@ -401,16 +401,18 @@ chrome.tabs.onRemoved.addListener((tabId) => {
   void updateSession((cur) => markRecordedTabClosed(cur, tabId));
 });
 
-// Başka sekmeye geçilince panel kayıtlı sekmenin arka planda olduğunu söyler (yeni izin gerekmez: tabs.get kimlik/aktiflik döner)
-async function refreshRecordedTabState(): Promise<void> {
+// Başka sekmeye geçilince veya panel taze açılınca kayıtlı sekmenin aktifliğini doğrular (yeni izin gerekmez: tabs.get kimlik/aktiflik döner)
+async function refreshRecordedTabState(): Promise<ExtensionSessionData> {
   const session = await updateSession(() => null);
   const tabId = session.tabId;
-  if (!session.recording || tabId === undefined) return;
+  if (!session.recording || tabId === undefined || session.tabContext === 'closed') {
+    return session;
+  }
   const active = await chrome.tabs
     .get(tabId)
     .then((t) => t.active)
     .catch(() => null);
-  await updateSession((cur) => (cur.tabId === tabId ? applyRecordedTabState(cur, active) : null));
+  return updateSession((cur) => (cur.tabId === tabId ? applyRecordedTabState(cur, active) : null));
 }
 
 chrome.tabs.onActivated.addListener(() => {
@@ -432,7 +434,7 @@ chrome.runtime.onMessage.addListener((rawMsg: unknown, sender, sendResponse) => 
   const task = (async () => {
     switch (msg.type) {
       case 'GET_SESSION_STATE': {
-        sendResponse(toSnapshot(await updateSession(() => null)));
+        sendResponse(toSnapshot(await refreshRecordedTabState()));
         return;
       }
       case 'START_SESSION': {

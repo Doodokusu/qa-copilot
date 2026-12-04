@@ -94,6 +94,23 @@ describe('applyRecordedTabState — kayıtlı sekmenin görünürlüğü', () =>
     expect(applyRecordedTabState(rec({ tabContext: 'background' }), true)?.tabContext).toBe('active');
   });
 
+  it('sekme öne dönünce önceki "background-tab" ekran görüntüsü uyarısını temizler, "capture-failed" uyarısına dokunmaz', () => {
+    const cleared = applyRecordedTabState(
+      rec({ tabContext: 'background', screenshotIssue: 'background-tab' }),
+      true,
+    );
+    expect(cleared?.tabContext).toBe('active');
+    expect(cleared?.screenshotIssue).toBeUndefined();
+
+    // Negatif: izin/kısıt kaynaklı "capture-failed" sekme değişimiyle silinmez
+    const preserved = applyRecordedTabState(
+      rec({ tabContext: 'background', screenshotIssue: 'capture-failed' }),
+      true,
+    );
+    expect(preserved?.tabContext).toBe('active');
+    expect(preserved?.screenshotIssue).toBe('capture-failed');
+  });
+
   it('durum değişmediyse null döner (gereksiz yayın yok)', () => {
     expect(applyRecordedTabState(rec(), true)).toBeNull();
     expect(applyRecordedTabState(rec({ tabContext: 'background' }), false)).toBeNull();

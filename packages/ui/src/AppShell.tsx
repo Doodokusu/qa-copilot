@@ -169,6 +169,8 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
   const [toast, setToast] = useState<string | null>(null);
   const toastTimer = useRef<number | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  // Aynı yakalama paketinin hem RPC yanıtı hem BUG_CAPTURED yayınıyla çift işlenip uyarıyı silmesini önler
+  const lastAppliedCaptureIdRef = useRef<string | null>(null);
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', prefs.theme);
@@ -202,21 +204,38 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [bridge]);
 
+  async function applyCapturedLiveBundle(captured: EvidenceBundle) {
+    if (lastAppliedCaptureIdRef.current === captured.id) return;
+    lastAppliedCaptureIdRef.current = captured.id;
+    setBundle(captured);
+    resetDraftOverrides();
+    setStep(1);
+    setShowSettings(false);
+    const hasScreenshot = captured.files.some((f) => f.kind === 'screenshot');
+    // Ekran görüntüsü alınamadıysa neden kaybolmasın: hem düğme hem kısayol (BUG_CAPTURED) yolunda Adım 1'de kalır
+    const after = await bridge.getSessionState?.().catch(() => undefined);
+    if (after) setLiveSession(after);
+    const issueText = screenshotIssueMessage(after?.screenshotIssue);
+    if (issueText) {
+      setInlineAlert({ text: issueText, tone: 'warn' });
+      notify('Adımlar ve hatalar yakalandı (ekran görüntüsü yok)');
+    } else {
+      notify(hasScreenshot ? 'Ekran görüntüsü, adımlar ve hatalar yakalandı' : 'Adımlar ve hatalar yakalandı');
+    }
+  }
+
   useEffect(() => {
     if (bridge.mode !== 'extension') return;
     bridge.getSessionState?.().then((snap) => setLiveSession(snap)).catch(() => {});
     const unsubSession = bridge.subscribeSessionUpdates?.((snap) => setLiveSession(snap));
     const unsubBug = bridge.subscribeBugCaptured?.((captured) => {
-      setBundle(captured);
-      resetDraftOverrides();
-      setStep(1);
-      setShowSettings(false);
-      notify('Anlık ekran görüntüsü ve loglar yakalandı');
+      void applyCapturedLiveBundle(captured);
     });
     return () => {
       unsubSession?.();
       unsubBug?.();
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [bridge]);
 
   async function handleStartLiveSession() {
@@ -265,14 +284,7 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
         });
         return;
       }
-      setBundle(captured);
-      resetDraftOverrides();
-      setStep(1);
-      notify('Ekran görüntüsü, adımlar ve hatalar yakalandı');
-      // Ekran görüntüsü alınamadıysa neden kaybolmasın: canlı panel kapanınca da satır içinde kalır
-      const after = await bridge.getSessionState?.().catch(() => undefined);
-      const issueText = screenshotIssueMessage(after?.screenshotIssue);
-      if (issueText) setInlineAlert({ text: issueText, tone: 'warn' });
+      await applyCapturedLiveBundle(captured);
     } catch {
       setInlineAlert({
         text: 'Bulgu yakalama sırasında hata oluştu; tekrar dene veya dosya ekle.',
@@ -693,6 +705,7 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
                 aria-label="Yeni Kayıt"
                 title="Yeni Kayıt"
                 onClick={() => {
+                  lastAppliedCaptureIdRef.current = null;
                   setBundle(null);
                   void bridge.clearPendingBundle?.(); // saklanan bulgu da atılır; yenilemede geri gelmesin
                   resetDraftOverrides();
@@ -796,6 +809,7 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
               setShowSettings(true);
             }}
             onStartNew={() => {
+              lastAppliedCaptureIdRef.current = null;
               setBundle(null);
               setCustomTitle(null);
               setCustomCategory(null);

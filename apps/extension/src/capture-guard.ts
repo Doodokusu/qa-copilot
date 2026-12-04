@@ -323,6 +323,7 @@ export function markRecordedTabClosed(
 /**
  * Kayıtlı sekmenin görünürlüğünü oturuma yansıtır. `active`: sekme kendi penceresinde görünür mü;
  * `null`: sekme artık yok. Değişiklik yoksa null döner (gereksiz yayın yapılmaz). Kapanış kalıcıdır.
+ * Sekme öne döndüğünde önceki "sekme arka planda" ekran görüntüsü uyarısı da temizlenir.
  */
 export function applyRecordedTabState(
   session: ExtensionSessionData,
@@ -332,7 +333,12 @@ export function applyRecordedTabState(
   if (session.tabContext === 'closed') return null;
   if (active === null) return markRecordedTabClosed(session, session.tabId);
   const next: TabContext = active ? 'active' : 'background';
-  if (session.tabContext === next) return null;
+  const clearStaleBgIssue = next === 'active' && session.screenshotIssue === 'background-tab';
+  if (session.tabContext === next && !clearStaleBgIssue) return null;
+  if (clearStaleBgIssue) {
+    const { screenshotIssue: _stale, ...rest } = session;
+    return { ...rest, tabContext: next };
+  }
   return { ...session, tabContext: next };
 }
 
