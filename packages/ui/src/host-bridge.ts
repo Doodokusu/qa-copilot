@@ -127,6 +127,8 @@ export interface LlmHostBridge {
  */
 export interface HostBridge {
   readonly mode: 'web' | 'extension';
+  /** Kurulu sürüm (eklentide manifest sürümü); pilot geri bildiriminde hangi sürümün kullanıldığı görünsün. */
+  readonly appVersion?: string | undefined;
   copyText(text: string): Promise<boolean>;
   downloadBinary(filename: string, bytes: Uint8Array, mimeType: string): void;
   loadPreferences(): UiPreferences;

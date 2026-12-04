@@ -252,3 +252,31 @@ describe('SettingsView — oturumluk LLM API anahtarı (Aşama 3)', () => {
     expect(screen.queryByLabelText(/AI API Anahtarı/)).toBeNull();
   });
 });
+
+describe('SettingsView — sürüm bilgisi (pilot geri bildirimi için)', () => {
+  function renderWith(appVersion?: string) {
+    const { bridge } = makeBridge();
+    if (appVersion) (bridge as unknown as { appVersion: string }).appVersion = appVersion;
+    render(
+      <SettingsView
+        bridge={bridge}
+        prefs={{ ...DEFAULT_UI_PREFERENCES }}
+        onChangePrefs={vi.fn()}
+        onBack={vi.fn()}
+        onNotify={vi.fn()}
+        onDownloadConfig={vi.fn()}
+        onImportConfig={vi.fn()}
+      />,
+    );
+  }
+
+  it('köprü sürüm verirse Ayarlar’da görünür', () => {
+    renderWith('0.3.0');
+    expect(screen.getByText('Sürüm 0.3.0')).toBeInTheDocument();
+  });
+
+  it('sürüm yoksa satır hiç çizilmez', () => {
+    renderWith();
+    expect(screen.queryByText(/^Sürüm /)).toBeNull();
+  });
+});

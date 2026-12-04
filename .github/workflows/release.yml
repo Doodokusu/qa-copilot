@@ -35,10 +35,29 @@ jobs:
       - name: Typecheck, unit tests and license gate
         run: pnpm typecheck && pnpm test && pnpm license:check
 
+      # Etiket ile kurulu sürüm aynı olmalı: pilot kullanıcı Ayarlar'da gördüğü sürümü bildirir
+      - name: Verify tag matches manifest version
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          V=$(node -p "require('./apps/extension/public/manifest.json').version")
+          if [ "v$V" != "$GITHUB_REF_NAME" ]; then
+            echo "Etiket ($GITHUB_REF_NAME) manifest sürümüyle (v$V) uyuşmuyor; önce manifest.json sürümünü güncelle."
+            exit 1
+          fi
+
       - name: Build and pack extension
         run: pnpm pack:ext
 
+      # Elle tetiklemede sürüm yayınlanmaz; zip yalnızca bu koşunun indirilebilir çıktısı olur
+      - name: Upload zip as workflow artifact (manual run)
+        if: "!startsWith(github.ref, 'refs/tags/')"
+        uses: actions/upload-artifact@v7
+        with:
+          name: qa-copilot-extension
+          path: release/*.zip
+
       - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/')
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ github.ref_name }}

@@ -33,6 +33,17 @@ test('Chrome MV3 eklentisi yüklenir, Service Worker canlı kayıt başlatır/du
     await panel.setViewportSize({ width: 420, height: 780 });
     await panel.goto(`chrome-extension://${extId}/sidepanel.html`);
 
+    // 2a. Pilot dağıtımı: simgeler pakette ve manifestte; Ayarlar kurulu sürümü gösterir
+    const manifest = await sw.evaluate(() => chrome.runtime.getManifest());
+    expect(manifest.icons?.['128']).toBe('icons/icon-128.png');
+    expect((manifest.description ?? '').length).toBeLessThanOrEqual(132);
+    for (const size of ['16', '32', '48', '128']) {
+      expect(fs.existsSync(path.join(distPath, 'icons', `icon-${size}.png`)), `icon-${size}.png`).toBe(true);
+    }
+    await panel.getByRole('button', { name: 'Ayarlar' }).click();
+    await expect(panel.getByText(`Sürüm ${manifest.version}`)).toBeVisible();
+    await panel.getByRole('button', { name: /Teste Dön/i }).click();
+
     // 2b. Self-host font MV3 CSP altında da yüklenir (uzak font yok; eklenti kaynağından servis edilir)
     const loadedFonts = await panel.evaluate(async () => {
       await document.fonts.ready;

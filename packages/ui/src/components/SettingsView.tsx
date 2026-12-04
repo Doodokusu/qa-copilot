@@ -554,6 +554,12 @@ export function SettingsView({
           </button>
         )}
       </div>
+
+      {bridge.appVersion && (
+        <p className="qc-row-meta" style={{ margin: 0, textAlign: 'center' }}>
+          Sürüm {bridge.appVersion}
+        </p>
+      )}
     </div>
   );
 }

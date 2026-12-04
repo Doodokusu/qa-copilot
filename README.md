@@ -76,7 +76,7 @@ docker run --rm -p 127.0.0.1:8787:8787 -e JIRA_ALLOWED_ORIGINS="https://jira.kur
 | **GitHub Release** | `v*` etiketi atılınca (`git tag v0.2.0 && git push origin v0.2.0`) `release.yml` kalite kapılarını koşup zip'i Release olarak yayınlar. Diğer bilgisayarda yalnızca Release'ten zip'i indir. | İş akışı hazır; ilk etiket atılınca çalışır |
 | **Web paneli adresi** | `pages.yml` web panelini GitHub Pages'e yayınlar (tüm işlem tarayıcıda; veri sunucuya gitmez). Depo ayarlarında *Pages → Source: GitHub Actions* seçili olmalı. | İş akışı hazır; Pages etkinleştirilince çalışır |
 
-> Kurumsal bilgisayarlarda *Geliştirici modu* BT politikasıyla kapalı olabilir; bu durumda paketlenmemiş eklenti yüklenemez.
+> Kurumsal bilgisayarlarda *Geliştirici modu* BT politikasıyla kapalı olabilir; bu durumda paketlenmemiş eklenti yüklenemez. Pilot katılımcılarına [Pilot Katılımcı Rehberi](docs/pilot-rehberi.md)'ni ver.
 
 **Gateway ortam değişkenleri:**
 
@@ -147,6 +147,7 @@ qa-copilot/
 ## Dokümantasyon ve Öğrenme Kaynakları
 
 * **Kullanıcı Rehberi:** [Adım Adım Kullanım Kılavuzu (`docs/kullanim-kilavuzu.md`)](docs/kullanim-kilavuzu.md)
+* **Pilot:** [Pilot Katılımcı Rehberi (`docs/pilot-rehberi.md`)](docs/pilot-rehberi.md) — kurulum, veri ve gizlilik özeti, geri bildirim şablonu
 * **Faz 1:** [Fizibilite ve İhtiyaç Analizi](docs/01-fizibilite-ve-analiz.md)
 * **Faz 2:** [UX, Esneklik ve Kullanılabilirlik Tasarımı](docs/02-ux-ve-esneklik-tasarimi.md)
 * **Faz 3:** [Teknik Altyapı ve AI Araç Stratejisi](docs/03-teknik-mimari-ve-ai-stratejisi.md)
