@@ -48,6 +48,7 @@ import { SettingsView } from './components/SettingsView.js';
 
 import { TimelineView } from './components/TimelineView.js';
 import { ConfirmNewRecordDialog } from './components/ConfirmNewRecordDialog.js';
+import { ShareSummary } from './components/ShareSummary.js';
 import { privacyReviewState, reviewScopeKey } from './review-scope.js';
 import { NetworkErrorInspector } from './components/EvidenceInspectors.js';
 import { ViewTabs, tabPanelProps } from './components/ViewTabs.js';
@@ -104,6 +105,9 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
   const [confirmNewRecord, setConfirmNewRecord] = useState(false);
   /** Kullanıcı adım değiştirdiğinde odak yeni adımın başlığına taşınır; ilk yükleme/geri yükleme odak çalmaz. */
   const focusHeadingOnStep = useRef(false);
+  /** Mührün (kontrol edilmiş kapsamla rapor hazır) en son oynatıldığı kapsam; aynı kapsam için bir kez oynar. */
+  const sealedKey = useRef<string | null>(null);
+  const [sealNew, setSealNew] = useState(false);
 
   // Adım 1 seçim durumu (Checkbox ile)
   const [selected, setSelected] = useState<EvidenceSelection>(DEFAULT_SELECTION);
@@ -170,7 +174,15 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
   const privacyReview = privacyReviewState(reviewedKey, currentScopeKey);
   /** Adım değişimi: Adım 2'den ileri çıkmak, o adım için yapılan kontrolü bu kapsamda tamamlar. */
   function goToStep(next: FlowStep) {
-    if (step === 2 && next === 3) setReviewedKey(currentScopeKey);
+    if (step === 2 && next === 3) {
+      setReviewedKey(currentScopeKey);
+      if (sealedKey.current !== currentScopeKey) {
+        sealedKey.current = currentScopeKey;
+        setSealNew(true);
+      }
+    } else if (next !== 3) {
+      setSealNew(false);
+    }
     focusHeadingOnStep.current = true;
     setStep(next);
   }
@@ -209,6 +221,8 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
     restoreReview(review) {
       setStep(review.step);
       setReviewedKey(review.reviewedKey ?? null);
+      sealedKey.current = review.reviewedKey ?? null; // geri yüklenen mühür hareketsiz gelir
+      setSealNew(false);
       setSelected(review.selected);
       setCustomTitle(review.title);
       setCustomCategory(review.category);
@@ -437,6 +451,8 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
     setBundle(createSampleEvidenceBundle(sampleImg));
     resetDraftOverrides();
     setReviewedKey(null);
+    sealedKey.current = null;
+    setSealNew(false);
     setStep(1);
     notify('Örnek vaka yüklendi');
   }
@@ -605,6 +621,8 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
     void bridge.clearPendingBundle?.(); // saklanan bulgu ve oturum görselleri atılır; yenilemede geri gelmesin
     resetDraftOverrides();
     setReviewedKey(null);
+    sealedKey.current = null;
+    setSealNew(false);
     setStep(1);
   }
 
@@ -784,7 +802,15 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
               {step === 3 && draft && redactionResult && (
                 <>
                   <div>
-                    <h1 className="qc-page-title" tabIndex={-1}>Bulgu kaydı</h1>
+                    <h1 className="qc-page-title" tabIndex={-1}>
+                      Bulgu kaydı
+                      {privacyReview === 'done' && (
+                        <span className="qc-seal" aria-hidden="true">
+                          <span className="qc-seal-trace" />
+                          <span className={sealNew ? 'qc-seal-end is-new' : 'qc-seal-end'} />
+                        </span>
+                      )}
+                    </h1>
                     <p className="qc-page-sub">
                       Başlık, biçim ve yazım tonunu düzenle; raporu kopyala veya .zip indir.
                     </p>
@@ -926,6 +952,19 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
                       />
                     </div>
                   </div>
+
+                  <ShareSummary
+                    selected={selected}
+                    screenshotCount={sanitizedScreenshots.length}
+                    blurredAreas={sanitizedScreenshots.reduce((n, f) => n + (f.blurredAreasCount ?? 0), 0)}
+                    networkCount={redactionResult.sanitized.networkErrors.length}
+                    consoleCount={redactionResult.sanitized.consoleErrors.length}
+                    stepCount={redactionResult.sanitized.steps.length}
+                    otherFileCount={redactionResult.sanitized.files.filter((f) => f.kind !== 'screenshot').length}
+                    pageUrl={redactionResult.sanitized.environment.url}
+                    privacyReview={privacyReview}
+                    onEdit={goToStep}
+                  />
 
                   <EvidenceCard
                     screenshots={sanitizedScreenshots}

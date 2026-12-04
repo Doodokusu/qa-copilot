@@ -24,6 +24,8 @@ Her bulgu aynı 3 sakin adımdan geçer: **`1. Yakala → 2. Kontrol Et → 3. B
 
 > **Not:** Adımlara istediğin sırayla geçebilirsin, ancak *Kontrol Et* yalnızca gizlilik kontrolünü gerçekten gördüğünde "tamamlandı" olur. Adımı atlarsan veya sonradan kanıt kapsamını değiştirirsen (kategori, dosya) Bulgu Kaydı ekranında **Kontrol Et** uyarısı çıkar ve paket özeti "hazır" demez.
 
+> **Paylaşılacaklar:** Bulgu Kaydı ekranında rapor kartının altındaki **Paylaşılacaklar** özeti, kopyalama/.zip öncesi gerçekten gidecekleri listeler: ekran görüntüsü (kaç alanın gizlendiği; gizlenmediyse "alan gizlenmedi"), hatalar, adımlar, ek dosyalar, maskelenmiş **sayfa adresi** ve gizlilik kontrolünün durumu. Bir satırı değiştirmek için **Değiştir** seni Adım 1'e götürür. Kontrol edilmiş kapsamla rapor ilk kez hazır olunca başlığın yanında küçük bir **mühür** işareti belirir; kontrolü atladıysan mühür yoktur.
+
 > **Yeni Kayıt:** Üst çubuktaki (veya Jira ekranındaki) **Yeni Kayıt** düğmesi önce onay ister; onaylarsan mevcut paket, ekran görüntüleri ve taslak bu cihazdan **geri alınamaz** biçimde silinir. **Vazgeç** (veya `Esc`) kaydı olduğu gibi korur. Adım değiştirdiğinde klavye odağı yeni adımın başlığına taşınır.
 
 ### Adım 1 — Kanıtları Yakala veya Ekle

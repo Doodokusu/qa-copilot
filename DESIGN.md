@@ -60,7 +60,7 @@ Nötr yüzeyler petrol yeşili vurguyla uyumlu çok hafif serin alt-tonlu 3 katm
 
 ## 5. Hareket, Bütçe ve Otomatik Geometri Bekçileri
 
-* **Hareket:** Yalnızca `≤ 160ms` CSS `transition`/`animation` (`--dur-fast`, `--dur-base`, `--dur-ease`); harici animasyon kütüphanesi yasaktır. `prefers-reduced-motion: reduce` tüm geçiş ve animasyonları bastırır. Adım içeriği yalnızca opaklıkla belirir (`qc-fade`; konum kaydırılmaz, ölçüm testleri kararlı kalır); toast ayrıca 4px yükselir (`qc-enter`). Başarı anı (rapor kopyalandı) ikonu `qc-pop` ile .6→1 ölçeklenir; Paket Özeti'nde maskelenen veri sayısı `.qc-summary-hero` ile ilk okunan rakamdır (sıfırken yeşil vurgu yok).
+* **Hareket:** Yalnızca CSS `transition`/`animation`: anlık geri bildirim `≤ 160ms` (`--dur-fast`, `--dur-base`, `--dur-ease`); **tek seferlik "an" `≤ 400ms`** (`--dur-moment`, yay eğrisi `--ease-spring`, yalnızca `transform`/`opacity`, olay başına bir kez, izinli seçici listesi `design-tokens.test.ts`'te; bugün yalnızca mühür); harici animasyon kütüphanesi yasaktır. `prefers-reduced-motion: reduce` tüm geçiş ve animasyonları bastırır. Adım içeriği yalnızca opaklıkla belirir (`qc-fade`; konum kaydırılmaz, ölçüm testleri kararlı kalır); toast ayrıca 4px yükselir (`qc-enter`). Başarı anı (rapor kopyalandı) ikonu `qc-pop` ile .6→1 ölçeklenir; Paket Özeti'nde maskelenen veri sayısı `.qc-summary-hero` ile ilk okunan rakamdır (sıfırken yeşil vurgu yok).
 * **Bildirim (Toast):** Yükseltilmiş nötr yüzey (`--bg-surface` + `--border-strong`) ve 6px vurgu noktası. Dolu `--accent` yalnızca birincil eylemindir; bildirim onunla yarışmaz.
 * **Sistem Ayrıntıları:** `::selection`, `accent-color`, `caret-color` ve ince kaydırma çubuğu vurgu rengine bağlıdır; başlıklarda `text-wrap: balance`, açıklamalarda `pretty`.
 * **Giriş Animasyonu ve Testler:** axe, geçiş bitmeden ölçerse ara opaklığı kontrast ihlali sanır. e2e'de `settleAnimations` (sonsuz olmayan tüm animasyonların bitmesini bekler) axe'ten önce çağrılır; yeni giriş animasyonu eklerken bu yardımcıyı kullan.
@@ -71,3 +71,9 @@ Nötr yüzeyler petrol yeşili vurguyla uyumlu çok hafif serin alt-tonlu 3 katm
   3. Adım 1 kanıt satırlarında checkbox dikey merkezi = başlık dikey merkezi (`±2px`) ve sağ aksiyonlar aynı sağ kenarda.
   4. Adım 2 `[REDACTED:...]` rozetleri tek sol eksende.
   5. Adım 3 rapor kartı (başlık + sekmeler) kanıt kartından önce ve ilk ekranda görünür.
+
+### İz imzaları (kayıt anı ve mühür)
+
+* **İz şeridi** (`LiveTrace`): canlı kayıt kartında zamanlayıcı ile sayaçlar arasında 24 px, `aria-hidden` çizgi. Sayaç artışı sağdan bir tık olarak girer: adım normal (`--accent`), hata uzun (`--status-danger`), süzülen gürültü kısa ve soluk (`--accent-border`). Güncelleme başına tür başına ≤ 3 tık, şeritte ≤ 24 tık; açılışta boş, olay başına anons yok. Sayaç rakamı değişince `qc-bump` ile bir kez oturur (≤ 120 ms).
+* **Mühür** (`.qc-seal`): kontrol edilmiş kapsamla Bulgu Kaydı ilk kez hazır olunca başlık yanında sıkıştırılmış iz + uç işareti (`qc-seal-in`, `--dur-moment`, yay eğrisi `@supports (animation-timing-function: linear(0, 1))` altında). Aynı kapsam için bir kez oynar; kontrol atlandıysa ya da kapsam değiştiyse mühür yoktur. Geri yüklenen kayıtta hareketsiz gelir.
+* **Paylaşılacaklar** (`ShareSummary`): gönderilecek maskelenmiş paketin sayıları; gizlenmeyen görselde "alan gizlenmedi" der (yanlış güvence yok).

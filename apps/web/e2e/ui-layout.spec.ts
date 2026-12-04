@@ -504,3 +504,64 @@ test.describe('Yeni Kayıt onayı: her genişlikte sığar, hedefler rahat (320�
     });
   }
 });
+
+test.describe('Paylaşılacaklar özeti ve mühür (320–1280px)', () => {
+  async function toReport(page: import('@playwright/test').Page) {
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Örnek vakayla dene' }).click();
+    await page.getByRole('button', { name: /Kontrol Et/ }).first().click();
+    await page.getByRole('button', { name: /Bulgu Kaydını Hazırla/ }).click();
+  }
+
+  for (const width of [320, 420, 1280]) {
+    test(`${width}px: özet sığar, "Değiştir" hedefleri ≥ 32px, yatay taşma yok`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 800 });
+      await toReport(page);
+      const region = page.getByRole('region', { name: 'Paylaşılacaklar' });
+      await expect(region).toBeVisible();
+      const card = await box(region);
+      expect(card.x).toBeGreaterThanOrEqual(0);
+      expect(card.x + card.width).toBeLessThanOrEqual(width);
+      for (const el of await region.getByRole('button', { name: /Değiştir/ }).all()) {
+        expect((await box(el)).height).toBeGreaterThanOrEqual(32);
+      }
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      expect(overflow, 'yatay taşma').toBeLessThanOrEqual(0);
+    });
+  }
+
+  test('mühür: ≤ 400 ms, yay eğrisi, yalnızca ilk girişte; yeniden gelişte ve reduced-motion\'da hareketsiz', async ({ page }) => {
+    await toReport(page);
+    const read = () =>
+      page.evaluate(() => {
+        const el = document.querySelector('.qc-seal-end');
+        if (!el) return null;
+        const cs = getComputedStyle(el);
+        return { name: cs.animationName, dur: parseFloat(cs.animationDuration) * 1000, ease: cs.animationTimingFunction, cls: el.className };
+      });
+    const first = await read();
+    expect(first?.cls).toContain('is-new');
+    expect(first?.name).toBe('qc-seal-in');
+    expect(first!.dur, 'an süresi (--dur-moment)').toBeLessThanOrEqual(400);
+    expect(first!.dur, 'an, anlık geri bildirimden (≤200 ms) ayrı bir süredir').toBeGreaterThan(200);
+    expect(first!.ease, 'yay eğrisi (linear())').toMatch(/^linear\(/);
+
+    // Başka adıma gidip dönünce animasyon tekrarlanmaz
+    await page.getByRole('button', { name: /Yakala/ }).first().click();
+    await page.getByRole('button', { name: /Bulgu Kaydı/ }).first().click();
+    const again = await read();
+    expect(again?.cls).not.toContain('is-new');
+    expect(again?.name).toBe('none');
+
+    // reduced-motion: ilk giriş bile hareketsiz
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Örnek vakayla dene' }).click();
+    await page.getByRole('button', { name: /Kontrol Et/ }).first().click();
+    await page.getByRole('button', { name: /Bulgu Kaydını Hazırla/ }).click();
+    const reduced = await read();
+    expect(reduced?.cls).toContain('is-new');
+    expect(reduced!.dur, 'reduced-motion').toBeLessThan(1);
+  });
+});
+

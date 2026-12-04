@@ -46,17 +46,22 @@ Windows ve macOS farkları, güncelleme ve geri bildirim için: [Pilot rehberi](
     <source media="(prefers-color-scheme: light)" srcset="docs/assets/bulgu-kaydi.png">
     <img src="docs/assets/bulgu-kaydi.png" alt="Bulgu kaydı ekranı: başlık, bulgu türü, Önizleme/Markdown/Düz Metin/JSON sekmeleri, yazım tonu, maskelenmiş rapor ve paket özeti" width="860">
   </picture>
-  <br><sub>Masaüstü web paneli (açık/koyu tema otomatik uyumlu): başlık, biçim sekmeleri, yazım tonu ve maskelenmiş rapor tek bakışta.</sub>
+  <br><sub>Masaüstü web paneli (açık/koyu tema otomatik uyumlu): başlık yanında mühür, biçim sekmeleri, yazım tonu, maskelenmiş rapor ve paket özeti tek bakışta.</sub>
 </p>
 
 ---
 
 ## Temel Yetenekler
 
+> *(main)* ile işaretli maddeler `main` dalında olup **v0.3.9 paketinde henüz yoktur**; bir sonraki sürümle gelir.
+
 1. **Araç-Agnostik Genel Bulgu Akışı (Jira Zorunlu Değil):**
    * Günlük test akışı **`1. Yakala → 2. Kontrol Et (Gizlilik) → 3. Bulgu Kaydı`** şeklinde Jira'ya bağımlı olmadan tamamlanır.
    * **Maskelenmiş Kanıt İnceleyici:** Adım 1'de ağ/konsol hataları her zaman yerelde maskelenmiş biçimde açılır, yinelenen hatalar `×N` olarak gruplanır, tek tıkla maskelenmiş metin kopyalanır ve istenmeyen kullanıcı adımları tek tek çıkarılabilir. Adım 2'de maskeleme kategorilerine göre filtreleme (`byCategory`) ve görsel gizleme durumu yer alır.
    * Adım 3'te başlık, tür ve **Beklenen / Gerçekleşen** alanları düzenlenebilir (yazdığın metin rapora girmeden maskelenir); maskelenmiş kanıt kartı, genişletilebilir olay zaman çizgisi (*"Neler yaşandı"*), varsayılan katlı teknik kanıt JSON özeti ve 4 görünüm (**Önizleme**, **Standart Markdown**, **Düz Metin**, **JSON**) ile maskelenmiş tam **`.zip` paketi** sunulur (GitHub Issues, Linear, GitLab, Azure Boards, e-posta veya Slack'e doğrudan yapıştırılabilir).
+   * *(main)* **Konum ile tamamlanma ayrıdır:** Adım 2'yi görmeden doğrudan Bulgu Kaydı'na atlarsan *Kontrol Et* "tamamlandı" sayılmaz; stepper (ekran okuyucu notu dahil), paket özeti ve rapor başındaki uyarı bunu söyler. Kontrolden sonra kapsam (kategori, dosya, olay sayısı) değişirse "yeniden kontrol gerekli" olur; durum kayıtla birlikte saklanır ve geri yüklenir.
+   * *(main)* **Paylaşılacaklar özeti:** Kopyala / `.zip` / Jira öncesi gerçekten gidecek olan listelenir: ekran görüntüsü (kaç alan gizlendi; gizlenmediyse bunu açıkça söyler), hatalar, adımlar, ek dosyalar, **maskelenmiş sayfa adresi** (taslağa her zaman girer) ve gizlilik kontrolü durumu. Seçilebilir her satırdan **Değiştir** ile Adım 1'e dönülür. Sayılar gönderilecek maskelenmiş paketten gelir.
+   * *(main)* **Güvenli silme ve klavye:** **Yeni Kayıt**, paketi, saklanan bulguyu ve taslağı geri alınamaz sildiği için önce onay ister (odak güvenli seçenek **Vazgeç**'te; `Esc` vazgeçer). Adım değişince klavye odağı yeni adımın başlığına taşınır.
    * Jira aktarımı **varsayılan olarak kapalıdır** (sade arayüz); `Ayarlar → Bulgu ekranında Jira aktarımını göster` anahtarıyla açılır.
 
 2. **Opsiyonel Dinamik Kurumsal Jira Motoru (`packages/jira-kit` + `apps/gateway`):**
@@ -83,7 +88,13 @@ Windows ve macOS farkları, güncelleme ve geri bildirim için: [Pilot rehberi](
 5. **İki Çalışma Kanalı — Tek Ortak "İz" / "Zero-Confusion" UI (`packages/ui`):**
    * **Chrome / Edge MV3 Side Panel (`apps/extension`):** Debugger uyarı bandı çıkarmadan sessiz `console.error`, `4xx/5xx` network, tıklama/gezinme/form gönderimi adımı kaydı (şifre ve hassas alan değerleri okunmaz; "div öğesine tıklandı" yerine yapısal bağlamlı etiketler: *"Şehir" alanının öneri listesinde 2. seçeneğe tıklandı*, *Tabloda 3. satır 2. sütundaki hücreye tıklandı* — sayfa metni/alan değeri yine okunmaz), platforma duyarlı yakalama kısayolu (`⌥⇧B` / `Alt+Shift+B`), native araç çubuğu rozeti (`●` / hata sayısı) ve kayıtlı sekme bağlamı (*"Sekmeye dön"* + kapalı sekmede başka sekmenin kanıtını karıştırmama koruması). Yakalanan son bulgu IndexedDB'de saklanır ve panel yeniden açılınca geri yüklenir. İsteğe bağlı izinler minimumda tutulur (`https://*/*`, `http://localhost/*`, `http://127.0.0.1/*`).
    * **Standalone Web Paneli (`apps/web`):** Eklenti kurmadan mobil ekran görüntüsü, Android Logcat (threadtime/brief) ve iOS crash raporu, `.har` (base64 gövde, bozuk girdiye dayanıklı) ve Chrome "Copy as cURL" (`$'...'`) ve Windows cmd biçimli cURL (`^"` kaçışları) kanıtlarını işleme. Metin yüklemesi 100 MB ile sınırlıdır; ekran görüntüsü en fazla 8 kare.
+   * *(main)* **Kayıt anı ("İz" hareket dili):** Canlı kayıt kartında 24 px'lik sessiz bir **iz şeridi**: her yakalanan adım, hata ve süzülen gürültü sağdan bir tık olarak girer (sayaç farkından çıkar, ekran okuyucuya kapalıdır, olay başına anons yoktur); sayaç rakamı değişince bir kez oturur. Kontrol edilmiş kapsamla rapor ilk kez hazır olunca Bulgu Kaydı başlığının yanına bir **mühür** işareti yay hissiyle bir kez yerleşir; yeniden render, sekme değişimi ve kopyalama bunu tekrarlamaz, kontrol atlandıysa mühür yoktur. Hareket kuralı: anlık geri bildirim ≤ 200 ms, tek seferlik "an" ≤ 400 ms, yalnızca `transform`/`opacity`; `prefers-reduced-motion` altında hareketsiz.
    * **Erişilebilirlik & Ölçek:** Tek petrol yeşili vurgu, self-hosted `IBM Plex Sans` + `JetBrains Mono` değişken fontları, Light/Dark tema ve **`320–1280px`** WCAG 1.4.10 Reflow + WCAG 2.1 AA uyumu.
+
+<p align="center">
+  <img src="docs/assets/paylasilacaklar.png" alt="Paylaşılacaklar özeti: ekran görüntüsü, hatalar, adımlar, ek dosyalar, maskelenmiş sayfa adresi ve gizlilik kontrolü durumu" width="560">
+  <br><sub><i>(main)</i> Paylaşmadan önce gerçekten gidecek olanın özeti; her satırdan Adım 1'e dönülür.</sub>
+</p>
 
 ![Görselde kalıcı gizle ve vurgula düzenleyicisi ile koyu temada kanıt kartı ve olay zaman çizgisi](docs/assets/vitrin.png)
 
@@ -143,10 +154,10 @@ Her değişiklik aşağıdaki 8 otomatik kapıdan geçer (GitHub Actions CI ile 
 | Komut | Ne Doğrular? |
 | :--- | :--- |
 | `pnpm typecheck` | Tüm 10 monorepo paketinde katı TypeScript (`strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`) |
-| `pnpm test` | **752** birim/bileşen testi (8 paket): çekirdek şemalar, pozitif+negatif PII testleri, çoklu ekran görüntüsü oturum tamponu + galeri + Jira ekleri, Jira proje/kayıt tipi listesi, alan çözümleme ve okunur 400 mesajı, prompt + ekran görüntüsü rızası, LLM adaptörleri (`redirect: 'error'`, loopback/IPv6/credential kuralları), UI bileşenleri (`GuideModal` ve `DESIGN.md` renk eşleşmesi dahil), eklenti ve Gateway |
+| `pnpm test` | **766** birim/bileşen testi (8 paket): çekirdek şemalar, pozitif+negatif PII testleri, çoklu ekran görüntüsü oturum tamponu + galeri + Jira ekleri, Jira proje/kayıt tipi listesi, alan çözümleme ve okunur 400 mesajı, prompt + ekran görüntüsü rızası, LLM adaptörleri (`redirect: 'error'`, loopback/IPv6/credential kuralları), UI bileşenleri (`GuideModal` ve `DESIGN.md` renk eşleşmesi dahil), eklenti ve Gateway |
 | `pnpm eval` | **25 sentetik altın vaka** + 6 düşmanca "kötü LLM" fikstürü üzerinde 36 deterministik Hard-Gate testi: PII=0 sızıntı (prompt, taslak, Wiki, `.zip`, Jira payload, oturum özeti), Prompt Injection izolasyonu, şema/Wiki geçerliliği, kanıt bağı (halüsinasyon). Gerçek LLM değil Mock ile koşar. |
 | `pnpm build` | `apps/web`, `apps/extension` (MV3 `dist/`) ve `apps/gateway` (`dist/server.mjs`) üretim paketleri; Side Panel bundle bütçesi (`JS ≤ 560 KB`, `CSS ≤ 44 KB`, `font ≤ 240 KB`) ve enjekte edilen eklenti betikleri (`≤ 30 KB`) için otomatik bekçi |
-| `pnpm test:e2e` | Playwright + `@axe-core/playwright`: **54** Web E2E testi (**320–1280px** tüm ekran taraması, çoklu ekran görüntüsü Adım 1–3 akışı ve galeri, sahte Jira sunucusuyla uçtan uca Jira aktarımı, stepper simetrisi, checkbox-başlık ve rozet hizalama ölçümleri, **320–480px** PAT bağlı Jira footer, **320/420px** canlı LLM ekran görüntüsü rızası + uygulama içi `GuideModal` Light & Dark, **0 WCAG 2.1 AA ihlali**, **0 yatay taşma**) + **6** gerçek Chromium MV3 testi (içerik betiği tıklama etiketleri: div öneri listesi, ARIA seçenek, tablo hücresi, test kimliği; kayıt, sekme bağlamı, canlı kayıtta çoklu kare biriktirme + IndexedDB yenileme kalıcılığı + Adım 1–3 galeri, araç çubuğu rozeti, simge ve sürüm gösterimi). **Not:** e2e derlenmiş paketi sunar; kaynağı değiştirdiysen önce `pnpm build` çalıştır. |
+| `pnpm test:e2e` | Playwright + `@axe-core/playwright`: **58** Web E2E testi (**320–1280px** tüm ekran taraması, çoklu ekran görüntüsü Adım 1–3 akışı ve galeri, sahte Jira sunucusuyla uçtan uca Jira aktarımı, stepper simetrisi, checkbox-başlık ve rozet hizalama ölçümleri, **320–480px** PAT bağlı Jira footer, **320/420px** canlı LLM ekran görüntüsü rızası + uygulama içi `GuideModal` Light & Dark, **0 WCAG 2.1 AA ihlali**, **0 yatay taşma**) + **6** gerçek Chromium MV3 testi (içerik betiği tıklama etiketleri: div öneri listesi, ARIA seçenek, tablo hücresi, test kimliği; kayıt, sekme bağlamı, canlı kayıtta çoklu kare biriktirme + IndexedDB yenileme kalıcılığı + Adım 1–3 galeri, araç çubuğu rozeti, simge ve sürüm gösterimi). **Not:** e2e derlenmiş paketi sunar; kaynağı değiştirdiysen önce `pnpm build` çalıştır. |
 | `pnpm license:check` | Tüm bağımlılık ağacında yalnızca izin verici OSS lisansları (`MIT`, `Apache-2.0`, `ISC`, `BSD`, `0BSD`, `Unlicense`, `CC0-1.0`, fontlar için `OFL-1.1`; dev-only istisnalar: `axe-core`/`@axe-core/playwright` MPL-2.0, `caniuse-lite` CC-BY-4.0; 154 paket, 0 ihlal) |
 | `pnpm --filter @qa-copilot/gateway smoke` | Derlenmiş Gateway ESM paketinin `/health` başlatma testi (loopback port) |
 | `pnpm secrets:check` | `gitleaks` ile tüm çalışma dizininde sıfır PAT/API anahtarı sızıntısı |
@@ -202,6 +213,7 @@ qa-copilot/
 * **Benchmark:** [Eklenti UX Benchmark ve Dalga 8 Tasarımı](docs/07-eklenti-ux-benchmark-ve-tasarim.md)
 * **Günlük:** [Öğrenme Günlüğü (`docs/learning-log.md`)](docs/learning-log.md)
 * **Tasarım Sistemi:** [Tasarım Rehberi (`DESIGN.md`)](DESIGN.md) — "İz" dili, yüzey katmanları, özel kontroller ve geometri bekçileri
+* **Tasarım çalışması:** [Keşif ve denetim (`docs/08`)](docs/08-tasarim-kesif-ve-denetim.md) · [Tasarım konsepti: iz şeridi, mühür, hareket dili (`docs/09`)](docs/09-tasarim-konsepti.md)
 * **Anayasa:** [Geliştirme & Tasarım Kuralları (`AGENTS.md`)](AGENTS.md)
 
 ## Bilinen Sınırlar (Dürüst Durum)
@@ -209,6 +221,7 @@ qa-copilot/
 Bunlar kod ve CI düzeyinde test edildi; aşağıdakiler **canlı ortamda henüz doğrulanmadı**:
 
 * Gerçek bulut LLM'leri: yalnızca **Google Gemini API** gerçek anahtarla doğrulandı (bağlantı testi, taslak, oturum özeti). Diğer HTTP sağlayıcılar (OpenAI, Anthropic, Azure, GitHub Models, Ollama/LM Studio, OpenRouter) yalnızca sahte `fetch` ile test edildi. Gerçek **Jira Cloud / Data Center** örneği de doğrulanmadı.
+* *(main)* iz şeridi ve mühür, geometri ve hareket süreleri bakımından gerçek Chromium'da ölçüldü; gerçek bir kayıtta tık yoğunluğu ve renk hissi insan gözüyle henüz değerlendirilmedi.
 * Eklentinin gerçek Chrome'da elle (insan gözüyle) turu; yalnızca otomatik Playwright `--load-extension` testleri koşuldu.
 * Gerçek Chrome'da dış web sitelerinde sayfa yüklenirken enjeksiyon zamanlaması, isteğe bağlı izin penceresi, arka plan `tabs.get.active` davranışı ve `⌥⇧B` / `Alt+Shift+B` ile panel açma (headless e2e bunları eklenti sayfalarıyla doğrular).
 * Görsel içi piksel metni için otomatik OCR yoktur; ekran görüntüsü varsayılan olarak gönderilmez, gönderilmek istendiğinde koruma kullanıcının rızasına ve `BlurModal` *Gizle* aracına dayanır.

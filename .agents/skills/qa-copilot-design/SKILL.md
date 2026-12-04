@@ -69,7 +69,7 @@ Bir ekran veya bileşen tamamlandı sayılmadan önce şu 4 denetimden geçirilm
 | Anlamlı | `--status-safe/danger/warn` (+ `-soft`, `-border`) | Yalnızca gerçek hata, uyarı ve gizlilik onayı |
 | Kontrol | `--switch-off-*`, `--focus-ring`, `--focus-ring-gap`, `--backdrop`, `--canvas-overlay`, `--canvas-stroke` | Switch kapalı hali, çift halkalı odak, modal arka planı, blur seçimi |
 | Boşluk | `--space-1` (4px) … `--space-8` (32px), `--container-max` | 4px tabanlı boşluk ölçeği ve 1280px ortak dikey hiza rayı |
-| Hareket | `--dur-fast` (120ms), `--dur-base` (160ms), `--dur-ease` | Yalnızca ≤ 200ms CSS geçiş süreleri (bkz. §7) |
+| Hareket | `--dur-fast` (120ms), `--dur-base` (160ms), `--dur-ease` | Anlık ≤ 200ms; tek seferlik "an" ≤ 400ms (`--dur-moment`, bkz. §7) |
 | Katman | `--z-bar` (20) < `--z-tooltip` (40) < `--z-modal` (60) < `--z-toast` (80) | Ham sayısal `z-index` yasaktır; `design-tokens.test.ts` denetler |
 | Şekil | `--radius-sm/md/lg/pill`, `--shadow-sm`, `--shadow-modal` | Köşe ve gölge |
 | Tipografi | `--font-sans`, `--font-mono`, `--fs-2xs … --fs-xl` | Bkz. §5 |
@@ -109,7 +109,7 @@ Bir ekran veya bileşen tamamlandı sayılmadan önce şu 4 denetimden geçirilm
 
 ## 7. Hareket
 
-* Yalnızca CSS `transition`/`animation` (≤ 200ms). Giriş animasyonları (`qc-fade` adım içeriği: yalnızca opaklık; `qc-enter` toast: opaklık + 4px) eklenirse e2e'de axe'ten önce animasyonların bitmesi beklenir (`settleAnimations`); aksi hâlde axe ara opaklığı kontrast ihlali sanar. Hareket kütüphanesi (`motion`, `framer-motion` vb.) **eklenmez**. Hareket tek başına bilgi taşımaz.
+* Yalnızca CSS `transition`/`animation`. **Anlık geri bildirim ≤ 200ms** (`--dur-fast`/`--dur-base`). **Tek seferlik "an" animasyonu ≤ 400ms** (`--dur-moment`, `--ease-spring`): olay başına bir kez, yalnızca `transform`/`opacity`, yalnızca izinli seçici (bugün: mühür `.qc-seal-end.is-new`; izin listesi `design-tokens.test.ts`'te), yeniden render/sekme/kopyalama tekrarlamaz. Sonsuz döngü yalnızca canlı kayıt noktası ve iskelette. (Kural değişikliği kullanıcı onayıyla, docs/09 §9.1.) Giriş animasyonları (`qc-fade` adım içeriği: yalnızca opaklık; `qc-enter` toast: opaklık + 4px) eklenirse e2e'de axe'ten önce animasyonların bitmesi beklenir (`settleAnimations`); aksi hâlde axe ara opaklığı kontrast ihlali sanar. Hareket kütüphanesi (`motion`, `framer-motion` vb.) **eklenmez**. Hareket tek başına bilgi taşımaz.
 * `prefers-reduced-motion: reduce` kuralı `ui.css` içindedir; yeni animasyon eklerken `transform`/`opacity` dışındakini de bastırdığını doğrula.
 
 ---

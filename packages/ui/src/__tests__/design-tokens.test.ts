@@ -135,6 +135,23 @@ describe('boşluk, hareket ve katman (z-index) tokenları', () => {
     expect(tokensCss).toContain('--dur-ease:');
   });
 
+  it('"an" hareketi (--dur-moment) ≤ 400ms; yalnızca mühür kullanır ve yalnızca transform/opacity oynatır (SKILL.md §7)', () => {
+    const m = /--dur-moment:\s*([0-9]+)ms/.exec(tokensCss);
+    expect(m, '--dur-moment tanımlı olmalı').not.toBeNull();
+    expect(Number(m![1])).toBeLessThanOrEqual(400);
+    expect(tokensCss).toContain('--ease-spring: linear(');
+    // --dur-moment yalnızca izinli seçicilerde kullanılır (olay başına bir kez oynayan an animasyonları)
+    const ALLOWED = ['.qc-seal-end.is-new'];
+    const users = [...uiCss.matchAll(/([^{}]+)\{([^{}]*var\(--dur-moment\)[^{}]*)\}/g)].map((x) => x[1]!.trim());
+    for (const sel of users) expect(ALLOWED, `--dur-moment kullanan seçici izinli değil: ${sel}`).toContain(sel);
+    expect(users.length).toBeGreaterThan(0);
+    // an animasyonunun keyframe'i yalnızca transform/opacity içerir
+    const kf = /@keyframes qc-seal-in\s*\{([\s\S]*?)\n\}/.exec(uiCss);
+    expect(kf, 'qc-seal-in keyframes tanımlı olmalı').not.toBeNull();
+    const props = [...kf![1]!.matchAll(/([a-z-]+)\s*:/g)].map((x) => x[1]);
+    for (const p of props) expect(['transform', 'opacity'], `keyframe özelliği: ${p}`).toContain(p);
+  });
+
   it('katman (z-index) tokenları artan sırada tanımlı ve ui.css ham sayısal z-index içermez', () => {
     const layers = ['bar', 'tooltip', 'modal', 'toast'].map((k) => {
       const m = new RegExp(`--z-${k}:\\s*([0-9]+)`).exec(tokensCss);

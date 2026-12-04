@@ -111,7 +111,7 @@ Yeni aile yok. İki ses, net iş bölümü:
 
 > Not (düzeltme): Önceki mesajlarımda "160 ms sınırı" demiştim. Bağlayıcı kural aslında [tasarım skill'i §7](../.agents/skills/qa-copilot-design/SKILL.md): **"yalnızca CSS, ≤ 200 ms"** (token'lar 120/160 ms). Öneri buna göre yazıldı.
 
-1. **Hareket (SKILL §7):** "≤ 200 ms" yerine → *anlık geri bildirim ≤ 200 ms; **olay başına bir kez** oynayan "an" animasyonu ≤ 400 ms (`--dur-moment`)*; sonsuz döngü yalnızca canlı kayıt noktası ve iskelette.
+1. **Hareket (SKILL §7) — KARAR VERİLDİ (kullanıcı onayıyla, T4 ile uygulandı):** "≤ 200 ms" yerine → *anlık geri bildirim ≤ 200 ms; **olay başına bir kez** oynayan "an" animasyonu ≤ 400 ms (`--dur-moment`)*; sonsuz döngü yalnızca canlı kayıt noktası ve iskelette.
 2. **CSS bütçesi (karar: 42 → 44 KB, Dalga B sonrası):** Dalga B gerçekte +976 B tüketti (tahmin 0,8 KB); kalan 769 B, C–E tahmini ≈ 1,4 KB için yetmediğinden bütçe kullanıcı onayıyla 44 KB'a çıkarıldı (pay yalnızca tasarım dalgaları içindir). Özgün tahmin:  Şimdi 39,9 / 42 KB. İmza öğeler için kaba tahmin ≈ **+2,3 KB** (iz şeridi 0,6; sayaç tıkı 0,2; yay token'ı 0,1; mühür 0,3; alan durumları 0,6; kart ağırlıkları 0,3; stepper çizgisi 0,15). Sadeleştirme (docs/08 S1, S2, S6) bunu kısmen dengeler, S1 ise artırabilir. **Gerçek rakam Aşama 2'de ölçülür**; gerekirse gerekçeli bir yükseltme önerilir. JS payı (26 KB) iz şeridi bileşeni ve sayaç kancası için yeterli (tahmin 2–3 KB).
 
 ## 10. Dalga planı (her dalga tüm kapılardan geçer, ayrı sürüm)
