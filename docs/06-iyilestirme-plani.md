@@ -116,7 +116,8 @@ Kaynak: UI analiz ajanı (36 ekran görüntüsü, 420/1280 × Light/Dark) + ara�
 2. **Gateway kimlik doğrulama:** yalnızca `127.0.0.1` dinleme; paylaşımlı token yok.
 3. **Stepper:** "Kontrol Et" atlanabilir kalır; yalnızca erişilebilirlik düzeltilir (4.8).
 4. **Jira anahtarı:** ilk açılışta varsayılan kapalı (4.9).
-5. **Marka kimliği:** "Teknik Çalışma Tezgâhı" (geometrik SVG mühür + monospace `tezgâh` damgası + kesik çizgili kanıt tezgâhı çerçevesi — Dalga 6 ✅).
+5. **Marka kimliği:** "Teknik Çalışma Tezgâhı" (Dalga 6 ✅) → ardından **B yönü "İz" tasarım dili** (petrol yeşili tek vurgu + IBM Plex Sans + nokta ızgara + olay izi, Dalga 7 ✅).
+6. **Eklenti UX Benchmark sınırları (Dalga 8):** Sayfaya yüzer araç çubuğu (SUT DOM kirliliği/CSP), 10+ araçlı çizim/tldraw, çok renkli rozet yığını, ağır animasyon ve sürekli arka plan video kaydı bilinçli olarak **reddedildi** (bkz. `docs/07-eklenti-ux-benchmark-ve-tasarim.md`).
 
 ## Önerilen sıra ve iş bölümü
 Dalga 1 → 2 → 3 → 4 → 5. Paket bazlı ayrım (çakışma yok): Claude Code: Dalga 1 (llm-adapters, gateway, jira-kit) ve Dalga 2 (core). Antigravity: Dalga 4 (packages/ui). Eklenti işleri (1.7, 1.8, 3.x) sırayla, tek ajan.
@@ -141,3 +142,20 @@ Kullanıcı kararı: tasarım dilini yeniden kurmak (öğrenci projesi izlenimi,
 - Gerçek Chrome'da izin penceresi, `Alt+Shift+B`, yenilemede kayıt devamı hâlâ elle doğrulanmalı.
 - Örnek ekran görüntüsünün kendi içindeki yazı (TCKN vb.) görsel gizleme yapılana kadar okunur; kanıt kartı bunu "gizlenen alan yok" ve "Alan gizle" ile açıkça gösteriyor.
 - Görsel son kontrol pilot öncesi insan gözüyle yapılmalı (ekran görüntüleri otomatik taramadan farklı bir sinyal).
+
+---
+
+## Dalga 8 — Eklenti UX & Etkileşim Derinliği (Benchmark Analizinden) 🔜 PLANLANDI
+
+Kaynak: Paralel iki araştırma ajanı (`Jam.dev`, `Tango`, `Requestly`, `axe DevTools`, `1Password`, `Raindrop.io`, `Loom` benchmark'ı + Dalga 7 kod tabanı denetimi). Tam teknik sözleşme ve Al/Uyarla/Reddet matrisi: [`docs/07-eklenti-ux-benchmark-ve-tasarim.md`](07-eklenti-ux-benchmark-ve-tasarim.md).
+
+**Kısıtlar:** 0 yeni npm bağımlılığı · mevcut Side Panel bütçesi sabit (**JS ≤ 560 KB**, **CSS ≤ 36 KB**, **Enjekte ≤ 30 KB**) · 0 yeni manifest izni.
+
+| # | Madde | Paket / Sahip | Efor |
+| :--- | :--- | :--- | :---: |
+| **8.1** | **320px alt sınır dayanıklılığı (WCAG 1.4.10 Reflow) + CSS tekilleştirme:** 320px üst bar (kayıt+bulgu), Adım 3 & PAT bağlı Jira footer (360px dahil!), 4'lü `ViewTabs`, `.qc-thumb-row`, `.qc-row-head`/`.qc-pill`, BYO-Chat, `SettingsView` başlığı + çift `@keyframes qc-pulse`/yinelenen CSS temizliği + E2E taramasını `320–1280px` yap | `packages/ui`, `apps/web/e2e` (Antigravity) | S |
+| **8.2** | **`BlurModal` 2-araçlı görsel düzenleyici:** `Gizle` (varsayılan blur) + `Vurgula` (çift halolu `--status-danger` kutu) + `Ctrl/⌘+Z` geri al + `blurredAreasCount` ≠ `highlightedAreasCount` güvenlik ayrımı + yeniden açılışta kümülatif gizleme sayısı düzeltmesi | `packages/ui` (Antigravity) | M |
+| **8.3** | **Maskelenmiş kanıt inceleyici, Adım 2 kategori özeti & Adım 3 teknik JSON:** Adım 1'de ham `bundle` yerine **maskelenmiş** ağ/konsol açılır detayı (`durationMs`, başlık/gövde, tek tık maskelenmiş `Kopyala`, `×N` gruplama) + `.qc-detail-panel` checkbox tıklama koruması + adım eylem etiketi/silme + Adım 2 `byCategory` sayaçları & görsel gizleme durumu + Adım 3 `TimelineView` "Tümünü göster" & katlanabilir teknik JSON | `packages/ui` (Antigravity) | M |
+| **8.4** | **Eklenti aktif sekme bağlamı & native toolbar rozeti:** `background.ts` içinde `tabs.onActivated`/`tabs.onRemoved` (kapanan sekmede `getActiveTab()` karışımını engelle!), `LiveSessionSnapshot.tabContext`, `FOCUS_RECORDED_TAB` ("Sekmeye dön"), `chrome.action.setBadgeText`, arka plan uyarısının Adım 1'de korunması, platforma duyarlı kısayol (`⌥⇧B`/`Alt+Shift+B`) ve Ayarlar kısayol özeti | `apps/extension`, `packages/ui` köprüsü (Claude Code) | M |
+
+**Önerilen iş bölümü (çakışmasız):** 8.1 → 8.2 → 8.3 yalnızca `packages/ui` + `apps/web/e2e` (Antigravity); 8.4 eklenti çekirdeği (`apps/extension/*`, `host-bridge.ts`, `capture-hints.ts`, `LiveSessionPanel.tsx`) Claude Code ile paralel ilerleyebilir; `AppShell.tsx` içindeki küçük `onFocusRecordedTab` bağlantısı sonda birleştirilir.

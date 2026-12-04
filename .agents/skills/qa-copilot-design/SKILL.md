@@ -50,7 +50,7 @@ Bir ekran veya bileşen tamamlandı sayılmadan önce şu 4 denetimden geçirilm
    * "Kutu içinde kutu" derinliği en fazla 2 katmanla sınırlı mı?
 3. **`CRITIQUE` (İlk Kullanıcı Eleştirisi):**
    * Hiç doküman okumamış bir testçi bu ekrana baktığında hangi butona basacağında 1 saniye bile tereddüt eder mi?
-   * 420px Side Panel genişliğinde yatay taşma veya sıkışan metin var mı?
+   * **320px–420px** Side Panel genişliğinde yatay taşma veya sıkışan metin var mı (WCAG 1.4.10 Reflow)?
 4. **`POLISH & VERIFY` (Otomatik Test Doğrulaması):**
    * Sabit hex renk yok; yalnızca `tokens.css` değişkenleri kullanıldı (Light & Dark doğrulandı).
    * `Playwright` (`420px` ve `1280px` viewport) + `@axe-core/playwright` (WCAG 2.1 AA kontrast, `aria-label`, klavye navigasyonu) 0 kritik ihlalle geçti.
@@ -93,6 +93,7 @@ Bir ekran veya bileşen tamamlandı sayılmadan önce şu 4 denetimden geçirilm
 * Odak halkası `--focus-ring` ile global `:focus-visible` kuralından gelir. **`outline: none` yazma**; özel bir bileşende halka kırpılıyorsa `outline-offset` ile çöz.
 * Tüm eylemler klavyeyle erişilebilir ve **gerçek `<button>`** olur (gizli `<input>` içeren `<label>` değil).
 * **Modal/diyalog:** `role="dialog"` + `aria-modal="true"`; açılışta odak diyalog içine girer, `Escape` kapatır, `Tab`/`Shift+Tab` diyalog içinde sarar, kapanınca odak açan öğeye döner. **Odak efektini yalnızca açılış/kapanışa bağla:** `onClose` çoğu zaman satır içi (her render'da yeni kimlik) olduğundan `ref`'te tut, efekt bağımlılığına koyma (aksi halde üst bileşen her yeniden render olduğunda odak çalınır; `BlurModal.test.tsx` bunu korur).
+* **Görsel düzenleyici (`BlurModal`) sınırı:** Yalnızca 2 araç (**Gizle / Blur** varsayılan + **Vurgula / Kutu**); ok, metin, serbest çizim veya dış çizim SDK'sı eklenmez. `blurredAreasCount` yalnızca gerçek pikselleme alanlarını sayar (vurgu kutusu gizlenmiş sayılmaz). Geri alma `Ctrl+Z` / `⌘+Z` iledir; WCAG 2.1.4 gereği modifier'sız tek harfli kısayol eklenmez.
 * Bildirimler kalıcı bir `aria-live` bölgesinde gösterilir; hata mesajı geçici toast'a değil, satır içi `role="alert"` alanına yazılır.
 * Stepper: `<ol>`, geçerli adım `aria-current="step"`, tamamlanan adım ekran okuyucuya "(tamamlandı)" der (yalnızca renk/ikonla anlatma).
 
@@ -111,12 +112,13 @@ Bir ekran veya bileşen tamamlandı sayılmadan önce şu 4 denetimden geçirilm
 
 ---
 
-## 9. 420px Side Panel Yerleşim Kuralları
+## 9. 320px–420px Side Panel Yerleşim & Eklenti Bağlam Kuralları
 
-* Yatay taşma yok. Sabit alt çubukta **en fazla 1 birincil + 1 ikincil** eylem vardır ve hiçbiri çok satıra kırılmaz (≤ 44px yükseklik). Üçüncü bir yol gerekiyorsa sayfa içine, ilgili cümlenin içine bağlantı olarak koy (`.qc-text-link`).
+* **320px alt sınır dayanıklılığı (WCAG 1.4.10 Reflow):** Yatay taşma yok. Sabit alt çubukta **en fazla 1 birincil + 1 ikincil** eylem vardır ve hiçbiri çok satıra kırılmaz (≤ 44px yükseklik; PAT bağlı Jira aktarımında ikincil kopyala dar ekranda ikon-butona iner). Üçüncü bir yol gerekiyorsa sayfa içine, ilgili cümlenin içine bağlantı olarak koy (`.qc-text-link`).
 * Alt çubuk `--footer-h` içine sığar; toast her zaman alt çubuğun **üstünde** durur ve ekran genişliğine sığar.
 * Dokunma hedefi ≥ 32px: bağımsız eylemler `.qc-link-btn`, segmentli kontroller ve stepper öğeleri bu yüksekliği korur. Cümle içi bağlantı için `.qc-text-link` kullan (satır yüksekliğini bozmaz).
-* Uzun URL/metin satır kırar; kartı taşırmaz.
+* Uzun URL/metin/placeholder satır kırar veya ellipsis alır; kartı taşırmaz. Satır içi inceleme paneline (`.qc-detail-panel`) tıklamak üstteki seçim checkbox'ını değiştirmez ve Adım 1'de açılan/kopyalanan her hata detayı **yalnızca maskelenmiş paketten** okunur.
+* **Eklenti yüzeyi & bağlamı:** Test edilen sayfaya yüzer araç çubuğu (floating DOM widget) enjekte edilmez; kayıt durumu Side Panel'de (`LiveSessionPanel`) ve tarayıcı araç çubuğu rozetinde (`chrome.action`) gösterilir. Kayıtlı sekme arka plandaysa veya kapandıysa bu durum tek satırda açıkça belirtilir; farklı sekmelerin kanıtları asla karıştırılmaz.
 
 ---
 
@@ -158,6 +160,6 @@ Bir ekran veya bileşen tamamlandı sayılmadan önce şu 4 denetimden geçirilm
 * **Doku:** `--grid-dot` nokta ızgarası (bırakma alanı, kanıt çerçevesi), `--hero-wash` vurgu yıkaması (canlı kayıt kartı). Başka dekoratif gradyan eklenmez.
 * **Etiket dili:** cümle düzeni; **büyük harfli, aralıklı etiket yok** (`design-tokens.test.ts` bunu denetler). Orta noktayla birleştirilmiş meta satırı yerine ayrı satır/sütun. Mono yazı yalnızca gerçek veri (adres, kod, kimlik) içindir.
 * **Sekmeler:** altı çizgili `ViewTabs` (WAI-ARIA, ok tuşları). Segment kontrol (`qc-seg`) yalnızca küçük seçenekler (ton) içindir.
-* **Hizalama kanıtı:** her yeni ekran/bileşen için `ui-layout.spec.ts` (web) ya da `extension.spec.ts` ölçüm testine eklenir: aynı sıradaki öğeler aynı `top`/`height`, sayaç sütunları eşit, hiçbir şey taşmaz/kırılmaz (360–1280px). "Tüm ekranlar" taraması yeni ekranı da kapsamalıdır.
+* **Hizalama kanıtı:** her yeni ekran/bileşen için `ui-layout.spec.ts` (web) ya da `extension.spec.ts` ölçüm testine eklenir: aynı sıradaki öğeler aynı `top`/`height`, sayaç sütunları eşit, hiçbir şey taşmaz/kırılmaz (**320–1280px**, Dalga 8.1 ile 320px dahil). "Tüm ekranlar" taraması yeni ekranı da kapsamalıdır.
 * **Dar ekran:** etiketli düğme ≤ 559px'te (`qc-btn-collapse`) ya da ≤ 399px'te (`qc-btn-collapse-sm`) yalnızca simgeye iner; erişilebilir ad `aria-label`'dan gelir.
 * **Yüksek çözünürlük:** marka mührü ve tüm simgeler vektördür (SVG); raster süs görseli yoktur. Kanıt ekran görüntüsü kendi çözünürlüğünde gösterilir (`object-fit: contain`).
