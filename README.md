@@ -82,7 +82,7 @@ Windows ve macOS farkları, güncelleme ve geri bildirim için: [Pilot rehberi](
 
 5. **İki Çalışma Kanalı — Tek Ortak "İz" / "Zero-Confusion" UI (`packages/ui`):**
    * **Chrome / Edge MV3 Side Panel (`apps/extension`):** Debugger uyarı bandı çıkarmadan sessiz `console.error`, `4xx/5xx` network, tıklama/gezinme/form gönderimi adımı kaydı (şifre ve hassas alan değerleri okunmaz), platforma duyarlı yakalama kısayolu (`⌥⇧B` / `Alt+Shift+B`), native araç çubuğu rozeti (`●` / hata sayısı) ve kayıtlı sekme bağlamı (*"Sekmeye dön"* + kapalı sekmede başka sekmenin kanıtını karıştırmama koruması). Yakalanan son bulgu IndexedDB'de saklanır ve panel yeniden açılınca geri yüklenir. İsteğe bağlı izinler minimumda tutulur (`https://*/*`, `http://localhost/*`, `http://127.0.0.1/*`).
-   * **Standalone Web Paneli (`apps/web`):** Eklenti kurmadan mobil ekran görüntüsü, Android Logcat (threadtime/brief) ve iOS crash raporu, `.har` (base64 gövde, bozuk girdiye dayanıklı) ve Chrome "Copy as cURL" (`$'...'`) kanıtlarını işleme.
+   * **Standalone Web Paneli (`apps/web`):** Eklenti kurmadan mobil ekran görüntüsü, Android Logcat (threadtime/brief) ve iOS crash raporu, `.har` (base64 gövde, bozuk girdiye dayanıklı) ve Chrome "Copy as cURL" (`$'...'`) ve Windows cmd biçimli cURL (`^"` kaçışları) kanıtlarını işleme. Metin yüklemesi 100 MB ile sınırlıdır; ekran görüntüsü en fazla 8 kare.
    * **Erişilebilirlik & Ölçek:** Tek petrol yeşili vurgu, self-hosted `IBM Plex Sans` + `JetBrains Mono` değişken fontları, Light/Dark tema ve **`320–1280px`** WCAG 1.4.10 Reflow + WCAG 2.1 AA uyumu.
 
 ![Görselde kalıcı gizle ve vurgula düzenleyicisi ile koyu temada kanıt kartı ve olay zaman çizgisi](docs/assets/vitrin.png)
@@ -118,7 +118,7 @@ docker run --rm -p 127.0.0.1:8787:8787 -e JIRA_ALLOWED_ORIGINS="https://jira.kur
 | Yol | Ne yapılır? | Durum |
 | :--- | :--- | :--- |
 | **Hazır zip (yerel)** | `pnpm pack:ext` → `release/qa-copilot-extension-v<sürüm>.zip` üretir. Zip'i diğer bilgisayara kopyala, aç, `chrome://extensions` → Geliştirici modu → *Paketlenmemiş öğe yükle* → açılan klasörü seç. | Hazır |
-| **GitHub Release** | `v*` etiketi atılınca (`git tag v0.3.1 && git push origin v0.3.1`) `release.yml` kalite kapılarını koşup zip'i Release olarak yayınlar. Diğer bilgisayarda yalnızca Release'ten zip'i indir. | Yayında ([son sürüm](https://github.com/muhomerucar/qa-copilot/releases/latest)) |
+| **GitHub Release** | `v*` etiketi atılınca (`git tag v<sürüm> && git push origin v<sürüm>`) `release.yml` kalite kapılarını koşup zip'i Release olarak yayınlar. Diğer bilgisayarda yalnızca Release'ten zip'i indir. | Yayında ([son sürüm](https://github.com/muhomerucar/qa-copilot/releases/latest)) |
 | **Web paneli adresi** | `pages.yml` web panelini GitHub Pages'e yayınlar (tüm işlem tarayıcıda; veri sunucuya gitmez). Depo ayarlarında *Pages → Source: GitHub Actions* seçili olmalı. | İş akışı hazır, elle tetiklenir; önce depo ayarlarında Pages etkinleştirilmeli |
 
 > Kurumsal bilgisayarlarda *Geliştirici modu* BT politikasıyla kapalı olabilir; bu durumda paketlenmemiş eklenti yüklenemez. Pilot katılımcılarına [Pilot Katılımcı Rehberi](docs/pilot-rehberi.md)'ni ver.
@@ -143,10 +143,10 @@ Her değişiklik aşağıdaki 8 otomatik kapıdan geçer (GitHub Actions CI ile 
 | Komut | Ne Doğrular? |
 | :--- | :--- |
 | `pnpm typecheck` | Tüm 10 monorepo paketinde katı TypeScript (`strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`) |
-| `pnpm test` | **591** test (556 birim/bileşen + 35 eval): çekirdek şemalar, pozitif+negatif PII testleri, çoklu ekran görüntüsü oturum tamponu + galeri + Jira ekleri, Jira proje/kayıt tipi listesi, alan çözümleme ve okunur 400 mesajı, prompt + ekran görüntüsü rızası, LLM adaptörleri (`redirect: 'error'`, loopback/IPv6/credential kuralları), UI bileşenleri (`GuideModal` ve `DESIGN.md` renk eşleşmesi dahil), eklenti ve Gateway |
-| `pnpm eval` | **25 sentetik altın vaka** + 6 düşmanca "kötü LLM" fikstürü üzerinde deterministik Hard-Gate'ler: PII=0 sızıntı (prompt, taslak, Wiki, `.zip`, Jira payload, oturum özeti), Prompt Injection izolasyonu, şema/Wiki geçerliliği, kanıt bağı (halüsinasyon). Gerçek LLM değil Mock ile koşar. |
+| `pnpm test` | **667** birim/bileşen testi (8 paket): çekirdek şemalar, pozitif+negatif PII testleri, çoklu ekran görüntüsü oturum tamponu + galeri + Jira ekleri, Jira proje/kayıt tipi listesi, alan çözümleme ve okunur 400 mesajı, prompt + ekran görüntüsü rızası, LLM adaptörleri (`redirect: 'error'`, loopback/IPv6/credential kuralları), UI bileşenleri (`GuideModal` ve `DESIGN.md` renk eşleşmesi dahil), eklenti ve Gateway |
+| `pnpm eval` | **25 sentetik altın vaka** + 6 düşmanca "kötü LLM" fikstürü üzerinde 36 deterministik Hard-Gate testi: PII=0 sızıntı (prompt, taslak, Wiki, `.zip`, Jira payload, oturum özeti), Prompt Injection izolasyonu, şema/Wiki geçerliliği, kanıt bağı (halüsinasyon). Gerçek LLM değil Mock ile koşar. |
 | `pnpm build` | `apps/web`, `apps/extension` (MV3 `dist/`) ve `apps/gateway` (`dist/server.mjs`) üretim paketleri; Side Panel bundle bütçesi (`JS ≤ 560 KB`, `CSS ≤ 40 KB`, `font ≤ 240 KB`) ve enjekte edilen eklenti betikleri (`≤ 30 KB`) için otomatik bekçi |
-| `pnpm test:e2e` | Playwright + `@axe-core/playwright`: **45** Web E2E testi (**320–1280px** tüm ekran taraması, çoklu ekran görüntüsü Adım 1–3 akışı ve galeri, sahte Jira sunucusuyla uçtan uca Jira aktarımı, stepper simetrisi, checkbox-başlık ve rozet hizalama ölçümleri, **320–480px** PAT bağlı Jira footer, **320/420px** canlı LLM ekran görüntüsü rızası + uygulama içi `GuideModal` Light & Dark, **0 WCAG 2.1 AA ihlali**, **0 yatay taşma**) + **4** gerçek Chromium `--load-extension` MV3 testi (kayıt, sekme bağlamı, canlı kayıtta çoklu kare biriktirme + IndexedDB yenileme kalıcılığı + Adım 1–3 galeri, araç çubuğu rozeti, simge ve sürüm gösterimi). **Not:** e2e derlenmiş paketi sunar; kaynağı değiştirdiysen önce `pnpm build` çalıştır. |
+| `pnpm test:e2e` | Playwright + `@axe-core/playwright`: **50** Web E2E testi (**320–1280px** tüm ekran taraması, çoklu ekran görüntüsü Adım 1–3 akışı ve galeri, sahte Jira sunucusuyla uçtan uca Jira aktarımı, stepper simetrisi, checkbox-başlık ve rozet hizalama ölçümleri, **320–480px** PAT bağlı Jira footer, **320/420px** canlı LLM ekran görüntüsü rızası + uygulama içi `GuideModal` Light & Dark, **0 WCAG 2.1 AA ihlali**, **0 yatay taşma**) + **4** gerçek Chromium `--load-extension` MV3 testi (kayıt, sekme bağlamı, canlı kayıtta çoklu kare biriktirme + IndexedDB yenileme kalıcılığı + Adım 1–3 galeri, araç çubuğu rozeti, simge ve sürüm gösterimi). **Not:** e2e derlenmiş paketi sunar; kaynağı değiştirdiysen önce `pnpm build` çalıştır. |
 | `pnpm license:check` | Tüm bağımlılık ağacında yalnızca izin verici OSS lisansları (`MIT`, `Apache-2.0`, `ISC`, `BSD`, `0BSD`, `Unlicense`, `CC0-1.0`, fontlar için `OFL-1.1`; dev-only istisnalar: `axe-core`/`@axe-core/playwright` MPL-2.0, `caniuse-lite` CC-BY-4.0; 154 paket, 0 ihlal) |
 | `pnpm --filter @qa-copilot/gateway smoke` | Derlenmiş Gateway ESM paketinin `/health` başlatma testi (loopback port) |
 | `pnpm secrets:check` | `gitleaks` ile tüm çalışma dizininde sıfır PAT/API anahtarı sızıntısı |
@@ -155,7 +155,7 @@ Her değişiklik aşağıdaki 8 otomatik kapıdan geçer (GitHub Actions CI ile 
 
 ## Canlı Test (Pilot) Ön Kontrol Listesi
 
-Proje canlı pilot testine (önce **staging / test ortamında**) hazırdır. İlk canlı denemede şu kısa sırayı izlemeniz önerilir:
+Proje canlı pilot testine (önce **staging / test ortamında**) hazırdır. Pilot katılımcıları kurulumu **Release zip'inden** yapar; zip'in `main`'deki son değişiklikleri içerdiğinden emin olmak için pilot öncesi yeni bir sürüm etiketi atılmalıdır (aşağıdaki "Bilinen Sınırlar" ile birlikte oku). İlk canlı denemede şu kısa sırayı izlemeniz önerilir:
 
 1. **MV3 Eklenti kurulumu:** `pnpm build:ext` → `chrome://extensions` → Geliştirici Modu → *"Paketlenmemiş öğe yükle"* → `apps/extension/dist`.
 2. **Gerçek web sitesinde kayıt & sekme akışı:** Bir staging sayfasında *"Aktif Sekmede Kaydı Başlat"* → isteğe bağlı site iznini onayla → birkaç tıklama/hatalı istek üret → `⌥⇧B` / `Alt+Shift+B` ile birden fazla ekran görüntüsü biriktir → başka sekmeye geçip *"Sekmeye dön"* ve araç çubuğu rozetini doğrula → *"Bulguyu incele"* ile tüm kareleri pakete taşı.
@@ -209,6 +209,7 @@ qa-copilot/
 Bunlar kod ve CI düzeyinde test edildi; aşağıdakiler **canlı ortamda henüz doğrulanmadı**:
 
 * Gerçek bulut LLM'leri (altı HTTP sağlayıcı yalnızca sahte `fetch` ile test edildi) ve gerçek **Jira Cloud / Data Center** örneği.
+* Eklentinin gerçek Chrome'da elle (insan gözüyle) turu; yalnızca otomatik Playwright `--load-extension` testleri koşuldu.
 * Gerçek Chrome'da dış web sitelerinde sayfa yüklenirken enjeksiyon zamanlaması, isteğe bağlı izin penceresi, arka plan `tabs.get.active` davranışı ve `⌥⇧B` / `Alt+Shift+B` ile panel açma (headless e2e bunları eklenti sayfalarıyla doğrular).
 * Görsel içi piksel metni için otomatik OCR yoktur; ekran görüntüsü varsayılan olarak gönderilmez, gönderilmek istendiğinde koruma kullanıcının rızasına ve `BlurModal` *Gizle* aracına dayanır.
 * `pnpm eval` gerçek bir modelin davranışını (PII geri yazma, injection'a uyma) ölçmez.
