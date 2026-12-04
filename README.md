@@ -1,10 +1,49 @@
-# QA Exploratory Co-Pilot
+<p align="center">
+  <img src="apps/extension/public/icons/icon-128.png" width="72" height="72" alt="QA Co-Pilot simgesi">
+</p>
 
-> **%100 İzin Verici Açık Kaynak (MIT) · Yerel PII Maskeleme · Araç-Agnostik Bulgu Paketi · Opsiyonel Dinamik Kurumsal Jira · Evrensel LLM Desteği**
+<h1 align="center">QA Co-Pilot</h1>
 
-Manuel ve keşifsel test süreçlerinde (**Web, Mobil, API**) ekran görüntüsü, tıklama adımları, hatalı `4xx/5xx` ağ istekleri, konsol/cihaz logları ve `cURL`/`HAR` kanıtlarını tek yerde toplayan; tüm hassas verileri **tarayıcı içinde yerelde maskeleyip** yapısal bulgu raporuna dönüştüren açık kaynak QA asistanı.
+<p align="center">
+  <b>Hatayı gördüğün an tek tıkla yakala. Kişisel veriler bilgisayarından çıkmadan maskelensin,<br>
+  paylaşılabilir bulgu kaydı hazır olsun.</b>
+</p>
 
-> **Son kullanıcı mısın?** Adım adım test rehberi için **[Kullanım Kılavuzu (`docs/kullanim-kilavuzu.md`)](docs/kullanim-kilavuzu.md)** sayfasına bak (uygulama içindeki **`? Kılavuz`** düğmesinden de kısa özete ulaşabilirsin).
+<p align="center">
+  <a href="https://github.com/muhomerucar/qa-copilot/actions/workflows/ci.yml"><img src="https://github.com/muhomerucar/qa-copilot/actions/workflows/ci.yml/badge.svg" alt="CI durumu"></a>
+  <a href="https://github.com/muhomerucar/qa-copilot/releases/latest"><img src="https://img.shields.io/github/v/release/muhomerucar/qa-copilot?label=s%C3%BCr%C3%BCm&color=007c85" alt="Son sürüm"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/lisans-MIT-007c85" alt="Lisans: MIT"></a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/muhomerucar/qa-copilot/releases/latest"><b>⬇ Son sürümü indir</b></a>
+  &nbsp;&nbsp;&nbsp;
+  <a href="docs/pilot-rehberi.md">Pilot rehberi</a>
+  &nbsp;&nbsp;&nbsp;
+  <a href="docs/kullanim-kilavuzu.md">Kullanım kılavuzu</a>
+</p>
+
+![Üç adımlı akış: kanıtları yakala, hassas verileri kontrol et, bulgu kaydını paylaş](docs/assets/akis.png)
+
+## Neden QA Co-Pilot?
+
+* **Kanıt tek yerde.** Ekran görüntüsü, tıklama adımları, hatalı `4xx/5xx` istekleri, konsol hataları, `HAR`, `cURL` ve mobil loglar (Logcat, iOS crash) tek bir bulgu paketinde toplanır.
+* **Gizlilik varsayılan.** TCKN, IBAN, kart numarası, e-posta ve erişim anahtarları tarayıcında maskelenir. Şifre, kart ve tek kullanımlık kod alanlarının değeri hiç okunmaz. Ekran görüntüsündeki kişisel bilgiyi yerleşik araçla kalıcı olarak gizlersin. Kullanım istatistiği toplanmaz.
+* **Araç bağımsız.** Rapor Markdown, düz metin, JSON ya da maskelenmiş `.zip` olarak çıkar; GitHub, Linear, Azure Boards, Slack ya da e-postaya yapıştırılır. Jira (Data Center ve Cloud) ve AI desteği isteğe bağlıdır.
+* **Açık kaynak.** MIT lisanslı; yalnızca izin verici lisanslı bağımlılıklar kullanılır.
+
+## 2 dakikada kur (Node gerekmez)
+
+1. [Son sürümün](https://github.com/muhomerucar/qa-copilot/releases/latest) `qa-copilot-extension-v<sürüm>.zip` dosyasını indir ve kalıcı bir klasöre aç.
+2. Chrome'da `chrome://extensions` (Edge'de `edge://extensions`) → **Geliştirici modu** → **Paketlenmemiş öğe yükle** → `qa-copilot-extension` klasörünü seç.
+3. Araç çubuğundan QA Co-Pilot'u sabitle ve aç. İlk deneme için **Örnek vakayla dene**.
+
+Windows ve macOS farkları, güncelleme ve geri bildirim için: [Pilot rehberi](docs/pilot-rehberi.md).
+
+<p align="center">
+  <img src="docs/assets/bulgu-kaydi.png" alt="Bulgu kaydı ekranı: gizlenmiş kanıt görseli, hata sayaçları, olay zaman çizgisi ve paket özeti" width="860">
+  <br><sub>Masaüstü web paneli: kanıt görselinde kişisel bilgiler gizlendi, hatalar ve olay izi tek ekranda.</sub>
+</p>
 
 ---
 
@@ -73,7 +112,7 @@ docker run --rm -p 127.0.0.1:8787:8787 -e JIRA_ALLOWED_ORIGINS="https://jira.kur
 | Yol | Ne yapılır? | Durum |
 | :--- | :--- | :--- |
 | **Hazır zip (yerel)** | `pnpm pack:ext` → `release/qa-copilot-extension-v<sürüm>.zip` üretir. Zip'i diğer bilgisayara kopyala, aç, `chrome://extensions` → Geliştirici modu → *Paketlenmemiş öğe yükle* → açılan klasörü seç. | Hazır |
-| **GitHub Release** | `v*` etiketi atılınca (`git tag v0.2.0 && git push origin v0.2.0`) `release.yml` kalite kapılarını koşup zip'i Release olarak yayınlar. Diğer bilgisayarda yalnızca Release'ten zip'i indir. | İş akışı hazır; ilk etiket atılınca çalışır |
+| **GitHub Release** | `v*` etiketi atılınca (`git tag v0.2.0 && git push origin v0.2.0`) `release.yml` kalite kapılarını koşup zip'i Release olarak yayınlar. Diğer bilgisayarda yalnızca Release'ten zip'i indir. | Yayında ([son sürüm](https://github.com/muhomerucar/qa-copilot/releases/latest)) |
 | **Web paneli adresi** | `pages.yml` web panelini GitHub Pages'e yayınlar (tüm işlem tarayıcıda; veri sunucuya gitmez). Depo ayarlarında *Pages → Source: GitHub Actions* seçili olmalı. | İş akışı hazır; Pages etkinleştirilince çalışır |
 
 > Kurumsal bilgisayarlarda *Geliştirici modu* BT politikasıyla kapalı olabilir; bu durumda paketlenmemiş eklenti yüklenemez. Pilot katılımcılarına [Pilot Katılımcı Rehberi](docs/pilot-rehberi.md)'ni ver.

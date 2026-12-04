@@ -16,6 +16,17 @@ Bu sayfa pilot katılımcıları içindir: 5 dakikada kur, dene ve geri bildirim
 
 > Kurumsal bilgisayarında **Geliştirici modu** kapalıysa (BT politikası) bu yöntem çalışmaz; pilot sorumlusuna haber ver.
 
+### Windows ve macOS farkları
+
+| | Windows | macOS |
+| :--- | :--- | :--- |
+| Zip'i açma | Sağ tık → **Tümünü ayıkla**. Windows bir klasör daha ekler: `qa-copilot-extension-v<sürüm>\qa-copilot-extension`. **İçteki** klasörü seç (içinde `manifest.json` olan). | Çift tıkla; `İndirilenler`'de çıkan `qa-copilot-extension` klasörünü `Belgeler`'e taşı. |
+| Edge'de geliştirici modu | `edge://extensions` → sol alttaki **Geliştirici modu**, ardından üstte **Paketlenmemiş öğe yükle**. | Aynı. |
+| Bulgu yakalama kısayolu | `Alt+Shift+B` | `⌥⇧B` (Option+Shift+B) |
+| Yapıştırma (log, cURL, görsel) | `Ctrl+V` | `⌘V` |
+| Görsel gizlemede geri al | `Ctrl+Z` | `⌘Z` |
+| Kurumsal kısıt | Yönetilen makinelerde Geliştirici modu sık kapatılır. | Genellikle daha az kısıtlıdır. |
+
 **Sürümünü öğren:** Panel → **Ayarlar** → en altta `Sürüm x.y.z`.
 
 **Güncelleme:** Yeni zip'i **aynı klasörün üzerine** aç (dosyaları değiştir) ve `chrome://extensions` sayfasında eklentinin **Yenile** simgesine bas. Aynı klasörü kullanırsan ayarların korunur.
