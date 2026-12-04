@@ -10,12 +10,12 @@
 
 | Ölçüm / Alan | Güncel Durum (`3b92171`) | Tespit Edilen Boşluk |
 | :--- | :--- | :--- |
-| **Bundle kullanımı** | JS `459.7/560 KB` · CSS `30.9/36 KB` · Font `132.3/240 KB` · Enjekte `6.2` & `5.3/30 KB` | `ui.css` içinde 4 yinelenen kural (çift `@keyframes qc-pulse`, `.qc-dropzone`, `.qc-seg button`, `prefers-reduced-motion`) temizlenirse ~350 B kazanılır; Dalga 8 mevcut bütçe içinde kalır. |
+| **Bundle kullanımı** | JS `459.7/560 KB` · CSS `30.9/36 KB` · Font `132.3/240 KB` · Enjekte `6.2` & `5.3/30 KB` | `ui.css` içinde 4 yinelenen kural (çift `@keyframes qc-pulse`, `.qc-dropzone`, `.qc-seg button`, `prefers-reduced-motion`) temizlenirse kazanç ölçülmedi (iddia edilen ~350 B doğrulanmadı); Dalga 8 mevcut bütçe içinde kalır. |
 | **Dar görünüm kapsamı** | E2E ölçüm taraması **360–1280px** (`ui-layout.spec.ts`, `extension.spec.ts`) | Chrome Side Panel **320px**'e daralır; 320px'te üst bar (kayıt+bulgu), Adım 3 & PAT-bağlı Jira footer (360px'te de!), 4'lü `.qc-tabs`, `.qc-thumb-row`, `.qc-row-head`/`.qc-pill` ve BYO-Chat butonları taşar/kırpılır. |
 | **Canlı kayıt bağlamı** | `background.ts` yalnızca `tabs.onUpdated` dinler; `onActivated`/`onRemoved`/toolbar badge yok | Başka sekmeye geçince panel eski sekmeyi aktif gibi gösterir; kayıtlı sekme kapanırsa `captureBugNow()` aktif sekmeye düşüp **iki sekmenin kanıtını karıştırabilir** (`background.ts:257-259`). |
 | **Adım 1 kanıt inceleme** | `NetworkError`/`ConsoleError` şeması gövde, başlık, süre ve stack tutar ama UI sadece `method url → status` gösterir | Üstelik `AppShell.tsx:1039-1057` ham `bundle` okur (maskelenmiş paketten okunmalı); `.qc-detail-panel` içi metne tıklamak üstteki checkbox'ı yanlışlıkla değiştirir. |
 | **Adım 2 gizlilik özeti** | `RedactionReport.byCategory` hesaplanıyor ama UI'da kullanılmıyor | 20+ bulgu düz liste oluşturur; `{f.location} · Önizleme` hem teknik path jargonu hem `SKILL.md §13` orta nokta yasağını ihlal eder; görsel blur durumu Adım 2'de görünmez. |
-| **Görsel düzenleyici (`BlurModal`)** | Yalnızca Blur + butonlu `Geri Al`; `AppShell.tsx:1627` `blurredAreasCount`'ı yeniden açılışta ezer | Hatayı gösteren hafif **Vurgula (kutu)** aracı ve `Ctrl/⌘+Z` kısayolu eksik. |
+| **Görsel düzenleyici (`BlurModal`)** | Yalnızca Blur + butonlu `Geri Al`; `AppShell`'in `BlurModal` `onSave` işleyicisi `blurredAreasCount`'ı yeniden açılışta ezer | Hatayı gösteren hafif **Vurgula (kutu)** aracı ve `Ctrl/⌘+Z` kısayolu eksik. |
 
 ---
 
@@ -47,10 +47,10 @@
 1. **Üst çubuk (kayıt açık + bulgu var):** `@media (max-width: 359px)` içinde `.qc-header` padding `12px`, `.qc-brand` kompakt (`--fs-md`), `.qc-live-group` `height: 32px; padding: 0 2px 0 8px`, `.qc-live-stop` `28×28` → toplam `~278px ≤ 296px`.
 2. **Yapışkan alt çubuk:**
    * Adım 3 (`AppShell.tsx`): ≤ 359px'te `.qc-footer` padding `8px 12px`, buton yatay padding `10px` ve `--fs-xs` → `~270px ≤ 296px`.
-   * Jira Aktarımı (PAT bağlı, `JiraExportView.tsx:828`): İkincil kopyala düğmesine `qc-btn-collapse-sm` + `aria-label` + `<span className="qc-btn-label">` uygulanır (≤ 399px'te `36px` ikon-buton; `Jira Kaydı Oluştur` tek baskın metinli CTA kalır → `~232px`).
+   * Jira Aktarımı (PAT bağlı, `JiraExportView` PAT bağlı alt çubuk): İkincil kopyala düğmesine `qc-btn-collapse-sm` + `aria-label` + `<span className="qc-btn-label">` uygulanır (≤ 399px'te `36px` ikon-buton; `Jira Kaydı Oluştur` tek baskın metinli CTA kalır → `~232px`).
 3. **Adım 3 `ViewTabs` & Stepper:** ≤ 359px'te `.qc-main` yatay padding `12px`, `.qc-tabs` padding `0 8px`, `.qc-tab` `--fs-xs` (`padding: 0 2px`) → 4 sekme eşit genişlikte, sıfır kırpılma (`"Markdown"` / `"Düz Metin"`). Stepper `--fs-xs`.
 4. **Kart içi sarma:** `.qc-thumb-row { flex-wrap: wrap }` (≤ 359px'te thumb `84×48`), `.qc-row-head { flex-wrap: wrap; row-gap: var(--space-1) }`, `.qc-pill { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }`, `.qc-two-col { grid-template-columns: minmax(0, 1fr) }` + `min-width: 0`, BYO-Chat buton grubuna `flexWrap: 'wrap'`, `SettingsView` başlığına `flex-wrap: wrap; gap: 8px`, `JiraExportView` belirsiz durum düğmesi `"Kontrol Ettim, Forma Dön"`.
-5. **Yinelenen CSS temizliği (`ui.css`):** İki kez tanımlı `@keyframes qc-pulse` (satır `181` & `1206`), `.qc-dropzone`, `.qc-seg button` ve `prefers-reduced-motion` tekilleştirilir.
+5. **Yinelenen CSS temizliği (`ui.css`):** `@keyframes qc-pulse` iki kez tanımlı ve **içerikleri farklı** (ilki opacity 1→0.35, ikincisi 0.9→0.45). CSS'te sonraki tanım kazandığı için bugün görünen davranış ikincisidir; birleştirirken ikincisi korunur, aksi halde canlı nokta animasyonu değişir. `.qc-dropzone`, `.qc-seg button` ve `prefers-reduced-motion` blokları tekilleştirilir. 320px için yeni bir medya bloğu açılmaz: `ui.css` sonundaki mevcut `@media (max-width: 359px)` bloğu genişletilir.
 
 ### 3.2 — `BlurModal` 2-Araçlı Görsel Düzenleyici (`8.2`)
 * **Araç sınırı:** Yalnızca `Gizle` (varsayılan — kalıcı pikselleme) ve `Vurgula` (kırmızı çerçeve) — mevcut `.qc-seg` kontrolüyle sunulur (0 yeni ikon bağımlılığı: `EyeOff`, `Square`).

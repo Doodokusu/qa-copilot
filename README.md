@@ -77,7 +77,7 @@ docker run --rm -p 127.0.0.1:8787:8787 -e JIRA_ALLOWED_ORIGINS="https://jira.kur
 
 ## Otomatik Kalite, Güvenlik ve Eval Kapıları
 
-Her değişiklik aşağıdaki 7 otomatik kapıdan geçer (GitHub Actions CI ile de doğrulanır; CI ayrıca gateway duman testini ve Docker build + konteyner duman testini koşar):
+Her değişiklik aşağıdaki 8 otomatik kapıdan geçer (GitHub Actions CI ile de doğrulanır; CI ayrıca gateway duman testini ve Docker build + konteyner duman testini koşar):
 
 | Komut | Ne Doğrular? |
 | :--- | :--- |
@@ -85,8 +85,9 @@ Her değişiklik aşağıdaki 7 otomatik kapıdan geçer (GitHub Actions CI ile 
 | `pnpm test` | Çekirdek şemalar, pozitif+negatif PII testleri, Jira dinamik alan/client, prompt, LLM adaptörleri, eklenti ve Gateway birim testleri |
 | `pnpm eval` | **25 sentetik altın vaka** + 6 düşmanca "kötü LLM" fikstürü üzerinde deterministik Hard-Gate'ler: PII=0 sızıntı (prompt, taslak, Wiki, `.zip`, Jira payload, oturum özeti), Prompt Injection izolasyonu, şema/Wiki geçerliliği, kanıt bağı (halüsinasyon). Gerçek LLM değil Mock ile koşar. |
 | `pnpm build` | `apps/web`, `apps/extension` (MV3 `dist/`) ve `apps/gateway` (`dist/server.mjs`) üretim paketleri; enjekte edilen eklenti betikleri için boyut bekçisi |
-| `pnpm test:e2e` | Playwright + `@axe-core/playwright`: **420px Side Panel & 1280px Desktop**, **Light & Dark**, **0 WCAG 2.1 AA ihlali**, **0 yatay taşma** + gerçek Chromium `--load-extension` MV3 testi (kayıt, yakalama, IndexedDB geri yükleme). **Not:** e2e derlenmiş paketi sunar; kaynağı değiştirdiysen önce `pnpm build` çalıştır. |
-| `pnpm license:check` | Tüm bağımlılık ağacında yalnızca izin verici OSS lisansları (`MIT`, `Apache-2.0`, `ISC`, `BSD`, `0BSD`, `Unlicense`, `CC0-1.0`; 0 copyleft/ticari ihlal) |
+| `pnpm test:e2e` | Playwright + `@axe-core/playwright`: **420px Side Panel & 1280px Desktop** (axe) ve **360–1280px düzen ölçümü** (taşma, satır kırılması, hizalama), **Light & Dark**, **0 WCAG 2.1 AA ihlali**, **0 yatay taşma** + gerçek Chromium `--load-extension` MV3 testi (kayıt, yakalama, IndexedDB geri yükleme). **Not:** e2e derlenmiş paketi sunar; kaynağı değiştirdiysen önce `pnpm build` çalıştır. |
+| `pnpm license:check` | Tüm bağımlılık ağacında yalnızca izin verici OSS lisansları (`MIT`, `Apache-2.0`, `ISC`, `BSD`, `0BSD`, `Unlicense`, `CC0-1.0`, fontlar için `OFL-1.1`; dev-only istisnalar: `axe-core`/`@axe-core/playwright` MPL-2.0, `caniuse-lite` CC-BY-4.0; 0 copyleft/ticari ihlal) |
+| `pnpm --filter @qa-copilot/gateway smoke` | Derlenmiş Gateway ESM paketinin `/health` başlatma testi (loopback port) |
 | `pnpm secrets:check` | `gitleaks` ile tüm çalışma dizininde sıfır PAT/API anahtarı sızıntısı |
 
 ---
@@ -109,7 +110,7 @@ qa-copilot/
 ├── evals/                  # 25 sentetik altın vaka, 6 kötü-LLM fikstürü, deterministik grader'lar & promptfoo üretim köprüsü
 ├── config/
 │   └── team-config.example.json  # Çoklu proje (PAY/MOB) & bulgu türü (Fonksiyonel/Regresyon) örnek ekip şablonu
-├── docs/                   # Faz 1–5 mimari/UX dokümanları, İyileştirme Planı (Dalga 1–5) & Öğrenme Günlüğü
+├── docs/                   # Faz 1–5 mimari/UX dokümanları, İyileştirme Planı (Dalga 1–8), Eklenti UX Benchmark & Öğrenme Günlüğü
 └── prototype/index.html    # Kurulumsuz erken aşama etkileşimli UI prototipi
 ```
 
@@ -122,7 +123,8 @@ qa-copilot/
 * **Faz 3:** [Teknik Altyapı ve AI Araç Stratejisi](docs/03-teknik-mimari-ve-ai-stratejisi.md)
 * **Faz 4:** [Görsel Tasarım Sistemi & İnteraktif UI Prototipi](docs/04-tasarim-sistemi-ve-ui-prototipi.md)
 * **Faz 5:** [Geliştirme Süreci, Eval Stratejisi ve Pilot Planı](docs/05-gelistirme-sureci-ve-pilot-plani.md)
-* **İyileştirme:** [Tasarım + İşlevsellik Denetimi ve Dalga 1–5 Planı](docs/06-iyilestirme-plani.md)
+* **İyileştirme:** [Tasarım + İşlevsellik Denetimi ve Dalga 1–8 Planı](docs/06-iyilestirme-plani.md)
+* **Benchmark:** [Eklenti UX Benchmark ve Dalga 8 Tasarımı](docs/07-eklenti-ux-benchmark-ve-tasarim.md)
 * **Günlük:** [Öğrenme Günlüğü (`docs/learning-log.md`)](docs/learning-log.md)
 * **Anayasa:** [Geliştirme & Tasarım Kuralları (`AGENTS.md`)](AGENTS.md)
 

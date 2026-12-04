@@ -1,5 +1,7 @@
 # Faz 4: Görsel Tasarım Sistemi & İnteraktif UI Prototipi
 
+> **ARŞİV (v1, Faz 4 anı):** Güncel kaynak `packages/ui/src/styles/tokens.css` ve `.agents/skills/qa-copilot-design/SKILL.md`. Bu dosyadaki renk, boyut, adım adları ve araç önerileri güncel değildir (ör. Indigo palet, yarım piksel boyutlar, "Kanıtlar → Gizlilik Onayı → Jira Taslağı" adımları).
+
 > **Proje:** QA Exploratory Co-Pilot  
 > **Durum:** Taslak v1 (Tasarım anayasası + canlı tıklanabilir prototip)  
 > **Lisans İlkesi:** %100 izin verici açık kaynak (`MIT` / `ISC` / `SIL OFL 1.1`) — ücretli tasarım aracı veya kapalı bileşen kütüphanesi bağımlılığı yok.  

@@ -63,11 +63,11 @@ Kaynak: UI analiz ajanı (36 ekran görüntüsü, 420/1280 × Light/Dark) + ara�
 **Yapıldı ✅**
 | Madde | Sonuç |
 | :--- | :--- |
-| Font | `tokens.css` Inter/JetBrains Mono adını yazıyordu ama hiçbiri yüklenmiyordu. Self-host (OFL-1.1), yalnızca latin + latin-ext; web ve eklentide e2e ile doğrulandı |
+| Font | `tokens.css` Inter/JetBrains Mono adını yazıyordu (sonra Inter yerine IBM Plex Sans geçti, Dalga 7) ama hiçbiri yüklenmiyordu. Self-host (OFL-1.1), yalnızca latin + latin-ext; web ve eklentide e2e ile doğrulandı |
 | Bileşen test altyapısı | happy-dom + Testing Library (jest-dom 6). jsdom reddedildi: alt bağımlılığı `lru-cache` BlueOak-1.0.0 (izinli liste dışı) |
-| Bundle bütçesi | Side Panel JS/CSS/font bütçesi build'i düşürür; negatif durum doğrulandı (son durum: JS 452.6/560 KB, CSS 22.2/30 KB, font 188.9/240 KB) |
+| Bundle bütçesi | Side Panel JS/CSS/font bütçesi build'i düşürür; negatif durum doğrulandı (Dalga 6 anı: JS 452.6/560 KB, CSS 22.2/30 KB, font 188.9/240 KB; güncel değerler Dalga 7 tablosunda) |
 | Jira footer / toast / hedefler | Footer 1+1 eylem; toast footer üstünde; link, seg ve stepper ≥ 32px; ölçüm tabanlı e2e |
-| Tipografi ölçeği | 6 kademe, 35 CSS + 10 inline boyut taşındı; tasarım lint testi |
+| Tipografi ölçeği | 6 kademe (Dalga 6 anı; sonradan `--fs-2xl` eklendi, güncel 7), 35 CSS + 10 inline boyut taşındı; tasarım lint testi |
 | Koyu tema | `--text-muted` artık `--text-secondary`'den ayrı (≥ 4.5:1) |
 | Stepper | Tamamlanan adım ekran okuyucuya "(tamamlandı)" der |
 | Marka kimliği ("Teknik Çalışma Tezgâhı") | Üst çubukta özel geometrik SVG mühür + ince monospace `tezgâh` damgası; ilk açılışta kesik çizgili `KANIT TEZGÂHI · YEREL` bırakma çerçevesi |

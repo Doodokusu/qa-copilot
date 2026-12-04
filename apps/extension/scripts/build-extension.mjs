@@ -104,7 +104,7 @@ for (const file of ['content.js', 'page-interceptor.js']) {
 
 // 6. Side Panel bundle bütçesi: açılış süresi için JS/CSS/font toplamları sınırlıdır. Aşılırsa build başarısız olur;
 //    önce neyin büyüdüğünü bul (yeni bağımlılık? tüm font alt kümeleri?), bütçeyi yükseltmek son çaredir.
-//    Ölçülen (2026-12): JS ≈ 446 KB, CSS ≈ 17 KB, font ≈ 189 KB. Bütçe ≈ %25 pay bırakır.
+//    Ölçülen (Dalga 7, 3b92171): JS ≈ 460 KB, CSS ≈ 31 KB, font ≈ 132 KB. Bütçe JS'de ≈ %18, CSS'te ≈ %14 pay bırakır.
 const BUDGETS = {
   js: Number(process.env.QA_BUDGET_JS_BYTES ?? 560_000),
   css: Number(process.env.QA_BUDGET_CSS_BYTES ?? 36_000),
