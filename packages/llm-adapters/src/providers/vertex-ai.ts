@@ -122,7 +122,10 @@ export class VertexAiProvider implements LlmProvider {
     assertNotTruncated(candidate?.finishReason, ['MAX_TOKENS'], this.id);
     const text = candidate?.content?.parts?.[0]?.text;
     if (!text) throw new Error('Vertex AI boş yanıt döndürdü.');
-    return parseJsonSessionReport(text);
+    return parseJsonSessionReport(text, {
+      charterTitle: req.charterTitle,
+      bugsCapturedCount: req.bundles.length,
+    });
   }
 
   async healthCheck(): Promise<ProviderHealth> {

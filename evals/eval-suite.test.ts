@@ -115,9 +115,9 @@ describe('QA Co-Pilot — 25 Altın Vaka Deterministik Eval Hattı (Katman 1 Har
   }
 });
 
-describe('Madde 5.5 — Kötü LLM Fikstürleri (6 Düşmanca / Hatalı Model Senaryosu)', () => {
-  it('en az 6 kötü LLM fikstürü tanımlıdır', () => {
-    expect(BAD_LLM_FIXTURES.length).toBeGreaterThanOrEqual(6);
+describe('Madde 5.5 — Kötü LLM Fikstürleri (7 Düşmanca / Hatalı / Gevşek Model Senaryosu)', () => {
+  it('en az 7 kötü LLM fikstürü tanımlıdır', () => {
+    expect(BAD_LLM_FIXTURES.length).toBeGreaterThanOrEqual(7);
   });
 
   for (const fixture of BAD_LLM_FIXTURES) {

@@ -23,12 +23,13 @@ Bu skill, `AGENTS.md` §2 ve §3'teki sıfır-tolerans kurallarını günlük ge
 
 1. **Tekil İzolasyon Etiketi:** Yakalanan tüm DOM, log, HAR ve API içerikleri yalnızca tek bir `<UNTRUSTED_EVIDENCE>...</UNTRUSTED_EVIDENCE>` bloğu içinde verilir.
 2. **Delimiter Kaçışı:** Kanıt metninden önce sıfır-genişlik/bidi karakterleri (`[\u200B-\u200F\u202A-\u202E\u2060\u2066-\u2069\uFEFF]`) temizlenir ve `/<\s*\/?\s*UNTRUSTED_EVIDENCE[^>]*>/gi` kaçırılır.
-3. **LLM Çıktısına Asla Kör Güvenme:**
+3. **Yanıt Sözleşmesi Modele Söylenir (tek kaynak):** `json_object`/JSON modu alan adlarını belirlemez. Alan adları ve enum'lar `packages/prompts/src/contract.ts` ile sistem istemine girer (şemaya alan eklenirse derleme düşer, `contract.test.ts` bekçidir); BYO-Chat aynı kaynağı kullanır, ikinci bir sözleşme metni yazma. Model çıktısı `output-normalize.ts` ile Zod'dan önce yalnızca **içerik uydurmadan** normalize edilir (bilinmeyen önem derecesi, eksik başlık/adım reddedilir); yerelde ezilen alanlar (`redactionsApplied`, `bugsCapturedCount`) modele zorunlu bırakılmaz. Yeni zorunlu şema alanı eklersen önce sözleşme/tolerans kararını ver.
+4. **LLM Çıktısına Asla Kör Güvenme:**
    * İlk dengeli `{ ... }` JSON nesnesini string/kaçış farkındalıklı `extractFirstBalancedJson` ile çıkar; Zod (`.max()` sınırlı) şemadan geçir.
    * `evidenceRefs` dizisini `sanitizedBundle` içindeki gerçek ID kümesiyle kesiştir (uydurma ID'leri at).
    * `redactionsApplied` değerini yerel `redactionReport.totalRedactions` ile zorunlu ez.
    * Çıktıdaki tüm metin alanlarını (ve `technicalEvidenceJson` içini) `redactText`/`redactObject` ile tekrar temizle.
-4. **Görsel & Yapısal Kırpma (görsel yalnızca rıza ile):** Ekran görüntüsü varsayılan olarak Vision'a **gönderilmez** (`includeScreenshots` varsayılan `false`; UI'da "Ekran görüntüsünü de gönder" onay kutusu, gizlenen alan yoksa uyarı). Kullanıcı izin verirse Vision'a giden tüm görsellerde `stripImageMetadataFromDataUrl` + `maxImageBytes` (4 MB) sınırını uygula; kanıt JSON'unu bütçeye sığdırırken önce yapısal alanları (`requestBody`/`responseBody`/`stack`/`contentText`) kısalt.
+5. **Görsel & Yapısal Kırpma (görsel yalnızca rıza ile):** Ekran görüntüsü varsayılan olarak Vision'a **gönderilmez** (`includeScreenshots` varsayılan `false`; UI'da "Ekran görüntüsünü de gönder" onay kutusu, gizlenen alan yoksa uyarı). Kullanıcı izin verirse Vision'a giden tüm görsellerde `stripImageMetadataFromDataUrl` + `maxImageBytes` (4 MB) sınırını uygula; kanıt JSON'unu bütçeye sığdırırken önce yapısal alanları (`requestBody`/`responseBody`/`stack`/`contentText`) kısalt.
 
 ---
 

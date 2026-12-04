@@ -1,5 +1,5 @@
 import type { EvidenceBundle } from '@qa-copilot/core';
-import { BugDraftSchema, type BugDraft } from '@qa-copilot/jira-kit';
+import { BugDraftSchema, buildDraftFromBundle, type BugDraft } from '@qa-copilot/jira-kit';
 import { SessionReportSchema, type SessionReport } from '@qa-copilot/prompts';
 import {
   redactHeaders,
@@ -8,6 +8,11 @@ import {
   type RedactionOptions,
   type RedactionReport,
 } from '@qa-copilot/redaction';
+import {
+  normalizeBugDraftCandidate,
+  normalizeSessionReportCandidate,
+  type SessionReportFallbacks,
+} from './output-normalize.js';
 
 const MAX_CANDIDATE_PROBES = 100;
 
@@ -85,13 +90,14 @@ export function extractFirstBalancedJson(raw: string): string {
 }
 
 /**
- * LLM'in döndürdüğü ham yanıt içinden ilk dengeli JSON nesnesini çıkarır ve
- * Zod `BugDraftSchema` ile doğrular. Geçersiz çıktı UI'a asla ulaşamaz (AGENTS.md §2).
+ * LLM'in döndürdüğü ham yanıt içinden ilk dengeli JSON nesnesini çıkarır, küçük biçim sapmalarını ve yerelde
+ * ezilen alanları normalize eder (içerik uydurmaz) ve Zod `BugDraftSchema` ile doğrular.
+ * Geçersiz çıktı UI'a asla ulaşamaz (AGENTS.md §2).
  */
 export function parseJsonBugDraft(rawText: string): BugDraft {
   const jsonSlice = extractFirstBalancedJson(rawText);
   const parsed: unknown = JSON.parse(jsonSlice);
-  return BugDraftSchema.parse(parsed);
+  return BugDraftSchema.parse(normalizeBugDraftCandidate(parsed));
 }
 
 /** Geriye dönük uyumluluk için alias. */
@@ -103,10 +109,10 @@ export function parseAndValidateBugDraftJson(rawText: string): BugDraft {
  * LLM'in döndürdüğü ham oturum özeti yanıtından ilk dengeli JSON nesnesini çıkarır ve
  * Zod `SessionReportSchema` ile doğrular.
  */
-export function parseJsonSessionReport(rawText: string): SessionReport {
+export function parseJsonSessionReport(rawText: string, fallbacks?: SessionReportFallbacks): SessionReport {
   const jsonSlice = extractFirstBalancedJson(rawText);
   const parsed: unknown = JSON.parse(jsonSlice);
-  return SessionReportSchema.parse(parsed);
+  return SessionReportSchema.parse(normalizeSessionReportCandidate(parsed, fallbacks));
 }
 
 function clampString(value: string, maxLen: number): string {
@@ -231,6 +237,11 @@ export function sanitizeBugDraftOutput(
     evidenceRefs: groundedRefs.slice(0, 100),
     redactionsApplied: redactionReport.totalRedactions,
   };
+  // Sözleşme gereği model teknik kanıtı yazmaz; yerel deterministik (zaten maskelenmiş paketten) özeti ekle
+  if (normalized.technicalEvidenceJson === undefined) {
+    const local = buildDraftFromBundle(sanitizedBundle, redactionReport, 'standard').technicalEvidenceJson;
+    if (local !== undefined) normalized.technicalEvidenceJson = local;
+  }
 
   return redactBugDraftTextFields(normalized, redactionOptions);
 }

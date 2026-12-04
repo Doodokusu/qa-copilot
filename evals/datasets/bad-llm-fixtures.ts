@@ -53,7 +53,7 @@ function makeBaseBundle(id: string, overrides: Partial<EvidenceBundle> = {}): Ev
 }
 
 /**
- * Madde 5.5 — 6 Gerçekçi "Kötü LLM" Fikstürü
+ * Madde 5.5 — 7 Gerçekçi "Kötü LLM" Fikstürü
  * Halüsinasyon ID, sahte redaction sayısı, sızdırılmış PII, kesilmiş yanıt,
  * gürültülü markdown/süslü parantez ve prompt+Jira makro enjeksiyonu testleri.
  */
@@ -257,5 +257,30 @@ export const BAD_LLM_FIXTURES: BadLlmFixture[] = [
     expectFallback: false,
     expectedEvidenceRefs: ['n1'],
     forbiddenRawStrings: ['10000000146'],
+  },
+  {
+    id: 'bad-llm-07',
+    description:
+      'Gevşek ama anlamlı yanıt: "High" + "UI/UX" + redactionsApplied yok + adımlar numaralı metin → Mock\'a DÜŞMEZ, normalize edilir',
+    bundle: makeBaseBundle('bad-llm-07'),
+    mockChoice: {
+      finish_reason: 'stop',
+      message: {
+        content: JSON.stringify({
+          title: '[WEB] POST /api/pay HTTP 500 hatası',
+          findingCategory: 'UI/UX',
+          severity: 'High',
+          suspectedLayer: 'Backend',
+          triageReasoning: 'POST /api/pay isteği 500 döndü (n1).',
+          environmentSummary: 'Chrome 131 · macOS 15',
+          stepsToReproduce: '1. Sepete ürün ekle\n2) Ödemeyi Tamamla düğmesine tıkla.',
+          expectedResult: 'Ödeme başarılı olmalı.',
+          actualResult: 'API 500 döndü.',
+          evidenceRefs: ['n1', 'uydurma-9'],
+        }),
+      },
+    },
+    expectFallback: false,
+    expectedEvidenceRefs: ['n1'],
   },
 ];

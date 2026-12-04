@@ -4,22 +4,6 @@ import { buildBugDraftPrompt } from '@qa-copilot/prompts';
 import { redactEvidenceBundle, type RedactionOptions } from '@qa-copilot/redaction';
 import { parseJsonBugDraft, redactBugDraftTextFields } from './json-guard.js';
 
-const JSON_CONTRACT_GUIDE = `Yanıtını YALNIZCA aşağıdaki alanlara sahip geçerli tek bir JSON nesnesi olarak döndür (ekstra açıklama yazma):
-{
-  "title": "Kısa ve net bug başlığı",
-  "severity": "critical | high | medium | low",
-  "suspectedLayer": "frontend | backend | mobile | data | unknown",
-  "triageReasoning": "Kanıta dayalı 1 cümle kök neden değerlendirmesi",
-  "environmentSummary": "Ortam özeti",
-  "preconditions": ["Ön koşul 1"],
-  "stepsToReproduce": ["Adım 1", "Adım 2"],
-  "expectedResult": "Beklenen davranış",
-  "actualResult": "Gerçekleşen davranış",
-  "missingInformation": ["Kanıtlarda eksik olan bilgi varsa"],
-  "evidenceRefs": ["n1"],
-  "redactionsApplied": 0
-}`;
-
 /**
  * BYO-Chat ("Kendi AI Sohbetim") Modu:
  * Kişisel ChatGPT Plus, Claude Pro, Gemini veya GitHub Copilot Chat üyeliği olan kullanıcıların
@@ -33,13 +17,8 @@ export function buildCopyableByoChatPrompt(
   const { sanitized, report } = redactEvidenceBundle(rawBundle, options.redactionOptions);
   const built = buildBugDraftPrompt(sanitized, report, options.tone ? { tone: options.tone } : {});
 
-  const fullPrompt = [
-    built.systemPrompt,
-    '',
-    JSON_CONTRACT_GUIDE,
-    '',
-    built.userPrompt,
-  ].join('\n');
+  // Yanıt sözleşmesi sistem isteminin içindedir (tek kaynak: @qa-copilot/prompts contract)
+  const fullPrompt = [built.systemPrompt, '', built.userPrompt].join('\n');
 
   return { fullPrompt, redactionsCount: report.totalRedactions };
 }

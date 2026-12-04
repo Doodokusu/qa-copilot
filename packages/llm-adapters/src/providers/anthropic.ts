@@ -145,7 +145,10 @@ export class AnthropicMessagesProvider implements LlmProvider {
     assertNotTruncated(data.stop_reason, ['max_tokens'], this.id);
     const text = data.content?.find((c) => c.type === 'text')?.text ?? data.content?.[0]?.text;
     if (!text) throw new Error(`${this.id} boş yanıt döndürdü.`);
-    return parseJsonSessionReport(text);
+    return parseJsonSessionReport(text, {
+      charterTitle: req.charterTitle,
+      bugsCapturedCount: req.bundles.length,
+    });
   }
 
   async healthCheck(): Promise<ProviderHealth> {

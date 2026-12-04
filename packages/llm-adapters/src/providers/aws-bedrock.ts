@@ -116,7 +116,10 @@ export class AwsBedrockProvider implements LlmProvider {
     assertNotTruncated(data.stopReason ?? data.stop_reason, ['max_tokens'], this.id);
     const text = data.output?.message?.content?.[0]?.text;
     if (!text) throw new Error('AWS Bedrock boş yanıt döndürdü.');
-    return parseJsonSessionReport(text);
+    return parseJsonSessionReport(text, {
+      charterTitle: req.charterTitle,
+      bugsCapturedCount: req.bundles.length,
+    });
   }
 
   async healthCheck(): Promise<ProviderHealth> {

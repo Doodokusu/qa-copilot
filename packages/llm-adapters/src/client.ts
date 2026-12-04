@@ -148,7 +148,10 @@ export class ResilientLlmClient {
 
     try {
       const rawReport = await this.provider.summarizeSession(req);
-      const report = sanitizeSessionReportOutput(rawReport, options.redactionOptions);
+      const report = sanitizeSessionReportOutput(
+        { ...rawReport, bugsCapturedCount: rawBundles.length },
+        options.redactionOptions,
+      );
       return {
         report,
         providerId: this.provider.id,

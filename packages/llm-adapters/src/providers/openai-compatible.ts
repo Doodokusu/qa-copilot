@@ -144,7 +144,10 @@ export class OpenAiCompatibleProvider implements LlmProvider {
     assertNotTruncated(choice?.finish_reason, ['length'], this.id);
     const text = choice?.message?.content;
     if (!text) throw new Error(`${this.id} boş yanıt döndürdü.`);
-    return parseJsonSessionReport(text);
+    return parseJsonSessionReport(text, {
+      charterTitle: req.charterTitle,
+      bugsCapturedCount: req.bundles.length,
+    });
   }
 
   async healthCheck(): Promise<ProviderHealth> {
