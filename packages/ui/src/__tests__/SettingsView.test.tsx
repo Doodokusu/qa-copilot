@@ -1,0 +1,152 @@
+// @vitest-environment happy-dom
+import '@testing-library/jest-dom/vitest';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { SettingsView } from '../components/SettingsView.js';
+import { DEFAULT_UI_PREFERENCES, type HostBridge, type UiPreferences } from '../host-bridge.js';
+
+afterEach(cleanup);
+
+function makeBridge(hasPat = false) {
+  const jira = {
+    hasSessionPat: vi.fn().mockResolvedValue(hasPat),
+    setSessionPat: vi.fn().mockResolvedValue(undefined),
+    clearSessionPat: vi.fn().mockResolvedValue(undefined),
+    testConnection: vi.fn().mockResolvedValue({ displayName: 'Test Kullanıcı' }),
+  };
+  const bridge = { mode: 'web', jira } as unknown as HostBridge;
+  return { bridge, jira };
+}
+
+function setup(over: Partial<UiPreferences> = {}, hasPat = false) {
+  const { bridge, jira } = makeBridge(hasPat);
+  const prefs: UiPreferences = { ...DEFAULT_UI_PREFERENCES, ...over };
+  const props = {
+    bridge,
+    prefs,
+    onChangePrefs: vi.fn(),
+    onBack: vi.fn(),
+    onNotify: vi.fn(),
+    onDownloadConfig: vi.fn(),
+    onImportConfig: vi.fn(),
+  };
+  const utils = render(<SettingsView {...props} />);
+  return { ...props, jira, ...utils };
+}
+
+describe('SettingsView — Switch ve Checkbox ayrımı (AGENTS.md §4 kural 4)', () => {
+  it('anında değişen tüm tercihler role=switch; ayarlarda hiç checkbox yok', () => {
+    setup();
+    const switches = screen.getAllByRole('switch');
+    expect(switches.length).toBeGreaterThanOrEqual(6); // 2 tercih + 4 maske
+    expect(screen.queryAllByRole('checkbox')).toHaveLength(0);
+    for (const s of switches) expect(s).toHaveAccessibleName();
+  });
+
+  it('Koyu Tema anahtarı aria-checked yansıtır ve tıklamada tercihi tersler', async () => {
+    const { onChangePrefs } = setup({ theme: 'dark' });
+    const sw = screen.getByRole('switch', { name: 'Koyu Tema' });
+    expect(sw).toHaveAttribute('aria-checked', 'true');
+    await userEvent.click(sw);
+    expect(onChangePrefs).toHaveBeenCalledWith(expect.objectContaining({ theme: 'light' }));
+  });
+
+  it('maske anahtarı kapalıyken uyarı gösterir, açıkken göstermez', () => {
+    setup({ enableTckn: false });
+    expect(screen.getAllByText(/maskelenmeden kalabilir/)).toHaveLength(1);
+    cleanup();
+    setup();
+    expect(screen.queryByText(/maskelenmeden kalabilir/)).toBeNull();
+  });
+});
+
+describe('SettingsView — Jira bölümü', () => {
+  it('Jira aktarımı kapalıyken bağlantı bölümü hiç render edilmez', () => {
+    setup({ showJiraExport: false });
+    expect(screen.queryByText(/Jira Bağlantısı/)).toBeNull();
+  });
+
+  it('Cloud seçilince çıktı biçimi markdown olur; Data Center seçilince wiki-markup', async () => {
+    const { onChangePrefs } = setup({ showJiraExport: true });
+    await userEvent.selectOptions(screen.getByLabelText('Jira Ortamı'), 'cloud');
+    expect(onChangePrefs).toHaveBeenCalledWith(
+      expect.objectContaining({ jiraTarget: 'cloud', outputFormat: 'markdown' }),
+    );
+  });
+
+  it('E-posta alanı yalnızca Cloud için görünür ve zorunlu işaretlidir', () => {
+    setup({ showJiraExport: true, jiraTarget: 'cloud' });
+    expect(screen.getByLabelText(/Jira Cloud E-posta/)).toHaveAttribute('aria-required', 'true');
+    cleanup();
+    setup({ showJiraExport: true, jiraTarget: 'data-center' });
+    expect(screen.queryByLabelText(/Jira Cloud E-posta/)).toBeNull();
+  });
+
+  it('PAT yalnızca köprüye gider; tercihlere (kalıcı) asla yazılmaz ve alan temizlenir', async () => {
+    const { jira, onChangePrefs, onNotify } = setup({ showJiraExport: true });
+    const secret = ['pat', 'value', '123'].join('-');
+    const input = screen.getByLabelText(/Kişisel Erişim Anahtarı/);
+    expect(input).toHaveAttribute('type', 'password');
+    await userEvent.type(input, secret);
+    await userEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
+    await waitFor(() => expect(jira.setSessionPat).toHaveBeenCalledWith(secret));
+    expect(onChangePrefs).not.toHaveBeenCalled();
+    expect(JSON.stringify(onNotify.mock.calls)).not.toContain(secret);
+    await waitFor(() => expect(input).toHaveValue(''));
+  });
+
+  it('Kaydet düğmesi boş PAT ile devre dışıdır', () => {
+    setup({ showJiraExport: true });
+    expect(screen.getByRole('button', { name: 'Kaydet' })).toBeDisabled();
+  });
+
+  it('Cloud ve e-posta boşken bağlantı testi ağa gitmeden net bir hata verir', async () => {
+    const { jira, onNotify } = setup(
+      { showJiraExport: true, jiraTarget: 'cloud', jiraEmail: '' },
+      true,
+    );
+    await userEvent.click(await screen.findByRole('button', { name: 'Bağlantıyı Test Et' }));
+    expect(jira.testConnection).not.toHaveBeenCalled();
+    expect(screen.getByRole('alert')).toHaveTextContent('e-posta adresi zorunludur');
+    expect(onNotify).toHaveBeenCalledWith(expect.stringContaining('e-posta'));
+  });
+
+  it('başarılı bağlantı testi kullanıcı adını bildirir', async () => {
+    const { onNotify } = setup({ showJiraExport: true, jiraBaseUrl: 'https://jira.example.test' }, true);
+    await userEvent.click(await screen.findByRole('button', { name: 'Bağlantıyı Test Et' }));
+    await waitFor(() =>
+      expect(onNotify).toHaveBeenCalledWith('Jira bağlantısı başarılı: Test Kullanıcı'),
+    );
+  });
+});
+
+describe('SettingsView — ekip ayar dosyası içe aktarma', () => {
+  function pickFile(container: HTMLElement, content: string, name = 'team.json') {
+    const input = container.querySelector('input[type="file"]') as HTMLInputElement;
+    const file = new File([content], name, { type: 'application/json' });
+    fireEvent.change(input, { target: { files: [file] } });
+  }
+
+  it('geçerli JSON ama şemaya uymayan dosya reddedilir ve içe aktarılmaz', async () => {
+    const { container, onImportConfig } = setup();
+    pickFile(container, JSON.stringify({ teamName: 1 }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('reddedildi');
+    expect(onImportConfig).not.toHaveBeenCalled();
+  });
+
+  it('JSON olmayan dosya anlaşılır hata verir', async () => {
+    const { container, onImportConfig } = setup();
+    pickFile(container, '{bozuk');
+    expect(await screen.findByRole('alert')).toHaveTextContent('geçerli bir JSON değil');
+    expect(onImportConfig).not.toHaveBeenCalled();
+  });
+
+  it('hata kutusu Kapat ile kapanır', async () => {
+    const { container } = setup();
+    pickFile(container, '{bozuk');
+    await screen.findByRole('alert');
+    await userEvent.click(screen.getByRole('button', { name: 'Uyarıyı kapat' }));
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+});

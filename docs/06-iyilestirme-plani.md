@@ -81,7 +81,7 @@ Kaynak: UI analiz ajanı (36 ekran görüntüsü, 420/1280 × Light/Dark) + ara�
 - Hareket (`--dur-*`) ve boşluk (`--space-*`) token'ları; z-index katman token'ı
 - Odak halkası çift halka deseni; koyu tema odak görünürlüğü gözle doğrulanmadı
 - Checkbox satırının tamamını tıklanabilir yapma (16px kutu)
-- Bileşen testi kapsamı yalnızca BlurModal; SettingsView (Switch vs Checkbox kuralı) ve JiraExportView durumları eklenmeli
+- ~~Bileşen testi kapsamı~~ BlurModal, SettingsView (Switch vs Checkbox, PAT yalnızca köprüye, Cloud e-posta zorunluluğu, ayar dosyası reddi) ve JiraExportView (tek birincil eylem, idempotencyKey, unknown/partial/hata durumları, güvensiz issueUrl) için eklendi. Kalan: DynamicFieldInput, AppShell akışı
 
 ### Dalga 5 sonrası bilinen sınırlar
 - 5.2: Sağlayıcı zaman aşımı (`AbortSignal.timeout`), kullanıcı iptali, 429/5xx yeniden deneme ve kesilmiş çıktı (`length`/`max_tokens`/`MAX_TOKENS`) kontrolleri tüm 6 HTTP sağlayıcıda mock-fetch ile doğrulandı; canlı bulut API anahtarlarıyla ağ testi CI dışında isteğe bağlıdır.
