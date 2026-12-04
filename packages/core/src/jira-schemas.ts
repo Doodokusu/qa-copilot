@@ -96,6 +96,10 @@ export const JiraFieldDefinitionSchema = z.object({
   id: z.string().min(1),
   label: z.string().min(1),
   type: JiraFieldTypeSchema,
+  /**
+   * Canlı Jira şemasında (createmeta): Jira'nın zorunluluğu, gönderimi durdurur.
+   * Ekip profilinde (team-config): yalnızca alanı formda öne çıkarır; gönderimi ENGELLEMEZ (zorunluluğu Jira belirler).
+   */
   required: z.boolean().default(false),
   hasDefaultValue: z.boolean().optional(),
   visibility: z.enum(['always', 'optional', 'hidden']).default('optional'),
@@ -126,6 +130,7 @@ export const JiraConditionalRuleSchema = z.object({
     value: z.union([z.string(), z.array(z.string())]).optional(),
   }),
   then: z.object({
+    /** Koşul sağlanınca bu alanlar formda öne çıkar (gönderimi engellemez). */
     requireFields: z.array(z.string().min(1)).optional(),
     optionalFields: z.array(z.string().min(1)).optional(),
     hideFields: z.array(z.string().min(1)).optional(),
@@ -150,6 +155,7 @@ export const JiraLinkSuggestionSchema = z.object({
   direction: z.enum(['inward', 'outward']).default('outward'),
   label: z.string().min(1),
   placeholder: z.string().optional(),
+  /** Geriye dönük uyumluluk için kabul edilir; ilişkili kayıt her zaman isteğe bağlıdır (yalnızca biçim denetlenir). */
   required: z.boolean().default(false),
 });
 export type JiraLinkSuggestion = z.infer<typeof JiraLinkSuggestionSchema>;
@@ -159,6 +165,7 @@ export const JiraFindingTypeRuleSchema = z.object({
   label: z.string().min(1),
   findingCategory: FindingCategorySchema,
   issueTypeOverride: z.string().min(1).optional(),
+  /** Bu bulgu türünde formda öne çıkan alanlar (gönderimi engellemez; zorunluluğu Jira belirler). */
   requiredFields: z.array(z.string().min(1)).default([]),
   optionalFields: z.array(z.string().min(1)).default([]),
   hiddenFields: z.array(z.string().min(1)).default([]),

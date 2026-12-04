@@ -34,6 +34,10 @@ const BaseJiraBodySchema = z.object({
   email: z.string().optional(),
 });
 
+const IssueTypesBodySchema = BaseJiraBodySchema.extend({
+  projectKey: z.string().min(1).max(100),
+});
+
 const CreateMetaBodySchema = BaseJiraBodySchema.extend({
   projectKey: z.string().min(1),
   issueTypeName: z.string().min(1).default('Bug'),
@@ -152,6 +156,56 @@ export function createGatewayApp(options: GatewayAppOptions = {}) {
         durationMs: Date.now() - started,
       });
       return c.json({ error: err instanceof Error ? err.message : 'Jira bağlantı hatası' }, 502);
+    }
+  });
+
+  app.post('/api/v1/jira/projects', async (c) => {
+    const started = Date.now();
+    const pat = extractPat(c);
+    if (!pat) return c.json({ error: 'X-Jira-Pat başlığı eksik.' }, 401);
+
+    const parsed = BaseJiraBodySchema.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) return c.json({ error: 'Geçersiz istek gövdesi.' }, 400);
+
+    const emailErr = missingCloudEmailError(parsed.data.target, parsed.data.email);
+    if (emailErr) return c.json({ error: emailErr }, 400);
+
+    const check = isAllowedJiraBaseUrl(parsed.data.baseUrl, allowedOrigins, urlOptions);
+    if (!check.ok) return c.json({ error: check.reason }, 403);
+
+    try {
+      const projects = await makeClient(check.normalizedBaseUrl, parsed.data.target, pat, parsed.data.email).listProjects();
+      audit({ timestamp: new Date().toISOString(), action: 'jira.projects', targetOrigin: check.normalizedOrigin, status: 'ok', durationMs: Date.now() - started });
+      return c.json(projects);
+    } catch (err) {
+      audit({ timestamp: new Date().toISOString(), action: 'jira.projects', targetOrigin: check.normalizedOrigin, status: 'error', durationMs: Date.now() - started });
+      return c.json({ error: err instanceof Error ? err.message : 'Jira proje listesi alınamadı' }, 502);
+    }
+  });
+
+  app.post('/api/v1/jira/issuetypes', async (c) => {
+    const started = Date.now();
+    const pat = extractPat(c);
+    if (!pat) return c.json({ error: 'X-Jira-Pat başlığı eksik.' }, 401);
+
+    const parsed = IssueTypesBodySchema.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) return c.json({ error: 'Geçersiz istek gövdesi.' }, 400);
+
+    const emailErr = missingCloudEmailError(parsed.data.target, parsed.data.email);
+    if (emailErr) return c.json({ error: emailErr }, 400);
+
+    const check = isAllowedJiraBaseUrl(parsed.data.baseUrl, allowedOrigins, urlOptions);
+    if (!check.ok) return c.json({ error: check.reason }, 403);
+
+    try {
+      const types = await makeClient(check.normalizedBaseUrl, parsed.data.target, pat, parsed.data.email).listIssueTypes(
+        parsed.data.projectKey,
+      );
+      audit({ timestamp: new Date().toISOString(), action: 'jira.issuetypes', targetOrigin: check.normalizedOrigin, projectKey: parsed.data.projectKey, status: 'ok', durationMs: Date.now() - started });
+      return c.json(types);
+    } catch (err) {
+      audit({ timestamp: new Date().toISOString(), action: 'jira.issuetypes', targetOrigin: check.normalizedOrigin, projectKey: parsed.data.projectKey, status: 'error', durationMs: Date.now() - started });
+      return c.json({ error: err instanceof Error ? err.message : 'Kayıt tipleri alınamadı' }, 502);
     }
   });
 

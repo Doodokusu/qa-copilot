@@ -263,7 +263,7 @@ test.describe('Tüm ekranlar: taşma ve düğme etiketi taraması (320–1280px)
     });
   }
 
-  for (const width of [320, 360]) {
+  for (const width of [320, 360, 400, 420, 480]) {
     test(`${width}px: PAT bağlı Jira footer tek satırda kalır ve yatay taşma üretmez`, async ({ page }) => {
       await page.setViewportSize({ width, height: 900 });
       await page.goto('/');
@@ -287,7 +287,15 @@ test.describe('Tüm ekranlar: taşma ve düğme etiketi taraması (320–1280px)
       const primary = footer.getByRole('button', { name: /Jira Kaydı Oluştur/i });
       await expect(primary).toBeVisible();
       for (const el of await footer.locator('button, a').all()) {
-        expect((await box(el)).height, `PAT bağlı Jira footer eylemi @ ${width}px`).toBeLessThanOrEqual(44);
+        const b = await box(el);
+        expect(b.height, `PAT bağlı Jira footer eylemi @ ${width}px`).toBeLessThanOrEqual(44);
+        // Sabit alt çubuk sayfa taşması üretmez; düğmenin ekran içinde kaldığı ayrıca ölçülür
+        expect(b.x + b.width, `footer eylemi ekran dışına taşmamalı @ ${width}px`).toBeLessThanOrEqual(width);
+        expect(b.x).toBeGreaterThanOrEqual(0);
+      }
+      // Simgeye inen düğmede simge ezilmemeli (dolgu, düğme genişliğini yemesin)
+      for (const icon of await footer.locator('button svg').all()) {
+        expect((await box(icon)).width, `footer simgesi ezilmemeli @ ${width}px`).toBeGreaterThanOrEqual(12);
       }
     });
   }

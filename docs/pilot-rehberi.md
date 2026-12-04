@@ -65,7 +65,7 @@ Bu sayfa pilot katılımcıları içindir: 5 dakikada kur, dene ve geri bildirim
 * Kayıtlı sekme arka plandaysa ekran görüntüsü alınamaz (adımlar ve hatalar yine yakalanır). Panelde **Sekmeye dön**'e bas.
 * `chrome://`, Chrome Web Store gibi korumalı sayfalarda kayıt yapılamaz.
 * Zip ile kurulum kendiliğinden güncellenmez; yeni sürümde zip'i yeniden aç.
-* AI ve Jira bağlantıları pilot öncesinde gerçek servislerle denenmedi; sorun görürsen bildir.
+* AI bağlantıları pilot öncesinde gerçek servislerle denenmedi. Jira aktarımı sahte bir Jira sunucusuyla uçtan uca test edildi, gerçek kurulumlarda ilk kaydı bir **test projesinde** aç. Jira bir kaydı reddederse ekranda Jira'nın kendi gerekçesi alan adıyla yazar; bu mesajı geri bildirimine ekle.
 
 ---
 

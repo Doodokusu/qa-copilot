@@ -10,6 +10,8 @@ import {
 } from '@qa-copilot/core';
 import {
   JiraCreateMetaSnapshotSchema,
+  JiraIssueTypeSummarySchema,
+  JiraProjectSummarySchema,
   JiraRestClient,
   JiraSubmissionResultSchema,
 } from '@qa-copilot/jira-kit';
@@ -567,6 +569,39 @@ chrome.runtime.onMessage.addListener((rawMsg: unknown, sender, sendResponse) => 
             });
           }
           return makeJiraClient(msg.conn, pat).verifyConnection();
+        });
+        sendResponse(res);
+        return;
+      }
+      case 'JIRA_LIST_PROJECTS': {
+        const res = await runJiraRpc(async (pat) => {
+          const gw = msg.conn.gatewayUrl?.trim();
+          if (gw) {
+            const raw = await callGatewayOrThrow(gw, '/api/v1/jira/projects', pat, {
+              baseUrl: msg.conn.baseUrl,
+              target: msg.conn.target,
+              ...(msg.conn.email ? { email: msg.conn.email } : {}),
+            });
+            return JiraProjectSummarySchema.array().parse(raw);
+          }
+          return makeJiraClient(msg.conn, pat).listProjects();
+        });
+        sendResponse(res);
+        return;
+      }
+      case 'JIRA_LIST_ISSUE_TYPES': {
+        const res = await runJiraRpc(async (pat) => {
+          const gw = msg.conn.gatewayUrl?.trim();
+          if (gw) {
+            const raw = await callGatewayOrThrow(gw, '/api/v1/jira/issuetypes', pat, {
+              baseUrl: msg.conn.baseUrl,
+              target: msg.conn.target,
+              ...(msg.conn.email ? { email: msg.conn.email } : {}),
+              projectKey: msg.projectKey,
+            });
+            return JiraIssueTypeSummarySchema.array().parse(raw);
+          }
+          return makeJiraClient(msg.conn, pat).listIssueTypes(msg.projectKey);
         });
         sendResponse(res);
         return;

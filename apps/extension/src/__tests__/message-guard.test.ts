@@ -17,7 +17,7 @@ describe('validateIncomingMessage — gönderici ve payload doğrulaması', () =
   });
 
   it('pozitif: side panel tüm mesaj türlerini gönderebilir', () => {
-    for (const m of [{ type: 'START_SESSION' }, { type: 'STOP_SESSION' }, { type: 'CAPTURE_BUG_NOW' }, { type: 'GET_PENDING_BUNDLE' }, { type: 'CLEAR_PENDING_BUNDLE' }, { type: 'FOCUS_RECORDED_TAB' }, { type: 'JIRA_HAS_PAT' }, { type: 'JIRA_SET_PAT', pat: 'x' }]) {
+    for (const m of [{ type: 'START_SESSION' }, { type: 'STOP_SESSION' }, { type: 'CAPTURE_BUG_NOW' }, { type: 'GET_PENDING_BUNDLE' }, { type: 'CLEAR_PENDING_BUNDLE' }, { type: 'FOCUS_RECORDED_TAB' }, { type: 'JIRA_HAS_PAT' }, { type: 'JIRA_SET_PAT', pat: 'x' }, { type: 'JIRA_LIST_PROJECTS' }, { type: 'JIRA_LIST_ISSUE_TYPES', projectKey: 'QA' }]) {
       expect(validateIncomingMessage(m, fromPanel, RUNTIME).ok, m.type).toBe(true);
     }
   });
@@ -38,7 +38,7 @@ describe('validateIncomingMessage — gönderici ve payload doğrulaması', () =
   });
 
   it('negatif: sayfa bağlamı (sender.tab) PAT/Jira/oturum kontrol mesajı gönderemez', () => {
-    for (const type of ['JIRA_SET_PAT', 'JIRA_HAS_PAT', 'JIRA_CLEAR_PAT', 'JIRA_SUBMIT_ISSUE', 'START_SESSION', 'STOP_SESSION', 'CAPTURE_BUG_NOW', 'GET_SESSION_STATE', 'GET_PENDING_BUNDLE', 'CLEAR_PENDING_BUNDLE']) {
+    for (const type of ['JIRA_SET_PAT', 'JIRA_HAS_PAT', 'JIRA_CLEAR_PAT', 'JIRA_SUBMIT_ISSUE', 'JIRA_LIST_PROJECTS', 'JIRA_LIST_ISSUE_TYPES', 'START_SESSION', 'STOP_SESSION', 'CAPTURE_BUG_NOW', 'GET_SESSION_STATE', 'GET_PENDING_BUNDLE', 'CLEAR_PENDING_BUNDLE']) {
       expect(validateIncomingMessage({ type, pat: 'x' }, fromPage, RUNTIME).ok, type).toBe(false);
     }
   });

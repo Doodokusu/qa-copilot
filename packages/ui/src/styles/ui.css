@@ -381,6 +381,18 @@ select:focus-visible,
   min-width: 0;
 }
 
+.qc-stack.qc-gap-3 {
+  gap: var(--space-3);
+}
+
+.qc-mt-3 {
+  margin-top: var(--space-3);
+}
+
+.qc-report-tools .qc-section-kicker {
+  margin: 0;
+}
+
 .qc-page-title {
   margin: 0;
   font-size: var(--fs-xl);
@@ -777,6 +789,7 @@ select:focus-visible,
   /* Dokunma hedefi ≥ 32px (Side Panel / dokunmatik); metin altı çizgisi aynı kalır */
   display: inline-flex;
   align-items: center;
+  gap: 4px;
   min-height: 32px;
   padding: 0 4px;
   font-size: var(--fs-sm);
@@ -931,6 +944,12 @@ select:focus-visible,
   height: 38px;
 }
 
+.qc-input[list]::-webkit-calendar-picker-indicator {
+  display: none;
+}
+
+/* Aranabilir liste kutusu (datalist) yanındaki seçim kutusuyla aynı oku taşır */
+.qc-input[list],
 .qc-select {
   appearance: none;
   padding-right: 32px;
@@ -940,6 +959,10 @@ select:focus-visible,
   background-size: 5px 5px, 5px 5px;
   background-repeat: no-repeat;
   cursor: pointer;
+}
+
+.qc-input[list] {
+  cursor: text;
 }
 
 .qc-textarea {
@@ -1777,6 +1800,15 @@ select:focus-visible,
   overflow-wrap: anywhere;
 }
 
+/* Alt çubukta ≤ 559px ikincil eylem simgeye iner (temel .qc-btn dolgusunu ezer; simge küçülmez) */
+@media (max-width: 559px) {
+  .qc-footer .qc-btn-collapse {
+    padding: 0;
+    width: 36px;
+    justify-content: center;
+  }
+}
+
 /* Çok dar ekranda (≤ 399px) alt çubuktaki geri düğmesi yalnızca simge olur; ad aria-label'dan gelir */
 @media (max-width: 399px) {
   .qc-btn-collapse-sm .qc-btn-label {
@@ -2034,7 +2066,7 @@ select:focus-visible,
     gap: var(--space-1);
     min-width: 0;
   }
-  .qc-footer .qc-btn:not(.qc-btn-collapse-sm) {
+  .qc-footer .qc-btn:not(.qc-btn-collapse-sm):not(.qc-btn-collapse) {
     padding: 0 10px;
     font-size: var(--fs-xs);
     gap: 5px;

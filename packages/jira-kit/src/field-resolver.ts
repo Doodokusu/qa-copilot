@@ -38,6 +38,8 @@ export interface ResolveJiraFieldsInput {
 
 export interface ResolvedJiraFormState {
   issueTypeName: string;
+  /** Canlı Jira şeması (createmeta) yüklendi mi? Yüklendiyse şemada olmayan alanlar gönderilmez. */
+  liveSchema: boolean;
   allFields: ResolvedJiraField[];
   visibleRequiredFields: ResolvedJiraField[];
   visibleOptionalFields: ResolvedJiraField[];
@@ -142,6 +144,10 @@ function evaluateCondition(
  * Katman 1: Canlı Jira createmeta (9.x veya 8.x fallback) — createmeta.required ASLA ezilemez!
  * Katman 2: team-config.json proje profili + bulgu türü kuralı (Fonksiyonel / Regresyon / UI-UX)
  *           + 3 turlu sabit-nokta koşullu kurallar (ScriptRunner/Behaviour uyumlu).
+ *
+ * Zorunluluk ilkesi (pilot geri bildirimi): gönderimi yalnızca Jira'nın kendisinin zorunlu tuttuğu
+ * alanlar durdurur. Ekip profili/kuralı/koşulu bir alanı "zorunlu" yapamaz; yalnızca görünür kılar
+ * (formda öne çıkar). Böylece araç Jira'nın istemediği bir şeyi kullanıcıya dayatmaz.
  */
 export function resolveJiraFields(input: ResolveJiraFieldsInput): ResolvedJiraFormState {
   const { draft, bundle, projectProfile, findingRule, createMeta } = input;
@@ -164,13 +170,13 @@ export function resolveJiraFields(input: ResolveJiraFieldsInput): ResolvedJiraFo
   for (const cfg of projectProfile?.fieldCatalog ?? []) {
     const existing = fieldMap.get(cfg.id);
     if (existing) {
-      const required = existing.createmetaRequired || cfg.required;
+      const required = existing.createmetaRequired;
       const merged: ResolvedJiraField = {
         ...existing,
         label: cfg.label || existing.label,
         type: existing.jiraSchema ? existing.type : cfg.type,
         required,
-        visibility: required ? 'always' : cfg.visibility,
+        visibility: required || cfg.required ? 'always' : cfg.visibility,
         order: cfg.order,
         source: 'merged',
         createmetaRequired: existing.createmetaRequired,
@@ -189,30 +195,26 @@ export function resolveJiraFields(input: ResolveJiraFieldsInput): ResolvedJiraFo
         ...(cfg.defaultValue !== undefined ? { defaultValue: cfg.defaultValue } : {}),
         ...(cfg.autoFillSource ? { autoFillSource: cfg.autoFillSource } : {}),
         ...(cfg.valueMap ? { valueMap: cfg.valueMap } : {}),
-        ...(required
-          ? { requiredReason: existing.createmetaRequired ? 'createmeta' : 'config' }
-          : {}),
+        ...(required ? { requiredReason: 'createmeta' as const } : {}),
       };
       fieldMap.set(cfg.id, merged);
     } else {
       fieldMap.set(cfg.id, {
         ...cfg,
+        required: false,
+        visibility: cfg.required ? 'always' : cfg.visibility,
         source: 'config',
         createmetaRequired: false,
-        ...(cfg.required ? { requiredReason: 'config' as const } : {}),
       });
     }
   }
 
   // 3. Bulgu türü kuralını uygula (Fonksiyonel / Regresyon / UI-UX vb.)
   if (findingRule) {
+    // Kuralın "zorunlu" listesi yalnızca alanı öne çıkarır (zorunluluğu yalnızca Jira belirler)
     for (const id of findingRule.requiredFields) {
       const f = fieldMap.get(id);
-      if (f) {
-        f.required = true;
-        f.visibility = 'always';
-        if (!f.createmetaRequired) f.requiredReason = 'rule';
-      }
+      if (f) f.visibility = 'always';
     }
     for (const id of findingRule.optionalFields) {
       const f = fieldMap.get(id);
@@ -289,19 +291,18 @@ export function resolveJiraFields(input: ResolveJiraFieldsInput): ResolvedJiraFo
       const matched = evaluateCondition(values[rule.when.fieldId], rule.when.operator, rule.when.value);
       if (!matched) continue;
 
+      // Koşulun "zorunlu" listesi alanı görünür kılar; gönderimi engellemez
       for (const reqId of rule.then.requireFields ?? []) {
         const f = fieldMap.get(reqId);
-        if (f && (!f.required || f.visibility === 'hidden')) {
-          f.required = true;
+        if (f && f.visibility !== 'always') {
           f.visibility = 'always';
-          if (!f.createmetaRequired) f.requiredReason = 'conditional';
           changed = true;
         }
       }
 
       for (const hideId of rule.then.hideFields ?? []) {
         const f = fieldMap.get(hideId);
-        if (f && !f.createmetaRequired && !f.required && f.visibility !== 'hidden') {
+        if (f && !f.createmetaRequired && f.visibility !== 'hidden') {
           f.visibility = 'hidden';
           changed = true;
         }
@@ -339,7 +340,10 @@ export function resolveJiraFields(input: ResolveJiraFieldsInput): ResolvedJiraFo
 
   const allFields = [...fieldMap.values()].sort((a, b) => a.order - b.order);
   const visibleRequiredFields = allFields.filter((f) => f.required && f.visibility !== 'hidden');
-  const visibleOptionalFields = allFields.filter((f) => !f.required && f.visibility !== 'hidden');
+  // Öne çıkarılan (always) alanlar önce, sonra isteğe bağlılar; her grup kendi sırasında
+  const visibleOptionalFields = allFields
+    .filter((f) => !f.required && f.visibility !== 'hidden')
+    .sort((a, b) => Number(b.visibility === 'always') - Number(a.visibility === 'always'));
 
   const issueTypeName =
     findingRule?.issueTypeOverride ??
@@ -349,6 +353,7 @@ export function resolveJiraFields(input: ResolveJiraFieldsInput): ResolvedJiraFo
 
   return {
     issueTypeName,
+    liveSchema: Boolean(createMeta),
     allFields,
     visibleRequiredFields,
     visibleOptionalFields,
@@ -380,13 +385,7 @@ export function validateResolvedFields(
     const val = resolved.values[field.id];
     if (isEmptyFieldValue(val)) {
       if (field.hasDefaultValue) continue;
-      const reasonMsg =
-        field.requiredReason === 'conditional'
-          ? 'Seçili koşula göre zorunludur.'
-          : field.requiredReason === 'rule'
-            ? 'Bu bulgu türünde zorunludur.'
-            : 'Bu alan zorunludur.';
-      errors.push({ fieldId: field.id, label: field.label, message: reasonMsg });
+      errors.push({ fieldId: field.id, label: field.label, message: 'Jira bu alanı zorunlu tutuyor.' });
       continue;
     }
 
@@ -396,14 +395,9 @@ export function validateResolvedFields(
   }
 
   for (const link of resolved.suggestedLinks) {
-    const key = (linkValues[link.label] ?? '').trim();
-    if (link.required && !key) {
-      errors.push({
-        fieldId: `link:${link.label}`,
-        label: link.label,
-        message: 'Bu bulgu türünde ilişkili kayıt anahtarı zorunludur.',
-      });
-    } else if (key && !/^[A-Z][A-Z0-9_]+-\d+$/.test(key)) {
+    // İlişkili kayıt isteğe bağlıdır; yalnızca girildiyse biçimi denetlenir
+    const key = (linkValues[link.label] ?? '').trim().toUpperCase();
+    if (key && !/^[A-Z][A-Z0-9_]+-\d+$/.test(key)) {
       errors.push({
         fieldId: `link:${link.label}`,
         label: link.label,
@@ -549,6 +543,8 @@ export function buildJiraSubmissionPayload(input: BuildSubmissionPayloadInput): 
   };
 
   for (const field of input.resolved.allFields) {
+    // Canlı şema varken şemada olmayan (yalnızca profilden gelen) alan gönderilmez: Jira 400 döner
+    if (input.resolved.liveSchema && field.source === 'config') continue;
     const val = input.resolved.values[field.id];
     const serialized = serializeJiraFieldValue(field, val, input.target);
     if (serialized !== undefined) {

@@ -3,7 +3,13 @@ import '@testing-library/jest-dom/vitest';
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { EvidenceBundle, JiraProjectProfile } from '@qa-copilot/core';
-import { buildDraftFromBundle, type JiraSubmissionResult } from '@qa-copilot/jira-kit';
+import {
+  buildDraftFromBundle,
+  type JiraCreateMetaSnapshot,
+  type JiraIssueTypeSummary,
+  type JiraProjectSummary,
+  type JiraSubmissionResult,
+} from '@qa-copilot/jira-kit';
 import { redactEvidenceBundle } from '@qa-copilot/redaction';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { JiraExportView } from '../components/JiraExportView.js';
@@ -46,14 +52,35 @@ const SIMPLE_PROJECT: JiraProjectProfile = {
   ],
 };
 
-function makeBridge(opts: { hasPat?: boolean; submit?: JiraSubmissionResult | Error; copy?: boolean } = {}) {
+interface BridgeOpts {
+  hasPat?: boolean;
+  submit?: JiraSubmissionResult | Error;
+  copy?: boolean;
+  /** Verilirse köprü projeleri Jira'dan listeler (Error: liste alınamaz). */
+  projects?: JiraProjectSummary[] | Error;
+  issueTypes?: JiraIssueTypeSummary[];
+  createMeta?: JiraCreateMetaSnapshot;
+}
+
+function makeBridge(opts: BridgeOpts = {}) {
   const submitIssue = vi.fn().mockImplementation(async () => {
     if (opts.submit instanceof Error) throw opts.submit;
     return opts.submit ?? { status: 'created', issueKey: 'SIM-1', issueUrl: 'https://jira.test/browse/SIM-1', attachmentResults: [], linkResults: [] };
   });
   const jira = {
     hasSessionPat: vi.fn().mockResolvedValue(opts.hasPat ?? false),
-    fetchCreateMeta: vi.fn().mockRejectedValue(new Error('yok')),
+    fetchCreateMeta: opts.createMeta
+      ? vi.fn().mockResolvedValue(opts.createMeta)
+      : vi.fn().mockRejectedValue(new Error('yok')),
+    ...(opts.projects
+      ? {
+          listProjects: vi.fn().mockImplementation(async () => {
+            if (opts.projects instanceof Error) throw opts.projects;
+            return opts.projects;
+          }),
+          listIssueTypes: vi.fn().mockResolvedValue(opts.issueTypes ?? [{ id: '1', name: 'Bug', subtask: false }]),
+        }
+      : {}),
     submitIssue,
     retryArtifacts: vi.fn(),
     setSessionPat: vi.fn(),
@@ -87,6 +114,7 @@ function setup(
     onOpenSettings: vi.fn(),
     onStartNew: vi.fn(),
     onNotify: vi.fn(),
+    onRememberJiraTarget: vi.fn(),
   };
   render(<JiraExportView {...props} />);
   return { ...props, jira };
@@ -130,11 +158,13 @@ describe('JiraExportView — bağlı (PAT var) gönderim', () => {
     expect(primaries).toEqual([send]);
   });
 
-  it('zorunlu alan/bağlantı eksikse gönderim köprüye HİÇ gitmez ve sayı bildirilir', async () => {
-    const { jira, onNotify } = setup({ hasPat: true });
+  it('örnek/sabit proje yok: proje seçilmeden gönderim köprüye gitmez ve nedeni söylenir', async () => {
+    const { jira } = setup({ hasPat: true });
+    expect(await screen.findByLabelText('Jira projesi')).toHaveValue('');
+    expect(screen.queryByText(/PAY|Ödeme Sistemleri/)).toBeNull();
     await userEvent.click(await within(footer()).findByRole('button', { name: /Jira Kaydı Oluştur/ }));
     expect(jira.submitIssue).not.toHaveBeenCalled();
-    expect(onNotify).toHaveBeenCalledWith(expect.stringMatching(/zorunlu alan eksik/));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Önce kaydın açılacağı Jira projesini seç');
   });
 
   it('Cloud ve e-posta boşken gönderim engellenir', async () => {
@@ -223,5 +253,121 @@ describe('JiraExportView — bağlı (PAT var) gönderim', () => {
     await userEvent.click(await within(footer()).findByRole('button', { name: /Jira Kaydı Oluştur/ }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Ağ koptu');
     expect(within(footer()).getByRole('button', { name: /Jira Kaydı Oluştur/ })).toBeEnabled();
+  });
+});
+
+const ISSUE_TYPES: JiraIssueTypeSummary[] = [
+  { id: '1', name: 'Görev', subtask: false },
+  { id: '2', name: 'Hata', subtask: false },
+  { id: '3', name: 'Alt Görev', subtask: true },
+];
+
+function meta(fields: JiraCreateMetaSnapshot['fields']): JiraCreateMetaSnapshot {
+  return { fetchedAt: '2026-12-04T12:00:00.000Z', apiFlavor: 'dc-9x', projectKey: 'QA', issueTypeId: '2', issueTypeName: 'Hata', fields };
+}
+
+describe('JiraExportView — proje ve kayıt tipi Jira’dan gelir', () => {
+  it('projeler Jira’dan listelenir; seçilen projenin adı görünür ve kayıt tipi Hata seçilir (alt görev listelenmez)', async () => {
+    const { jira } = setup({ hasPat: true, projects: [{ key: 'QA', name: 'Kalite Ekibi' }], issueTypes: ISSUE_TYPES });
+    await waitFor(() => expect(jira.listProjects).toHaveBeenCalledTimes(1));
+    expect(await screen.findByText('Erişebildiğin 1 projeden birini seç.')).toBeInTheDocument();
+
+    await userEvent.type(await screen.findByLabelText('Jira projesi'), 'qa');
+    expect(await screen.findByText('Kalite Ekibi', { selector: 'p' })).toBeInTheDocument();
+    await waitFor(() => expect(jira.listIssueTypes).toHaveBeenCalledWith(expect.anything(), 'QA'));
+    const type = await screen.findByRole('combobox', { name: 'Kayıt tipi' });
+    await waitFor(() => expect(type).toHaveValue('Hata'));
+    expect(within(type).getAllByRole('option').map((o) => o.textContent)).toEqual(['Görev', 'Hata']);
+    await waitFor(() => expect(jira.fetchCreateMeta).toHaveBeenCalledWith(expect.anything(), 'QA', 'Hata'));
+  });
+
+  it('listede olmayan proje anahtarı gönderilmez', async () => {
+    const { jira } = setup({ hasPat: true, projects: [{ key: 'QA', name: 'Kalite' }] });
+    await userEvent.type(await screen.findByLabelText('Jira projesi'), 'XYZ');
+    expect(await screen.findByText('"XYZ" bu hesabın projeleri arasında yok.')).toBeInTheDocument();
+    await userEvent.click(within(footer()).getByRole('button', { name: /Jira Kaydı Oluştur/ }));
+    expect(jira.submitIssue).not.toHaveBeenCalled();
+  });
+
+  it('proje listesi alınamazsa nedeni gösterilir ve anahtar elle yazılabilir', async () => {
+    setup({ hasPat: true, projects: new Error('HTTP 403') });
+    expect(await screen.findByText(/Proje listesi alınamadı \(HTTP 403\)/)).toBeInTheDocument();
+  });
+
+  it('son kullanılan proje hazır gelir; başarılı gönderimde proje ve tip hatırlanır, doğru proje/tip gider', async () => {
+    const { jira, onRememberJiraTarget } = setup(
+      { hasPat: true, projects: [{ key: 'QA', name: 'Kalite' }], issueTypes: ISSUE_TYPES, createMeta: meta([]) },
+      { jiraProjectKey: 'QA' },
+    );
+    expect(await screen.findByLabelText('Jira projesi')).toHaveValue('QA');
+    expect(await screen.findByText('Jira ek alan istemiyor; başlık ve açıklama hazır.')).toBeInTheDocument();
+    await userEvent.click(within(footer()).getByRole('button', { name: /Jira Kaydı Oluştur/ }));
+    await waitFor(() => expect(jira.submitIssue).toHaveBeenCalledTimes(1));
+    const payload = jira.submitIssue.mock.calls[0]![1];
+    expect(payload.projectKey).toBe('QA');
+    expect(payload.issueBody.fields.issuetype).toEqual({ name: 'Hata' });
+    expect(onRememberJiraTarget).toHaveBeenCalledWith('QA', 'Hata');
+  });
+});
+
+describe('JiraExportView — zorunluluğu yalnızca Jira belirler', () => {
+  const PROFILE: JiraProjectProfile = {
+    ...SIMPLE_PROJECT,
+    projectKey: 'QA',
+    fieldCatalog: [
+      { id: 'customfield_9', label: 'Ekip Notu', type: 'text', required: true, visibility: 'always', order: 1, defaultValue: 'Takım A' },
+    ],
+  };
+
+  it('ekip profilinin "zorunlu" alanı gönderimi engellemez ve Jira şemasında yoksa gönderilmez', async () => {
+    const { jira } = setup(
+      { hasPat: true, projects: [{ key: 'QA', name: 'Kalite' }], issueTypes: ISSUE_TYPES, createMeta: meta([]) },
+      { jiraProjectKey: 'QA' },
+      [PROFILE],
+    );
+    await screen.findByText('Jira ek alan istemiyor; başlık ve açıklama hazır.');
+    await userEvent.click(within(footer()).getByRole('button', { name: /Jira Kaydı Oluştur/ }));
+    await waitFor(() => expect(jira.submitIssue).toHaveBeenCalledTimes(1));
+    expect(jira.submitIssue.mock.calls[0]![1].issueBody.fields).not.toHaveProperty('customfield_9');
+  });
+
+  it('Jira’nın zorunlu tuttuğu boş alan gönderimi durdurur ve alan formda gösterilir', async () => {
+    const { jira, onNotify } = setup(
+      {
+        hasPat: true,
+        projects: [{ key: 'QA', name: 'Kalite' }],
+        issueTypes: ISSUE_TYPES,
+        createMeta: meta([{ id: 'customfield_7', label: 'Sorumlu Ekip', type: 'text', required: true, visibility: 'always', order: 1 }]),
+      },
+      { jiraProjectKey: 'QA' },
+    );
+    expect(await screen.findByRole('heading', { name: 'Jira’nın istediği alanlar' })).toBeInTheDocument();
+    await userEvent.click(within(footer()).getByRole('button', { name: /Jira Kaydı Oluştur/ }));
+    expect(jira.submitIssue).not.toHaveBeenCalled();
+    expect(onNotify).toHaveBeenCalledWith('Jira 1 alanın doldurulmasını istiyor');
+    expect(await screen.findByText('Jira bu alanı zorunlu tutuyor.')).toBeInTheDocument();
+  });
+
+  it('Jira 400 dönerse "HTTP 400" değil, alan adı ve Jira’nın gerekçesi gösterilir', async () => {
+    setup(
+      {
+        hasPat: true,
+        projects: [{ key: 'QA', name: 'Kalite' }],
+        issueTypes: ISSUE_TYPES,
+        createMeta: meta([{ id: 'priority', label: 'Öncelik', type: 'select', required: false, visibility: 'optional', order: 1, options: [{ value: 'High' }] }]),
+        submit: {
+          status: 'failed',
+          attachmentResults: [],
+          linkResults: [],
+          fieldErrors: { priority: 'Öncelik geçersiz.' },
+          errorMessage: 'Jira kayıt oluşturma hatası (HTTP 400)',
+        },
+      },
+      { jiraProjectKey: 'QA' },
+    );
+    await screen.findByText(/Jira ek alan istemiyor/);
+    await userEvent.click(within(footer()).getByRole('button', { name: /Jira Kaydı Oluştur/ }));
+    expect(await screen.findByText(/Öncelik \(priority\): Öncelik geçersiz\./, { selector: 'span' })).toBeInTheDocument();
+    expect(screen.queryByText(/HTTP 400/)).toBeNull();
   });
 });

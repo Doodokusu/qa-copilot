@@ -72,7 +72,13 @@ export function isAllowedJiraBaseUrl(
 
 export interface GatewayAuditEvent {
   timestamp: string;
-  action: 'jira.myself' | 'jira.createmeta' | 'jira.submit' | 'jira.retry-artifacts';
+  action:
+    | 'jira.myself'
+    | 'jira.projects'
+    | 'jira.issuetypes'
+    | 'jira.createmeta'
+    | 'jira.submit'
+    | 'jira.retry-artifacts';
   targetOrigin: string;
   projectKey?: string;
   issueKey?: string;

@@ -118,7 +118,10 @@ Jira kullanıyorsan:
 3. Tarayıcı Web Panelinde CORS engeliyle karşılaşırsan yerel Gateway adresini (`http://localhost:8787`) gir veya doğrudan **Chrome / Edge Eklentisi** üzerinden gönder (eklenti CORS olmadan bağlanır).
 4. **Bağlantıyı Test Et** ile bağlantıyı doğrula.
 5. Adım 3 altındaki **Jira'ya Aktar →** düğmesine geç:
-   * Proje (`PAY`, `MOB`, vb.) ve Bulgu Türü (*Fonksiyonel*, *Regresyon*, vb.) seçildiğinde zorunlu ve koşullu alanlar (ör. `Prod` seçilince *Prod Olay No*) otomatik görünür.
+   * **Jira projesi:** Kutuya yazdıkça kendi Jira'ndaki projeler süzülür (örnek/sabit proje yoktur). Seçtiğin proje bir sonraki aktarımda hazır gelir. Liste alınamazsa proje anahtarını elle yazabilirsin.
+   * **Kayıt tipi:** Projenin gerçek tiplerinden gelir; varsayılan *Bug*, yoksa *Hata*.
+   * **Alanlar:** Yalnızca **Jira'nın kendisinin zorunlu tuttuğu** ve otomatik doldurulamayan alanlar istenir ("Jira 1 alanın doldurulmasını istiyor"). Çoğu projede hiç alan çıkmaz; doğrudan gönderirsin. Diğer alanlar **İsteğe bağlı alanlar** altında kapalı durur. Jira'nın o ekranda tanımadığı hiçbir alan gönderilmez.
+   * Ekip ayar dosyasındaki proje profili yalnızca alanları otomatik doldurur ve öne çıkarır; hiçbir alanı zorunlu yapmaz.
    * PAT bağlı değilse doğrudan **Jira Wiki / Cloud Markdown Kopyala** ile manuel yapıştırabilir; PAT bağlıysa **Jira Kaydı Oluştur** ile kaydı, ekleri ve ilişkili kayıt bağlarını otomatik açabilirsin.
    * Kısmi hata olursa yeni mükerrer kayıt açmadan yalnızca başarısız ek/bağlar tekrar denenir.
 
@@ -138,5 +141,7 @@ Jira kullanıyorsan:
 | *"Ekran görüntüsü alınamadı; sekme arka planda."* | Kayıtlı sekme o an görünür değil. Paneldeki **Sekmeye dön** düğmesine tıklayıp sekmeyi öne al, sonra tekrar yakala. |
 | *"Yakalama sınırlı (izin yok / kısıtlı sayfa)."* | `chrome://`, Chrome Web Store veya site izni verilmemiş sayfada tarayıcı betik enjeksiyonuna izin vermez. Normal bir `https://` veya `http://localhost` test sayfasına geçip kaydı başlat. |
 | *"Tarayıcı CORS nedeniyle Jira sunucusuna doğrudan erişemedi."* | Standalone Web Paneli tarayıcı CORS kuralına tabidir. **Chrome/Edge Eklentisini** kullan veya yerel BFF Gateway'i (`pnpm dev:gateway`) başlatıp `Ayarlar`da Gateway adresini gir. |
+| *"Jira kaydı kabul etmedi. <Alan> (customfield_…): …"* | Jira kaydı reddetti; mesajın devamı Jira'nın kendi gerekçesidir. Belirtilen alanı formda düzelt (alan kırmızı işaretlenir). Alan formda yoksa projenin oluşturma ekranında bir kısıt vardır; mesajı Jira yöneticine ilet. |
+| *"Proje listesi alınamadı (…)"* | Jira proje listesini vermedi (yetki veya ağ). Proje anahtarını (ör. `QA`) elle yaz; kayıt yine açılır. |
 | *"Düz http yalnızca yerel (localhost) adreslerde kullanılabilir."* | API anahtarının ve kanıtların şifresiz ağdan gitmemesi için uzak sunucularda yalnızca `https://` kabul edilir. Yerel `Ollama` / `LM Studio` için `http://localhost:...` veya `http://127.0.0.1:...` kullan. |
 | **Ekran görüntüsü LLM'e gitmedi** | Güvenlik gereği ekran görüntüsü varsayılan kapalıdır ve her istek sonrası sıfırlanır. Adım 3'te **Ekran görüntüsünü de gönder** kutusunu işaretle (yerel `Ollama` metin-odaklı çalıştığı için kutu orada gizlidir). |

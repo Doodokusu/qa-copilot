@@ -14,6 +14,8 @@ import type {
   JiraAttachmentInput,
   JiraCreateMetaSnapshot,
   JiraIssueLinkInput,
+  JiraIssueTypeSummary,
+  JiraProjectSummary,
   JiraSubmissionPayload,
   JiraSubmissionResult,
   JiraUserIdentity,
@@ -146,6 +148,16 @@ export function createExtensionHostBridge(): HostBridge {
     async testConnection(conn: JiraConnectionSettings): Promise<JiraUserIdentity> {
       await ensureHostOriginPermission(conn.gatewayUrl?.trim() || conn.baseUrl);
       return sendJiraRpc<JiraUserIdentity>({ type: 'JIRA_TEST_CONNECTION', conn });
+    },
+
+    async listProjects(conn: JiraConnectionSettings): Promise<JiraProjectSummary[]> {
+      await ensureHostOriginPermission(conn.gatewayUrl?.trim() || conn.baseUrl);
+      return sendJiraRpc<JiraProjectSummary[]>({ type: 'JIRA_LIST_PROJECTS', conn });
+    },
+
+    async listIssueTypes(conn: JiraConnectionSettings, projectKey: string): Promise<JiraIssueTypeSummary[]> {
+      await ensureHostOriginPermission(conn.gatewayUrl?.trim() || conn.baseUrl);
+      return sendJiraRpc<JiraIssueTypeSummary[]>({ type: 'JIRA_LIST_ISSUE_TYPES', conn, projectKey });
     },
 
     async fetchCreateMeta(

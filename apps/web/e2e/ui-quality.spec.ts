@@ -8,7 +8,7 @@ import AxeBuilder from '@axe-core/playwright';
  * Doğrulanan senaryolar:
  * 1) Varsayılan araç-agnostik (Jira kapalı) akış + işaretsiz (unchecked) durum + BlurModal klavye (Escape)
  * 2) Ayarlar klavye erişilebilirliği, maskeleme kapatma uyarısı, Koyu Tema & Jira açma Switch'i
- * 3) Opsiyonel Dinamik Kurumsal Jira Aktarımı (PAY/MOB, Fonksiyonel/Regresyon, koşullu Prod, fieldset/legend)
+ * 3) Opsiyonel Jira aktarımı (bağlantısız: örnek proje yok, yalnızca kopyala; bağlı akış jira-export.spec.ts'te)
  * 4) İlk açılışta sistem prefers-color-scheme: dark uyumu
  */
 
@@ -145,28 +145,14 @@ for (const vp of [
       await page.getByRole('button', { name: /Teste Dön/i }).click();
       await expect(page.getByRole('heading', { name: 'Bulgu kaydı' })).toBeVisible();
 
-      // 6. Opsiyonel Dinamik Kurumsal Jira Aktarımı (Tek Bulguya Dön, PAY/MOB, Regresyon, Prod kuralı)
+      // 6. Opsiyonel Jira aktarımı, bağlantısız: örnek/sabit proje gösterilmez, yalnızca kopyalama yolu vardır
       await page.getByRole('button', { name: /Jira'ya Aktar/i }).click();
       await expect(page.getByRole('heading', { name: "Jira'ya aktar" })).toBeVisible();
       await expect(page.getByRole('button', { name: /Bulguya Dön/i })).toHaveCount(1);
+      await expect(page.getByLabel('Jira projesi')).toHaveCount(0);
+      await expect(page.getByText(/PAY|Ödeme Sistemleri|MOB/)).toHaveCount(0);
       await assertNoHorizontalOverflow(page);
-      await assertWcagAA(page, `${vp.name} / Jira Aktarımı Fonksiyonel (Light)`);
-
-      // PAY -> Regresyon Bulgusu + Prod koşullu kuralı
-      await page.locator('#jira-rule-select').selectOption('pay-regression');
-      await expect(page.getByLabel(/Etkilenen Sürüm/i)).toBeVisible();
-      await expect(page.getByLabel(/Regresyon Döngüsü/i)).toBeVisible();
-      await expect(page.getByLabel(/Önceki Çalışan Sürüm/i)).toBeVisible();
-
-      await page.getByLabel(/Test Ortamı/i).selectOption('Prod');
-      await expect(page.getByLabel(/Prod Olay \/ Değişiklik No/i)).toBeVisible();
-
-      // MOB projesi: <fieldset>/<legend> grubu + WCAG AA
-      await page.locator('#jira-project-select').selectOption('MOB');
-      await expect(page.getByLabel(/Cihaz & İşletim Sistemi/i)).toBeVisible();
-      await expect(page.locator('fieldset > legend', { hasText: 'Etkilenen Platformlar' })).toBeVisible();
-      await assertNoHorizontalOverflow(page);
-      await assertWcagAA(page, `${vp.name} / Jira Aktarımı MOB Projesi (Light)`);
+      await assertWcagAA(page, `${vp.name} / Jira Aktarımı bağlantısız (Light)`);
 
       // Jira Wiki önizlemesi 0 sızıntı verir
       await page.getByRole('button', { name: /Jira Wiki \/ Markdown önizle/i }).click();

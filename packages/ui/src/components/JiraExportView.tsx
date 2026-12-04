@@ -16,9 +16,10 @@ import type {
 } from '@qa-copilot/core';
 import type { RedactionReport } from '@qa-copilot/redaction';
 import {
-  JiraIssueTypeNotFoundError,
   buildJiraSubmissionPayload,
   createEvidenceZip,
+  describeJiraFieldErrors,
+  pickDefaultIssueType,
   stripImageMetadataFromDataUrl,
   formatJiraCloudMarkdown,
   formatJiraWikiMarkup,
@@ -28,10 +29,11 @@ import {
   type JiraAttachmentInput,
   type JiraCreateMetaSnapshot,
   type JiraIssueLinkInput,
+  type JiraIssueTypeSummary,
+  type JiraProjectSummary,
   type JiraSubmissionResult,
 } from '@qa-copilot/jira-kit';
 import type { HostBridge, UiPreferences } from '../host-bridge.js';
-import { DEFAULT_JIRA_PROJECT_PROFILES } from '../default-jira-profiles.js';
 import { DynamicFieldInput } from './DynamicFieldInput.js';
 import { StateView } from './StateView.js';
 
@@ -42,7 +44,10 @@ export interface JiraExportViewProps {
   sanitizedBundle: EvidenceBundle;
   redactionReport: RedactionReport;
   draft: FindingReport;
+  /** Ekip yapılandırmasındaki proje profilleri (isteğe bağlı). Proje listesi her zaman Jira'dan gelir. */
   projects?: JiraProjectProfile[] | undefined;
+  /** Son seçilen proje ve kayıt tipini hatırlamak için (gizli değildir). */
+  onRememberJiraTarget?: (projectKey: string, issueType: string) => void;
   onBack: () => void;
   onOpenSettings: () => void;
   onStartNew: () => void;
@@ -55,9 +60,12 @@ function uint8ToBase64(bytes: Uint8Array): string {
   return btoa(bin);
 }
 
+const PROJECT_KEY_RE = /^[A-Z][A-Z0-9_]{0,99}$/;
+
 /**
  * Opsiyonel Jira Aktarım Görünümü (Zero-Confusion, 420px & 1280px uyumlu).
- * - Proje ve Bulgu Türüne göre (Fonksiyonel / Regresyon / UI-UX) dinamik zorunlu alanları gösterir.
+ * - Proje ve kayıt tipi kullanıcının Jira'sından gelir; örnek/sabit proje gösterilmez.
+ * - Gönderimi yalnızca Jira'nın zorunlu tuttuğu alanlar durdurur; ekip profili alanları yalnızca öne çıkar.
  * - PAT bağlı değilse bile Jira Wiki Markup kopyalama tam çalışır.
  * - PAT bağlıysa 3 fazlı aktarım (Issue -> Ekler -> Linkler) ve kısmi hata kurtarma sunar.
  */
@@ -68,39 +76,48 @@ export function JiraExportView({
   redactionReport,
   draft,
   projects,
+  onRememberJiraTarget,
   onBack,
   onOpenSettings,
   onStartNew,
   onNotify,
 }: JiraExportViewProps) {
-  const projectList = projects && projects.length > 0 ? projects : DEFAULT_JIRA_PROJECT_PROFILES;
-  const [selectedProjectKey, setSelectedProjectKey] = useState<string>(projectList[0]!.projectKey);
-
-  const selectedProject = useMemo(
-    () => projectList.find((p) => p.projectKey === selectedProjectKey) ?? projectList[0]!,
-    [projectList, selectedProjectKey],
+  const teamProfiles = projects ?? [];
+  const [projectInput, setProjectInput] = useState<string>(
+    () => prefs.jiraProjectKey || teamProfiles[0]?.projectKey || '',
   );
+  const projectKey = projectInput.trim().toUpperCase();
+  const projectKeyValid = PROJECT_KEY_RE.test(projectKey);
 
-  // Mevcut bulgu kategorisine eşleşen varsayılan kuralı seç
-  const [selectedRuleId, setSelectedRuleId] = useState<string>(() => {
-    const match = selectedProject.findingTypeRules.find((r) => r.findingCategory === draft.findingCategory);
-    return match?.id ?? selectedProject.defaultFindingRuleId ?? selectedProject.findingTypeRules[0]?.id ?? '';
-  });
+  // Ekip profili yalnızca seçilen proje için varsa kullanılır (yoksa yalnızca Jira'nın şeması)
+  const teamProfile = useMemo(
+    () => teamProfiles.find((p) => p.projectKey.toUpperCase() === projectKey),
+    [teamProfiles, projectKey],
+  );
+  const rules = teamProfile?.findingTypeRules ?? [];
 
+  const [selectedRuleId, setSelectedRuleId] = useState<string>('');
   useEffect(() => {
-    const match = selectedProject.findingTypeRules.find((r) => r.findingCategory === draft.findingCategory);
-    setSelectedRuleId(
-      match?.id ?? selectedProject.defaultFindingRuleId ?? selectedProject.findingTypeRules[0]?.id ?? '',
-    );
+    const match = rules.find((r) => r.findingCategory === draft.findingCategory);
+    setSelectedRuleId(match?.id ?? teamProfile?.defaultFindingRuleId ?? rules[0]?.id ?? '');
     setFieldValues({});
     setTouchedFields(new Set());
     setValidationMap({});
-  }, [selectedProject, draft.findingCategory]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [teamProfile, draft.findingCategory]);
 
-  const selectedRule = useMemo(
-    () => selectedProject.findingTypeRules.find((r) => r.id === selectedRuleId),
-    [selectedProject, selectedRuleId],
-  );
+  const selectedRule = useMemo(() => rules.find((r) => r.id === selectedRuleId), [rules, selectedRuleId]);
+
+  const [jiraProjects, setJiraProjects] = useState<JiraProjectSummary[] | null>(null);
+  const [projectsLoading, setProjectsLoading] = useState(false);
+  const [projectsNotice, setProjectsNotice] = useState<string | null>(null);
+  const [issueTypes, setIssueTypes] = useState<JiraIssueTypeSummary[] | null>(null);
+  const [issueTypeName, setIssueTypeName] = useState<string>(prefs.jiraIssueType);
+  const [issueTypesNotice, setIssueTypesNotice] = useState<string | null>(null);
+
+  // Liste yüklendiyse proje yalnızca listedeyse seçilmiş sayılır; liste yoksa geçerli anahtar yeterlidir
+  const knownProject = jiraProjects?.find((p) => p.key.toUpperCase() === projectKey);
+  const projectReady = projectKeyValid && (jiraProjects === null || jiraProjects.length === 0 || Boolean(knownProject));
 
   const [hasPat, setHasPat] = useState(false);
   const [createMeta, setCreateMeta] = useState<JiraCreateMetaSnapshot | undefined>(undefined);
@@ -140,8 +157,73 @@ export function JiraExportView({
 
   const missingCloudEmail = prefs.jiraTarget === 'cloud' && !prefs.jiraEmail.trim();
 
+  // 1) Bağlıysa projeleri Jira'dan bir kez yükle
+  useEffect(() => {
+    if (!hasPat || !conn.baseUrl || !bridge.jira?.listProjects || missingCloudEmail) return;
+    let alive = true;
+    setProjectsNotice(null);
+    setProjectsLoading(true);
+    bridge.jira
+      .listProjects(conn)
+      .then((list) => {
+        if (!alive) return;
+        setJiraProjects(list);
+        if (list.length === 0) setProjectsNotice('Bu hesabın erişebildiği proje bulunamadı; proje anahtarını elle yazabilirsin.');
+      })
+      .catch((err: unknown) => {
+        if (!alive) return;
+        setJiraProjects(null);
+        setProjectsNotice(
+          `Proje listesi alınamadı (${err instanceof Error ? err.message : 'bilinmeyen hata'}); proje anahtarını elle yazabilirsin.`,
+        );
+      })
+      .finally(() => {
+        if (alive) setProjectsLoading(false);
+      });
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hasPat, conn, missingCloudEmail]);
+
+  // 2) Proje seçilince kayıt tiplerini yükle ve varsayılanı seç (kural > son kullanılan > Bug/Hata)
+  useEffect(() => {
+    setIssueTypes(null);
+    setIssueTypesNotice(null);
+    setCreateMeta(undefined);
+    if (!hasPat || !projectReady || !bridge.jira?.listIssueTypes || missingCloudEmail) return;
+    let alive = true;
+    bridge.jira
+      .listIssueTypes(conn, projectKey)
+      .then((types) => {
+        if (!alive) return;
+        setIssueTypes(types);
+        const pick = pickDefaultIssueType(types, selectedRule?.issueTypeOverride ?? (issueTypeName || teamProfile?.defaultIssueType));
+        if (pick) setIssueTypeName(pick.name);
+        else setIssueTypesNotice('Bu projede oluşturulabilecek kayıt tipi yok.');
+      })
+      .catch((err: unknown) => {
+        if (alive) setIssueTypesNotice(err instanceof Error ? err.message : 'Kayıt tipleri alınamadı.');
+      });
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hasPat, projectReady, projectKey, conn, missingCloudEmail]);
+
+  // Kural kendi kayıt tipini istiyorsa ve projede varsa ona geç
+  useEffect(() => {
+    const wanted = selectedRule?.issueTypeOverride;
+    if (!wanted || !issueTypes) return;
+    const hit = pickDefaultIssueType(issueTypes, wanted);
+    if (hit && hit.name.toLowerCase() === wanted.toLowerCase()) setIssueTypeName(hit.name);
+  }, [selectedRule?.issueTypeOverride, issueTypes]);
+
+  const effectiveIssueType =
+    issueTypeName.trim() || selectedRule?.issueTypeOverride || teamProfile?.defaultIssueType || 'Bug';
+
   async function refreshCreateMeta() {
-    if (!bridge.jira || !hasPat || !conn.baseUrl) return;
+    if (!bridge.jira || !hasPat || !conn.baseUrl || !projectReady) return;
     if (missingCloudEmail) {
       setMetaNotice('Jira Cloud bağlantısı için Ayarlar bölümünden e-posta adresini gir.');
       return;
@@ -149,50 +231,47 @@ export function JiraExportView({
     setLoadingMeta(true);
     setMetaNotice(null);
     try {
-      const snap = await bridge.jira.fetchCreateMeta(
-        conn,
-        selectedProject.projectKey,
-        selectedRule?.issueTypeOverride ?? selectedProject.defaultIssueType,
-      );
+      const snap = await bridge.jira.fetchCreateMeta(conn, projectKey, effectiveIssueType);
       setCreateMeta(snap);
-      onNotify(`${selectedProject.projectKey} canlı alan şeması güncellendi`);
     } catch (err) {
-      if (err instanceof JiraIssueTypeNotFoundError) {
-        setMetaNotice(err.message);
-      } else if (err instanceof Error && err.message.includes('kayıt tipi bulunamadı')) {
-        setMetaNotice(err.message);
-      } else {
-        setMetaNotice('Canlı alan listesi alınamadı; ekip profili kullanılıyor.');
-      }
+      setCreateMeta(undefined);
+      // Jira'nın gerçek nedenini göster (genel "alınamadı" yerine)
+      setMetaNotice(
+        `Jira alan listesi alınamadı: ${err instanceof Error ? err.message : 'bilinmeyen hata'}. Yalnızca başlık ve açıklama gönderilir.`,
+      );
     } finally {
       setLoadingMeta(false);
     }
   }
 
+  // 3) Proje + kayıt tipi belli olunca Jira'nın alan şemasını oku
   useEffect(() => {
-    if (hasPat && conn.baseUrl && bridge.jira) {
+    if (hasPat && conn.baseUrl && bridge.jira && projectReady && (issueTypes !== null || !bridge.jira.listIssueTypes)) {
       void refreshCreateMeta();
     } else {
       setCreateMeta(undefined);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [hasPat, selectedProject.projectKey, selectedRule?.issueTypeOverride]);
+  }, [hasPat, projectReady, projectKey, effectiveIssueType, issueTypes]);
 
   const resolved = useMemo(
     () =>
       resolveJiraFields({
         draft,
         bundle: sanitizedBundle,
-        projectProfile: selectedProject,
+        projectProfile: teamProfile,
         findingRule: selectedRule,
         createMeta,
         currentValues: fieldValues,
         touchedFieldIds: touchedFields,
       }),
-    [draft, sanitizedBundle, selectedProject, selectedRule, createMeta, fieldValues, touchedFields],
+    [draft, sanitizedBundle, teamProfile, selectedRule, createMeta, fieldValues, touchedFields],
   );
 
-  const screenshotFile = sanitizedBundle.files.find((f) => f.kind === 'screenshot' && f.dataUrl);
+  const screenshotFiles = useMemo(
+    () => sanitizedBundle.files.filter((f) => f.kind === 'screenshot' && Boolean(f.dataUrl)),
+    [sanitizedBundle.files],
+  );
 
   function handleFieldChange(fieldId: string, nextVal: JiraFieldValue) {
     setFieldValues((prev) => ({ ...prev, [fieldId]: nextVal }));
@@ -230,6 +309,13 @@ export function JiraExportView({
       onNotify(msg);
       return;
     }
+    if (!projectReady) {
+      const msg = 'Önce kaydın açılacağı Jira projesini seç.';
+      setSubmitError(msg);
+      onNotify(msg);
+      document.getElementById('jira-project-input')?.focus();
+      return;
+    }
 
     const errors = validateResolvedFields(resolved, linkValues);
     if (errors.length > 0) {
@@ -241,23 +327,37 @@ export function JiraExportView({
         ? `jira-link-${errors[0]!.fieldId.slice(5)}`
         : `jira-field-${errors[0]!.fieldId}`;
       document.getElementById(firstId)?.focus();
-      onNotify(`${errors.length} zorunlu alan eksik`);
+      onNotify(`Jira ${errors.length} alanın doldurulmasını istiyor`);
       return;
     }
 
     const attachments: JiraAttachmentInput[] = [];
-    if (attachScreenshot && screenshotFile?.dataUrl) {
-      // Son kapı: Jira'ya giden görselde de metadata (EXIF/GPS) kalmaz
-      const cleanDataUrl = stripImageMetadataFromDataUrl(screenshotFile.dataUrl);
-      const comma = cleanDataUrl.indexOf(',');
-      const base64Content = comma >= 0 ? cleanDataUrl.slice(comma + 1) : cleanDataUrl;
-      attachments.push({
-        id: screenshotFile.id,
-        filename: screenshotFile.name,
-        mimeType: screenshotFile.mimeType,
-        base64Content,
-        sizeBytes: screenshotFile.sizeBytes,
-      });
+    if (attachScreenshot && screenshotFiles.length > 0) {
+      const usedNames = new Set<string>();
+      for (const shot of screenshotFiles) {
+        if (!shot.dataUrl) continue;
+        // Son kapı: Jira'ya giden her görselde metadata (EXIF/GPS) kalmaz
+        const cleanDataUrl = stripImageMetadataFromDataUrl(shot.dataUrl);
+        const comma = cleanDataUrl.indexOf(',');
+        const base64Content = comma >= 0 ? cleanDataUrl.slice(comma + 1) : cleanDataUrl;
+        let filename = shot.name;
+        if (usedNames.has(filename)) {
+          const dot = filename.lastIndexOf('.');
+          const stem = dot > 0 ? filename.slice(0, dot) : filename;
+          const ext = dot > 0 ? filename.slice(dot) : '';
+          let n = 2;
+          while (usedNames.has(`${stem}-${n}${ext}`)) n++;
+          filename = `${stem}-${n}${ext}`;
+        }
+        usedNames.add(filename);
+        attachments.push({
+          id: shot.id,
+          filename,
+          mimeType: shot.mimeType,
+          base64Content,
+          sizeBytes: shot.sizeBytes,
+        });
+      }
     }
     if (attachZip) {
       const zipBytes = createEvidenceZip(sanitizedBundle, draft, redactionReport, {
@@ -265,7 +365,7 @@ export function JiraExportView({
       });
       attachments.push({
         id: 'evidence-zip',
-        filename: `qa-evidence-${selectedProject.projectKey.toLowerCase()}.zip`,
+        filename: `qa-evidence-${projectKey.toLowerCase()}.zip`,
         mimeType: 'application/zip',
         base64Content: uint8ToBase64(zipBytes),
         sizeBytes: zipBytes.byteLength,
@@ -282,9 +382,9 @@ export function JiraExportView({
 
     const payload = buildJiraSubmissionPayload({
       target: prefs.jiraTarget,
-      projectKey: selectedProject.projectKey,
+      projectKey,
       draft,
-      resolved,
+      resolved: { ...resolved, issueTypeName: effectiveIssueType },
       findingRuleId: selectedRule?.id,
       // Aynı bulgunun tekrar gönderilmesi (çift tıklama, kopan bağlantı) yeni issue açmasın
       idempotencyKey: sanitizedBundle.id,
@@ -299,8 +399,11 @@ export function JiraExportView({
     try {
       const res = await bridge.jira.submitIssue(conn, payload);
       setResult(res);
+      if (res.status !== 'failed') onRememberJiraTarget?.(projectKey, effectiveIssueType);
       if (res.status === 'failed' && res.fieldErrors) {
         setValidationMap(res.fieldErrors);
+        // Hatalı alan "Diğer alanlar" içindeyse görünür olsun
+        if (resolved.visibleOptionalFields.some((f) => res.fieldErrors?.[f.id])) setShowOptional(true);
       }
       if (res.status === 'created') {
         onNotify(`${res.issueKey} oluşturuldu`);
@@ -309,7 +412,12 @@ export function JiraExportView({
       } else if (res.status === 'unknown') {
         onNotify('Jira yanıtı belirsiz — mükerrer kayıt açmamak için önce Jira’yı kontrol et');
       } else {
-        const msg = res.errorMessage ?? 'Jira aktarımı başarısız oldu.';
+        // Alan hatalarını formdaki adlarıyla yaz (customfield_10301 -> "Test Ortamı (customfield_10301)")
+        const labels = Object.fromEntries(resolved.allFields.map((f) => [f.id, f.label]));
+        const msg =
+          res.fieldErrors && Object.keys(res.fieldErrors).length > 0
+            ? describeJiraFieldErrors(res.fieldErrors, labels)
+            : (res.errorMessage ?? 'Jira aktarımı başarısız oldu.');
         setSubmitError(msg);
         onNotify(msg);
       }
@@ -533,10 +641,10 @@ export function JiraExportView({
             <h1 className="qc-page-title">Jira&apos;ya aktar</h1>
             <p className="qc-page-sub">
               {hasPat ? (
-                'Proje ve bulgu türüne göre gereken alanları tamamla.'
+                'Projeyi seç; Jira bir alan isterse doldur ve kaydı oluştur.'
               ) : (
                 <>
-                  Proje ve bulgu türünü seçip Jira biçiminde kopyala veya{' '}
+                  Bulguyu Jira biçiminde kopyala veya kayıt açmak için{' '}
                   <button type="button" className="qc-text-link" onClick={onOpenSettings}>
                     Ayarlar’dan bağlan
                   </button>
@@ -560,118 +668,141 @@ export function JiraExportView({
             </div>
           )}
 
-          {/* 1. Proje & Bulgu Türü Seçimi */}
-          <div className="qc-card qc-card-pad qc-stack" style={{ gap: 12 }}>
-            <div className="qc-two-col">
-              <div>
-                <label className="qc-label" htmlFor="jira-project-select">
-                  Jira Projesi
-                </label>
-                <select
-                  id="jira-project-select"
-                  className="qc-select"
-                  value={selectedProject.projectKey}
-                  onChange={(e) => setSelectedProjectKey(e.target.value)}
-                >
-                  {projectList.map((p) => (
-                    <option key={p.projectKey} value={p.projectKey}>
-                      {p.projectKey} — {p.displayName}
-                    </option>
-                  ))}
-                </select>
+          {/* 1. Hedef: proje ve kayıt tipi kullanıcının Jira'sından gelir */}
+          {hasPat && (
+            <div className="qc-card qc-card-pad qc-stack qc-gap-3">
+              <div className="qc-two-col">
+                <div>
+                  <label className="qc-label" htmlFor="jira-project-input">
+                    Jira projesi
+                  </label>
+                  <input
+                    id="jira-project-input"
+                    className="qc-input qc-mono"
+                    list={jiraProjects && jiraProjects.length > 0 ? 'jira-project-list' : undefined}
+                    autoComplete="off"
+                    spellCheck={false}
+                    placeholder={jiraProjects && jiraProjects.length > 0 ? 'Ara ya da anahtar yaz' : 'Proje anahtarı, ör. QA'}
+                    aria-describedby="jira-project-hint"
+                    aria-invalid={Boolean(projectKey) && !projectReady}
+                    value={projectInput}
+                    onChange={(e) => setProjectInput(e.target.value)}
+                  />
+                  {jiraProjects && jiraProjects.length > 0 && (
+                    <datalist id="jira-project-list">
+                      {jiraProjects.map((p) => (
+                        <option key={p.key} value={p.key}>
+                          {p.name}
+                        </option>
+                      ))}
+                    </datalist>
+                  )}
+                  <p id="jira-project-hint" className="qc-row-meta">
+                    {projectsLoading
+                      ? 'Projeler Jira’dan okunuyor…'
+                      : knownProject
+                        ? knownProject.name
+                        : projectsNotice
+                          ? projectsNotice
+                          : projectKey && jiraProjects && jiraProjects.length > 0
+                            ? `"${projectKey}" bu hesabın projeleri arasında yok.`
+                            : jiraProjects && jiraProjects.length > 0
+                              ? `Erişebildiğin ${jiraProjects.length} projeden birini seç.`
+                              : 'Kaydın açılacağı projenin anahtarını yaz.'}
+                  </p>
+                </div>
+
+                <div>
+                  <label className="qc-label" htmlFor="jira-issuetype">
+                    Kayıt tipi
+                  </label>
+                  {issueTypes && issueTypes.some((t) => !t.subtask) ? (
+                    <select
+                      id="jira-issuetype"
+                      className="qc-select"
+                      value={effectiveIssueType}
+                      onChange={(e) => setIssueTypeName(e.target.value)}
+                    >
+                      {issueTypes
+                        .filter((t) => !t.subtask)
+                        .map((t) => (
+                          <option key={t.id} value={t.name}>
+                            {t.name}
+                          </option>
+                        ))}
+                    </select>
+                  ) : (
+                    <input
+                      id="jira-issuetype"
+                      className="qc-input"
+                      disabled={!projectReady}
+                      placeholder="Bug"
+                      value={issueTypeName}
+                      onChange={(e) => setIssueTypeName(e.target.value)}
+                    />
+                  )}
+                  {issueTypesNotice && <p className="qc-row-meta">{issueTypesNotice}</p>}
+                </div>
               </div>
 
-              <div>
-                <label className="qc-label" htmlFor="jira-rule-select">
-                  Bulgu Türü Kuralı
-                </label>
-                <select
-                  id="jira-rule-select"
-                  className="qc-select"
-                  value={selectedRuleId}
-                  onChange={(e) => {
-                    setSelectedRuleId(e.target.value);
-                    setValidationMap({});
-                  }}
-                >
-                  {selectedProject.findingTypeRules.map((r) => (
-                    <option key={r.id} value={r.id}>
-                      {r.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
+              {rules.length > 1 && (
+                <div>
+                  <label className="qc-label" htmlFor="jira-rule-select">
+                    Ekip kuralı
+                  </label>
+                  <select
+                    id="jira-rule-select"
+                    className="qc-select"
+                    value={selectedRuleId}
+                    onChange={(e) => {
+                      setSelectedRuleId(e.target.value);
+                      setValidationMap({});
+                    }}
+                  >
+                    {rules.map((r) => (
+                      <option key={r.id} value={r.id}>
+                        {r.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              {projectReady && (
+                <div className="qc-report-tools">
+                  <span className="qc-row-meta" role="status">
+                    {loadingMeta
+                      ? 'Jira alanları okunuyor…'
+                      : (metaNotice ??
+                        (createMeta
+                          ? resolved.visibleRequiredFields.length > 0
+                            ? `Jira ${resolved.visibleRequiredFields.length} alanın doldurulmasını istiyor.`
+                            : 'Jira ek alan istemiyor; başlık ve açıklama hazır.'
+                          : ''))}
+                  </span>
+                  <button type="button" className="qc-link-btn" disabled={loadingMeta} onClick={refreshCreateMeta}>
+                    <RefreshCw size={12} aria-hidden="true" /> Alanları yenile
+                  </button>
+                </div>
+              )}
             </div>
+          )}
 
-            {hasPat && (
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-                <span className="qc-row-meta">
-                  {metaNotice ?? (createMeta ? `Canlı şema yüklendi (${createMeta.fields.length} alan)` : 'Ekip profili aktif')}
-                </span>
-                <button
-                  type="button"
-                  className="qc-link-btn"
-                  disabled={loadingMeta}
-                  onClick={refreshCreateMeta}
-                  style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}
-                >
-                  <RefreshCw size={12} /> {loadingMeta ? 'Yenileniyor...' : 'Alanları Yenile'}
-                </button>
-              </div>
-            )}
-          </div>
-
-          {/* 2. Zorunlu Dinamik Alanlar */}
-          <div className="qc-card qc-card-pad qc-stack" style={{ gap: 12 }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-              <h2 className="qc-section-kicker" style={{ margin: 0 }}>
-                Zorunlu Alanlar
-              </h2>
-              <span className="qc-pill qc-tabular">
-                {filledRequiredCount}/{resolved.visibleRequiredFields.length} hazır
-              </span>
-            </div>
-
-            {loadingMeta && !createMeta ? (
-              <StateView
-                variant="loading"
-                title="Canlı Jira alanları yükleniyor"
-                description="Proje şeması okunuyor..."
-                lines={3}
-              />
-            ) : resolved.visibleRequiredFields.length === 0 ? (
-              <StateView
-                variant="empty"
-                title="Ek zorunlu alan yok"
-                description="Bu proje ve bulgu türü için doğrudan devam edebilirsin."
-              />
-            ) : (
-              resolved.visibleRequiredFields.map((field) => (
-                <DynamicFieldInput
-                  key={field.id}
-                  field={field}
-                  value={resolved.values[field.id]}
-                  error={validationMap[field.id]}
-                  onChange={(v) => handleFieldChange(field.id, v)}
-                />
-              ))
-            )}
-
-            {/* 3. Progresif Çekmece: Opsiyonel Alanlar */}
-            {resolved.visibleOptionalFields.length > 0 && (
-              <div style={{ paddingTop: 8, borderTop: '1px solid var(--border-subtle)' }}>
-                <button
-                  type="button"
-                  className="qc-link-btn"
-                  onClick={() => setShowOptional((v) => !v)}
-                >
-                  {showOptional
-                    ? 'Diğer alanları gizle'
-                    : `Diğer alanları göster (${resolved.visibleOptionalFields.length})`}
-                </button>
-                {showOptional && (
-                  <div className="qc-stack" style={{ gap: 12, marginTop: 12 }}>
-                    {resolved.visibleOptionalFields.map((field) => (
+          {/* 2. Jira'nın istediği alanlar + isteğe bağlı diğer alanlar */}
+          {hasPat && projectReady && (loadingMeta || resolved.visibleRequiredFields.length > 0 || resolved.visibleOptionalFields.length > 0) && (
+            <div className="qc-card qc-card-pad qc-stack qc-gap-3">
+              {loadingMeta && !createMeta ? (
+                <StateView variant="loading" title="Jira alanları okunuyor" description="Proje şeması okunuyor..." lines={3} />
+              ) : (
+                resolved.visibleRequiredFields.length > 0 && (
+                  <>
+                    <div className="qc-report-tools">
+                      <h2 className="qc-section-kicker">Jira’nın istediği alanlar</h2>
+                      <span className="qc-pill qc-tabular">
+                        {filledRequiredCount}/{resolved.visibleRequiredFields.length} hazır
+                      </span>
+                    </div>
+                    {resolved.visibleRequiredFields.map((field) => (
                       <DynamicFieldInput
                         key={field.id}
                         field={field}
@@ -680,14 +811,37 @@ export function JiraExportView({
                         onChange={(v) => handleFieldChange(field.id, v)}
                       />
                     ))}
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
+                  </>
+                )
+              )}
+
+              {resolved.visibleOptionalFields.length > 0 && (
+                <div>
+                  <button type="button" className="qc-link-btn" aria-expanded={showOptional} onClick={() => setShowOptional((v) => !v)}>
+                    {showOptional
+                      ? 'İsteğe bağlı alanları gizle'
+                      : `İsteğe bağlı alanlar (${resolved.visibleOptionalFields.length})`}
+                  </button>
+                  {showOptional && (
+                    <div className="qc-stack qc-gap-3 qc-mt-3">
+                      {resolved.visibleOptionalFields.map((field) => (
+                        <DynamicFieldInput
+                          key={field.id}
+                          field={field}
+                          value={resolved.values[field.id]}
+                          error={validationMap[field.id]}
+                          onChange={(v) => handleFieldChange(field.id, v)}
+                        />
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
 
           {/* 4. İlişkili Kayıtlar & Maskelenmiş Ek Dosyalar */}
-          {(resolved.suggestedLinks.length > 0 || screenshotFile) && (
+          {(resolved.suggestedLinks.length > 0 || screenshotFiles.length > 0 || hasPat) && (
             <div className="qc-card qc-card-pad qc-stack" style={{ gap: 12 }}>
               {resolved.suggestedLinks.map((link) => {
                 const linkId = `jira-link-${link.label}`;
@@ -734,7 +888,7 @@ export function JiraExportView({
                   <h2 className="qc-section-kicker" style={{ margin: 0 }}>
                     Eklenecek Maskelenmiş Dosyalar
                   </h2>
-                  {screenshotFile && (
+                  {screenshotFiles.length > 0 && (
                     <label className="qc-check-chip" htmlFor="chk-att-shot">
                       <input
                         id="chk-att-shot"
@@ -744,7 +898,11 @@ export function JiraExportView({
                         checked={attachScreenshot}
                         onChange={(e) => setAttachScreenshot(e.target.checked)}
                       />
-                      <span>{screenshotFile.name}</span>
+                      <span>
+                        {screenshotFiles.length === 1
+                          ? screenshotFiles[0]!.name
+                          : `Tüm ekran görüntüleri (${screenshotFiles.length} adet)`}
+                      </span>
                     </label>
                   )}
                   <label className="qc-check-chip" htmlFor="chk-att-zip">
@@ -788,18 +946,26 @@ export function JiraExportView({
             <h2 className="qc-section-kicker">Aktarım Özeti</h2>
             <div className="qc-kv-row">
               <span style={{ color: 'var(--text-secondary)' }}>Proje</span>
-              <span style={{ fontWeight: 600 }}>{selectedProject.projectKey}</span>
+              <span style={{ fontWeight: 600 }}>{projectReady ? projectKey : 'Seçilmedi'}</span>
             </div>
             <div className="qc-kv-row">
-              <span style={{ color: 'var(--text-secondary)' }}>Bulgu türü</span>
-              <span style={{ fontWeight: 600 }}>{selectedRule?.label ?? 'Standart'}</span>
+              <span style={{ color: 'var(--text-secondary)' }}>Kayıt tipi</span>
+              <span style={{ fontWeight: 600 }}>{projectReady ? effectiveIssueType : 'Seçilmedi'}</span>
             </div>
-            <div className="qc-kv-row">
-              <span style={{ color: 'var(--text-secondary)' }}>Zorunlu alanlar</span>
-              <span className="qc-tabular" style={{ fontWeight: 600 }}>
-                {filledRequiredCount}/{resolved.visibleRequiredFields.length}
-              </span>
-            </div>
+            {selectedRule && (
+              <div className="qc-kv-row">
+                <span style={{ color: 'var(--text-secondary)' }}>Ekip kuralı</span>
+                <span style={{ fontWeight: 600 }}>{selectedRule.label}</span>
+              </div>
+            )}
+            {resolved.visibleRequiredFields.length > 0 && (
+              <div className="qc-kv-row">
+                <span style={{ color: 'var(--text-secondary)' }}>Jira’nın istediği alanlar</span>
+                <span className="qc-tabular" style={{ fontWeight: 600 }}>
+                  {filledRequiredCount}/{resolved.visibleRequiredFields.length}
+                </span>
+              </div>
+            )}
             <div className="qc-kv-row">
               <span style={{ color: 'var(--text-secondary)' }}>Bağlantı</span>
               <span style={{ fontWeight: 600, color: hasPat ? 'var(--status-safe)' : 'var(--text-secondary)' }}>
@@ -834,7 +1000,7 @@ export function JiraExportView({
                   return (
                     <button
                       type="button"
-                      className="qc-btn qc-btn-collapse-sm"
+                      className="qc-btn qc-btn-collapse"
                       aria-label={copyLabel}
                       title={copyLabel}
                       onClick={handleCopyJiraMarkup}

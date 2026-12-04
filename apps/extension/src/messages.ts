@@ -27,6 +27,8 @@ export type ExtensionRequestMessage =
   | { type: 'JIRA_SET_PAT'; pat: string }
   | { type: 'JIRA_CLEAR_PAT' }
   | { type: 'JIRA_TEST_CONNECTION'; conn: JiraConnectionSettings }
+  | { type: 'JIRA_LIST_PROJECTS'; conn: JiraConnectionSettings }
+  | { type: 'JIRA_LIST_ISSUE_TYPES'; conn: JiraConnectionSettings; projectKey: string }
   | {
       type: 'JIRA_FETCH_CREATEMETA';
       conn: JiraConnectionSettings;

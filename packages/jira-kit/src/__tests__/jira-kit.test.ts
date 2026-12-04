@@ -126,42 +126,33 @@ describe('@qa-copilot/jira-kit — Dinamik Proje & Bulgu Türü Customfield Moto
   const payProject = cfg.jira!.projects.find((p) => p.projectKey === 'PAY')!;
   const mobProject = cfg.jira!.projects.find((p) => p.projectKey === 'MOB')!;
 
-  it('aynı projede Fonksiyonel vs Regresyon bulgu türüne göre farklı zorunlu customfield ve linkler çıkarır', () => {
+  it('ekip profili/kuralı/koşulu alanı zorunlu yapmaz: yalnızca öne çıkarır, gönderimi engellemez', () => {
     const { sanitized, report } = redactEvidenceBundle(createSampleBundle());
     const draft = buildDraftFromBundle(sanitized, report);
 
     const funcRule = payProject.findingTypeRules.find((r) => r.id === 'pay-functional')!;
     const regRule = payProject.findingTypeRules.find((r) => r.id === 'pay-regression')!;
+    const promoted = (r: ReturnType<typeof resolveJiraFields>) =>
+      r.visibleOptionalFields.filter((f) => f.visibility === 'always').map((f) => f.id);
 
-    // Fonksiyonel: Modül + Story Link zorunlu; Regresyon döngüsü gizli
-    const funcResolved = resolveJiraFields({
-      draft,
-      bundle: sanitized,
-      projectProfile: payProject,
-      findingRule: funcRule,
-    });
-    expect(funcResolved.visibleRequiredFields.map((f) => f.id)).toContain('customfield_10401');
-    expect(funcResolved.visibleRequiredFields.map((f) => f.id)).not.toContain('customfield_10502');
-    expect(funcResolved.suggestedLinks[0]?.required).toBe(true);
+    // Fonksiyonel: kural "zorunlu" dese de Jira istemiyorsa engel yok; alan öne çıkar, Regresyon döngüsü gizli
+    const funcResolved = resolveJiraFields({ draft, bundle: sanitized, projectProfile: payProject, findingRule: funcRule });
+    expect(funcResolved.visibleRequiredFields).toEqual([]);
+    expect(promoted(funcResolved)).toContain('customfield_10401');
+    expect(funcResolved.visibleOptionalFields.map((f) => f.id)).not.toContain('customfield_10502');
+    expect(validateResolvedFields(funcResolved, {})).toEqual([]);
+    // Öne çıkan alanlar listenin başında
+    const firstNonPromoted = funcResolved.visibleOptionalFields.findIndex((f) => f.visibility !== 'always');
+    const lastPromoted = funcResolved.visibleOptionalFields.map((f) => f.visibility).lastIndexOf('always');
+    expect(firstNonPromoted === -1 || lastPromoted < firstNonPromoted).toBe(true);
 
-    const funcErrors = validateResolvedFields(funcResolved, {});
-    expect(funcErrors.map((e) => e.fieldId)).toContain('customfield_10401');
-    expect(funcErrors.map((e) => e.fieldId)).toContain('link:İlgili Story');
-
-    // Regresyon: versions + customfield_10502 + customfield_10503 zorunlu; Ortam varsayılanı Pre-Prod
-    const regResolved = resolveJiraFields({
-      draft,
-      bundle: sanitized,
-      projectProfile: payProject,
-      findingRule: regRule,
-    });
-    expect(regResolved.visibleRequiredFields.map((f) => f.id)).toEqual(
-      expect.arrayContaining(['versions', 'customfield_10502', 'customfield_10503']),
-    );
+    // Regresyon: alanlar öne çıkar; varsayılan ve otomatik doldurma korunur
+    const regResolved = resolveJiraFields({ draft, bundle: sanitized, projectProfile: payProject, findingRule: regRule });
+    expect(promoted(regResolved)).toEqual(expect.arrayContaining(['versions', 'customfield_10502', 'customfield_10503']));
     expect(regResolved.values['customfield_10301']).toBe('Pre-Prod');
-    expect(regResolved.values['versions']).toEqual(['2.14.0']); // autoFillSource!
+    expect(regResolved.values['versions']).toEqual(['2.14.0']);
 
-    // Koşullu kural: Ortam = "Prod" seçilirse Prod Olay No (customfield_10900) dinamik zorunlu olur!
+    // Koşul (Ortam = Prod) alanı görünür kılar ama zorunlu yapmaz
     const prodResolved = resolveJiraFields({
       draft,
       bundle: sanitized,
@@ -170,18 +161,18 @@ describe('@qa-copilot/jira-kit — Dinamik Proje & Bulgu Türü Customfield Moto
       currentValues: { customfield_10301: 'Prod' },
       touchedFieldIds: new Set(['customfield_10301']),
     });
-    expect(prodResolved.visibleRequiredFields.map((f) => f.id)).toContain('customfield_10900');
+    expect(promoted(prodResolved)).toContain('customfield_10900');
+    expect(validateResolvedFields(prodResolved, {})).toEqual([]);
 
-    // Farklı proje (MOB): tamamen farklı zorunlu alan seti
-    const mobResolved = resolveJiraFields({
-      draft,
-      bundle: sanitized,
-      projectProfile: mobProject,
-      findingRule: mobProject.findingTypeRules[0],
-    });
-    expect(mobResolved.visibleRequiredFields.map((f) => f.id)).toEqual(
-      expect.arrayContaining(['customfield_20101', 'customfield_20102', 'customfield_20103']),
-    );
+    // İlişkili kayıt boşsa engel yok; girildiyse biçim denetlenir (küçük harf de kabul)
+    expect(validateResolvedFields(funcResolved, { 'İlgili Story': 'pay-12' })).toEqual([]);
+    expect(validateResolvedFields(funcResolved, { 'İlgili Story': 'yanlis' }).map((e) => e.fieldId)).toEqual([
+      'link:İlgili Story',
+    ]);
+
+    // Farklı proje (MOB): kendi alan seti öne çıkar
+    const mobResolved = resolveJiraFields({ draft, bundle: sanitized, projectProfile: mobProject, findingRule: mobProject.findingTypeRules[0] });
+    expect(promoted(mobResolved)).toEqual(expect.arrayContaining(['customfield_20101', 'customfield_20102', 'customfield_20103']));
   });
 
   it('canlı createmeta.required=true alanı team-config hiddenFields tarafından ASLA gizlenemez', () => {

@@ -5,6 +5,8 @@ import type {
   JiraAttachmentInput,
   JiraCreateMetaSnapshot,
   JiraIssueLinkInput,
+  JiraIssueTypeSummary,
+  JiraProjectSummary,
   JiraSubmissionPayload,
   JiraSubmissionResult,
   JiraUserIdentity,
@@ -53,6 +55,10 @@ export interface JiraHostBridge {
   setSessionPat(pat: string): Promise<void>;
   clearSessionPat(): Promise<void>;
   testConnection(conn: JiraConnectionSettings): Promise<JiraUserIdentity>;
+  /** Kullanıcının erişebildiği projeler (proje seçimi Jira'dan gelir). */
+  listProjects?(conn: JiraConnectionSettings): Promise<JiraProjectSummary[]>;
+  /** Projede oluşturulabilen kayıt tipleri. */
+  listIssueTypes?(conn: JiraConnectionSettings, projectKey: string): Promise<JiraIssueTypeSummary[]>;
   fetchCreateMeta(
     conn: JiraConnectionSettings,
     projectKey: string,
@@ -163,6 +169,10 @@ export interface UiPreferences {
   jiraBaseUrl: string;
   jiraGatewayUrl: string;
   jiraEmail: string;
+  /** Son kullanılan Jira projesi anahtarı (gizli değildir; bir sonraki aktarımda hazır gelir). */
+  jiraProjectKey: string;
+  /** Son kullanılan kayıt tipi adı (ör. Bug, Hata). */
+  jiraIssueType: string;
   llmProvider: LlmProviderId;
   llmEndpoint: string;
   llmModel: string;
@@ -178,9 +188,11 @@ export const DEFAULT_UI_PREFERENCES: UiPreferences = {
   showJiraExport: false,
   outputFormat: 'wiki-markup',
   jiraTarget: 'data-center',
-  jiraBaseUrl: 'https://jira.kurum.internal',
+  jiraBaseUrl: '',
   jiraGatewayUrl: '',
   jiraEmail: '',
+  jiraProjectKey: '',
+  jiraIssueType: '',
   llmProvider: 'mock',
   llmEndpoint: '',
   llmModel: '',

@@ -994,6 +994,9 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
             redactionReport={redactionResult.report}
             draft={draft}
             projects={teamConfig?.jira?.projects}
+            onRememberJiraTarget={(jiraProjectKey, jiraIssueType) =>
+              setPrefs((prev) => ({ ...prev, jiraProjectKey, jiraIssueType }))
+            }
             onBack={() => setShowJiraExportView(false)}
             onOpenSettings={() => {
               setShowJiraExportView(false);

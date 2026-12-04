@@ -1,11 +1,15 @@
 import { TeamConfigSchema, interpretGatewayResponse, type TeamConfig } from '@qa-copilot/core';
 import {
   JiraCreateMetaSnapshotSchema,
+  JiraIssueTypeSummarySchema,
+  JiraProjectSummarySchema,
   JiraRestClient,
   JiraSubmissionResultSchema,
   type JiraAttachmentInput,
   type JiraCreateMetaSnapshot,
   type JiraIssueLinkInput,
+  type JiraIssueTypeSummary,
+  type JiraProjectSummary,
   type JiraSubmissionPayload,
   type JiraSubmissionResult,
   type JiraUserIdentity,
@@ -108,6 +112,43 @@ export function createWebHostBridge(): HostBridge {
       }
       try {
         return await createDirectJiraClient(conn, pat).verifyConnection();
+      } catch (err) {
+        throw wrapDirectNetworkError(err);
+      }
+    },
+
+    async listProjects(conn: JiraConnectionSettings): Promise<JiraProjectSummary[]> {
+      const pat = requirePat();
+      const gw = conn.gatewayUrl?.trim();
+      if (gw) {
+        const raw = await callGatewayJson<unknown>(gw, '/api/v1/jira/projects', pat, {
+          baseUrl: conn.baseUrl,
+          target: conn.target,
+          ...(conn.email ? { email: conn.email } : {}),
+        });
+        return JiraProjectSummarySchema.array().parse(raw);
+      }
+      try {
+        return await createDirectJiraClient(conn, pat).listProjects();
+      } catch (err) {
+        throw wrapDirectNetworkError(err);
+      }
+    },
+
+    async listIssueTypes(conn: JiraConnectionSettings, projectKey: string): Promise<JiraIssueTypeSummary[]> {
+      const pat = requirePat();
+      const gw = conn.gatewayUrl?.trim();
+      if (gw) {
+        const raw = await callGatewayJson<unknown>(gw, '/api/v1/jira/issuetypes', pat, {
+          baseUrl: conn.baseUrl,
+          target: conn.target,
+          ...(conn.email ? { email: conn.email } : {}),
+          projectKey,
+        });
+        return JiraIssueTypeSummarySchema.array().parse(raw);
+      }
+      try {
+        return await createDirectJiraClient(conn, pat).listIssueTypes(projectKey);
       } catch (err) {
         throw wrapDirectNetworkError(err);
       }

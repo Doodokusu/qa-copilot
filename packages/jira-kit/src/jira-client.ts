@@ -6,8 +6,12 @@ import {
   type RawCreateMetaField,
 } from './createmeta-parser.js';
 import {
+  JiraIssueTypeSummarySchema,
+  JiraProjectSummarySchema,
   JiraSubmissionResultSchema,
   type JiraAttachmentInput,
+  type JiraIssueTypeSummary,
+  type JiraProjectSummary,
   type JiraCreateMetaSnapshot,
   type JiraIssueLinkInput,
   type JiraSubmissionPayload,
@@ -51,6 +55,44 @@ function decodeBase64ToBytes(b64: string): Uint8Array {
 }
 
 /** Jira etiketleri boşluk içeremez; yalnızca güvenli karakterler kalır. */
+/** Proje listesinde en fazla bu kadar proje döner (çok büyük kurulumlarda panel donmasın). */
+const MAX_PROJECTS = 1000;
+
+/** Kayıt tipi tercih sırası: istenen ad, sonra yaygın hata tipleri (TR/EN), sonra ilk alt görev olmayan tip. */
+const DEFAULT_ISSUE_TYPE_NAMES = ['bug', 'hata', 'defect', 'kusur'];
+
+export function pickDefaultIssueType(
+  types: readonly JiraIssueTypeSummary[],
+  preferred?: string,
+): JiraIssueTypeSummary | undefined {
+  const usable = types.filter((t) => !t.subtask);
+  const byName = (n: string) => usable.find((t) => t.name.trim().toLowerCase() === n.trim().toLowerCase());
+  if (preferred?.trim()) {
+    const hit = byName(preferred);
+    if (hit) return hit;
+  }
+  for (const n of DEFAULT_ISSUE_TYPE_NAMES) {
+    const hit = byName(n);
+    if (hit) return hit;
+  }
+  return usable[0];
+}
+
+/**
+ * Jira'nın 400 yanıtını okunur tek mesaja çevirir. `fieldLabels` verilirse alan kimliği yerine
+ * görünen ad kullanılır (ör. customfield_10301 -> "Test Ortamı").
+ */
+export function describeJiraFieldErrors(
+  fieldErrors: Record<string, string>,
+  fieldLabels: Record<string, string> = {},
+): string {
+  const parts = Object.entries(fieldErrors).map(([id, msg]) => {
+    const label = fieldLabels[id];
+    return `${label ? `${label} (${id})` : id}: ${msg}`;
+  });
+  return `Jira kaydı kabul etmedi. ${parts.join(' | ')}`;
+}
+
 function idempotencyLabel(key: string): string {
   return `qacp-${key.replace(/[^A-Za-z0-9_.-]/g, '_').slice(0, 100)}`;
 }
@@ -125,6 +167,70 @@ export class JiraRestClient {
       displayName: data.displayName ?? data.name ?? 'Jira Kullanıcısı',
       username: data.name ?? data.emailAddress ?? data.accountId ?? 'unknown',
     };
+  }
+
+  /** Kullanıcının görebildiği projeler (anahtara göre sıralı, en fazla MAX_PROJECTS). */
+  async listProjects(): Promise<JiraProjectSummary[]> {
+    const out: JiraProjectSummary[] = [];
+    if (this.cfg.target === 'cloud') {
+      let startAt = 0;
+      for (let page = 0; page < 20 && out.length < MAX_PROJECTS; page++) {
+        const res = await this.fetchImpl(
+          `${this.baseUrl}/rest/api/3/project/search?startAt=${startAt}&maxResults=50&orderBy=key`,
+          { method: 'GET', headers: this.jsonHeaders() },
+        );
+        if (!res.ok) throw new Error(`Jira proje listesi alınamadı (HTTP ${res.status}).`);
+        const json = (await res.json()) as { values?: Array<{ key?: string; name?: string }>; isLast?: boolean };
+        const batch = json.values ?? [];
+        for (const p of batch) if (p.key) out.push({ key: p.key, name: p.name ?? '' });
+        if (batch.length === 0 || json.isLast !== false) break;
+        startAt += batch.length;
+      }
+    } else {
+      const res = await this.fetchImpl(`${this.baseUrl}/rest/api/2/project`, {
+        method: 'GET',
+        headers: this.jsonHeaders(),
+      });
+      if (!res.ok) throw new Error(`Jira proje listesi alınamadı (HTTP ${res.status}).`);
+      const json = (await res.json()) as Array<{ key?: string; name?: string }>;
+      for (const p of Array.isArray(json) ? json : []) if (p.key) out.push({ key: p.key, name: p.name ?? '' });
+    }
+    return out
+      .slice(0, MAX_PROJECTS)
+      .map((p) => JiraProjectSummarySchema.parse(p))
+      .sort((a, b) => a.key.localeCompare(b.key));
+  }
+
+  /** Projede oluşturulabilen kayıt tipleri (createmeta; DC 8.x'te proje kaydından). */
+  async listIssueTypes(projectKey: string): Promise<JiraIssueTypeSummary[]> {
+    const key = encodeURIComponent(projectKey);
+    const toSummary = (t: { id?: string | number; name?: string; subtask?: boolean }) =>
+      t.id !== undefined && t.name
+        ? [JiraIssueTypeSummarySchema.parse({ id: String(t.id), name: t.name, subtask: Boolean(t.subtask) })]
+        : [];
+
+    const res = await this.fetchImpl(
+      `${this.baseUrl}${this.apiBase}/issue/createmeta/${key}/issuetypes?startAt=0&maxResults=100`,
+      { method: 'GET', headers: this.jsonHeaders() },
+    );
+    if (res.ok) {
+      const json = (await res.json()) as {
+        values?: Array<{ id?: string; name?: string; subtask?: boolean }>;
+        issueTypes?: Array<{ id?: string; name?: string; subtask?: boolean }>;
+      };
+      return (json.values ?? json.issueTypes ?? []).flatMap(toSummary);
+    }
+    if (this.cfg.target === 'data-center' && (res.status === 404 || res.status === 405)) {
+      const legacy = await this.fetchImpl(`${this.baseUrl}/rest/api/2/project/${key}`, {
+        method: 'GET',
+        headers: this.jsonHeaders(),
+      });
+      if (!legacy.ok) throw new Error(`"${projectKey}" projesi okunamadı (HTTP ${legacy.status}).`);
+      const json = (await legacy.json()) as { issueTypes?: Array<{ id?: string; name?: string; subtask?: boolean }> };
+      return (json.issueTypes ?? []).flatMap(toSummary);
+    }
+    if (res.status === 404) throw new Error(`"${projectKey}" projesi bulunamadı ya da erişim yetkin yok.`);
+    throw new Error(`"${projectKey}" kayıt tipleri alınamadı (HTTP ${res.status}).`);
   }
 
   /** Jira DC 9.x / Cloud v3 createmeta/{projectKey}/issuetypes (sayfalamalı) + DC 8.x otomatik fallback */
@@ -279,6 +385,9 @@ export class JiraRestClient {
         }
         if (errBody.errorMessages && errBody.errorMessages.length > 0) {
           errorMessage = errBody.errorMessages.join(' | ');
+        } else if (fieldErrors) {
+          // Yalnızca alan hataları geldiyse "HTTP 400" yerine Jira'nın kendi açıklaması gösterilir
+          errorMessage = describeJiraFieldErrors(fieldErrors);
         }
       } catch {
         // JSON gövde yoksa genel mesaj korunur

@@ -48,6 +48,21 @@ export const JiraCreateMetaSnapshotSchema = z.object({
 });
 export type JiraCreateMetaSnapshot = z.infer<typeof JiraCreateMetaSnapshotSchema>;
 
+/** Kullanıcının erişebildiği Jira projesi (proje seçimi Jira'dan gelir; örnek/sabit proje yoktur). */
+export const JiraProjectSummarySchema = z.object({
+  key: z.string().min(1),
+  name: z.string(),
+});
+export type JiraProjectSummary = z.infer<typeof JiraProjectSummarySchema>;
+
+/** Projede oluşturulabilen kayıt tipi */
+export const JiraIssueTypeSummarySchema = z.object({
+  id: z.string().min(1),
+  name: z.string().min(1),
+  subtask: z.boolean().default(false),
+});
+export type JiraIssueTypeSummary = z.infer<typeof JiraIssueTypeSummarySchema>;
+
 export const JiraIssueLinkInputSchema = z.object({
   targetIssueKey: z
     .string()
