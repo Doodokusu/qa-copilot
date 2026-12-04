@@ -82,7 +82,7 @@ Ekran görüntüsündeki piksel yazıları (müşteri adı, TCKN, kart no, e-pos
 
 Bu ekran **araç-bağımsızdır**; Jira kullanmıyorsan sürecin burada biter:
 1. **Kanıt Kartı & Zaman Çizgisi (*"Neler yaşandı"*):** Ekran görüntünü, hata sayaçlarını ve kronolojik olay izini gözden geçir; çok olay varsa **Tümünü göster** ile genişletebilirsin.
-2. **Başlık, Bulgu Türü ve Yazım Tonu:** Başlığı ve türü düzenle; **Standart / Kısa / Teknik** yazım tonlarından birini seç.
+2. **Başlık, Bulgu Türü, Beklenen / Gerçekleşen ve Yazım Tonu:** Başlığı ve türü düzenle. **Önizleme** sekmesinde **Beklenen** ve **Gerçekleşen** kutularına kendi gözlemini yaz; boş bırakırsan otomatik üretilen genel metin kullanılır. Yazdıkların rapora girmeden maskelenir (ör. e-posta `[REDACTED:EMAIL_1]` olur; kutuda yazdığın hâliyle kalır). Yeni bir AI/BYO taslağı geldiğinde bu kutular sıfırlanır. **Standart / Kısa / Teknik** yazım tonlarından birini seç; elle yazdıkların ton değişince korunur.
 3. **Biçim Sekmeleri:** **Önizleme**, **Markdown**, **Düz Metin** veya **JSON** sekmesine geç (`← / →` ok tuşlarıyla da gezebilirsin). Önizleme altında **Teknik kanıt özeti (JSON)** açılır bloğu bulunur.
 4. **Paylaşım:**
    * **Raporu Kopyala:** Seçili sekmedeki biçimi panoya kopyalar (GitHub Issues, Linear, GitLab, Azure Boards, Slack, e-posta için hazır).

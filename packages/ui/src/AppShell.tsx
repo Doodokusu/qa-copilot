@@ -8,7 +8,7 @@ import {
   type FindingCategory,
   type TeamConfig,
 } from '@qa-copilot/core';
-import { redactEvidenceBundle, type RedactionOptions } from '@qa-copilot/redaction';
+import { redactEvidenceBundle, redactText, type RedactionOptions } from '@qa-copilot/redaction';
 import {
   buildDraftFromBundle,
   createEvidenceZip,
@@ -116,6 +116,9 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
   const [draftView, setDraftView] = useState<DraftViewMode>('preview');
   const [customTitle, setCustomTitle] = useState<string | null>(null);
   const [customCategory, setCustomCategory] = useState<FindingCategory | null>(null);
+  // Testçinin yazdığı Beklenen/Gerçekleşen (null = otomatik üretilen metin)
+  const [customExpected, setCustomExpected] = useState<string | null>(null);
+  const [customActual, setCustomActual] = useState<string | null>(null);
   const [externalDraft, setExternalDraft] = useState<BugDraft | null>(null);
   const [redactionCategoryFilter, setRedactionCategoryFilter] = useState<string | null>(null);
   const [showAllTimeline, setShowAllTimeline] = useState(false);
@@ -145,6 +148,8 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
     resetAiState();
     setCustomTitle(null);
     setCustomCategory(null);
+    setCustomExpected(null);
+    setCustomActual(null);
     setExternalDraft(null);
     setShowJiraExportView(false);
     setInlineAlert(null);
@@ -261,12 +266,30 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
         ? buildDraftFromBundle(redactionResult.sanitized, redactionResult.report, tone)
         : null);
     if (!base) return null;
+    // Testçinin yazdığı metin panoya/rapora girmeden maskelenir (kopyalama yolunda .zip'teki gibi son kapı yok);
+    // boş bırakılan alan otomatik metne döner (şema boş değer kabul etmez).
+    const typed = (value: string | null): string | null => {
+      if (value === null) return null;
+      const masked = redactText(value, redactionOptions).sanitized.trim();
+      return masked.length > 0 ? masked : null;
+    };
+    const title = typed(customTitle);
+    const expected = typed(customExpected);
+    const actual = typed(customActual);
     return {
       ...base,
-      ...(customTitle !== null ? { title: customTitle } : {}),
+      ...(title !== null ? { title } : {}),
       ...(customCategory !== null ? { findingCategory: customCategory } : {}),
+      ...(expected !== null ? { expectedResult: expected } : {}),
+      ...(actual !== null ? { actualResult: actual } : {}),
     };
-  }, [externalDraft, redactionResult, tone, customTitle, customCategory]);
+  }, [externalDraft, redactionResult, tone, customTitle, customCategory, customExpected, customActual, redactionOptions]);
+
+  // Yeni taslak (AI ya da BYO-Chat) geldiğinde elle yazılan Beklenen/Gerçekleşen sıfırlanır
+  useEffect(() => {
+    setCustomExpected(null);
+    setCustomActual(null);
+  }, [externalDraft]);
 
   const screenshotFiles = useMemo(
     () => bundle?.files.filter((f) => f.kind === 'screenshot') ?? [],
@@ -639,6 +662,8 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
               void bridge.clearPendingBundle?.();
               setCustomTitle(null);
               setCustomCategory(null);
+              setCustomExpected(null);
+              setCustomActual(null);
               setExternalDraft(null);
               setShowJiraExportView(false);
               setStep(1);
@@ -732,7 +757,8 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
                         <input
                           id="draft-title"
                           className="qc-input"
-                          value={draft.title}
+                          value={customTitle ?? draft.title}
+                          maxLength={500}
                           onChange={(e) => setCustomTitle(e.target.value)}
                         />
                       </div>
@@ -834,6 +860,10 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
 
                       <DraftReportBody
                         draft={draft}
+                        expectedInput={customExpected ?? draft.expectedResult}
+                        actualInput={customActual ?? draft.actualResult}
+                        onChangeExpected={setCustomExpected}
+                        onChangeActual={setCustomActual}
                         draftView={draftView}
                         showTechJson={showTechJson}
                         onToggleTechJson={() => setShowTechJson((v) => !v)}

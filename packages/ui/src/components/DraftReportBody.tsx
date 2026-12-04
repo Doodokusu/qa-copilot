@@ -10,6 +10,11 @@ import type { DraftViewMode } from '../flow-types.js';
 
 export interface DraftReportBodyProps {
   draft: BugDraft;
+  /** Testçinin düzenlediği (maskelenmemiş) metin; rapor `draft`taki maskeli değeri kullanır. */
+  expectedInput: string;
+  actualInput: string;
+  onChangeExpected: (value: string) => void;
+  onChangeActual: (value: string) => void;
   draftView: DraftViewMode;
   showTechJson: boolean;
   onToggleTechJson: () => void;
@@ -19,6 +24,10 @@ export interface DraftReportBodyProps {
 /** Adım 3 rapor gövdesi: Önizleme görünümü ya da Markdown / Düz Metin / JSON kod bloğu. */
 export function DraftReportBody({
   draft,
+  expectedInput,
+  actualInput,
+  onChangeExpected,
+  onChangeActual,
   draftView,
   showTechJson,
   onToggleTechJson,
@@ -44,17 +53,33 @@ export function DraftReportBody({
         <div className="qc-two-col">
           <div className="qc-subbox">
             <h2 className="qc-h3 qc-h3-icon">
-              <CheckCircle2 size={14} strokeWidth={1.8} aria-hidden="true" />
-              Beklenen
+              <label htmlFor="draft-expected">
+                <CheckCircle2 size={14} strokeWidth={1.8} aria-hidden="true" />
+                Beklenen
+              </label>
             </h2>
-            <div>{draft.expectedResult}</div>
+            <textarea
+              id="draft-expected"
+              className="qc-textarea"
+              value={expectedInput}
+              maxLength={2000}
+              onChange={(e) => onChangeExpected(e.target.value)}
+            />
           </div>
           <div className="qc-subbox">
             <h2 className="qc-h3 qc-h3-icon">
-              <AlertCircle size={14} strokeWidth={1.8} aria-hidden="true" />
-              Gerçekleşen
+              <label htmlFor="draft-actual">
+                <AlertCircle size={14} strokeWidth={1.8} aria-hidden="true" />
+                Gerçekleşen
+              </label>
             </h2>
-            <div>{draft.actualResult}</div>
+            <textarea
+              id="draft-actual"
+              className="qc-textarea"
+              value={actualInput}
+              maxLength={2000}
+              onChange={(e) => onChangeActual(e.target.value)}
+            />
           </div>
         </div>
 
