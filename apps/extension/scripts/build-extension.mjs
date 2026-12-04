@@ -109,9 +109,12 @@ for (const file of ['content.js', 'page-interceptor.js']) {
 //    kalan yinelenen gövdeler farklı medya sorgularında (birleştirmek ≈ 100 B). Yerel yüklenen 40 KB CSS ≈ 7,5 KB gzip.
 //    Olay türü simgeli zaman çizgisi düğümleri (+≈0,2 KB) payı 113 bayta indirdi; sığmayan değil ama payı kalmayan
 //    bütçe sonraki küçük değişikliği de düşürürdü → 40 → 42 KB (gzip ≈ 8,3 KB; açılış maliyeti ihmal edilebilir).
+//    Tasarım Dalga B (iz şeridi + sayaç tıkı, +976 B) payı 769 bayta indirdi; kalan Dalga C–E (mühür, alan durumları,
+//    kart ağırlıkları, stepper çizgisi) tahmini ≈ +1,4 KB. Ölü sınıf yok, yinelenen kural yok (Dalga A ölçümü) → 42 → 44 KB
+//    (gzip ≈ +0,3 KB; yerelden yüklenir). Bu pay bilinçli olarak tasarım dalgaları içindir, başka amaçla tüketilmez.
 const BUDGETS = {
   js: Number(process.env.QA_BUDGET_JS_BYTES ?? 560_000),
-  css: Number(process.env.QA_BUDGET_CSS_BYTES ?? 42_000),
+  css: Number(process.env.QA_BUDGET_CSS_BYTES ?? 44_000),
   font: Number(process.env.QA_BUDGET_FONT_BYTES ?? 240_000),
 };
 const assetsDir = path.join(outDir, 'assets');

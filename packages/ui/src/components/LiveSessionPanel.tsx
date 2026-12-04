@@ -4,6 +4,7 @@ import { captureLimitMessage, screenshotIssueMessage, tabContextMessage } from '
 import type { LiveSessionSnapshot } from '../host-bridge.js';
 import { captureShortcutAriaLabel, captureShortcutLabel } from '../platform.js';
 import { useElapsed } from './LiveBadge.js';
+import { BumpValue, LiveTrace } from './LiveTrace.js';
 
 export interface LiveSessionPanelProps {
   session: LiveSessionSnapshot;
@@ -74,6 +75,28 @@ export function LiveSessionPanel({
           {elapsed !== null && <b className="qc-live-timer qc-tabular">{elapsed}</b>}
         </div>
 
+        <LiveTrace
+          stepsCount={session.stepsCount}
+          errorsCount={session.errorsCount}
+          noiseFilteredCount={session.noiseFilteredCount}
+          startedAt={session.startedAt}
+        />
+
+        <ul className="qc-live-stats" aria-label="Kayıt sayaçları">
+          <li>
+            <BumpValue value={session.stepsCount} />
+            <span>adım</span>
+          </li>
+          <li className={session.errorsCount > 0 ? 'has-error' : ''}>
+            <BumpValue value={session.errorsCount} />
+            <span>hata</span>
+          </li>
+          <li>
+            <BumpValue value={shotCount} />
+            <span>görsel</span>
+          </li>
+        </ul>
+
         <div className="qc-live-page">
           <strong>{session.tabTitle || 'Aktif Sekme'}</strong>
           {session.tabUrl && (
@@ -82,21 +105,6 @@ export function LiveSessionPanel({
             </code>
           )}
         </div>
-
-        <ul className="qc-live-stats" aria-label="Kayıt sayaçları">
-          <li>
-            <b className="qc-tabular">{session.stepsCount}</b>
-            <span>adım</span>
-          </li>
-          <li className={session.errorsCount > 0 ? 'has-error' : ''}>
-            <b className="qc-tabular">{session.errorsCount}</b>
-            <span>hata</span>
-          </li>
-          <li>
-            <b className="qc-tabular">{shotCount}</b>
-            <span>görsel</span>
-          </li>
-        </ul>
 
         {screenshots.length > 0 && (
           <div className="qc-live-shots" aria-label="Toplanan ekran görüntüleri">

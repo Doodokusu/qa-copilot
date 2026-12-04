@@ -106,6 +106,67 @@ test('Chrome MV3 eklentisi yüklenir, Service Worker canlı kayıt başlatır/du
     }
     await panel.setViewportSize({ width: 420, height: 780 });
 
+    // 3c. İz şeridi + sayaç tıkı (Dalga B): gerçek Chromium'da ölçülen düzen ve hareket kapıları
+    for (const width of [360, 420, 1280]) {
+      await panel.setViewportSize({ width, height: 780 });
+      const m = await panel.evaluate(() => {
+        const r = (el: Element | null) => el?.getBoundingClientRect();
+        const strip = document.querySelector('.qc-trace');
+        const hero = document.querySelector('.qc-live-hero');
+        const timer = document.querySelector('.qc-live-hero-top');
+        const stats = document.querySelector('.qc-live-stats');
+        const page = document.querySelector('.qc-live-page');
+        const s = r(strip), h = r(hero), t = r(timer), st = r(stats), pg = r(page);
+        return {
+          exists: Boolean(strip), ariaHidden: strip?.getAttribute('aria-hidden'),
+          height: s?.height, inside: s && h ? s.left >= h.left && s.right <= h.right : false,
+          order: s && t && st && pg ? t.bottom <= s.top + 1 && s.bottom <= st.top + 1 && st.bottom <= pg.top + 1 : false,
+          overflow: strip ? strip.scrollWidth - strip.clientWidth : -1,
+        };
+      });
+      expect(m.exists, `iz şeridi @ ${width}px`).toBe(true);
+      expect(m.ariaHidden).toBe('true');
+      expect(m.height, `şerit yüksekliği @ ${width}px`).toBe(24);
+      expect(m.inside, `şerit kartın içinde @ ${width}px`).toBe(true);
+      expect(m.order, `sıra: zamanlayıcı → şerit → sayaçlar → sekme @ ${width}px`).toBe(true);
+    }
+    await panel.setViewportSize({ width: 420, height: 780 });
+    const motion = await panel.evaluate(() => {
+      const strip = document.querySelector('.qc-trace')!;
+      const mk = (cls: string) => {
+        const i = document.createElement('i');
+        i.className = `qc-trace-tick ${cls}`;
+        strip.appendChild(i);
+        const cs = getComputedStyle(i);
+        const out = { dur: parseFloat(cs.animationDuration) * 1000, name: cs.animationName, h: i.getBoundingClientRect().height, bg: cs.backgroundColor };
+        i.remove();
+        return out;
+      };
+      const b = document.createElement('b');
+      b.className = 'qc-bump';
+      document.querySelector('.qc-live-stats li')!.appendChild(b);
+      const bump = parseFloat(getComputedStyle(b).animationDuration) * 1000;
+      b.remove();
+      return { step: mk('is-step'), error: mk('is-error'), noise: mk('is-noise'), bump };
+    });
+    expect(motion.step.dur, 'tık girişi ≤ 160 ms').toBeLessThanOrEqual(160);
+    expect(motion.step.name).toBe('qc-trace-in');
+    expect(motion.bump, 'sayaç tıkı ≤ 120 ms').toBeLessThanOrEqual(120);
+    expect(motion.error.h, 'hata tıkı daha uzun').toBeGreaterThan(motion.step.h);
+    expect(motion.noise.h, 'gürültü tıkı daha kısa').toBeLessThan(motion.step.h);
+    expect(motion.error.bg, 'hata tıkı tehlike rengi').not.toBe(motion.step.bg);
+    await panel.emulateMedia({ reducedMotion: 'reduce' });
+    const reduced = await panel.evaluate(() => {
+      const i = document.createElement('i');
+      i.className = 'qc-trace-tick is-step';
+      document.querySelector('.qc-trace')!.appendChild(i);
+      const d = parseFloat(getComputedStyle(i).animationDuration) * 1000;
+      i.remove();
+      return d;
+    });
+    expect(reduced, 'reduced-motion: tık hareketsiz belirir').toBeLessThan(1);
+    await panel.emulateMedia({ reducedMotion: 'no-preference' });
+
     const axeRecording = await analyzeSettled(panel);
     expect(axeRecording.violations).toEqual([]);
 
