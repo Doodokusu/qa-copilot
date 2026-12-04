@@ -87,7 +87,7 @@ describe('AppShell — 3 adımlı uçtan uca akış ve güvenlik sözleşmesi', 
 
     // Adım 3: Bulgu Kaydı (Jira varsayılan kapalı)
     await userEvent.click(screen.getByRole('button', { name: /Bulgu Kaydını Hazırla/ }));
-    expect(screen.getByRole('heading', { name: 'Bulgu kaydın hazır' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Bulgu kaydı' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Jira'ya Aktar/ })).toBeNull();
 
     // Markdown ve JSON görünümü geçişi + kopyalama + .zip indirme

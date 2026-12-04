@@ -168,7 +168,7 @@ test.describe('Bulgu kaydı ekranı: hizalama ve ölçek (320–1280px)', () => 
       await page.getByRole('button', { name: 'Örnek vakayla dene' }).click();
       await page.getByRole('button', { name: /Bulgu Kaydını Hazırla|Kontrol Et/ }).first().click();
       await page.getByRole('button', { name: /Bulgu Kaydını Hazırla/ }).click();
-      await expect(page.getByRole('heading', { name: 'Bulgu kaydın hazır' })).toBeVisible();
+      await expect(page.getByRole('heading', { name: 'Bulgu kaydı' })).toBeVisible();
       await expect(page.getByRole('img', { name: 'Yakalanan ekran görüntüsü' })).toBeVisible();
 
       const problems = await page.evaluate(() => {
@@ -289,6 +289,91 @@ test.describe('Tüm ekranlar: taşma ve düğme etiketi taraması (320–1280px)
       for (const el of await footer.locator('button, a').all()) {
         expect((await box(el)).height, `PAT bağlı Jira footer eylemi @ ${width}px`).toBeLessThanOrEqual(44);
       }
+    });
+  }
+});
+
+test.describe('Tasarım hizalama ve sunum bekçisi (Dalga 10: 320px, 420px, 1280px)', () => {
+  for (const width of [320, 420, 1280]) {
+    test(`${width}px: stepper simetrik, Adım 1 checkbox-başlık ve sağ aksiyonlar hizalı, Adım 2 rozetleri tek eksende, Adım 3 raporu ilk ekranda`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 840 });
+      await page.goto('/');
+      await page.getByRole('button', { name: 'Örnek vakayla dene' }).click();
+
+      // 1. Stepper simetrisi: 2. adım tam ortada, 1. ve 3. adım kenarlardan eşit uzaklıkta
+      const stepperCheck = await page.evaluate(() => {
+        const out: string[] = [];
+        const inner = document.querySelector('.qc-stepper-inner')!.getBoundingClientRect();
+        const dots = [...document.querySelectorAll('.qc-step-num')].map((el) => el.getBoundingClientRect());
+        if (dots.length !== 3) return ['3 adım düğümü yok'];
+        const centers = dots.map((r) => r.left + r.width / 2);
+        const innerCenter = inner.left + inner.width / 2;
+        if (Math.abs(centers[1]! - innerCenter) > 2) {
+          out.push(`2. adım ortalı değil: ${Math.round(centers[1]!)} vs ${Math.round(innerCenter)}`);
+        }
+        const leftGap = centers[0]! - inner.left;
+        const rightGap = inner.right - centers[2]!;
+        if (Math.abs(leftGap - rightGap) > 2) {
+          out.push(`1. ve 3. adım simetrik değil: sol=${Math.round(leftGap)} sağ=${Math.round(rightGap)}`);
+        }
+        const tops = new Set(dots.map((r) => Math.round(r.top)));
+        if (tops.size > 1) out.push('adım düğümleri aynı dikey eksende değil');
+        return out;
+      });
+      expect(stepperCheck, `stepper @ ${width}px`).toEqual([]);
+
+      // 2. Adım 1: tüm 4 seçilebilir satırda checkbox dikey merkezi = başlık dikey merkezi (±2px) ve sağ aksiyonlar aynı sağ kenarda
+      const step1Check = await page.evaluate(() => {
+        const out: string[] = [];
+        const rows = [...document.querySelectorAll('.qc-list-row.is-selectable')];
+        if (rows.length !== 4) return [`4 kanıt satırı bekleniyordu, ${rows.length} bulundu`];
+        const actionRights: number[] = [];
+        for (const row of rows) {
+          const chk = row.querySelector('.qc-checkbox')!.getBoundingClientRect();
+          const title = row.querySelector('.qc-row-title')!.getBoundingClientRect();
+          const chkCy = chk.top + chk.height / 2;
+          const titleCy = title.top + title.height / 2;
+          if (Math.abs(chkCy - titleCy) > 2) {
+            out.push(`checkbox hizasız (${title.top.toFixed(1)}): "${row.querySelector('.qc-row-title')?.textContent?.trim()}" fark=${(chkCy - titleCy).toFixed(1)}px`);
+          }
+          const action = row.querySelector('.qc-row-head .qc-link-btn');
+          if (action) actionRights.push(Math.round(action.getBoundingClientRect().right));
+        }
+        if (actionRights.length !== 4) out.push(`4 sağ aksiyon bekleniyordu, ${actionRights.length} bulundu`);
+        if (Math.max(...actionRights) - Math.min(...actionRights) > 2) {
+          out.push(`sağ aksiyonlar aynı hizada değil: ${actionRights.join(',')}`);
+        }
+        return out;
+      });
+      expect(step1Check, `Adım 1 hizalama @ ${width}px`).toEqual([]);
+
+      // 3. Adım 2: tüm [REDACTED:...] rozetleri tek sol eksende (sola/sağa zikzak yok)
+      await page.getByRole('contentinfo').getByRole('button', { name: /Kontrol Et/i }).click();
+      const step2Check = await page.evaluate(() => {
+        const pills = [...document.querySelectorAll('.qc-list-row .qc-pill.is-safe')].map((el) =>
+          Math.round(el.getBoundingClientRect().left),
+        );
+        if (pills.length < 2) return ['yeterli maskeleme rozeti yok'];
+        return Math.max(...pills) - Math.min(...pills) > 2 ? [`rozetler hizasız: ${pills.join(',')}`] : [];
+      });
+      expect(step2Check, `Adım 2 rozet hizası @ ${width}px`).toEqual([]);
+
+      // 4. Adım 3: rapor kartı (başlık + sekmeler) kanıt kartından önce gelir ve ilk ekranda görünür
+      await page.getByRole('button', { name: /Bulgu Kaydını Hazırla/i }).click();
+      const step3Check = await page.evaluate(() => {
+        const out: string[] = [];
+        const report = document.querySelector('.qc-report')!.getBoundingClientRect();
+        const evidence = document.querySelector('.qc-evidence')!.getBoundingClientRect();
+        const tabs = document.querySelector('.qc-tabs')!.getBoundingClientRect();
+        if (report.top >= evidence.top) out.push('rapor kartı kanıt kartından önce gelmeli');
+        if (tabs.bottom > window.innerHeight) {
+          out.push(`rapor sekmeleri ilk ekranda değil: bottom=${Math.round(tabs.bottom)} > ${window.innerHeight}`);
+        }
+        return out;
+      });
+      expect(step3Check, `Adım 3 sunumu @ ${width}px`).toEqual([]);
     });
   }
 });

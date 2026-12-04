@@ -60,7 +60,7 @@ Eklenti başlatmadan da doğrudan kanıt toplayabilirsin:
 ### Görselde Alan Gizle & Vurgula (`BlurModal`)
 
 Ekran görüntüsündeki piksel yazıları (müşteri adı, TCKN, kart no, e-posta) metin maskelemesinden geçmez; bunun için dahili görsel düzenleyiciyi kullan:
-1. Adım 1'deki **Blur Aç**, Adım 2'deki **Alan Gizle** veya Adım 3 kanıt kartındaki **Alan gizle** düğmesine tıkla.
+1. Adım 1, Adım 2 veya Adım 3 kanıt kartındaki **Alan gizle** (önceden alan gizlediysen **Alanı düzenle**) düğmesine tıkla.
 2. Üstteki araç seçiciden aracını seç:
    * **Gizle (varsayılan):** Sürüklediğin bölgenin piksellerini **geri alınamaz** blok pikselizasyonuyla kapatır.
    * **Vurgula:** Geliştiricinin dikkatini çekmek istediğin hata bölgesini yüksek kontrastlı çerçeveyle işaretler (*Vurgula* çerçeveleri gizlenen alan sayacını artırmaz).
@@ -74,7 +74,7 @@ Ekran görüntüsündeki piksel yazıları (müşteri adı, TCKN, kart no, e-pos
 1. Alt çubuktan **Kontrol Et** düğmesine tıkla.
 2. Tüm maskelenen veriler (`[REDACTED:HEADER_SECRET_1]`, `[REDACTED:EMAIL_1]`, `[REDACTED:TCKN_1]` vb.) listelenir; ham hassas değerler ekrana yazılmaz.
 3. Üstteki **kategori filtre çipleri** (ör. *E-posta*, *İstek başlığı*) ile yalnızca belirli bir türe odaklanabilirsin.
-4. Ekran görüntün varsa hemen üstte kaç alanın gizlendiği görünür; gizleme yapmadıysan buradan doğrudan **Alan Gizle** açabilirsin.
+4. Ekran görüntün varsa hemen üstte kaç alanın gizlendiği görünür; gizleme yapmadıysan buradan doğrudan **Alan gizle** açabilirsin.
 
 ---
 

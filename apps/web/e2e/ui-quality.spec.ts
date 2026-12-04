@@ -64,8 +64,8 @@ for (const vp of [
       await expect(page.locator('body')).not.toContainText('Azure OpenAI');
       await expect(page.locator('body')).not.toContainText('REST API v2');
 
-      // Tek bir Blur Aç kontrolü (yinelenen kontrol yok) -> aç, WCAG kontrol et, Escape ile kapat
-      const blurBtn = page.getByRole('button', { name: 'Blur Aç' });
+      // Tek bir Alan gizle kontrolü (yinelenen kontrol yok) -> aç, WCAG kontrol et, Escape ile kapat
+      const blurBtn = page.getByRole('button', { name: 'Görselde alan gizle' });
       await expect(blurBtn).toHaveCount(1);
       await blurBtn.click();
       await expect(page.getByRole('dialog')).toBeVisible();
@@ -103,7 +103,7 @@ for (const vp of [
 
       // 4. Adım 3 (Bulgu Kaydı — Araç-Agnostik Varsayılan Bitiş): Jira başlangıçta kapalı olmalı!
       await page.getByRole('button', { name: /Bulgu Kaydını Hazırla/i }).click();
-      await expect(page.getByRole('heading', { name: 'Bulgu kaydın hazır' })).toBeVisible();
+      await expect(page.getByRole('heading', { name: 'Bulgu kaydı' })).toBeVisible();
       await expect(page.getByRole('button', { name: /Jira'ya Aktar/i })).toHaveCount(0);
       await assertNoHorizontalOverflow(page);
       await assertWcagAA(page, `${vp.name} / Adım 3 Araç-Agnostik (Light)`);
@@ -143,7 +143,7 @@ for (const vp of [
       await assertWcagAA(page, `${vp.name} / Ayarlar Jira Açık (Light)`);
 
       await page.getByRole('button', { name: /Teste Dön/i }).click();
-      await expect(page.getByRole('heading', { name: 'Bulgu kaydın hazır' })).toBeVisible();
+      await expect(page.getByRole('heading', { name: 'Bulgu kaydı' })).toBeVisible();
 
       // 6. Opsiyonel Dinamik Kurumsal Jira Aktarımı (Tek Bulguya Dön, PAY/MOB, Regresyon, Prod kuralı)
       await page.getByRole('button', { name: /Jira'ya Aktar/i }).click();
@@ -210,7 +210,7 @@ test.describe('BlurModal odak kararlılığı', () => {
     await page.getByRole('button', { name: 'Örnek vakayla dene' }).click();
     await expect(page.locator('.qc-toast')).toHaveCount(1); // toast açık: kapanınca AppShell yeniden render olur
 
-    await page.getByRole('button', { name: 'Blur Aç' }).click();
+    await page.getByRole('button', { name: 'Görselde alan gizle' }).click();
     await expect(page.getByRole('dialog')).toBeVisible();
     const closeBtn = page.getByRole('button', { name: 'Kapat', exact: true });
     await expect(closeBtn).toBeFocused(); // açılışta odak modal içinde

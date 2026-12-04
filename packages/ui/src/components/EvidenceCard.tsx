@@ -37,10 +37,10 @@ export function EvidenceCard({ screenshot, facts, onHideAreas }: EvidenceCardPro
           <button
             type="button"
             className="qc-btn qc-btn-sm qc-evidence-action"
-            aria-label="Görselde alan gizle"
+            aria-label={blurred > 0 ? 'Gizlenen alanları düzenle' : 'Görselde alan gizle'}
             onClick={onHideAreas}
           >
-            <EyeOff size={14} aria-hidden="true" /> Alan gizle
+            <EyeOff size={14} aria-hidden="true" /> {blurred > 0 ? 'Alanı düzenle' : 'Alan gizle'}
           </button>
         )}
       </div>

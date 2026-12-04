@@ -183,7 +183,7 @@ export function GuideModal({ mode, onClose }: GuideModalProps) {
                 Şifre, kart güvenlik kodu ve tek kullanımlık şifre alanları kayıt sırasında hiç okunmaz.
               </p>
               <p style={{ margin: 0 }}>
-                Görselde hassas metin varsa <strong style={{ color: 'var(--text-primary)' }}>Blur Aç</strong>{' '}
+                Görselde hassas metin varsa <strong style={{ color: 'var(--text-primary)' }}>Alan gizle</strong>{' '}
                 ekranında <strong style={{ color: 'var(--text-primary)' }}>Gizle</strong> ile pikselleri kalıcı kapat,{' '}
                 <strong style={{ color: 'var(--text-primary)' }}>Vurgula</strong> ile hata bölgesini çerçevele (
                 <kbd className="qc-kbd qc-kbd-quiet">{undoShortcut}</kbd> geri alır).

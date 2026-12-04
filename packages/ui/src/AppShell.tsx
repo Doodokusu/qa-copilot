@@ -9,8 +9,8 @@ import {
   Download,
   EyeOff,
   FilePlus,
+  FilePlus2,
   Lock,
-  Plus,
   Settings,
   ShieldCheck,
   Sparkles,
@@ -883,7 +883,7 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
                   setStep(1);
                 }}
               >
-                <Plus size={18} aria-hidden="true" />
+                <FilePlus2 size={17} aria-hidden="true" />
                 <span className="qc-btn-label">Yeni Kayıt</span>
               </button>
             )}
@@ -1107,7 +1107,7 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
                     </span>
                     <div>
                       <div className="qc-row-title">Gizliliği doğrula</div>
-                      <div className="qc-row-meta">Hassas alanları görsel blur ve yerel kurallarla temizle.</div>
+                      <div className="qc-row-meta">Hassas alanları görsel gizleme ve yerel kurallarla temizle.</div>
                     </div>
                   </li>
                   <li className="qc-workbench-step">
@@ -1168,29 +1168,63 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
                           <label htmlFor="chk-screenshot" className="qc-row-title" style={{ cursor: 'pointer' }}>
                             Ekran Görüntüsü
                           </label>
+                          {screenshotFile?.dataUrl && selected.screenshot && (
+                            <button
+                              type="button"
+                              className="qc-link-btn"
+                              aria-label={
+                                screenshotFile.blurredAreasCount
+                                  ? 'Gizlenen alanları düzenle'
+                                  : 'Görselde alan gizle'
+                              }
+                              onClick={() => setBlurTargetId(screenshotFile.id)}
+                            >
+                              {screenshotFile.blurredAreasCount ? 'Alanı düzenle' : 'Alan gizle'}
+                            </button>
+                          )}
                         </div>
-                        <div className="qc-row-meta">
-                          {screenshotFile
-                            ? `${screenshotFile.name}${screenshotFile.blurredAreasCount ? ` · ${screenshotFile.blurredAreasCount} alan gizlendi` : ''}`
-                            : 'Henüz ekran görüntüsü eklenmedi.'}
-                        </div>
-                        {screenshotFile?.dataUrl && selected.screenshot && (
+                        {!screenshotFile ? (
+                          <div className="qc-row-meta">Henüz ekran görüntüsü eklenmedi.</div>
+                        ) : !selected.screenshot || !screenshotFile.dataUrl ? (
+                          <div className="qc-row-meta">{screenshotFile.name}</div>
+                        ) : (
                           <div className="qc-thumb-row">
                             <img
                               src={screenshotFile.dataUrl}
                               alt="Yakalanan ekran görüntüsü"
                               className="qc-thumb"
                             />
-                            <button
-                              type="button"
-                              className="qc-btn qc-btn-sm"
-                              onClick={() => setBlurTargetId(screenshotFile.id)}
+                            <div
+                              style={{
+                                minWidth: 0,
+                                display: 'flex',
+                                flexDirection: 'column',
+                                alignItems: 'flex-start',
+                                gap: 4,
+                              }}
                             >
-                              <EyeOff size={13} />{' '}
-                              {screenshotFile.blurredAreasCount
-                                ? `Blur Düzenle (${screenshotFile.blurredAreasCount})`
-                                : 'Blur Aç'}
-                            </button>
+                              <span
+                                className="qc-mono"
+                                style={{
+                                  color: 'var(--text-primary)',
+                                  maxWidth: '100%',
+                                  overflow: 'hidden',
+                                  textOverflow: 'ellipsis',
+                                  whiteSpace: 'nowrap',
+                                }}
+                              >
+                                {screenshotFile.name}
+                              </span>
+                              {screenshotFile.blurredAreasCount ? (
+                                <span className="qc-pill is-safe">
+                                  {screenshotFile.blurredAreasCount} alan gizlendi
+                                </span>
+                              ) : (
+                                <span className="qc-row-meta" style={{ marginTop: 0 }}>
+                                  Görseldeki yazı otomatik maskelenmez.
+                                </span>
+                              )}
+                            </div>
                           </div>
                         )}
                       </div>
@@ -1235,7 +1269,9 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
                         </div>
                         <div className="qc-row-meta">
                           {activeErrorCount} hata yakalandı
-                          {bundle.noiseFilteredCount > 0 ? ` · ${bundle.noiseFilteredCount} normal kayıt elendi` : ''}
+                          {bundle.noiseFilteredCount > 0
+                            ? ` (${bundle.noiseFilteredCount} normal kayıt elendi)`
+                            : ''}
                         </div>
                         {expanded === 'errors' && (
                           <NetworkErrorInspector
@@ -1336,11 +1372,13 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
                             + Dosya Ekle
                           </button>
                         </div>
-                        <div className="qc-row-meta">
-                          {[bundle.environment.browser, bundle.environment.os, bundle.environment.device]
-                            .filter(Boolean)
-                            .join(' · ') || bundle.channel}
-                          {otherFiles.length > 0 ? ` · ${otherFiles.length} ek dosya` : ''}
+                        <div className="qc-row-meta qc-meta-pair">
+                          <span>
+                            {[bundle.environment.browser, bundle.environment.os, bundle.environment.device]
+                              .filter(Boolean)
+                              .join(', ') || bundle.channel}
+                          </span>
+                          {otherFiles.length > 0 && <span>{otherFiles.length} ek dosya</span>}
                         </div>
                         {otherFiles.length > 0 && (
                           <div className="qc-detail-panel">
@@ -1461,7 +1499,7 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
                         onClick={() => setBlurTargetId(screenshotFile.id)}
                       >
                         <EyeOff size={13} aria-hidden="true" />{' '}
-                        {screenshotFile.blurredAreasCount ? 'Gizlemeyi Düzenle' : 'Alan Gizle'}
+                        {screenshotFile.blurredAreasCount ? 'Alanı düzenle' : 'Alan gizle'}
                       </button>
                     </div>
                   )}
@@ -1522,15 +1560,23 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
                             visibleFindings.map((f) => (
                               <div className="qc-list-row" key={f.id}>
                                 <div className="qc-row-main">
-                                  <div className="qc-row-head">
-                                    <span className="qc-row-title">{f.ruleName}</span>
+                                  <div className="qc-row-title">{f.ruleName}</div>
+                                  <div
+                                    style={{
+                                      display: 'flex',
+                                      flexWrap: 'wrap',
+                                      alignItems: 'center',
+                                      gap: '4px 10px',
+                                      marginTop: 5,
+                                    }}
+                                  >
                                     <span className="qc-pill is-safe qc-mono">{f.placeholder}</span>
-                                  </div>
-                                  <div className="qc-row-meta qc-meta-pair">
-                                    <span>{f.location}</span>
-                                    <span>
+                                    <span className="qc-row-meta" style={{ marginTop: 0 }}>
                                       Önizleme: <span className="qc-mono">{f.previewMasked}</span>
                                     </span>
+                                  </div>
+                                  <div className="qc-row-meta" style={{ marginTop: 4 }}>
+                                    {f.location}
                                   </div>
                                 </div>
                               </div>
@@ -1547,30 +1593,11 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
               {step === 3 && draft && redactionResult && (
                 <>
                   <div>
-                    <h1 className="qc-page-title">Bulgu kaydın hazır</h1>
-                    <p className="qc-page-sub">Başlığı ve türü seç, raporu kopyala veya .zip olarak indir.</p>
+                    <h1 className="qc-page-title">Bulgu kaydı</h1>
+                    <p className="qc-page-sub">
+                      Başlık, biçim ve yazım tonunu düzenle; raporu kopyala veya .zip indir.
+                    </p>
                   </div>
-
-                  <EvidenceCard
-                    screenshot={sanitizedScreenshot}
-                    onHideAreas={screenshotFile ? () => setBlurTargetId(screenshotFile.id) : undefined}
-                    facts={{
-                      network: redactionResult.sanitized.networkErrors.length,
-                      console: redactionResult.sanitized.consoleErrors.length,
-                      steps: redactionResult.sanitized.steps.length,
-                    }}
-                  />
-
-                  <TimelineView
-                    items={timeline.items}
-                    hiddenCount={timeline.hiddenCount}
-                    expanded={showAllTimeline}
-                    onToggleExpand={
-                      timeline.hiddenCount > 0 || showAllTimeline
-                        ? () => setShowAllTimeline((v) => !v)
-                        : undefined
-                    }
-                  />
 
                   <div className="qc-card qc-report">
                     <div className="qc-report-fields">
@@ -1889,6 +1916,27 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
                     </div>
                   </div>
 
+                  <EvidenceCard
+                    screenshot={sanitizedScreenshot}
+                    onHideAreas={screenshotFile ? () => setBlurTargetId(screenshotFile.id) : undefined}
+                    facts={{
+                      network: redactionResult.sanitized.networkErrors.length,
+                      console: redactionResult.sanitized.consoleErrors.length,
+                      steps: redactionResult.sanitized.steps.length,
+                    }}
+                  />
+
+                  <TimelineView
+                    items={timeline.items}
+                    hiddenCount={timeline.hiddenCount}
+                    expanded={showAllTimeline}
+                    onToggleExpand={
+                      timeline.hiddenCount > 0 || showAllTimeline
+                        ? () => setShowAllTimeline((v) => !v)
+                        : undefined
+                    }
+                  />
+
                   {/* İsteğe Bağlı Keşif Oturumu Özeti (SessionReport — varsayılan kapalı) */}
                   <SessionSummaryCard
                     defaultCharter={draft.title}
@@ -1936,7 +1984,7 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
                 <div className="qc-kv-row">
                   <span style={{ color: 'var(--text-secondary)' }}>Yakalanan kayıt</span>
                   <span className="qc-tabular" style={{ fontWeight: 600 }}>
-                    {activeErrorCount} hata · {bundle.steps.length} adım
+                    {activeErrorCount} hata, {bundle.steps.length} adım
                   </span>
                 </div>
                 <div className="qc-kv-row">

@@ -41,8 +41,8 @@
 Windows ve macOS farkları, güncelleme ve geri bildirim için: [Pilot rehberi](docs/pilot-rehberi.md).
 
 <p align="center">
-  <img src="docs/assets/bulgu-kaydi.png" alt="Bulgu kaydı ekranı: gizlenmiş kanıt görseli, hata sayaçları, olay zaman çizgisi ve paket özeti" width="860">
-  <br><sub>Masaüstü web paneli: kanıt görselinde kişisel bilgiler gizlendi, hatalar ve olay izi tek ekranda.</sub>
+  <img src="docs/assets/bulgu-kaydi.png" alt="Bulgu kaydı ekranı: başlık, bulgu türü, Önizleme/Markdown/Düz Metin/JSON sekmeleri, yazım tonu, maskelenmiş rapor ve paket özeti" width="860">
+  <br><sub>Masaüstü web paneli: başlık, biçim sekmeleri, yazım tonu ve maskelenmiş rapor tek bakışta; kanıt görseli ve olay izi hemen altında.</sub>
 </p>
 
 ---
@@ -140,7 +140,7 @@ Her değişiklik aşağıdaki 8 otomatik kapıdan geçer (GitHub Actions CI ile 
 | `pnpm test` | **553** test (518 birim/bileşen + 35 eval): çekirdek şemalar, pozitif+negatif PII testleri, Jira dinamik alan/client, prompt + ekran görüntüsü rızası, LLM adaptörleri (`redirect: 'error'`, loopback/IPv6/credential kuralları), UI bileşenleri (`GuideModal` dahil), eklenti ve Gateway |
 | `pnpm eval` | **25 sentetik altın vaka** + 6 düşmanca "kötü LLM" fikstürü üzerinde deterministik Hard-Gate'ler: PII=0 sızıntı (prompt, taslak, Wiki, `.zip`, Jira payload, oturum özeti), Prompt Injection izolasyonu, şema/Wiki geçerliliği, kanıt bağı (halüsinasyon). Gerçek LLM değil Mock ile koşar. |
 | `pnpm build` | `apps/web`, `apps/extension` (MV3 `dist/`) ve `apps/gateway` (`dist/server.mjs`) üretim paketleri; Side Panel bundle bütçesi (`JS ≤ 560 KB`, `CSS ≤ 36 KB`, `font ≤ 240 KB`) ve enjekte edilen eklenti betikleri (`≤ 30 KB`) için otomatik bekçi |
-| `pnpm test:e2e` | Playwright + `@axe-core/playwright`: **34** Web E2E testi (**320–1280px** tüm ekran taraması, **320/360px** PAT bağlı Jira footer, **320/420px** canlı LLM ekran görüntüsü rızası + uygulama içi `GuideModal` Light & Dark, **0 WCAG 2.1 AA ihlali**, **0 yatay taşma**) + **3** gerçek Chromium `--load-extension` MV3 testi (kayıt, sekme bağlamı, yakalama, araç çubuğu rozeti, simge ve sürüm gösterimi). **Not:** e2e derlenmiş paketi sunar; kaynağı değiştirdiysen önce `pnpm build` çalıştır. |
+| `pnpm test:e2e` | Playwright + `@axe-core/playwright`: **37** Web E2E testi (**320–1280px** tüm ekran taraması, stepper simetrisi, checkbox-başlık ve rozet hizalama ölçümleri, **320/360px** PAT bağlı Jira footer, **320/420px** canlı LLM ekran görüntüsü rızası + uygulama içi `GuideModal` Light & Dark, **0 WCAG 2.1 AA ihlali**, **0 yatay taşma**) + **3** gerçek Chromium `--load-extension` MV3 testi (kayıt, sekme bağlamı, yakalama, araç çubuğu rozeti, simge ve sürüm gösterimi). **Not:** e2e derlenmiş paketi sunar; kaynağı değiştirdiysen önce `pnpm build` çalıştır. |
 | `pnpm license:check` | Tüm bağımlılık ağacında yalnızca izin verici OSS lisansları (`MIT`, `Apache-2.0`, `ISC`, `BSD`, `0BSD`, `Unlicense`, `CC0-1.0`, fontlar için `OFL-1.1`; dev-only istisnalar: `axe-core`/`@axe-core/playwright` MPL-2.0, `caniuse-lite` CC-BY-4.0; 154 paket, 0 ihlal) |
 | `pnpm --filter @qa-copilot/gateway smoke` | Derlenmiş Gateway ESM paketinin `/health` başlatma testi (loopback port) |
 | `pnpm secrets:check` | `gitleaks` ile tüm çalışma dizininde sıfır PAT/API anahtarı sızıntısı |
