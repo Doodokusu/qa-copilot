@@ -45,3 +45,4 @@ Değişikliğin kapsamına göre aşağıdaki kapıları sırayla çalıştır v
 * **Push kuralı:** `docs/ajan-koordinasyonu.md` uyarınca kullanıcı açıkça istemedikçe `git push` yapma.
 * **Devir notu:** İşi bitirince `docs/ajan-koordinasyonu.md` tablosunu (son çalışan, son commit, durum, açık iş, sıradaki) ve gerekiyorsa `docs/06-iyilestirme-plani.md` durumunu güncelle.
 * **Kullanıcı push istediğinde:** `git push origin main` sonrası `gh run list --limit 1` + `gh run watch <id> --exit-status` ile canlı GitHub Actions CI koşusunun (Docker konteyner smoke dahil) `success` olduğunu doğrula.
+* **Sürüm yayını:** Etiket atmadan önce `apps/extension/package.json` + `public/manifest.json` sürümünü yükselt (`release.yml` eşleşmeyi doğrular) ve indirme talimatlarındaki sabit sürümü güncelle: `README.md` (kurulum adımı), `docs/pilot-rehberi.md`, `docs/kullanim-kilavuzu.md` (`qa-copilot-extension-v<sürüm>.zip`).

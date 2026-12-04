@@ -34,7 +34,7 @@
 
 ## 2 dakikada kur (Node gerekmez)
 
-1. [Son sürümün](https://github.com/muhomerucar/qa-copilot/releases/latest) `qa-copilot-extension-v<sürüm>.zip` dosyasını indir ve kalıcı bir klasöre aç.
+1. [Son sürümün](https://github.com/muhomerucar/qa-copilot/releases/latest) (güncel: **v0.3.3**) `qa-copilot-extension-v0.3.3.zip` dosyasını indir ve kalıcı bir klasöre aç.
 2. Chrome'da `chrome://extensions` (Edge'de `edge://extensions`) → **Geliştirici modu** → **Paketlenmemiş öğe yükle** → `qa-copilot-extension` klasörünü seç.
 3. Araç çubuğundan QA Co-Pilot'u sabitle ve aç. İlk deneme için **Örnek vakayla dene**.
 
