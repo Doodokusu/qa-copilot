@@ -7,6 +7,9 @@ build/
 .turbo/
 storybook-static/
 
+# Paketlenmiş eklenti zip'i (pnpm pack:ext)
+release/
+
 # Test & Eval Çıktıları
 coverage/
 playwright-report/

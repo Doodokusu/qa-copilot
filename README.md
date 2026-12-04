@@ -68,6 +68,16 @@ docker build -f apps/gateway/Dockerfile -t qa-copilot-gateway .
 docker run --rm -p 127.0.0.1:8787:8787 -e JIRA_ALLOWED_ORIGINS="https://jira.kurum.internal" qa-copilot-gateway
 ```
 
+### Başka bilgisayarda hızlı kullanım (Node kurmadan)
+
+| Yol | Ne yapılır? | Durum |
+| :--- | :--- | :--- |
+| **Hazır zip (yerel)** | `pnpm pack:ext` → `release/qa-copilot-extension-v<sürüm>.zip` üretir. Zip'i diğer bilgisayara kopyala, aç, `chrome://extensions` → Geliştirici modu → *Paketlenmemiş öğe yükle* → açılan klasörü seç. | Hazır |
+| **GitHub Release** | `v*` etiketi atılınca (`git tag v0.2.0 && git push origin v0.2.0`) `release.yml` kalite kapılarını koşup zip'i Release olarak yayınlar. Diğer bilgisayarda yalnızca Release'ten zip'i indir. | İş akışı hazır; ilk etiket atılınca çalışır |
+| **Web paneli adresi** | `pages.yml` web panelini GitHub Pages'e yayınlar (tüm işlem tarayıcıda; veri sunucuya gitmez). Depo ayarlarında *Pages → Source: GitHub Actions* seçili olmalı. | İş akışı hazır; Pages etkinleştirilince çalışır |
+
+> Kurumsal bilgisayarlarda *Geliştirici modu* BT politikasıyla kapalı olabilir; bu durumda paketlenmemiş eklenti yüklenemez.
+
 **Gateway ortam değişkenleri:**
 
 | Değişken | Anlamı |

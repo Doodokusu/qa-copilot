@@ -18,7 +18,8 @@
     "test:e2e": "pnpm -r --if-present test:e2e",
     "build": "pnpm -r --if-present build",
     "license:check": "node scripts/check-licenses.mjs",
-    "secrets:check": "gitleaks detect --source . --no-git --verbose"
+    "secrets:check": "gitleaks detect --source . --no-git --verbose",
+    "pack:ext": "pnpm build:ext && node scripts/pack-extension.mjs"
   },
   "devDependencies": {
     "typescript": "^5.8.2",
