@@ -7,6 +7,8 @@ import {
   type BugDraft,
 } from '@qa-copilot/jira-kit';
 import type { DraftViewMode } from '../flow-types.js';
+import type { FieldSource } from '../field-state.js';
+import { FieldMeta } from './FieldMeta.js';
 
 export interface DraftReportBodyProps {
   draft: BugDraft;
@@ -15,6 +17,10 @@ export interface DraftReportBodyProps {
   actualInput: string;
   onChangeExpected: (value: string) => void;
   onChangeActual: (value: string) => void;
+  /** Alan durumları: kaynak, yazılan değerden maskelenecek veri sayısı ve otomatik/öneri metne dönüş. */
+  expectedMeta: { source: FieldSource; maskedCount: number; onReset: () => void };
+  actualMeta: { source: FieldSource; maskedCount: number; onReset: () => void };
+  baselineIsAi: boolean;
   draftView: DraftViewMode;
   showTechJson: boolean;
   onToggleTechJson: () => void;
@@ -28,6 +34,9 @@ export function DraftReportBody({
   actualInput,
   onChangeExpected,
   onChangeActual,
+  expectedMeta,
+  actualMeta,
+  baselineIsAi,
   draftView,
   showTechJson,
   onToggleTechJson,
@@ -63,7 +72,16 @@ export function DraftReportBody({
               className="qc-textarea"
               value={expectedInput}
               maxLength={2000}
+              aria-describedby="draft-expected-meta"
               onChange={(e) => onChangeExpected(e.target.value)}
+            />
+            <FieldMeta
+              id="draft-expected-meta"
+              label="Beklenen"
+              baselineIsAi={baselineIsAi}
+              length={expectedInput.length}
+              max={2000}
+              {...expectedMeta}
             />
           </div>
           <div className="qc-subbox">
@@ -78,7 +96,16 @@ export function DraftReportBody({
               className="qc-textarea"
               value={actualInput}
               maxLength={2000}
+              aria-describedby="draft-actual-meta"
               onChange={(e) => onChangeActual(e.target.value)}
+            />
+            <FieldMeta
+              id="draft-actual-meta"
+              label="Gerçekleşen"
+              baselineIsAi={baselineIsAi}
+              length={actualInput.length}
+              max={2000}
+              {...actualMeta}
             />
           </div>
         </div>

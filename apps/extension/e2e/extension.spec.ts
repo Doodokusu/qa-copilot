@@ -403,7 +403,7 @@ test('panel yeniden açıldığında maskelenmiş taslak, adım ve kanıt seçim
     await panel.getByRole('checkbox', { name: 'Ekran Görüntüsü' }).uncheck();
     await panel.getByRole('contentinfo').getByRole('button', { name: 'Kontrol Et' }).click();
     await panel.getByRole('button', { name: 'Bulgu Kaydını Hazırla' }).click();
-    await panel.getByLabel('Bulgu Başlığı').fill('Ödeme tamamlanamıyor');
+    await panel.getByLabel('Bulgu Başlığı', { exact: true }).fill('Ödeme tamamlanamıyor');
     await panel.getByLabel('Bulgu Türü').selectOption('performance');
     await panel.getByLabel('Beklenen', { exact: true }).fill('Sipariş onayı gösterilmeli');
     await panel.getByLabel('Gerçekleşen', { exact: true }).fill('Hata tester@example.test için oluştu');
@@ -413,7 +413,7 @@ test('panel yeniden açıldığında maskelenmiş taslak, adım ve kanıt seçim
     await reopened.setViewportSize({ width: 320, height: 780 });
     await reopened.goto(url);
     await expect(reopened.getByRole('heading', { name: 'Bulgu kaydı', exact: true })).toBeVisible();
-    await expect(reopened.getByLabel('Bulgu Başlığı')).toHaveValue('Ödeme tamamlanamıyor');
+    await expect(reopened.getByLabel('Bulgu Başlığı', { exact: true })).toHaveValue('Ödeme tamamlanamıyor');
     await expect(reopened.getByLabel('Bulgu Türü')).toHaveValue('performance');
     await expect(reopened.getByLabel('Beklenen', { exact: true })).toHaveValue('Sipariş onayı gösterilmeli');
     await expect(reopened.getByLabel('Gerçekleşen', { exact: true })).toHaveValue('Hata [REDACTED:EMAIL_1] için oluştu');

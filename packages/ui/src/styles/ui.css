@@ -2582,3 +2582,30 @@ select:focus-visible,
   border-color: var(--status-warn);
   color: var(--status-warn);
 }
+
+/* ============================================================================
+   ALAN DURUMLARI (Dalga D): kaynak / maskelendi / sınır rozetleri; girişte 120 ms yumuşak geçiş
+   ============================================================================ */
+.qc-field-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin-top: 6px;
+}
+
+.qc-field-meta .is-masked {
+  animation: qc-fade var(--dur-fast) var(--dur-ease) both;
+}
+
+.qc-input,
+.qc-textarea,
+.qc-select {
+  transition: border-color var(--dur-fast) var(--dur-ease), box-shadow var(--dur-fast) var(--dur-ease);
+}
+
+.qc-input:hover,
+.qc-textarea:hover,
+.qc-select:hover {
+  border-color: var(--text-muted);
+}

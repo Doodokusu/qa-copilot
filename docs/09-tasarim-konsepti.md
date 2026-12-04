@@ -67,6 +67,8 @@ Dokuz durum tek şemada tanımlanır; renk tek başına taşımaz, ikon/etiket d
 | sınır | Karakter sayacı tabular; sınıra yaklaşınca metin + ikon (renk tek başına değil) |
 | geçersiz / devre dışı | Mevcut anlam renkleri + metin |
 
+**Uygulama notu (Dalga D):** kaynak rozeti, maskelendi rozeti, sınır sayacı ve 120 ms geçiş uygulandı (Başlık/Beklenen/Gerçekleşen). Ek olarak düzenlenmiş alanda **geri alma** eylemi eklendi (*Otomatik metne dön* / *Öneriye dön*). *geçersiz / devre dışı* ve *dolu* hiyerarşisi ayrıca uygulanmadı: bu alanlarda geçersiz veya devre dışı durum yok.
+
 ## 5. Renk sistemi: OKLCH'den türetilen palet
 
 **Ölçüm (docs/08'den sonra yapıldı):** Mevcut elle yazılmış hex paleti zaten algısal uzayda tutarlı. Nötr yüzeyler ve metinler **hue 232–249°**, vurgu ailesi **hue 200–205°** civarında; koyu tema yüzey açıklıkları L = 0,177 → 0,217 → 0,258 → 0,306 (adımlar ≈ 0,04–0,05, düzenli), açık temada L = 1,0 → 0,974 → 0,955 → 0,929 (adımlar düzensiz). Yani türetici üretmek **uygulanabilir** ve mevcut görünümü bozmadan düzenlilik kazandırır.

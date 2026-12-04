@@ -1,3 +1,4 @@
+import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 
 /**
@@ -631,5 +632,65 @@ for (const scheme of ['light', 'dark'] as const) {
       expect(await page.evaluate(() => document.querySelectorAll('.qc-stepper-li.is-attention').length)).toBe(0);
     });
   });
+}
+
+for (const scheme of ['light', 'dark'] as const) {
+  for (const width of [320, 420]) {
+    test.describe(`Alan durumları (${scheme}, ${width}px)`, () => {
+      test.use({ colorScheme: scheme, viewport: { width, height: 900 } });
+
+      test('rozetler sığar, 120 ms geçiş/belirme ölçülür, durumlarda 0 WCAG AA ihlali', async ({ page }) => {
+        await page.goto('/');
+        await page.getByRole('button', { name: 'Örnek vakayla dene' }).click();
+        await page.getByRole('button', { name: /Bulgu Kaydı/ }).first().click();
+        const expected = page.locator('#draft-expected');
+        const actual = page.locator('#draft-actual');
+        await expected.fill('a'.repeat(1850)); // sınıra yaklaştı
+        await actual.fill('Musteri ayse.demir@kurum.example.test ile denedim'); // maskelenecek veri
+        await expect(page.locator('.qc-field-meta .is-limit')).toBeVisible();
+        await expect(page.locator('.qc-field-meta .is-masked')).toBeVisible();
+
+        const m = await page.evaluate(() => {
+          const metas = [...document.querySelectorAll('.qc-field-meta')].map((el) => {
+            const r = el.getBoundingClientRect();
+            const field = el.parentElement!.querySelector('textarea, input')!.getBoundingClientRect();
+            return { left: r.left, right: r.right, fieldLeft: field.left, fieldRight: field.right, scrollOver: el.scrollWidth - el.clientWidth };
+          });
+          const ta = getComputedStyle(document.querySelector('textarea')!);
+          const chip = getComputedStyle(document.querySelector('.is-masked')!);
+          return {
+            metas,
+            transition: ta.transitionDuration,
+            chipDur: parseFloat(chip.animationDuration) * 1000,
+            overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+          };
+        });
+        for (const x of m.metas) {
+          expect(x.left).toBeGreaterThanOrEqual(x.fieldLeft - 1);
+          expect(x.right).toBeLessThanOrEqual(x.fieldRight + 1);
+          expect(x.scrollOver).toBeLessThanOrEqual(0);
+        }
+        expect(m.transition, 'girişte 120 ms geçiş').toContain('0.12s');
+        expect(m.chipDur, 'maskelendi rozeti ≤ 120 ms belirir').toBeLessThanOrEqual(120);
+        expect(m.overflow, 'yatay taşma').toBeLessThanOrEqual(0);
+
+        await page.evaluate(() =>
+          Promise.all(
+            document
+              .getAnimations()
+              .filter((a) => a.effect?.getComputedTiming().iterations !== Infinity)
+              .map((a) => a.finished.catch(() => undefined)),
+          ),
+        );
+        const axe = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze();
+        expect(axe.violations, JSON.stringify(axe.violations.map((v) => v.id))).toEqual([]);
+
+        await expected.fill('a'.repeat(2000)); // sınır dolu (tehlike tonu) da AA
+        await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined))));
+        const full = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze();
+        expect(full.violations, JSON.stringify(full.violations.map((v) => v.id))).toEqual([]);
+      });
+    });
+  }
 }
 

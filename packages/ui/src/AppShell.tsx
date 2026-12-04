@@ -49,6 +49,8 @@ import { SettingsView } from './components/SettingsView.js';
 import { TimelineView } from './components/TimelineView.js';
 import { ConfirmNewRecordDialog } from './components/ConfirmNewRecordDialog.js';
 import { ShareSummary } from './components/ShareSummary.js';
+import { FieldMeta } from './components/FieldMeta.js';
+import { fieldSource, maskedCountOf } from './field-state.js';
 import { privacyReviewState, reviewScopeKey } from './review-scope.js';
 import { NetworkErrorInspector } from './components/EvidenceInspectors.js';
 import { ViewTabs, tabPanelProps } from './components/ViewTabs.js';
@@ -840,7 +842,18 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
                           className="qc-input"
                           value={customTitle ?? draft.title}
                           maxLength={500}
+                          aria-describedby="draft-title-meta"
                           onChange={(e) => setCustomTitle(e.target.value)}
+                        />
+                        <FieldMeta
+                          id="draft-title-meta"
+                          label="Bulgu Başlığı"
+                          source={fieldSource(customTitle, externalDraft !== null)}
+                          baselineIsAi={externalDraft !== null}
+                          maskedCount={customTitle === null ? 0 : maskedCountOf(customTitle, redactionOptions)}
+                          length={(customTitle ?? draft.title).length}
+                          max={500}
+                          onReset={() => setCustomTitle(null)}
                         />
                       </div>
                       <div>
@@ -945,6 +958,17 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
                         actualInput={customActual ?? draft.actualResult}
                         onChangeExpected={setCustomExpected}
                         onChangeActual={setCustomActual}
+                        baselineIsAi={externalDraft !== null}
+                        expectedMeta={{
+                          source: fieldSource(customExpected, externalDraft !== null),
+                          maskedCount: customExpected === null ? 0 : maskedCountOf(customExpected, redactionOptions),
+                          onReset: () => setCustomExpected(null),
+                        }}
+                        actualMeta={{
+                          source: fieldSource(customActual, externalDraft !== null),
+                          maskedCount: customActual === null ? 0 : maskedCountOf(customActual, redactionOptions),
+                          onReset: () => setCustomActual(null),
+                        }}
                         draftView={draftView}
                         showTechJson={showTechJson}
                         onToggleTechJson={() => setShowTechJson((v) => !v)}
