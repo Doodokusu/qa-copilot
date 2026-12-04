@@ -60,6 +60,26 @@ test('Chrome MV3 eklentisi yüklenir, Service Worker canlı kayıt başlatır/du
     // Panel bu testte bir sekme olarak açık (chrome-extension://): yakalama yapılamaz ve bu SESSİZ olmamalı (Dalga 3.2)
     await expect(panel.getByRole('status').filter({ hasText: 'Bu sayfada yakalama yapılamaz' })).toBeVisible();
 
+    // 3b. Canlı kayıt ekranı: eylemler aynı hizada/yükseklikte, sayaçlar eşit sütunda, içerik taşmaz (360–1280px)
+    for (const width of [360, 420, 768, 1280]) {
+      await panel.setViewportSize({ width, height: 780 });
+      const problems = await panel.evaluate(() => {
+        const out: string[] = [];
+        const acts = [...document.querySelectorAll('.qc-live-actions .qc-btn')].map((b) => b.getBoundingClientRect());
+        if (new Set(acts.map((r) => Math.round(r.top))).size > 1) out.push('eylem düğmeleri aynı hizada değil');
+        if (new Set(acts.map((r) => Math.round(r.height))).size > 1) out.push('eylem düğmeleri farklı yükseklikte');
+        const cells = [...document.querySelectorAll('.qc-live-stats li')].map((li) => li.getBoundingClientRect());
+        if (new Set(cells.map((r) => Math.round(r.width))).size > 1) out.push('sayaçlar eşit genişlikte değil');
+        for (const el of document.querySelectorAll('.qc-live-panel .qc-btn, .qc-live-stats li, .qc-live-state, .qc-live-timer')) {
+          if (el.scrollWidth > el.clientWidth + 1) out.push(`taşıyor: ${el.className}`);
+        }
+        if (document.documentElement.scrollWidth > document.documentElement.clientWidth) out.push('yatay taşma');
+        return out;
+      });
+      expect(problems, `canlı kayıt ekranı ${width}px`).toEqual([]);
+    }
+    await panel.setViewportSize({ width: 420, height: 780 });
+
     const axeRecording = await new AxeBuilder({ page: panel }).withTags(['wcag2a', 'wcag2aa']).analyze();
     expect(axeRecording.violations).toEqual([]);
 
@@ -108,7 +128,7 @@ test('Chrome MV3 eklentisi yüklenir, Service Worker canlı kayıt başlatır/du
     await expect(stepper).toHaveCount(0); // atılan bulgu yenilemede geri gelmez
 
     // 5. Üst çubuktan kaydı durdur -> başlangıç durumuna dön
-    await panel.getByRole('button', { name: 'Canlı kaydı durdur' }).click();
+    await panel.getByRole('button', { name: 'Kaydı Durdur' }).click();
     await expect(startBtn).toBeVisible();
   } finally {
     await context.close();

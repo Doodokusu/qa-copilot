@@ -451,31 +451,23 @@ select:focus-visible,
   transition: border-color var(--dur-base) var(--dur-ease);
 }
 
-.qc-dropzone-kicker {
-  font-family: var(--font-mono);
-  font-size: var(--fs-2xs);
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--text-muted);
-  padding: 2px var(--space-2);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-sm);
-  background: var(--bg-subtle);
+.qc-dropzone {
+  background-image: radial-gradient(var(--grid-dot) 1px, transparent 1.2px);
+  background-size: 14px 14px;
 }
 
 .qc-dropzone:hover,
 .qc-dropzone.is-dragover {
-  border-color: var(--text-primary);
-  background: var(--bg-subtle);
+  border-color: var(--accent);
+  background-color: var(--accent-soft);
 }
 
 .qc-dropzone-icon {
   width: 40px;
   height: 40px;
   border-radius: var(--radius-md);
-  background: var(--bg-subtle);
-  color: var(--text-primary);
+  background: var(--accent-soft);
+  color: var(--accent-strong);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1306,5 +1298,168 @@ select:focus-visible,
     transition-duration: 0.01ms !important;
     animation-duration: 0.01ms !important;
     scroll-behavior: auto !important;
+  }
+}
+
+/* ============================================================================
+   CANLI KAYIT EKRANI (aktif durum)
+   ============================================================================ */
+.qc-btn-lg {
+  min-height: 46px;
+  font-size: var(--fs-lg);
+}
+
+.qc-kbd {
+  font-family: var(--font-sans);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  padding: 2px 7px;
+  border-radius: var(--radius-sm);
+  background: var(--accent-fg);
+  color: var(--accent-strong);
+  white-space: nowrap;
+}
+
+.qc-live-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.qc-live-hero {
+  padding: var(--space-5) var(--space-4) var(--space-4);
+  border: 1px solid var(--accent-border);
+  border-radius: var(--radius-lg);
+  background: var(--hero-wash);
+  box-shadow: var(--shadow-sm);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.qc-live-hero-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.qc-live-state {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--fs-lg);
+  font-weight: 650;
+  color: var(--accent-strong);
+  white-space: nowrap;
+}
+
+.qc-live-state .qc-live-dot {
+  box-shadow: 0 0 0 5px var(--accent-soft);
+}
+
+.qc-live-timer {
+  font-size: var(--fs-2xl);
+  line-height: 1;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  color: var(--text-primary);
+}
+
+.qc-live-page {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.qc-live-page strong {
+  font-weight: 650;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.qc-live-url {
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
+  color: var(--text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.qc-live-stats {
+  list-style: none;
+  margin: 0;
+  padding: var(--space-3) 0 0;
+  border-top: 1px solid var(--accent-border);
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.qc-live-stats li {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding-left: var(--space-3);
+  border-left: 1px solid var(--accent-border);
+}
+
+.qc-live-stats li:first-child {
+  padding-left: 0;
+  border-left: 0;
+}
+
+.qc-live-stats b {
+  font-size: var(--fs-xl);
+  font-weight: 650;
+  line-height: 1.2;
+}
+
+.qc-live-stats li.has-error b {
+  color: var(--status-danger);
+}
+
+.qc-live-stats span {
+  font-size: var(--fs-sm);
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.qc-live-actions {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.qc-live-actions .qc-btn-primary {
+  flex: 1;
+  min-width: 0;
+}
+
+.qc-btn-stop {
+  flex: 0 0 auto;
+}
+
+.qc-live-note {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  font-size: var(--fs-sm);
+  color: var(--text-secondary);
+  text-align: center;
+}
+
+.qc-live-note svg {
+  flex: 0 0 auto;
+}
+
+@media (max-width: 359px) {
+  .qc-live-actions .qc-kbd {
+    display: none;
   }
 }

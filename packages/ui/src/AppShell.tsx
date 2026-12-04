@@ -2,7 +2,6 @@ import { useEffect, useMemo, useRef, useState, type SetStateAction } from 'react
 import {
   ArrowLeft,
   ArrowRight,
-  Camera,
   Check,
   Circle,
   Copy,
@@ -38,12 +37,12 @@ import {
 } from '@qa-copilot/jira-kit';
 import { buildCopyableByoChatPrompt, parseByoChatResponse } from '@qa-copilot/llm-adapters';
 import type { HostBridge, LiveSessionSnapshot, UiPreferences } from './host-bridge.js';
-import { captureLimitMessage, screenshotIssueMessage } from './capture-hints.js';
 import { ingestEvidenceText, newEvidenceId } from './ingest.js';
 import { createSampleEvidenceBundle, generateSampleScreenshotDataUrl } from './sample-data.js';
 import { BlurModal } from './components/BlurModal.js';
 import { HelpTip } from './components/HelpTip.js';
 import { LiveBadge } from './components/LiveBadge.js';
+import { LiveSessionPanel } from './components/LiveSessionPanel.js';
 import { JiraExportView } from './components/JiraExportView.js';
 import { SettingsView } from './components/SettingsView.js';
 import { StateView } from './components/StateView.js';
@@ -653,7 +652,7 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
           </div>
 
           <div className="qc-header-actions">
-            {bridge.mode === 'extension' && liveSession.recording && (
+            {bridge.mode === 'extension' && liveSession.recording && !(!bundle && !showSettings && !showJiraExportView) && (
               <div className="qc-live-group">
                 <LiveBadge startedAt={liveSession.startedAt} />
                 <button
@@ -805,62 +804,19 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
                 </p>
               </div>
 
-              {bridge.mode === 'extension' && (
-                <div className="qc-card qc-card-pad qc-stack" style={{ gap: 12 }}>
-                  {liveSession.recording ? (
-                    <>
-                      {(liveSession.captureLimited || liveSession.screenshotIssue) && (
-                        <div className="qc-inline-alert" role="status">
-                          <span>
-                            {captureLimitMessage(liveSession.captureLimited) ||
-                              screenshotIssueMessage(liveSession.screenshotIssue)}
-                          </span>
-                        </div>
-                      )}
-                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontWeight: 600, fontSize: 'var(--fs-sm)' }}>
-                          <span className="qc-dot-danger" style={{ marginTop: 0 }} aria-hidden="true" />
-                          <span>{liveSession.tabTitle || 'Aktif Sekme'}</span>
-                        </span>
-                        <span className="qc-pill qc-tabular">
-                          {liveSession.stepsCount} adım · {liveSession.errorsCount} hata
-                        </span>
-                      </div>
-                      {liveSession.tabUrl && (
-                        <div className="qc-row-meta qc-mono">{liveSession.tabUrl}</div>
-                      )}
-                      <div style={{ display: 'flex', gap: 8 }}>
-                        <button
-                          type="button"
-                          className="qc-btn qc-btn-primary"
-                          style={{ flex: 1 }}
-                          disabled={capturingLive}
-                          onClick={handleCaptureLiveBug}
-                        >
-                          <Camera size={15} /> {capturingLive ? 'Yakalanıyor...' : 'Bulgu Yakala (Alt+Shift+B)'}
-                        </button>
-                        <button
-                          type="button"
-                          className="qc-btn qc-btn-ghost"
-                          onClick={handleStopLiveSession}
-                          aria-label="Kaydı Durdur"
-                        >
-                          <Square size={14} /> Durdur
-                        </button>
-                      </div>
-                    </>
-                  ) : (
-                    <button
-                      type="button"
-                      className="qc-btn qc-btn-primary"
-                      style={{ width: '100%' }}
-                      onClick={handleStartLiveSession}
-                    >
-                      <Circle size={13} /> Aktif Sekmede Kaydı Başlat
-                    </button>
-                  )}
-                </div>
-              )}
+              {bridge.mode === 'extension' &&
+                (liveSession.recording ? (
+                  <LiveSessionPanel
+                    session={liveSession}
+                    capturing={capturingLive}
+                    onCapture={handleCaptureLiveBug}
+                    onStop={handleStopLiveSession}
+                  />
+                ) : (
+                  <button type="button" className="qc-btn qc-btn-primary qc-btn-lg" onClick={handleStartLiveSession}>
+                    <Circle size={14} aria-hidden="true" /> Aktif Sekmede Kaydı Başlat
+                  </button>
+                ))}
 
               <div
                 className={`qc-dropzone ${isDragOver ? 'is-dragover' : ''}`}
@@ -884,10 +840,7 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
                   handleIngestFiles(e.dataTransfer.files);
                 }}
               >
-                <span className="qc-dropzone-kicker" aria-hidden="true">
-                  KANIT TEZGÂHI · YEREL
-                </span>
-                <span className="qc-dropzone-icon" aria-hidden="true">
+                                <span className="qc-dropzone-icon" aria-hidden="true">
                   <Upload size={18} />
                 </span>
                 <span className="qc-dropzone-title">
@@ -904,10 +857,13 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
 
               <div className="qc-steps-hint">1. Yakala · 2. Gizliliği kontrol et · 3. Paylaş</div>
 
-              <div className="qc-trust-line">
-                <Lock size={13} aria-hidden="true" />
-                <span>Hassas veriler bilgisayarından çıkmadan otomatik maskelenir.</span>
-              </div>
+              {/* Canlı kayıt panelinde aynı güvence zaten var; iki kez söylenmez */}
+              {!(bridge.mode === 'extension' && liveSession.recording) && (
+                <div className="qc-trust-line">
+                  <Lock size={13} aria-hidden="true" />
+                  <span>Hassas veriler bilgisayarından çıkmadan otomatik maskelenir.</span>
+                </div>
+              )}
             </div>
 
             <aside className="qc-onboarding-aside" aria-label="Çalışma tezgâhı özeti">

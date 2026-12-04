@@ -88,7 +88,7 @@
   /* İçerik hiza rayı: üst bar, stepper, ana gövde ve alt bar aynı dikey eksende hizalanır */
   --container-max: 1004px;
 
-  /* Tipografi ölçeği: 6 kademe. Yeni boyut gerekiyorsa mevcut kademeyi kullan; ara değer (12.5px gibi) ekleme.
+  /* Tipografi ölçeği: 7 kademe. Yeni boyut gerekiyorsa mevcut kademeyi kullan; ara değer (12.5px gibi) ekleme.
      Side Panel'de gövde/açıklama en az --fs-sm (13px). --fs-2xs yalnızca rozet/sayaç rakamları içindir. */
   --fs-2xs: 11px;
   --fs-xs: 12px;
@@ -96,6 +96,7 @@
   --fs-md: 14px;
   --fs-lg: 15px;
   --fs-xl: 18px;
+  --fs-2xl: 28px; /* yalnızca canlı sayaç gibi tek bir vurgu rakamı */
 
   /* Sabit alt eylem çubuğu yüksekliği payı: toast ve içerik boşluğu buna göre konumlanır */
   --footer-h: 72px;

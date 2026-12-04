@@ -19,8 +19,8 @@ const tokensCss = read('styles/tokens.css');
 const components = [...tsxFiles('components'), 'AppShell.tsx'];
 
 describe('tipografi ölçeği (--fs-*)', () => {
-  it('tokens.css 6 kademeyi artan sırada tanımlar', () => {
-    const sizes = ['2xs', 'xs', 'sm', 'md', 'lg', 'xl'].map((k) => {
+  it('tokens.css 7 kademeyi artan sırada tanımlar', () => {
+    const sizes = ['2xs', 'xs', 'sm', 'md', 'lg', 'xl', '2xl'].map((k) => {
       const m = new RegExp(`--fs-${k}:\\s*([0-9.]+)px`).exec(tokensCss);
       expect(m, `--fs-${k} tanımlı olmalı`).not.toBeNull();
       return Number(m![1]);

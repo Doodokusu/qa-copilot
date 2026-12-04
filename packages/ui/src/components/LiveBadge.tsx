@@ -16,11 +16,8 @@ export function formatElapsed(ms: number): string {
   return h > 0 ? `${h}:${mm}:${ss}` : `${mm}:${ss}`;
 }
 
-/**
- * Canlı kayıt göstergesi: nabız atan nokta + "Kayıt açık" + geçen süre.
- * Etiket dar ekranda görsel olarak gizlenebilir ama ekran okuyucuya açık kalır (`qc-live-label`).
- */
-export function LiveBadge({ startedAt }: LiveBadgeProps) {
+/** Kayıt başlangıcından beri geçen süreyi her saniye günceller; başlangıç yoksa ya da geçersizse `null`. */
+export function useElapsed(startedAt?: string | undefined): string | null {
   const startMs = startedAt ? Date.parse(startedAt) : Number.NaN;
   const valid = Number.isFinite(startMs);
   const [now, setNow] = useState(() => Date.now());
@@ -32,11 +29,20 @@ export function LiveBadge({ startedAt }: LiveBadgeProps) {
     return () => window.clearInterval(id);
   }, [valid, startMs]);
 
+  return valid ? formatElapsed(now - startMs) : null;
+}
+
+/**
+ * Canlı kayıt göstergesi: nabız atan nokta + "Kayıt açık" + geçen süre.
+ * Etiket dar ekranda görsel olarak gizlenebilir ama ekran okuyucuya açık kalır (`qc-live-label`).
+ */
+export function LiveBadge({ startedAt }: LiveBadgeProps) {
+  const elapsed = useElapsed(startedAt);
   return (
     <div className="qc-live" role="status">
       <span className="qc-live-dot" aria-hidden="true" />
       <span className="qc-live-label">Kayıt açık</span>
-      {valid && <b className="qc-live-time qc-tabular">{formatElapsed(now - startMs)}</b>}
+      {elapsed !== null && <b className="qc-live-time qc-tabular">{elapsed}</b>}
     </div>
   );
 }
