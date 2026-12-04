@@ -9,3 +9,4 @@ export * from './components/SettingsView.js';
 export * from './components/StateView.js';
 export * from './components/HelpTip.js';
 export * from './capture-hints.js';
+export * from './platform.js';

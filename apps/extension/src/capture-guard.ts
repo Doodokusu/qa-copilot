@@ -1,5 +1,5 @@
 import type { ConsoleError, EvidenceBundle, NetworkError, UserStep } from '@qa-copilot/core';
-import type { CaptureLimitReason, ScreenshotIssue } from '@qa-copilot/ui';
+import type { CaptureLimitReason, ScreenshotIssue, TabContext } from '@qa-copilot/ui';
 
 export interface InputFieldMeta {
   type?: string | undefined;
@@ -263,6 +263,7 @@ export interface ExtensionSessionData {
   recording: boolean;
   captureLimited?: CaptureLimitReason;
   screenshotIssue?: ScreenshotIssue;
+  tabContext?: TabContext;
   tabId?: number;
   tabTitle?: string;
   tabUrl?: string;
@@ -313,10 +314,39 @@ export function markRecordedTabClosed(
   removedTabId: number,
 ): ExtensionSessionData | null {
   if (!session.recording || session.tabId !== removedTabId) return null;
-  if (session.screenshotIssue === 'tab-closed') return null;
+  if (session.screenshotIssue === 'tab-closed' && session.tabContext === 'closed') return null;
   // Sekme yokken eski sınır nedeni (ör. kısıtlı sayfa) anlamsızdır ve yeni ipucunu gizlerdi
   const { captureLimited: _stale, ...rest } = session;
-  return { ...rest, screenshotIssue: 'tab-closed' };
+  return { ...rest, screenshotIssue: 'tab-closed', tabContext: 'closed' };
+}
+
+/**
+ * Kayıtlı sekmenin görünürlüğünü oturuma yansıtır. `active`: sekme kendi penceresinde görünür mü;
+ * `null`: sekme artık yok. Değişiklik yoksa null döner (gereksiz yayın yapılmaz). Kapanış kalıcıdır.
+ */
+export function applyRecordedTabState(
+  session: ExtensionSessionData,
+  active: boolean | null,
+): ExtensionSessionData | null {
+  if (!session.recording || session.tabId === undefined) return null;
+  if (session.tabContext === 'closed') return null;
+  if (active === null) return markRecordedTabClosed(session, session.tabId);
+  const next: TabContext = active ? 'active' : 'background';
+  if (session.tabContext === next) return null;
+  return { ...session, tabContext: next };
+}
+
+export interface BadgeState {
+  text: string;
+  tone: 'none' | 'live' | 'error';
+}
+
+/** Araç çubuğu rozeti: kayıt yokken boş, açıkken canlı işaret, hata varsa hata sayısı (99+ üst sınır). */
+export function badgeFor(session: ExtensionSessionData): BadgeState {
+  if (!session.recording) return { text: '', tone: 'none' };
+  const errors = session.networkErrors.length + session.consoleErrors.length;
+  if (errors === 0) return { text: '●', tone: 'live' };
+  return { text: errors > 99 ? '99+' : String(errors), tone: 'error' };
 }
 
 /** Takım yakalama ayarlarının (doğrulanmış CaptureSettings) saklandığı chrome.storage.local anahtarı. */

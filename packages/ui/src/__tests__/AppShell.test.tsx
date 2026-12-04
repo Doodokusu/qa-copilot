@@ -4,7 +4,13 @@ import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AppShell } from '../AppShell.js';
-import { DEFAULT_UI_PREFERENCES, type HostBridge, type UiPreferences } from '../host-bridge.js';
+import {
+  DEFAULT_UI_PREFERENCES,
+  type HostBridge,
+  type LiveSessionSnapshot,
+  type UiPreferences,
+} from '../host-bridge.js';
+import { createSampleEvidenceBundle } from '../sample-data.js';
 
 afterEach(cleanup);
 
@@ -124,5 +130,66 @@ describe('AppShell — 3 adımlı uçtan uca akış ve güvenlik sözleşmesi', 
     // Stepper tamamlanan adımlarda ekran okuyucu metni taşır
     const nav = screen.getByRole('navigation', { name: 'Bulgu kaydı adımları' });
     expect(within(nav).getByRole('button', { name: /Yakala.*tamamlandı/ })).toBeInTheDocument();
+  });
+});
+
+describe('AppShell — eklenti: canlı kayıt, sekme bağlamı ve yakalama sonrası uyarı', () => {
+  const IMG =
+    'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+  const live = (over: Partial<LiveSessionSnapshot> = {}): LiveSessionSnapshot => ({
+    recording: true,
+    tabTitle: 'Mağaza',
+    tabUrl: 'https://shop.test/odeme',
+    stepsCount: 2,
+    errorsCount: 1,
+    noiseFilteredCount: 0,
+    startedAt: '2026-12-04T10:00:00.000Z',
+    ...over,
+  });
+
+  function makeExtensionBridge(initial: LiveSessionSnapshot, afterCapture?: LiveSessionSnapshot) {
+    let captured = false;
+    const base = makeWebBridge().bridge;
+    const focusRecordedTab = vi.fn().mockResolvedValue(undefined);
+    const bridge: HostBridge = {
+      ...base,
+      mode: 'extension',
+      getSessionState: vi.fn(async () => (captured && afterCapture ? afterCapture : initial)),
+      startSession: vi.fn(async () => initial),
+      stopSession: vi.fn(async () => ({ ...initial, recording: false })),
+      captureBugNow: vi.fn(async () => {
+        captured = true;
+        return createSampleEvidenceBundle(IMG);
+      }),
+      loadPendingBundle: vi.fn(async () => null),
+      clearPendingBundle: vi.fn(async () => undefined),
+      subscribeSessionUpdates: () => () => {},
+      subscribeBugCaptured: () => () => {},
+      focusRecordedTab,
+    };
+    return { bridge, focusRecordedTab };
+  }
+
+  it('kayıtlı sekme arka plandayken "Sekmeye dön" köprüyü çağırır', async () => {
+    const { bridge, focusRecordedTab } = makeExtensionBridge(live({ tabContext: 'background' }));
+    render(<AppShell bridge={bridge} />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Sekmeye dön' }));
+    expect(focusRecordedTab).toHaveBeenCalledTimes(1);
+  });
+
+  it('yakalama sonrası ekran görüntüsü alınamadıysa neden Adım 1’de satır içi görünür kalır', async () => {
+    const { bridge } = makeExtensionBridge(live(), live({ screenshotIssue: 'background-tab' }));
+    render(<AppShell bridge={bridge} />);
+    await userEvent.click(await screen.findByRole('button', { name: /Bulgu yakala/ }));
+    expect(await screen.findByText('Ekran görüntüsü alınamadı; sekme arka planda.')).toBeInTheDocument();
+    expect(screen.getByRole('navigation', { name: 'Bulgu kaydı adımları' })).toBeInTheDocument();
+  });
+
+  it('sorun yoksa yakalama sonrası uyarı çıkmaz', async () => {
+    const { bridge } = makeExtensionBridge(live(), live());
+    render(<AppShell bridge={bridge} />);
+    await userEvent.click(await screen.findByRole('button', { name: /Bulgu yakala/ }));
+    await screen.findByRole('navigation', { name: 'Bulgu kaydı adımları' });
+    expect(screen.queryByText(/Ekran görüntüsü alınamadı/)).toBeNull();
   });
 });

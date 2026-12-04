@@ -3,6 +3,7 @@ import { ArrowLeft, Download, Upload } from 'lucide-react';
 import { TeamConfigSchema, type TeamConfig } from '@qa-copilot/core';
 import { PROVIDER_PRESETS, type LlmProviderId } from '@qa-copilot/llm-adapters';
 import type { HostBridge, UiPreferences } from '../host-bridge.js';
+import { captureShortcutAriaLabel, captureShortcutLabel } from '../platform.js';
 import { HelpTip } from './HelpTip.js';
 
 export interface SettingsViewProps {
@@ -180,6 +181,27 @@ export function SettingsView({
           />
         </div>
       </div>
+
+      {/* Yakalama kısayolu: yalnızca eklentide anlamlı; değiştirme tarayıcıya aittir */}
+      {bridge.mode === 'extension' && (
+        <div className="qc-card">
+          <div className="qc-list-row" style={{ alignItems: 'center' }}>
+            <div className="qc-row-main">
+              <div className="qc-row-title">Yakalama kısayolu</div>
+              <div className="qc-row-meta">
+                Aktif sekmedeki bulguyu yakalar. Değiştirmek için tarayıcıda{' '}
+                <span className="qc-mono">chrome://extensions/shortcuts</span> adresini aç.
+              </div>
+            </div>
+            <kbd
+              className="qc-kbd qc-kbd-quiet"
+              {...(captureShortcutAriaLabel() ? { 'aria-label': captureShortcutAriaLabel() } : {})}
+            >
+              {captureShortcutLabel()}
+            </kbd>
+          </div>
+        </div>
+      )}
 
       {/* Yerel Hassas Veri Maskeleme Kuralları */}
       <div className="qc-card has-popover">

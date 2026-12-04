@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { captureLimitMessage, screenshotIssueMessage } from '../capture-hints.js';
+import { captureLimitMessage, screenshotIssueMessage, tabContextMessage } from '../capture-hints.js';
 
 const words = (s: string) => s.trim().split(/\s+/).length;
 
@@ -30,5 +30,15 @@ describe('yakalama ipuçları — AGENTS.md §4.3: 5–8 kelimelik yalın yönle
     for (const reason of ['no-host-permission', 'restricted-page', 'injection-failed'] as const) {
       expect(captureLimitMessage(reason)).not.toMatch(/permission|injection|content script|API/i);
     }
+  });
+
+  it('sekme bağlamı: yalnızca arka planda kısa ipucu verir (5–8 kelime kuralı dahil)', () => {
+    const msg = tabContextMessage('background');
+    expect(msg).toBe('Kayıtlı sekme arka planda.');
+    expect(words(msg)).toBeGreaterThanOrEqual(4);
+    expect(words(msg)).toBeLessThanOrEqual(8);
+    expect(tabContextMessage('active')).toBe('');
+    expect(tabContextMessage('closed')).toBe(''); // kapanışı screenshotIssue 'tab-closed' anlatır
+    expect(tabContextMessage(undefined)).toBe('');
   });
 });

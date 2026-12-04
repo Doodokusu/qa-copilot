@@ -76,7 +76,7 @@
 5. **Adım 2 Kategori Özeti (`byCategory`):** Üstte sade kategori sayaçları (`TCKN 2`, `E-posta 1` vb.), her satırda orta nokta olmadan sade Türkçe konum adı + maskeli önizleme çifti, ekran görüntüsü varsa tek satır görsel gizlilik durumu (`Blur Aç` bağlantısıyla).
 6. **Adım 3 Teknik JSON:** `Önizleme` sekmesi altında varsayılan kapalı `"Teknik kanıt özeti (JSON)"` + `Kopyala`; `.qc-code` üzerine `max-height: 360px; overflow-y: auto`.
 
-### 3.4 — Eklenti Aktif Sekme Bağlamı & Native Toolbar Rozeti (`8.4`)
+### 3.4 — Eklenti Aktif Sekme Bağlamı & Native Toolbar Rozeti (`8.4`) ✅ uygulandı (`cd22d0e` ve devamı)
 * **Sıfır yeni manifest izni:** `chrome.tabs.onActivated`, `chrome.tabs.onRemoved`, `chrome.tabs.get(tabId)`, `chrome.tabs.update(tabId, { active: true })` ve `chrome.action.setBadgeText` ek `"tabs"` izni gerektirmez.
 * **Sözleşme (`host-bridge.ts`, `messages.ts`, `message-guard.ts`):**
   * `LiveSessionSnapshot.tabContext?: 'active' | 'background' | 'closed'`

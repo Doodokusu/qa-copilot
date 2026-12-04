@@ -1,4 +1,4 @@
-import type { CaptureLimitReason, ScreenshotIssue } from './host-bridge.js';
+import type { CaptureLimitReason, ScreenshotIssue, TabContext } from './host-bridge.js';
 
 /** AGENTS.md §4.3: banner yığını yerine 5–8 kelimelik yalın yönlendirme; teknik jargon yok. */
 export function captureLimitMessage(reason: CaptureLimitReason | undefined): string {
@@ -25,4 +25,9 @@ export function screenshotIssueMessage(issue: ScreenshotIssue | undefined): stri
     default:
       return '';
   }
+}
+
+/** Kayıtlı sekme arka plandaysa tek satırlık ipucu; kapanışı `screenshotIssue: 'tab-closed'` anlatır. */
+export function tabContextMessage(context: TabContext | undefined): string {
+  return context === 'background' ? 'Kayıtlı sekme arka planda.' : '';
 }

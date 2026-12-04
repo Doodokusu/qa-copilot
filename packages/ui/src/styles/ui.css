@@ -1759,3 +1759,10 @@ select:focus-visible,
     justify-content: center;
   }
 }
+
+/* Sakin kısayol etiketi (açık yüzeyde): vurgu zemini yok */
+.qc-kbd-quiet {
+  background: var(--bg-subtle);
+  color: var(--text-secondary);
+  border: 1px solid var(--border-strong);
+}

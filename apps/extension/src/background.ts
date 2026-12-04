@@ -17,6 +17,8 @@ import type { JiraConnectionSettings, LiveSessionSnapshot, ScreenshotIssue } fro
 import {
   DEFAULT_SESSION_DATA,
   CAPTURE_SETTINGS_KEY,
+  applyRecordedTabState,
+  badgeFor,
   buildBundleFromSession,
   canScreenshotTab,
   classifyCaptureLimit,
@@ -60,8 +62,28 @@ async function loadSession(): Promise<ExtensionSessionData> {
   return stored ? { ...DEFAULT_SESSION_DATA, ...stored } : { ...DEFAULT_SESSION_DATA };
 }
 
+// Araç çubuğu rozeti renkleri (chrome.action RGBA ister; CSS değil): canlı = petrol, hata = kırmızı
+const BADGE_COLOR_LIVE: [number, number, number, number] = [0, 124, 133, 255];
+const BADGE_COLOR_ERROR: [number, number, number, number] = [180, 35, 42, 255];
+
+/** Side Panel kapalıyken de kayıt/hata farkındalığı: yalnızca rozet, sayfaya hiçbir şey enjekte edilmez. */
+function applyBadge(data: ExtensionSessionData): void {
+  const badge = badgeFor(data);
+  try {
+    void chrome.action.setBadgeText({ text: badge.text });
+    if (badge.tone !== 'none') {
+      void chrome.action.setBadgeBackgroundColor({
+        color: badge.tone === 'error' ? BADGE_COLOR_ERROR : BADGE_COLOR_LIVE,
+      });
+    }
+  } catch {
+    // rozet en iyi çabadır; yakalamayı asla engellemez
+  }
+}
+
 async function saveSession(data: ExtensionSessionData): Promise<LiveSessionSnapshot> {
   await chrome.storage.session.set({ [SESSION_KEY]: data });
+  applyBadge(data);
   const snap = toSnapshot(data);
   broadcast({ type: 'SESSION_UPDATED', payload: snap });
   return snap;
@@ -160,6 +182,7 @@ function toSnapshot(data: ExtensionSessionData): LiveSessionSnapshot {
   if (data.startedAt) snap.startedAt = data.startedAt;
   if (data.captureLimited) snap.captureLimited = data.captureLimited;
   if (data.screenshotIssue) snap.screenshotIssue = data.screenshotIssue;
+  if (data.tabContext) snap.tabContext = data.tabContext;
   return snap;
 }
 
@@ -236,6 +259,7 @@ async function startSession(): Promise<LiveSessionSnapshot> {
 
   if (tab?.id !== undefined) {
     next.tabId = tab.id;
+    next.tabContext = 'active';
     if (tab.title) next.tabTitle = tab.title;
     if (tab.url) next.tabUrl = tab.url;
   }
@@ -377,6 +401,25 @@ chrome.tabs.onRemoved.addListener((tabId) => {
   void updateSession((cur) => markRecordedTabClosed(cur, tabId));
 });
 
+// Başka sekmeye geçilince panel kayıtlı sekmenin arka planda olduğunu söyler (yeni izin gerekmez: tabs.get kimlik/aktiflik döner)
+async function refreshRecordedTabState(): Promise<void> {
+  const session = await updateSession(() => null);
+  const tabId = session.tabId;
+  if (!session.recording || tabId === undefined) return;
+  const active = await chrome.tabs
+    .get(tabId)
+    .then((t) => t.active)
+    .catch(() => null);
+  await updateSession((cur) => (cur.tabId === tabId ? applyRecordedTabState(cur, active) : null));
+}
+
+chrome.tabs.onActivated.addListener(() => {
+  void refreshRecordedTabState();
+});
+
+// Hizmet çalışanı yeniden başlarsa rozet oturumla senkron kalsın
+void loadSession().then(applyBadge);
+
 // Mesaj yönlendirici (Side Panel & Content Script)
 chrome.runtime.onMessage.addListener((rawMsg: unknown, sender, sendResponse) => {
   // AGENTS.md §2: gönderici ve payload şemadan geçmeden hiçbir mesaj işlenmez
@@ -402,6 +445,21 @@ chrome.runtime.onMessage.addListener((rawMsg: unknown, sender, sendResponse) => 
       }
       case 'CAPTURE_BUG_NOW': {
         sendResponse(await captureBugNow());
+        return;
+      }
+      case 'FOCUS_RECORDED_TAB': {
+        const session = await updateSession(() => null);
+        const tabId = session.tabId;
+        const tab = tabId !== undefined ? await chrome.tabs.get(tabId).catch(() => null) : null;
+        if (tabId === undefined || !tab) {
+          // Sekme yok: durumu "kapandı" olarak yansıt (başka sekmeye odaklanılmaz)
+          await updateSession((cur) => applyRecordedTabState(cur, null));
+          sendResponse(false);
+          return;
+        }
+        await chrome.tabs.update(tabId, { active: true });
+        if (tab.windowId !== undefined) await chrome.windows.update(tab.windowId, { focused: true }).catch(() => undefined);
+        sendResponse(true);
         return;
       }
       case 'GET_PENDING_BUNDLE': {

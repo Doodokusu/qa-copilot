@@ -279,6 +279,14 @@ export function createExtensionHostBridge(): HostBridge {
       }
     },
 
+    async focusRecordedTab(): Promise<void> {
+      try {
+        await sendRuntimeMessage<boolean>({ type: 'FOCUS_RECORDED_TAB' });
+      } catch {
+        // sekme zaten yoksa panel durumu yayından güncellenir
+      }
+    },
+
     async captureBugNow(): Promise<EvidenceBundle | null> {
       try {
         return await sendRuntimeMessage<EvidenceBundle | null>({ type: 'CAPTURE_BUG_NOW' });

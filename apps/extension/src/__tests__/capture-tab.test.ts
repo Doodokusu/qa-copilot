@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_SESSION_DATA,
+  applyRecordedTabState,
+  badgeFor,
   markRecordedTabClosed,
   resolveCaptureTab,
   type ExtensionSessionData,
@@ -46,6 +48,7 @@ describe('markRecordedTabClosed — sekme kapanınca oturum güncellemesi', () =
     const next = markRecordedTabClosed(session(), 7);
     expect(next).not.toBeNull();
     expect(next!.screenshotIssue).toBe('tab-closed');
+    expect(next!.tabContext).toBe('closed');
     expect(next!.steps).toHaveLength(1);
     expect(next!.tabUrl).toBe('https://shop.test/odeme');
   });
@@ -67,6 +70,84 @@ describe('markRecordedTabClosed — sekme kapanınca oturum güncellemesi', () =
   });
 
   it('zaten "tab-closed" işaretliyse tekrar yazmaz (null)', () => {
-    expect(markRecordedTabClosed(session({ screenshotIssue: 'tab-closed' }), 7)).toBeNull();
+    expect(markRecordedTabClosed(session({ screenshotIssue: 'tab-closed', tabContext: 'closed' }), 7)).toBeNull();
+  });
+});
+
+describe('applyRecordedTabState — kayıtlı sekmenin görünürlüğü', () => {
+  const rec = (over: Partial<ExtensionSessionData> = {}): ExtensionSessionData => ({
+    ...DEFAULT_SESSION_DATA,
+    recording: true,
+    tabId: 7,
+    tabContext: 'active',
+    steps: [{ id: 's1', timestamp: '14:20:03', action: 'click', label: 'Tıklandı' }],
+    ...over,
+  });
+
+  it('kayıtlı sekme artık aktif değilse "background" olur; kanıtlar korunur', () => {
+    const next = applyRecordedTabState(rec(), false);
+    expect(next?.tabContext).toBe('background');
+    expect(next?.steps).toHaveLength(1);
+  });
+
+  it('arka plandaki sekme geri aktif olunca "active" olur', () => {
+    expect(applyRecordedTabState(rec({ tabContext: 'background' }), true)?.tabContext).toBe('active');
+  });
+
+  it('durum değişmediyse null döner (gereksiz yayın yok)', () => {
+    expect(applyRecordedTabState(rec(), true)).toBeNull();
+    expect(applyRecordedTabState(rec({ tabContext: 'background' }), false)).toBeNull();
+  });
+
+  it('bağlam hiç yazılmamışsa (eski oturum) aktif sekmede "active" yazar', () => {
+    const { tabContext: _omit, ...legacy } = rec();
+    void _omit;
+    expect(applyRecordedTabState(legacy as ExtensionSessionData, true)?.tabContext).toBe('active');
+  });
+
+  it('sekme bulunamıyorsa (null) kapanış gibi işler', () => {
+    const next = applyRecordedTabState(rec({ captureLimited: 'restricted-page' }), null);
+    expect(next?.tabContext).toBe('closed');
+    expect(next?.screenshotIssue).toBe('tab-closed');
+    expect(next?.captureLimited).toBeUndefined();
+  });
+
+  it('kayıt açık değilse ya da sekme kaydı yoksa dokunmaz', () => {
+    expect(applyRecordedTabState(rec({ recording: false }), false)).toBeNull();
+    const { tabId: _t, ...noTab } = rec();
+    void _t;
+    expect(applyRecordedTabState(noTab as ExtensionSessionData, false)).toBeNull();
+  });
+
+  it('kapalı sekme geri "active" olamaz (kapanış kalıcıdır)', () => {
+    expect(applyRecordedTabState(rec({ tabContext: 'closed', screenshotIssue: 'tab-closed' }), true)).toBeNull();
+  });
+});
+
+describe('badgeFor — araç çubuğu rozeti', () => {
+  const base = (over: Partial<ExtensionSessionData> = {}): ExtensionSessionData => ({
+    ...DEFAULT_SESSION_DATA,
+    recording: true,
+    ...over,
+  });
+  const netErr = (id: string) => ({ id, timestamp: '14:20:07', method: 'GET', url: '/x', status: 500 });
+
+  it('kayıt yokken rozet boştur', () => {
+    expect(badgeFor(base({ recording: false }))).toEqual({ text: '', tone: 'none' });
+  });
+
+  it('kayıt açık ve hata yokken yalnızca canlı işaret gösterir', () => {
+    expect(badgeFor(base())).toEqual({ text: '●', tone: 'live' });
+  });
+
+  it('hata varsa sayıyı gösterir; 99\'u aşınca 99+', () => {
+    expect(badgeFor(base({ networkErrors: [netErr('n1'), netErr('n2')] }))).toEqual({ text: '2', tone: 'error' });
+    const many = Array.from({ length: 120 }, (_, i) => netErr(`n${i}`));
+    expect(badgeFor(base({ networkErrors: many })).text).toBe('99+');
+  });
+
+  it('ağ ve konsol hataları toplanır', () => {
+    const c = { id: 'c1', timestamp: '14:20:08', level: 'error' as const, message: 'm' };
+    expect(badgeFor(base({ networkErrors: [netErr('n1')], consoleErrors: [c] })).text).toBe('2');
   });
 });

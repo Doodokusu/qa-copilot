@@ -17,7 +17,7 @@ describe('validateIncomingMessage — gönderici ve payload doğrulaması', () =
   });
 
   it('pozitif: side panel tüm mesaj türlerini gönderebilir', () => {
-    for (const m of [{ type: 'START_SESSION' }, { type: 'STOP_SESSION' }, { type: 'CAPTURE_BUG_NOW' }, { type: 'GET_PENDING_BUNDLE' }, { type: 'CLEAR_PENDING_BUNDLE' }, { type: 'JIRA_HAS_PAT' }, { type: 'JIRA_SET_PAT', pat: 'x' }]) {
+    for (const m of [{ type: 'START_SESSION' }, { type: 'STOP_SESSION' }, { type: 'CAPTURE_BUG_NOW' }, { type: 'GET_PENDING_BUNDLE' }, { type: 'CLEAR_PENDING_BUNDLE' }, { type: 'FOCUS_RECORDED_TAB' }, { type: 'JIRA_HAS_PAT' }, { type: 'JIRA_SET_PAT', pat: 'x' }]) {
       expect(validateIncomingMessage(m, fromPanel, RUNTIME).ok, m.type).toBe(true);
     }
   });
@@ -72,5 +72,9 @@ describe('validateIncomingMessage — gönderici ve payload doğrulaması', () =
   it('şema dışı fazladan alanlar ayıklanır (zod strip)', () => {
     const r = validateIncomingMessage({ type: 'PUSH_USER_STEP', payload: { ...step, evil: '<script>' } }, fromPage, RUNTIME);
     expect(r.ok && r.msg.type === 'PUSH_USER_STEP' && 'evil' in r.msg.payload).toBe(false);
+  });
+
+  it('negatif: sayfa bağlamı (content script) sekme odaklama mesajı gönderemez', () => {
+    expect(validateIncomingMessage({ type: 'FOCUS_RECORDED_TAB' }, fromPage, RUNTIME).ok).toBe(false);
   });
 });

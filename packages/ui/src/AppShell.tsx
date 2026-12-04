@@ -37,6 +37,8 @@ import {
 } from '@qa-copilot/jira-kit';
 import { buildCopyableByoChatPrompt, parseByoChatResponse } from '@qa-copilot/llm-adapters';
 import type { HostBridge, LiveSessionSnapshot, UiPreferences } from './host-bridge.js';
+import { screenshotIssueMessage } from './capture-hints.js';
+import { isMacPlatform } from './platform.js';
 import { ingestEvidenceText, newEvidenceId } from './ingest.js';
 import { createSampleEvidenceBundle, generateSampleScreenshotDataUrl } from './sample-data.js';
 import { BlurModal } from './components/BlurModal.js';
@@ -58,11 +60,6 @@ export interface AppShellProps {
 
 type FlowStep = 1 | 2 | 3;
 type DraftViewMode = 'preview' | 'markdown' | 'plain' | 'json';
-
-function isMacPlatform(): boolean {
-  if (typeof navigator === 'undefined') return false;
-  return /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent);
-}
 
 /**
  * Checkbox satırının herhangi bir boş yerine veya açıklamasına tıklanınca seçimi tersler;
@@ -272,6 +269,10 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
       resetDraftOverrides();
       setStep(1);
       notify('Ekran görüntüsü, adımlar ve hatalar yakalandı');
+      // Ekran görüntüsü alınamadıysa neden kaybolmasın: canlı panel kapanınca da satır içinde kalır
+      const after = await bridge.getSessionState?.().catch(() => undefined);
+      const issueText = screenshotIssueMessage(after?.screenshotIssue);
+      if (issueText) setInlineAlert({ text: issueText, tone: 'warn' });
     } catch {
       setInlineAlert({
         text: 'Bulgu yakalama sırasında hata oluştu; tekrar dene veya dosya ekle.',
@@ -830,6 +831,7 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
                     capturing={capturingLive}
                     onCapture={handleCaptureLiveBug}
                     onStop={handleStopLiveSession}
+                    onFocusTab={bridge.focusRecordedTab ? () => void bridge.focusRecordedTab?.() : undefined}
                   />
                 ) : (
                   <button type="button" className="qc-btn qc-btn-primary qc-btn-lg" onClick={handleStartLiveSession}>

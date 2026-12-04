@@ -1,6 +1,7 @@
 import { Camera, Lock, Square } from 'lucide-react';
-import { captureLimitMessage, screenshotIssueMessage } from '../capture-hints.js';
+import { captureLimitMessage, screenshotIssueMessage, tabContextMessage } from '../capture-hints.js';
 import type { LiveSessionSnapshot } from '../host-bridge.js';
+import { captureShortcutAriaLabel, captureShortcutLabel } from '../platform.js';
 import { useElapsed } from './LiveBadge.js';
 
 export interface LiveSessionPanelProps {
@@ -9,22 +10,34 @@ export interface LiveSessionPanelProps {
   capturing: boolean;
   onCapture: () => void;
   onStop: () => void;
+  /** Kayıtlı sekme arka plandayken "Sekmeye dön" eylemi; verilmezse yalnızca ipucu görünür. */
+  onFocusTab?: (() => void) | undefined;
 }
 
 /**
  * Canlı kaydın "ne oluyor?" ekranı: durum, süre, izlenen sekme ve sayaçlar.
  * Tek birincil eylem "Bulgu yakala"; durdurma ikincildir.
  */
-export function LiveSessionPanel({ session, capturing, onCapture, onStop }: LiveSessionPanelProps) {
+export function LiveSessionPanel({ session, capturing, onCapture, onStop, onFocusTab }: LiveSessionPanelProps) {
   const elapsed = useElapsed(session.startedAt);
-  const hint =
-    captureLimitMessage(session.captureLimited) || screenshotIssueMessage(session.screenshotIssue);
+  // Banner yığını yok: tek yönlendirme. Sekme arka plandaysa bu en önemlisidir.
+  const background = session.tabContext === 'background';
+  const hint = background
+    ? tabContextMessage(session.tabContext)
+    : captureLimitMessage(session.captureLimited) || screenshotIssueMessage(session.screenshotIssue);
+  const shortcut = captureShortcutLabel();
+  const shortcutAria = captureShortcutAriaLabel();
 
   return (
     <section className="qc-live-panel" aria-label="Canlı kayıt">
       {hint && (
         <div className="qc-inline-alert" role="status">
           <span>{hint}</span>
+          {background && onFocusTab && (
+            <button type="button" className="qc-link-btn" onClick={onFocusTab}>
+              Sekmeye dön
+            </button>
+          )}
         </div>
       )}
 
@@ -71,7 +84,11 @@ export function LiveSessionPanel({ session, capturing, onCapture, onStop }: Live
         >
           <Camera size={17} aria-hidden="true" />
           <span>{capturing ? 'Yakalanıyor...' : 'Bulgu yakala'}</span>
-          {!capturing && <kbd className="qc-kbd">Alt+Shift+B</kbd>}
+          {!capturing && (
+            <kbd className="qc-kbd" {...(shortcutAria ? { 'aria-label': shortcutAria } : {})}>
+              {shortcut}
+            </kbd>
+          )}
         </button>
         <button
           type="button"

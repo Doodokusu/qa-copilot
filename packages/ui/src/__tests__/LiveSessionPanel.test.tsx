@@ -21,18 +21,23 @@ const base: LiveSessionSnapshot = {
   startedAt: '2026-12-04T10:00:00.000Z',
 };
 
-function setup(over: Partial<LiveSessionSnapshot> = {}, props: { capturing?: boolean } = {}) {
+function setup(
+  over: Partial<LiveSessionSnapshot> = {},
+  props: { capturing?: boolean; withFocus?: boolean } = {},
+) {
   const onCapture = vi.fn();
   const onStop = vi.fn();
+  const onFocusTab = vi.fn();
   render(
     <LiveSessionPanel
       session={{ ...base, ...over }}
       capturing={props.capturing ?? false}
       onCapture={onCapture}
       onStop={onStop}
+      {...(props.withFocus === false ? {} : { onFocusTab })}
     />,
   );
-  return { onCapture, onStop };
+  return { onCapture, onStop, onFocusTab };
 }
 
 describe('LiveSessionPanel — aktif kayıt', () => {
@@ -117,5 +122,42 @@ describe('LiveSessionPanel — aktif kayıt', () => {
   it('gizlilik güvencesini yazar', () => {
     setup();
     expect(screen.getByText(/Şifre, kart ve kod alanlarının değeri hiç okunmaz/)).toBeInTheDocument();
+  });
+
+  it('kayıtlı sekme arka plandaysa tek satır ipucu ve "Sekmeye dön" eylemi gösterir', async () => {
+    vi.useRealTimers();
+    const { onFocusTab } = setup({ tabContext: 'background' });
+    expect(screen.getByText('Kayıtlı sekme arka planda.')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Sekmeye dön' }));
+    expect(onFocusTab).toHaveBeenCalledTimes(1);
+  });
+
+  it('arka plan ipucu eski sınır ipucunu YIĞMAZ: yalnızca tek yönlendirme görünür', () => {
+    setup({ tabContext: 'background', captureLimited: 'restricted-page', screenshotIssue: 'capture-failed' });
+    expect(screen.getAllByRole('status')).toHaveLength(1);
+    expect(screen.getByText('Kayıtlı sekme arka planda.')).toBeInTheDocument();
+    expect(screen.queryByText(/yakalama yapılamaz/)).toBeNull();
+  });
+
+  it('sekme aktifse ya da bağlam yoksa arka plan ipucu ve eylemi görünmez', () => {
+    setup({ tabContext: 'active' });
+    expect(screen.queryByRole('button', { name: 'Sekmeye dön' })).toBeNull();
+    cleanup();
+    setup();
+    expect(screen.queryByText('Kayıtlı sekme arka planda.')).toBeNull();
+  });
+
+  it('eylem verilmediyse "Sekmeye dön" düğmesi çizilmez ama ipucu kalır', () => {
+    setup({ tabContext: 'background' }, { withFocus: false });
+    expect(screen.getByText('Kayıtlı sekme arka planda.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Sekmeye dön' })).toBeNull();
+  });
+
+  it('kısayol etiketi platforma uyar (Mac: ⌥⇧B)', () => {
+    vi.useRealTimers();
+    vi.stubGlobal('navigator', { platform: 'MacIntel', userAgent: '' });
+    setup();
+    expect(screen.getByRole('button', { name: /Bulgu yakala/ })).toHaveTextContent('⌥⇧B');
+    vi.unstubAllGlobals();
   });
 });

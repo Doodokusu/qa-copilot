@@ -14,10 +14,14 @@ export type CaptureLimitReason = 'no-host-permission' | 'restricted-page' | 'inj
 /** "Bulgu Yakala" sırasında ekran görüntüsü neden alınamadı. */
 export type ScreenshotIssue = 'background-tab' | 'capture-failed' | 'tab-closed';
 
+/** Kayıtlı sekmenin şu anki durumu: açık ve görünür, arka planda ya da kapalı. */
+export type TabContext = 'active' | 'background' | 'closed';
+
 export interface LiveSessionSnapshot {
   recording: boolean;
   captureLimited?: CaptureLimitReason;
   screenshotIssue?: ScreenshotIssue;
+  tabContext?: TabContext;
   tabTitle?: string;
   tabUrl?: string;
   stepsCount: number;
@@ -75,6 +79,8 @@ export interface HostBridge {
   startSession?(): Promise<LiveSessionSnapshot>;
   stopSession?(): Promise<LiveSessionSnapshot>;
   captureBugNow?(): Promise<EvidenceBundle | null>;
+  /** Kayıtlı sekmeyi öne getirir (arka plandaysa "Sekmeye dön"). */
+  focusRecordedTab?(): Promise<void>;
   /** Panel kapalıyken (kısayol) veya önceki oturumda yakalanan SON bulgu; yoksa null. */
   loadPendingBundle?(): Promise<EvidenceBundle | null>;
   /** "Yeni kayıt": saklanan bulguyu ve tamponu atar. */

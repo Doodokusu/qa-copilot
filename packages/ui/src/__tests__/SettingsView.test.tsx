@@ -150,3 +150,35 @@ describe('SettingsView — ekip ayar dosyası içe aktarma', () => {
     expect(screen.queryByRole('alert')).toBeNull();
   });
 });
+
+describe('SettingsView — yakalama kısayolu özeti (yalnızca eklenti)', () => {
+  function renderWithMode(mode: 'web' | 'extension') {
+    const { bridge } = makeBridge();
+    (bridge as unknown as { mode: string }).mode = mode;
+    render(
+      <SettingsView
+        bridge={bridge}
+        prefs={{ ...DEFAULT_UI_PREFERENCES }}
+        onChangePrefs={vi.fn()}
+        onBack={vi.fn()}
+        onNotify={vi.fn()}
+        onDownloadConfig={vi.fn()}
+        onImportConfig={vi.fn()}
+      />,
+    );
+  }
+
+  it('eklentide kısayolu ve nasıl değiştirileceğini gösterir', () => {
+    vi.stubGlobal('navigator', { platform: 'Win32', userAgent: '' });
+    renderWithMode('extension');
+    expect(screen.getByText('Yakalama kısayolu')).toBeInTheDocument();
+    expect(screen.getByText('Alt+Shift+B')).toBeInTheDocument();
+    expect(screen.getByText(/chrome:\/\/extensions\/shortcuts/)).toBeInTheDocument();
+    vi.unstubAllGlobals();
+  });
+
+  it('webde kısayol bölümü hiç yoktur (Akış ↔ Ayar ayrımı: yalnızca ilgili ortamda)', () => {
+    renderWithMode('web');
+    expect(screen.queryByText('Yakalama kısayolu')).toBeNull();
+  });
+});

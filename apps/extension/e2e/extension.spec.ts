@@ -181,3 +181,46 @@ test('kayıtlı sekme kapanınca panel bilgilendirilir ve yakalama başka sekmen
     fs.rmSync(userDataDir, { recursive: true, force: true });
   }
 });
+
+test('başka sekmeye geçince kayıtlı sekme "arka planda" görünür, "Sekmeye dön" onu öne getirir ve araç çubuğu rozeti kaydı yansıtır', async () => {
+  const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'qa-copilot-mv3-ctx-'));
+  const context = await chromium.launchPersistentContext(userDataDir, {
+    channel: 'chromium',
+    headless: true,
+    args: [`--disable-extensions-except=${distPath}`, `--load-extension=${distPath}`],
+  });
+  try {
+    let [sw] = context.serviceWorkers();
+    if (!sw) sw = await context.waitForEvent('serviceworker', { timeout: 15_000 });
+    const extId = new URL(sw.url()).host;
+    const badge = () => sw.evaluate(() => chrome.action.getBadgeText({}));
+
+    expect(await badge()).toBe('');
+
+    const recorded = await context.newPage();
+    await recorded.goto(`chrome-extension://${extId}/sidepanel.html`);
+    await recorded.getByRole('button', { name: /Aktif Sekmede Kaydı Başlat/i }).click();
+    await expect(recorded.getByRole('button', { name: /Bulgu yakala/i })).toBeVisible();
+    await expect.poll(badge).toBe('●'); // kayıt açık: canlı işaret
+
+    // Başka sekme (kullanıcının paneli) açılınca kayıtlı sekme arka plana düşer
+    const other = await context.newPage();
+    await other.goto(`chrome-extension://${extId}/sidepanel.html?diger-sekme`);
+    await expect(other.getByText('Kayıtlı sekme arka planda.')).toBeVisible();
+    await expect(other.locator('.qc-inline-alert')).toHaveCount(1); // tek yönlendirme: banner yığını yok
+
+    // "Sekmeye dön": kayıtlı sekme öne gelir ve ipucu kaybolur
+    await other.getByRole('button', { name: 'Sekmeye dön' }).click();
+    await expect(other.getByText('Kayıtlı sekme arka planda.')).toHaveCount(0);
+    await expect
+      .poll(() => recorded.evaluate(() => document.visibilityState))
+      .toBe('visible');
+
+    // Kayıt durunca rozet temizlenir
+    await recorded.getByRole('button', { name: 'Kaydı Durdur' }).click();
+    await expect.poll(badge).toBe('');
+  } finally {
+    await context.close();
+    fs.rmSync(userDataDir, { recursive: true, force: true });
+  }
+});
