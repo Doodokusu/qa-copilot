@@ -371,6 +371,7 @@ test('canlı kayıtta birden fazla ekran görüntüsü kayıt ekranından çıkm
     await expect(panel.getByText('Görsel gizliliği (3 görsel)')).toBeVisible();
 
     await panel.getByRole('button', { name: /Bulgu Kaydını Hazırla/i }).click();
+    await panel.getByRole('button', { name: 'Kanıtı göster' }).click();
     await expect(panel.getByText('1 / 3')).toBeVisible();
     await panel.getByRole('button', { name: 'Ekran görüntüsü 2 / 3' }).click();
     await expect(panel.getByText('2 / 3')).toBeVisible();
@@ -417,6 +418,7 @@ test('panel yeniden açıldığında maskelenmiş taslak, adım ve kanıt seçim
     await expect(reopened.getByLabel('Bulgu Türü')).toHaveValue('performance');
     await expect(reopened.getByLabel('Beklenen', { exact: true })).toHaveValue('Sipariş onayı gösterilmeli');
     await expect(reopened.getByLabel('Gerçekleşen', { exact: true })).toHaveValue('Hata [REDACTED:EMAIL_1] için oluştu');
+    await reopened.getByRole('button', { name: 'Kanıtı göster' }).click();
     const timeline = reopened.getByRole('list', { name: 'Olay zaman çizgisi' });
     const evidence = timeline.getByRole('button', { name: /Kanıtı aç.*POST/ });
     await evidence.focus();

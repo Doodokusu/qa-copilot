@@ -669,6 +669,7 @@ describe('AppShell — Aşama 3 canlı LLM geliştirme, iptal, yedekleme ve Otur
     render(<AppShell bridge={bridge} initialBundle={createSampleEvidenceBundle(SAMPLE_IMG)} />);
     await userEvent.click(screen.getAllByRole('button', { name: /Bulgu Kaydı/ })[0]!);
 
+    await userEvent.click(screen.getByRole('button', { name: 'Kanıtı göster' }));
     await userEvent.click(screen.getByRole('button', { name: 'Oturum Özeti' }));
     await userEvent.click(screen.getByRole('button', { name: 'Özet Oluştur' }));
 

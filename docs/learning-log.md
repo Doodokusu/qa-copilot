@@ -181,3 +181,12 @@ Commit'ler: `ee245fc` (Aşama 0, ajan zemini) · `29a5968` (Aşama 1) · `a209be
 * **Karar (kullanıcı onayıyla):** Kimlik metinden kaldırıldı. Kanıtla bağ zaten yapısal `evidenceRefs` alanında (ve .zip'teki `finding-report.json`'da) duruyor; metindeki kopya yalnızca tekrar ediyordu.
 * **Kanıt:** Kimliği "hangi hata seçildi" diye okuyan iki test, kimlik yerine adresle doğrulayacak şekilde değiştirildi. Yeni testler dört rapor biçiminde de kimlik olmadığını ve bağın `evidenceRefs`'te korunduğunu doğrular. İki mutasyon (ağ ve konsol cümlesine kimliği geri koymak) testleri kırdı. Tarayıcıda raporda kimlik kalmadığı görüldü.
 * **Ders:** Test, kodun iç ayrıntısını (kimlik metinde) doğrulamak için kullanılınca o ayrıntı ürün davranışına dönüşür ve sorgulanmaz olur. Testin asıl niyeti ("doğru hata seçildi mi?") kullanıcıya görünen şeyle (adres) doğrulanmalı.
+
+## Giriş 18 — Prototipten koda: önce ölçü, sonra katlama (5 Aralık 2026)
+
+* **Sorun:** Adım 3 (Bulgu Kaydı) 420×900'de 2.654 px (2,9 ekran) uzunluğundaydı ve ana alanda 21 düğme vardı. Raporu kopyalamak isteyen testçi kanıt kartını, zaman çizgisini ve oturum özetini kaydırarak geçiyordu.
+* **Yöntem:** İki düzen yönü repo dışında, tasarım tuvalinde prototiplendi (A: aynı sayfa, ikincil bölümler katlanır; B: üç sekme). Kullanıcı A'yı seçti. Uygulama dalgalara bölündü; her dalganın kazancı tarayıcıda ölçülüp e2e çıtasına yazılıyor.
+* **Dalga A1:** Kanıt kartı, zaman çizgisi ve keşif oturumu özeti tek bir "Kanıt ve zaman çizgisi" satırının arkasına alındı (varsayılan kapalı, `aria-expanded` + `aria-controls`). Kapalıyken satır ne sakladığını söyler ("5 olay, ekran görüntüsü ve oturum özeti"). Sıfır yeni CSS; mevcut `qc-handoff-row` deseni kullanıldı.
+* **Kanıt:** 2.654 → 1.813 px, 21 → 14 düğme. Yeni e2e çıtası: ≤ 1.900 px ve ≤ 14 düğme (her dalgada düşer; hedef ≤ 1.350 px, ≤ 10 düğme). Mutasyon: bölümü varsayılan açık yapmak iki bileşen testini kırdı.
+* **Gizlilik ayrıntısı:** Katlama, gizlenmemiş kişisel veri içeren ekran görüntüsünü de gözden kaldırıyor. Bu yüzden e2e, bölüm kapalıyken "Paylaşılacaklar"da "alan gizlenmedi" uyarısının görünür kaldığını ayrıca doğrular: sadeleştirme yanlış güvence üretmemeli.
+* **Ders:** "Daha sade" bir hedef değil; "kaç ekran, kaç düğme" bir hedeftir ve teste yazılabilir. Bir şeyi katlarken "katlanan şey bir uyarı taşıyor muydu?" diye sorulur.

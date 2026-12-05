@@ -134,6 +134,8 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
   const [externalDraft, setExternalDraft] = useState<BugDraft | null>(null);
   const [redactionCategoryFilter, setRedactionCategoryFilter] = useState<string | null>(null);
   const [showAllTimeline, setShowAllTimeline] = useState(false);
+  /** Adım 3 odaklı düzen: kanıt kartı, zaman çizgisi ve oturum özeti tek satırın arkasında, varsayılan kapalı. */
+  const [showEvidence, setShowEvidence] = useState(false);
   const [showTechJson, setShowTechJson] = useState(false);
   const [hasLlmKey, setHasLlmKey] = useState(false);
 
@@ -1030,44 +1032,66 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
                     onEdit={goToStep}
                   />
 
-                  <EvidenceCard
-                    screenshots={sanitizedScreenshots}
-                    onHideAreas={sanitizedScreenshots.length > 0 ? (id) => setBlurTargetId(id) : undefined}
-                    facts={{
-                      network: redactionResult.sanitized.networkErrors.length,
-                      console: redactionResult.sanitized.consoleErrors.length,
-                      steps: redactionResult.sanitized.steps.length,
-                    }}
-                  />
+                  <section className="qc-card qc-card-pad qc-handoff-row" aria-labelledby="evidence-section-title">
+                    <div className="qc-minw-0">
+                      <h2 id="evidence-section-title" className="qc-row-title qc-m-0">Kanıt ve zaman çizgisi</h2>
+                      <div className="qc-row-meta">
+                        {timeline.items.length + timeline.hiddenCount} olay, ekran görüntüsü ve oturum özeti
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      className="qc-btn qc-btn-sm"
+                      aria-expanded={showEvidence}
+                      aria-controls="evidence-section-panel"
+                      onClick={() => setShowEvidence((v) => !v)}
+                    >
+                      {showEvidence ? 'Kanıtı gizle' : 'Kanıtı göster'}
+                    </button>
+                  </section>
 
-                  <TimelineView
-                    key={bundle.id}
-                    items={timeline.items}
-                    hiddenCount={timeline.hiddenCount}
-                    expanded={showAllTimeline}
-                    renderEvidence={(item) => (
-                      <NetworkErrorInspector
-                        key={`${item.kind}:${item.id}`}
-                        initiallyOpen
-                        networkErrors={item.kind === 'network' ? redactionResult.sanitized.networkErrors.filter((entry) => entry.id === item.id) : []}
-                        consoleErrors={item.kind === 'console' ? redactionResult.sanitized.consoleErrors.filter((entry) => entry.id === item.id) : []}
-                        onCopyText={handleCopySnippet}
-                      />
-                    )}
-                    onToggleExpand={
-                      timeline.hiddenCount > 0 || showAllTimeline
-                        ? () => setShowAllTimeline((v) => !v)
-                        : undefined
-                    }
-                  />
+                  {showEvidence && (
+                    <div id="evidence-section-panel" className="qc-stack">
+                    <EvidenceCard
+                      screenshots={sanitizedScreenshots}
+                      onHideAreas={sanitizedScreenshots.length > 0 ? (id) => setBlurTargetId(id) : undefined}
+                      facts={{
+                        network: redactionResult.sanitized.networkErrors.length,
+                        console: redactionResult.sanitized.consoleErrors.length,
+                        steps: redactionResult.sanitized.steps.length,
+                      }}
+                    />
 
-                  {/* İsteğe Bağlı Keşif Oturumu Özeti (SessionReport — varsayılan kapalı) */}
-                  <SessionSummaryCard
-                    defaultCharter={draft.title}
-                    providerLabel={PROVIDER_PRESETS[prefs.llmProvider].label}
-                    onGenerate={handleGenerateSessionSummary}
-                    onCopyMarkdown={(md) => handleCopySnippet(md, 'Keşif oturumu özeti kopyalandı')}
-                  />
+                    <TimelineView
+                      key={bundle.id}
+                      items={timeline.items}
+                      hiddenCount={timeline.hiddenCount}
+                      expanded={showAllTimeline}
+                      renderEvidence={(item) => (
+                        <NetworkErrorInspector
+                          key={`${item.kind}:${item.id}`}
+                          initiallyOpen
+                          networkErrors={item.kind === 'network' ? redactionResult.sanitized.networkErrors.filter((entry) => entry.id === item.id) : []}
+                          consoleErrors={item.kind === 'console' ? redactionResult.sanitized.consoleErrors.filter((entry) => entry.id === item.id) : []}
+                          onCopyText={handleCopySnippet}
+                        />
+                      )}
+                      onToggleExpand={
+                        timeline.hiddenCount > 0 || showAllTimeline
+                          ? () => setShowAllTimeline((v) => !v)
+                          : undefined
+                      }
+                    />
+
+                    {/* İsteğe Bağlı Keşif Oturumu Özeti (SessionReport — varsayılan kapalı) */}
+                    <SessionSummaryCard
+                      defaultCharter={draft.title}
+                      providerLabel={PROVIDER_PRESETS[prefs.llmProvider].label}
+                      onGenerate={handleGenerateSessionSummary}
+                      onCopyMarkdown={(md) => handleCopySnippet(md, 'Keşif oturumu özeti kopyalandı')}
+                    />
+                    </div>
+                  )}
 
                   {/* İsteğe Bağlı Jira Aktarım Geçişi (Jira kullanmayanlar burada süreci bitirir) */}
                   {prefs.showJiraExport && (

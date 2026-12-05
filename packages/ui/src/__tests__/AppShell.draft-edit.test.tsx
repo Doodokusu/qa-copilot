@@ -53,6 +53,7 @@ describe('AppShell — Beklenen / Gerçekleşen düzenlenebilir', () => {
     });
     render(<AppShell bridge={bridge} initialBundle={bundle} />);
     await userEvent.click(screen.getAllByRole('button', { name: /Bulgu Kaydı/ })[0]!);
+    await userEvent.click(screen.getByRole('button', { name: 'Kanıtı göster' }));
     const timeline = screen.getByRole('list', { name: 'Olay zaman çizgisi' });
     const row = within(timeline).getByText('14:20:09').closest('li')!;
     const button = within(row).getByRole('button', { name: /Kanıtı aç/ });

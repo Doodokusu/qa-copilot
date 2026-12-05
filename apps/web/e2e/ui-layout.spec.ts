@@ -176,6 +176,7 @@ test.describe('Bulgu kaydı ekranı: hizalama ve ölçek (320–1280px)', () => 
       await page.getByRole('button', { name: /Bulgu Kaydını Hazırla|Kontrol Et/ }).first().click();
       await page.getByRole('button', { name: /Bulgu Kaydını Hazırla/ }).click();
       await expect(page.getByRole('heading', { name: 'Bulgu kaydı' })).toBeVisible();
+      await page.getByRole('button', { name: 'Kanıtı göster' }).click();
       await expect(page.getByRole('img', { name: 'Yakalanan ekran görüntüsü' })).toBeVisible();
 
       const problems = await page.evaluate(() => {
@@ -462,9 +463,9 @@ test.describe('Tasarım hizalama ve sunum bekçisi (Dalga 10: 320px, 420px, 1280
       const step3Check = await page.evaluate(() => {
         const out: string[] = [];
         const report = document.querySelector('.qc-report')!.getBoundingClientRect();
-        const evidence = document.querySelector('.qc-evidence')!.getBoundingClientRect();
+        const evidence = document.querySelector('[aria-labelledby="evidence-section-title"]')!.getBoundingClientRect();
         const tabs = document.querySelector('.qc-tabs')!.getBoundingClientRect();
-        if (report.top >= evidence.top) out.push('rapor kartı kanıt kartından önce gelmeli');
+        if (report.top >= evidence.top) out.push('rapor kartı kanıt bölümünden önce gelmeli');
         if (tabs.bottom > window.innerHeight) {
           out.push(`rapor sekmeleri ilk ekranda değil: bottom=${Math.round(tabs.bottom)} > ${window.innerHeight}`);
         }
@@ -512,6 +513,7 @@ test.describe('Çoklu ekran görüntüsü düzeni (320px, 420px, 1280px)', () =>
       ).toBeLessThanOrEqual(0);
 
       await page.getByRole('button', { name: /Bulgu Kaydını Hazırla/i }).click();
+      await page.getByRole('button', { name: 'Kanıtı göster' }).click();
       await expect(page.getByText('1 / 3')).toBeVisible();
       await page.getByRole('button', { name: 'Ekran görüntüsü 3 / 3' }).click();
       await expect(page.getByText('3 / 3')).toBeVisible();
@@ -838,4 +840,34 @@ test.describe('Başlık simgesi metne yapışmaz (320px, 1280px)', () => {
       }
     });
   }
+});
+
+/**
+ * Adım 3 odaklı düzen (yön A). Ölçüm 420×900: başlangıç 2654 px ve 21 düğmeydi.
+ * Dalga A1 (kanıt + zaman çizgisi + oturum özeti katlanır) sonrası ~1813 px, 14 düğme.
+ * Çıta her dalgada düşürülür; nihai hedef ≤ 1350 px (1,5 ekran) ve ≤ 10 düğme.
+ */
+test.describe('Adım 3 odaklı düzen: yükseklik ve kontrol sayısı (420×900)', () => {
+  test('kanıt bölümü kapalı açılır, sayfa çıtanın altında kalır, gizlilik uyarısı görünür kalır', async ({ page }) => {
+    await page.setViewportSize({ width: 420, height: 900 });
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Örnek vakayla dene' }).click();
+    await page.getByRole('navigation', { name: 'Bulgu kaydı adımları' }).getByRole('button', { name: /Bulgu Kaydı/ }).click();
+    await expect(page.getByRole('heading', { name: 'Bulgu kaydı' })).toBeVisible();
+
+    await expect(page.getByRole('button', { name: 'Kanıtı göster' })).toHaveAttribute('aria-expanded', 'false');
+    await expect(page.getByRole('img', { name: 'Yakalanan ekran görüntüsü' })).toHaveCount(0);
+    // Görsel katlansa da gizlenmemiş alan uyarısı paylaşım özetinde kalır (yanlış güvence yok)
+    await expect(page.getByRole('region', { name: 'Paylaşılacaklar' })).toContainText('alan gizlenmedi');
+
+    const m = await page.evaluate(() => {
+      const main = document.querySelector('main')!;
+      const buttons = [...main.querySelectorAll('button')].filter(
+        (b) => (b as HTMLElement).offsetParent !== null && !b.closest('aside, nav'),
+      );
+      return { height: document.scrollingElement!.scrollHeight, buttons: buttons.length };
+    });
+    expect(m.height, 'Adım 3 sayfa yüksekliği (px)').toBeLessThanOrEqual(1900);
+    expect(m.buttons, 'Adım 3 ana alandaki düğme sayısı').toBeLessThanOrEqual(14);
+  });
 });
