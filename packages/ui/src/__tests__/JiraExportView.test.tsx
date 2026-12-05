@@ -2,6 +2,7 @@
 import '@testing-library/jest-dom/vitest';
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { useState } from 'react';
 import type { EvidenceBundle, JiraProjectProfile } from '@qa-copilot/core';
 import {
   buildDraftFromBundle,
@@ -408,5 +409,75 @@ describe('JiraExportView — zorunluluğu yalnızca Jira belirler', () => {
     const attachments = jira.submitIssue.mock.calls[0]![1].attachments as Array<{ filename: string }>;
     expect(attachments.map((a) => a.filename)).toContain('ekran.png');
     expect(attachments.map((a) => a.filename)).toContain('ekran-2.png');
+  });
+});
+
+/**
+ * Manuel test bulgusu: Jira'ya gönderirken başlık görünmüyor ve düzenlenemiyordu. Başlık, Adım 3'tekiyle AYNI
+ * değerdir (AppShell'in `customTitle` durumu); burada AppShell gibi davranan küçük bir sarmalayıcıyla sınanır.
+ */
+describe('JiraExportView — kayıt başlığı Jira ekranında düzenlenir', () => {
+  function TitleHarness(props: { bridge: HostBridge; projects?: JiraProjectProfile[] }) {
+    const { sanitized, report } = redactEvidenceBundle(BUNDLE);
+    const base = buildDraftFromBundle(sanitized, report);
+    const [custom, setCustom] = useState<string | null>(null);
+    const draft = custom?.trim() ? { ...base, title: custom.trim() } : base;
+    return (
+      <JiraExportView
+        bridge={props.bridge}
+        prefs={{ ...DEFAULT_UI_PREFERENCES, showJiraExport: true, jiraBaseUrl: 'https://jira.test' }}
+        sanitizedBundle={sanitized}
+        redactionReport={report}
+        draft={draft}
+        projects={props.projects}
+        titleInput={custom ?? base.title}
+        titleEdited={custom !== null}
+        onTitleChange={setCustom}
+        onTitleReset={() => setCustom(null)}
+        onBack={vi.fn()}
+        onOpenSettings={vi.fn()}
+        onStartNew={vi.fn()}
+        onNotify={vi.fn()}
+      />
+    );
+  }
+
+  it('başlık görünür, otomatik olduğu yazar ve Jira sınırı (255) sayacı vardır', async () => {
+    const { bridge } = makeBridge({ hasPat: true });
+    render(<TitleHarness bridge={bridge} projects={[SIMPLE_PROJECT]} />);
+    const input = await screen.findByLabelText('Kayıt başlığı');
+    expect((input as HTMLInputElement).value.length).toBeGreaterThan(0);
+    expect(document.getElementById(input.getAttribute('aria-describedby')!)).toHaveTextContent('otomatik');
+    await userEvent.clear(input);
+    await userEvent.type(input, 'x'.repeat(240));
+    expect(document.getElementById(input.getAttribute('aria-describedby')!)).toHaveTextContent('240/255');
+  });
+
+  it('düzenlenen başlık Jira kaydının özetine (summary) gider; "Otomatik metne dön" geri alır', async () => {
+    const { bridge, jira } = makeBridge({ hasPat: true });
+    render(<TitleHarness bridge={bridge} projects={[SIMPLE_PROJECT]} />);
+    const input = await screen.findByLabelText('Kayıt başlığı');
+    const auto = (input as HTMLInputElement).value;
+    await userEvent.clear(input);
+    await userEvent.type(input, 'geçici');
+    await userEvent.click(screen.getByRole('button', { name: 'Kayıt başlığı: otomatik metne dön' }));
+    expect(screen.getByLabelText('Kayıt başlığı')).toHaveValue(auto);
+
+    await userEvent.clear(input);
+    await userEvent.type(input, 'Kupon uygulanınca sepet toplamı güncellenmiyor');
+    await userEvent.click(within(footer()).getByRole('button', { name: /Jira Kaydı Oluştur/ }));
+    await waitFor(() => expect(jira.submitIssue).toHaveBeenCalledTimes(1));
+    expect(jira.submitIssue.mock.calls[0]![1].issueBody.fields.summary).toBe('Kupon uygulanınca sepet toplamı güncellenmiyor');
+  });
+
+  it('bağlantı yokken de başlık düzenlenir ve kopyalanan Jira metnine girer', async () => {
+    const { bridge } = makeBridge({ hasPat: false });
+    render(<TitleHarness bridge={bridge} />);
+    const input = await screen.findByLabelText('Kayıt başlığı');
+    await userEvent.clear(input);
+    await userEvent.type(input, 'Elle yazılan başlık');
+    await userEvent.click(within(footer()).getByRole('button', { name: /Jira Wiki Kopyala/ }));
+    await waitFor(() => expect(bridge.copyText).toHaveBeenCalled());
+    expect(vi.mocked(bridge.copyText).mock.calls[0]![0]).toContain('Elle yazılan başlık');
   });
 });

@@ -763,6 +763,12 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
             redactionReport={redactionResult.report}
             draft={draft}
             projects={teamConfig?.jira?.projects}
+            titleInput={customTitle ?? draft.title}
+            titleEdited={customTitle !== null}
+            titleFromAi={externalDraft !== null}
+            titleMaskedCount={customTitle === null ? 0 : maskedCountOf(customTitle, redactionOptions)}
+            onTitleChange={setCustomTitle}
+            onTitleReset={() => setCustomTitle(null)}
             onRememberJiraTarget={(jiraProjectKey, jiraIssueType) =>
               setPrefs((prev) => ({ ...prev, jiraProjectKey, jiraIssueType }))
             }

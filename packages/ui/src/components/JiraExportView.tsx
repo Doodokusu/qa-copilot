@@ -36,6 +36,7 @@ import {
 import type { HostBridge, UiPreferences } from '../host-bridge.js';
 import { DynamicFieldInput } from './DynamicFieldInput.js';
 import { StateView } from './StateView.js';
+import { FieldMeta } from './FieldMeta.js';
 
 export interface JiraExportViewProps {
   bridge: HostBridge;
@@ -52,7 +53,20 @@ export interface JiraExportViewProps {
   onOpenSettings: () => void;
   onStartNew: () => void;
   onNotify: (msg: string) => void;
+  /**
+   * Kayıt başlığı (Jira özeti). Adım 3'teki başlıkla AYNI değerdir: AppShell'in durumu buraya bağlanır.
+   * Verilmezse alan gösterilmez (eski çağıranlar için).
+   */
+  titleInput?: string | undefined;
+  titleEdited?: boolean | undefined;
+  titleFromAi?: boolean | undefined;
+  titleMaskedCount?: number | undefined;
+  onTitleChange?: ((value: string) => void) | undefined;
+  onTitleReset?: (() => void) | undefined;
 }
+
+/** Jira özet (summary) alanının sınırı; uzun başlık gönderimde kısaltılır (`normalizeSummary`). */
+const JIRA_SUMMARY_MAX = 255;
 
 function uint8ToBase64(bytes: Uint8Array): string {
   let bin = '';
@@ -81,6 +95,12 @@ export function JiraExportView({
   onOpenSettings,
   onStartNew,
   onNotify,
+  titleInput,
+  titleEdited = false,
+  titleFromAi = false,
+  titleMaskedCount = 0,
+  onTitleChange,
+  onTitleReset,
 }: JiraExportViewProps) {
   const teamProfiles = projects ?? [];
   const [projectInput, setProjectInput] = useState<string>(
@@ -665,6 +685,34 @@ export function JiraExportView({
               >
                 Kapat
               </button>
+            </div>
+          )}
+
+          {/* Kayıt başlığı: Jira'da ilk okunan şey; Adım 3'e dönmeden düzenlenir (manuel test bulgusu) */}
+          {titleInput !== undefined && onTitleChange && (
+            <div className="qc-card qc-card-pad">
+              <div className="qc-field-head">
+                <label className="qc-label" htmlFor="jira-title">
+                  Kayıt başlığı
+                </label>
+                <FieldMeta
+                  id="jira-title-meta"
+                  label="Kayıt başlığı"
+                  source={titleEdited ? 'edited' : titleFromAi ? 'ai' : 'auto'}
+                  baselineIsAi={titleFromAi}
+                  maskedCount={titleEdited ? titleMaskedCount : 0}
+                  length={titleInput.length}
+                  max={JIRA_SUMMARY_MAX}
+                  onReset={() => onTitleReset?.()}
+                />
+              </div>
+              <input
+                id="jira-title"
+                className="qc-input"
+                value={titleInput}
+                aria-describedby="jira-title-meta"
+                onChange={(e) => onTitleChange(e.target.value)}
+              />
             </div>
           )}
 
