@@ -310,6 +310,47 @@ test.describe('Tüm ekranlar: taşma ve düğme etiketi taraması (320–1280px)
     });
   }
 
+  for (const width of [320, 420, 1280]) {
+    test(`${width}px: Takip edilen servisler kartı taşmaz, satırlar ve hedefler ölçüde kalır`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto('/');
+      await page.getByRole('button', { name: 'Ayarlar' }).click();
+      const input = page.getByLabel('Servis adresi');
+      const longPattern = `cok-uzun-bir-alan-adi-${'x'.repeat(60)}.kurum.internal/v1/odeme/uzun/yol`;
+      for (const pattern of ['api.kurum.com', '/graphql', longPattern]) {
+        await input.fill(pattern);
+        await input.press('Enter');
+      }
+
+      const list = page.getByRole('list', { name: 'Takip edilen adresler' });
+      await expect(list.getByRole('listitem')).toHaveCount(3);
+
+      const overflow = await page.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      );
+      expect(overflow, `Takip edilen servisler @ ${width}px yatay taşma`).toBeLessThanOrEqual(0);
+
+      const card = page.locator('.qc-card', { has: page.getByRole('heading', { name: 'Takip edilen servisler' }) });
+      const cardBox = await box(card);
+      for (const item of await list.getByRole('listitem').all()) {
+        const b = await box(item);
+        expect(b.x + b.width, `liste satırı kartın içinde kalmalı @ ${width}px`).toBeLessThanOrEqual(cardBox.x + cardBox.width + 0.5);
+        expect(b.height).toBeGreaterThanOrEqual(32);
+      }
+      for (const btn of await list.getByRole('button').all()) {
+        const b = await box(btn);
+        expect(b.width, `kaldır düğmesi dokunma hedefi @ ${width}px`).toBeGreaterThanOrEqual(32);
+        expect(b.height).toBeGreaterThanOrEqual(32);
+      }
+      // Giriş ve Ekle düğmesi aynı satırda ve aynı yükseklik hizasında
+      const add = card.getByRole('button', { name: /Ekle/ });
+      const inputBox = await box(input);
+      const addBox = await box(add);
+      expect(Math.abs(inputBox.y - addBox.y), `Ekle düğmesi girişle hizalı @ ${width}px`).toBeLessThanOrEqual(2);
+      expect(addBox.x + addBox.width).toBeLessThanOrEqual(width);
+    });
+  }
+
   for (const width of [320, 360, 400, 420, 480]) {
     test(`${width}px: PAT bağlı Jira footer tek satırda kalır ve yatay taşma üretmez`, async ({ page }) => {
       await page.setViewportSize({ width, height: 900 });

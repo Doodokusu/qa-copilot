@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, CircleHelp, Download, Upload } from 'lucide-react';
-import { TeamConfigSchema, type TeamConfig } from '@qa-copilot/core';
+import { TeamConfigSchema, type HostCount, type TeamConfig } from '@qa-copilot/core';
 import { PROVIDER_PRESETS, type LlmProviderId } from '@qa-copilot/llm-adapters';
 import type { HostBridge, UiPreferences } from '../host-bridge.js';
 import { captureShortcutAriaLabel, captureShortcutLabel } from '../platform.js';
 import { HelpTip } from './HelpTip.js';
+import { TrackedServicesCard } from './TrackedServicesCard.js';
 
 export interface SettingsViewProps {
   bridge: HostBridge;
@@ -15,6 +16,11 @@ export interface SettingsViewProps {
   onDownloadConfig: () => void;
   onImportConfig: (cfg: TeamConfig) => void;
   onOpenGuide?: () => void;
+  /** Takip edilen servis kalıpları (team-config capture.trackedEndpoints); verilmezse bölüm gizlenir. */
+  trackedEndpoints?: string[];
+  onChangeTrackedEndpoints?: (next: string[]) => void;
+  /** Canlı kayıtta hata veren servisler (izle önerisi). */
+  observedHosts?: HostCount[] | undefined;
 }
 
 /**
@@ -36,6 +42,9 @@ export function SettingsView({
   onDownloadConfig,
   onImportConfig,
   onOpenGuide,
+  trackedEndpoints = [],
+  onChangeTrackedEndpoints,
+  observedHosts,
 }: SettingsViewProps) {
   const [patInput, setPatInput] = useState('');
   const [hasPat, setHasPat] = useState(false);
@@ -333,6 +342,16 @@ export function SettingsView({
           </div>
         ))}
       </div>
+
+      {/* Hangi servislerin hataları izlensin (ağ filtresi izin listesi) */}
+      {onChangeTrackedEndpoints && (
+        <TrackedServicesCard
+          tracked={trackedEndpoints}
+          onChange={onChangeTrackedEndpoints}
+          observedHosts={observedHosts}
+          isExtension={bridge.mode === 'extension'}
+        />
+      )}
 
       {/* AI Sağlayıcı Profili */}
       <div className="qc-card qc-card-pad qc-stack qc-gap-14">

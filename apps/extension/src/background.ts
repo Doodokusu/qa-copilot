@@ -9,8 +9,10 @@ import { createSerialUpdater } from './session-updater.js';
 import {
   MAX_BUNDLE_SCREENSHOTS,
   RedactionCustomRuleSchema,
+  bumpHostCount,
   interpretGatewayResponse,
   isNoisyNetworkRequest,
+  topHosts,
   resolveCaptureSettings,
   type CaptureSettings,
   type EvidenceBundle,
@@ -224,6 +226,7 @@ function toSnapshot(data: ExtensionSessionData): LiveSessionSnapshot {
     noiseFilteredCount: data.noiseFilteredCount,
     screenshotsCount: data.screenshotsCount,
   };
+  if (data.errorHosts && data.errorHosts.length > 0) snap.errorHosts = topHosts(data.errorHosts);
   if (data.tabTitle) snap.tabTitle = data.tabTitle;
   if (data.tabUrl) snap.tabUrl = data.tabUrl;
   if (data.startedAt) snap.startedAt = data.startedAt;
@@ -638,6 +641,7 @@ chrome.runtime.onMessage.addListener((rawMsg: unknown, sender, sendResponse) => 
           consoleErrors: [],
           noiseFilteredCount: 0,
           screenshotsCount: 0,
+          errorHosts: [],
         }));
         sendResponse(true);
         return;
@@ -663,15 +667,17 @@ chrome.runtime.onMessage.addListener((rawMsg: unknown, sender, sendResponse) => 
       case 'PUSH_NETWORK_ERROR': {
         const capture = await getCaptureSettings();
         const payload = msg.payload;
-        const noisy = isNoisyNetworkRequest(payload, {
-          ignoredDomains: capture.ignoredDomains,
-          ignoredExtensions: capture.ignoredExtensions,
-        });
+        const baseFilter = { ignoredDomains: capture.ignoredDomains, ignoredExtensions: capture.ignoredExtensions };
+        const noisy = isNoisyNetworkRequest(payload, { ...baseFilter, trackedEndpoints: capture.trackedEndpoints });
+        // İzleme listesi dışında kalsa da gerçek hata veren servis, Ayarlar'da "izle" önerisi olarak sayılır
+        const notable = !isNoisyNetworkRequest(payload, baseFilter);
         await updateSession((s) => {
           if (!s.recording) return null;
+          const errorHosts = notable ? bumpHostCount(s.errorHosts ?? [], payload.url) : s.errorHosts;
+          const withHosts = errorHosts ? { ...s, errorHosts } : s;
           return noisy
-            ? { ...s, noiseFilteredCount: s.noiseFilteredCount + 1 }
-            : { ...s, networkErrors: pushRingItem(s.networkErrors, payload, capture.ringBufferErrors) };
+            ? { ...withHosts, noiseFilteredCount: s.noiseFilteredCount + 1 }
+            : { ...withHosts, networkErrors: pushRingItem(s.networkErrors, payload, capture.ringBufferErrors) };
         });
         return;
       }

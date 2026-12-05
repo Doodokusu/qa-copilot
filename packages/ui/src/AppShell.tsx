@@ -538,8 +538,9 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
     notify('Maskelenmiş kanıt paketi (.zip) indirildi');
   }
 
-  function handleDownloadSampleConfig() {
-    const sample: TeamConfig = {
+  /** Mevcut tercihlerden doğrulanabilir bir ekip ayarı kurar; ekip ayarı varsa capture ve Jira projeleri korunur. */
+  function buildTeamConfig(): TeamConfig {
+    return {
       version: '1.1.0',
       teamName: 'QA Ekibi',
       ...(prefs.showJiraExport
@@ -570,6 +571,7 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
         ringBufferErrors: DEFAULT_CAPTURE_SETTINGS.ringBufferErrors,
         ignoredDomains: DEFAULT_CAPTURE_SETTINGS.ignoredDomains,
         ignoredExtensions: DEFAULT_CAPTURE_SETTINGS.ignoredExtensions,
+        trackedEndpoints: DEFAULT_CAPTURE_SETTINGS.trackedEndpoints,
       },
       redaction: {
         enableBuiltinTckn: prefs.enableTckn,
@@ -581,9 +583,21 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
         customRules: [],
       },
     };
+  }
+
+  function handleDownloadSampleConfig() {
+    const sample = buildTeamConfig();
     const bytes = new TextEncoder().encode(JSON.stringify(sample, null, 2));
     bridge.downloadBinary('team-config.json', bytes, 'application/json');
     notify('team-config.json indirildi (gizli anahtar içermez)');
+  }
+
+  /** İzleme listesi değişir: ekip ayarına yazılır (yoksa tercihlerden kurulur) ve arka plana yansıtılır. */
+  function handleChangeTrackedEndpoints(next: string[]) {
+    const base = teamConfig ?? buildTeamConfig();
+    const cfg: TeamConfig = { ...base, capture: { ...base.capture, trackedEndpoints: next } };
+    setTeamConfig(cfg);
+    bridge.saveTeamConfig?.(cfg);
   }
 
   function handleImportConfig(cfg: TeamConfig) {
@@ -712,6 +726,9 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
             onDownloadConfig={handleDownloadSampleConfig}
             onImportConfig={handleImportConfig}
             onOpenGuide={() => setShowGuide(true)}
+            trackedEndpoints={teamConfig?.capture.trackedEndpoints ?? []}
+            onChangeTrackedEndpoints={handleChangeTrackedEndpoints}
+            observedHosts={liveSession.errorHosts}
           />
         ) : showJiraExportView && redactionResult && draft ? (
           <JiraExportView

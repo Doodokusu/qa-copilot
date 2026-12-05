@@ -146,6 +146,12 @@ for (const vp of [
       await expect(page.locator('#pref-llm-provider option[value="vertex-ai"]')).toHaveCount(0);
       await expect(page.locator('#pref-llm-provider option[value="aws-bedrock"]')).toHaveCount(0);
 
+      // Takip edilen servisler: adres ekle → liste görünür, WCAG AA (kontrast, ad, klavye)
+      await page.getByLabel('Servis adresi').fill('api.kurum.com');
+      await page.getByLabel('Servis adresi').press('Enter');
+      await expect(page.getByRole('list', { name: 'Takip edilen adresler' })).toBeVisible();
+      await assertWcagAA(page, `${vp.name} / Ayarlar Takip Edilen Servisler (Light)`);
+
       // Maskeleme Switch'ini kapatınca satır içi uyarı çıkmalı (Dalga 4.9)
       const tcknSwitch = page.getByRole('switch', { name: 'TCKN Maskeleme' });
       await tcknSwitch.click();

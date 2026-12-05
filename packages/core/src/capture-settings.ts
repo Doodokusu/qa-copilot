@@ -10,6 +10,8 @@ export interface CaptureSettings {
   ringBufferErrors: number;
   ignoredDomains: string[];
   ignoredExtensions: string[];
+  /** İzin listesi (bkz. NoiseFilterOptions.trackedEndpoints). Boş = tüm servisler izlenir. */
+  trackedEndpoints: string[];
 }
 
 export const DEFAULT_CAPTURE_SETTINGS: CaptureSettings = {
@@ -17,9 +19,10 @@ export const DEFAULT_CAPTURE_SETTINGS: CaptureSettings = {
   ringBufferErrors: 30,
   ignoredDomains: [...DEFAULT_IGNORED_DOMAINS],
   ignoredExtensions: [...DEFAULT_IGNORED_EXTENSIONS],
+  trackedEndpoints: [],
 };
 
-const LIMITS = { steps: { max: 500 }, errors: { max: 200 }, listMax: 200, itemMax: 100 } as const;
+const LIMITS = { steps: { max: 500 }, errors: { max: 200 }, listMax: 200, itemMax: 100, endpointMax: 200 } as const;
 
 function resolveCount(value: unknown, fallback: number, max: number): number {
   if (typeof value !== 'number' || !Number.isFinite(value)) return fallback;
@@ -27,14 +30,19 @@ function resolveCount(value: unknown, fallback: number, max: number): number {
   return n < 1 ? fallback : Math.min(n, max);
 }
 
-function resolveList(value: unknown, fallback: string[], normalize: (s: string) => string): string[] {
+function resolveList(
+  value: unknown,
+  fallback: string[],
+  normalize: (s: string) => string,
+  itemMax: number = LIMITS.itemMax,
+): string[] {
   if (!Array.isArray(value)) return [...fallback];
   const out: string[] = [];
   for (const item of value) {
     if (out.length >= LIMITS.listMax) break;
     if (typeof item !== 'string') continue;
     const cleaned = normalize(item.trim());
-    if (cleaned.length === 0 || cleaned.length > LIMITS.itemMax) continue;
+    if (cleaned.length === 0 || cleaned.length > itemMax) continue;
     out.push(cleaned);
   }
   return out;
@@ -43,7 +51,12 @@ function resolveList(value: unknown, fallback: string[], normalize: (s: string) 
 /** Güvenilmeyen girdiyi (saklanan JSON, team-config) sınırlı ve tutarlı CaptureSettings'e çevirir. */
 export function resolveCaptureSettings(raw: unknown): CaptureSettings {
   if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) {
-    return { ...DEFAULT_CAPTURE_SETTINGS, ignoredDomains: [...DEFAULT_CAPTURE_SETTINGS.ignoredDomains], ignoredExtensions: [...DEFAULT_CAPTURE_SETTINGS.ignoredExtensions] };
+    return {
+      ...DEFAULT_CAPTURE_SETTINGS,
+      ignoredDomains: [...DEFAULT_CAPTURE_SETTINGS.ignoredDomains],
+      ignoredExtensions: [...DEFAULT_CAPTURE_SETTINGS.ignoredExtensions],
+      trackedEndpoints: [...DEFAULT_CAPTURE_SETTINGS.trackedEndpoints],
+    };
   }
   const r = raw as Record<string, unknown>;
   return {
@@ -55,5 +68,11 @@ export function resolveCaptureSettings(raw: unknown): CaptureSettings {
       const lower = s.toLowerCase();
       return lower.length === 0 ? lower : lower.startsWith('.') ? lower : `.${lower}`;
     }),
+    trackedEndpoints: resolveList(
+      r.trackedEndpoints,
+      DEFAULT_CAPTURE_SETTINGS.trackedEndpoints,
+      (s) => s.toLowerCase(),
+      LIMITS.endpointMax,
+    ),
   };
 }

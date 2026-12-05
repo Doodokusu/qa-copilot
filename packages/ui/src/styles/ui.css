@@ -2387,6 +2387,47 @@ select:focus-visible,
   }
 }
 
+/* Takip edilen servisler (Ayarlar): ekleme satırı (düğme giriş yüksekliğine uzar), adres listesi */
+.qc-split-row,
+.qc-tracked-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.qc-add-row {
+  display: flex;
+  gap: 8px;
+}
+
+.qc-add-row > .qc-input {
+  flex: 1;
+  min-width: 0;
+}
+
+.qc-tracked-list {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.qc-tracked-item {
+  padding: 2px 2px 2px 8px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-subtle);
+}
+
+.qc-tracked-name {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 /* Yardımcılar: bileşen sınıflarının sonrasında durmalı (aynı özgüllükte sıra belirler); satır içi stil yerine kullanılır */
 .qc-m-0 {
   margin: 0;

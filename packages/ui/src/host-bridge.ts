@@ -1,4 +1,12 @@
-import type { EvidenceBundle, EvidenceFile, FindingReview, JiraTarget, PendingFinding, TeamConfig } from '@qa-copilot/core';
+import type {
+  EvidenceBundle,
+  EvidenceFile,
+  FindingReview,
+  HostCount,
+  JiraTarget,
+  PendingFinding,
+  TeamConfig,
+} from '@qa-copilot/core';
 import type {
   BugDraft,
   DraftTone,
@@ -40,6 +48,8 @@ export interface LiveSessionSnapshot {
   noiseFilteredCount: number;
   /** Canlı oturumda biriktirilmiş ekran görüntüsü sayısı (IndexedDB deposuyla senkron). */
   screenshotsCount?: number;
+  /** Bu oturumda en çok hata veren servisler (Ayarlar'da "izle" önerisi olarak gösterilir). */
+  errorHosts?: HostCount[];
   startedAt?: string;
 }
 

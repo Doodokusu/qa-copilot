@@ -1,4 +1,4 @@
-import type { ConsoleError, EvidenceBundle, NetworkError, UserStep } from '@qa-copilot/core';
+import type { ConsoleError, EvidenceBundle, HostCount, NetworkError, UserStep } from '@qa-copilot/core';
 import type { CaptureLimitReason, ScreenshotIssue, TabContext } from '@qa-copilot/ui';
 
 export interface InputFieldMeta {
@@ -342,6 +342,8 @@ export interface ExtensionSessionData {
   consoleErrors: ConsoleError[];
   noiseFilteredCount: number;
   screenshotsCount: number;
+  /** Bu oturumda hata veren servisler (izleme listesinin dışında kalanlar dahil); ayarlarda öneri olarak gösterilir. */
+  errorHosts?: HostCount[];
 }
 
 export const DEFAULT_SESSION_DATA: ExtensionSessionData = {

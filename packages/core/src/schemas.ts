@@ -186,6 +186,7 @@ export const TeamConfigSchema = z
       ringBufferErrors: z.number().int().positive().default(30),
       ignoredDomains: z.array(z.string()),
       ignoredExtensions: z.array(z.string()),
+      trackedEndpoints: z.array(z.string()).default([]),
     }),
     redaction: z.object({
       enableBuiltinTckn: z.boolean().default(true),

@@ -134,6 +134,7 @@ export function useEvidenceIngest({
       noise: {
         ignoredDomains: resolvedCapture.ignoredDomains,
         ignoredExtensions: resolvedCapture.ignoredExtensions,
+        trackedEndpoints: resolvedCapture.trackedEndpoints,
       },
     });
     if (result.files.length === 0) {

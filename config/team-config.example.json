@@ -213,7 +213,8 @@
       "doubleclick.net",
       "hotjar.com"
     ],
-    "ignoredExtensions": [".png", ".jpg", ".jpeg", ".gif", ".svg", ".woff", ".woff2", ".css", ".ico"]
+    "ignoredExtensions": [".png", ".jpg", ".jpeg", ".gif", ".svg", ".woff", ".woff2", ".css", ".ico"],
+    "trackedEndpoints": ["api.kurum.internal", "gateway.kurum.internal/v1/odeme", "/graphql"]
   },
   "redaction": {
     "enableBuiltinTckn": true,
