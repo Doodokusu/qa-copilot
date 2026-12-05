@@ -154,3 +154,49 @@ describe('StepTimelineList & formatRedactionCategory (Dalga 8.3)', () => {
     expect(formatRedactionCategory('UNKNOWN_CAT')).toBe('UNKNOWN_CAT');
   });
 });
+
+describe('NetworkErrorInspector — izleme kimliği ve cURL', () => {
+  const WITH_ID: NetworkError[] = [
+    {
+      ...MASKED_NET[0]!,
+      responseHeaders: { 'X-Request-Id': 'req-7f3a', 'x-powered-by': 'yalnizca-yanitta-gecen-baslik' },
+    },
+  ];
+
+  it('açılan çekmecede izleme kimliği görünür; ilgisiz yanıt başlığı görünmez', async () => {
+    render(<NetworkErrorInspector networkErrors={WITH_ID} consoleErrors={[]} onCopyText={() => {}} />);
+    await userEvent.click(screen.getByRole('button', { name: /^500 POST \/api\/cart\/coupon/i }));
+    expect(screen.getByText('İzleme kimliği')).toBeInTheDocument();
+    expect(screen.getByText('x-request-id: req-7f3a')).toBeInTheDocument();
+    expect(screen.queryByText(/yalnizca-yanitta-gecen-baslik/)).toBeNull();
+  });
+
+  it('satır kopyası izleme kimliğini içerir', async () => {
+    const onCopy = vi.fn();
+    render(<NetworkErrorInspector networkErrors={WITH_ID} consoleErrors={[]} onCopyText={onCopy} />);
+    await userEvent.click(screen.getByRole('button', { name: /Maskelenmiş isteği kopyala/i }));
+    expect(onCopy.mock.calls[0]?.[0]).toContain('İzleme kimliği: x-request-id: req-7f3a');
+  });
+
+  it('negatif: kimlik yoksa satır hiç çıkmaz', async () => {
+    render(<NetworkErrorInspector networkErrors={[MASKED_NET[0]!]} consoleErrors={[]} onCopyText={() => {}} />);
+    await userEvent.click(screen.getByRole('button', { name: /^500 POST \/api\/cart\/coupon/i }));
+    expect(screen.queryByText('İzleme kimliği')).toBeNull();
+  });
+
+  it('"cURL olarak kopyala" yalnızca maskelenmiş veriden komut üretir ve etiketle iletir', async () => {
+    const onCopy = vi.fn();
+    render(<NetworkErrorInspector networkErrors={WITH_ID} consoleErrors={[]} onCopyText={onCopy} />);
+    expect(screen.queryByRole('button', { name: /cURL olarak kopyala/i })).toBeNull(); // çekmece kapalıyken yok
+    await userEvent.click(screen.getByRole('button', { name: /^500 POST \/api\/cart\/coupon/i }));
+    await userEvent.click(screen.getByRole('button', { name: /cURL olarak kopyala/i }));
+    expect(onCopy).toHaveBeenCalledTimes(1);
+    const [text, label] = onCopy.mock.calls[0] as [string, string];
+    expect(text).toContain("curl 'https://shop.example.test/api/cart/coupon'");
+    expect(text).toContain('-X POST');
+    expect(text).toContain('[REDACTED:HEADER_SECRET_1]');
+    expect(text).toContain("--data-raw '{\"coupon\":\"INDIRIM25\",\"email\":\"[REDACTED:EMAIL_1]\"}'");
+    expect(text).toContain('# Not: [REDACTED:…]');
+    expect(label).toBe('Maskelenmiş cURL komutu kopyalandı');
+  });
+});

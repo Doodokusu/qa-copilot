@@ -1,5 +1,8 @@
 import { hasGraphQlErrors } from '@qa-copilot/core';
 
+// Sayfa yakalayıcı bu sabit ve yardımcıyı buradan alır (tek içe aktarma noktası; build tek dosyada paketler)
+export { CAPTURED_BODY_LIMIT_CHARS, pickCorrelationHeaders } from '@qa-copilot/core';
+
 /**
  * page-interceptor için saf yardımcılar (DOM/chrome bağımlılığı yok → birim test edilebilir).
  * page-interceptor.js build sırasında bu dosyayı içine paketler.

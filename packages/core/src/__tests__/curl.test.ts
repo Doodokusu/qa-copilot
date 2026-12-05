@@ -4,6 +4,18 @@ import { parseCurl } from '../parsers.js';
 const b64 = (s: string) => Buffer.from(s).toString('base64');
 
 describe('parseCurl — Chrome "Copy as cURL" ve yaygın bayraklar', () => {
+  it("pozitif: POSIX tek tırnak kaçışı 'it'\\''s' (tırnak dışı ters eğik çizgi) tek karakter olur", () => {
+    const p = parseCurl("curl 'https://a.test/x' -H 'X-Note: o'\\''brien' --data-raw 'it'\\''s ok'");
+    expect(p.headers['X-Note']).toBe("o'brien");
+    expect(p.body).toBe("it's ok");
+  });
+
+  it('negatif: tırnak içindeki ters eğik çizgi (JSON \\n, \\") değişmez; satır devamı hâlâ çalışır', () => {
+    const p = parseCurl("curl 'https://a.test/x' \\\n  --data-raw '{\"a\":\"l1\\nl2\"}'");
+    expect(p.url).toBe('https://a.test/x');
+    expect(p.body).toBe('{"a":"l1\\nl2"}');
+  });
+
   it('pozitif: $\'...\' (ANSI-C) tırnak: \\\', \\n ve \\u kaçışları çözülür', () => {
     const cmd = "curl $'https://a.test/x' -H $'X-Note: it\\'s fine' --data-raw $'{\"a\":\"it\\'s\",\"n\":\"l1\\\\nl2\",\"c\":\"\\u00e7\"}'";
     const p = parseCurl(cmd);

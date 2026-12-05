@@ -59,6 +59,10 @@ function tokenizeShell(input: string): string[] {
       quote = '$';
       started = true;
       i++;
+    } else if (ch === '\\' && i + 1 < normalized.length) {
+      // POSIX: tırnak dışında ters eğik çizgi sonraki karakteri düz karakter yapar (`'it'\''s'` → it's)
+      current += normalized[++i];
+      started = true;
     } else if (ch === "'" || ch === '"') {
       quote = ch;
       started = true;

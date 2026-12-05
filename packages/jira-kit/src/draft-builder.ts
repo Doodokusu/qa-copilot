@@ -1,5 +1,5 @@
 import { normalizeSummary } from './formatters.js';
-import type { EvidenceBundle, FindingCategory } from '@qa-copilot/core';
+import { extractCorrelationIds, type EvidenceBundle, type FindingCategory, type NetworkError } from '@qa-copilot/core';
 import type { RedactionReport } from '@qa-copilot/redaction';
 import {
   BugDraftSchema,
@@ -156,6 +156,7 @@ export function buildDraftFromBundle(
                   status: firstNet.status,
                   durationMs: firstNet.durationMs,
                   headers: firstNet.requestHeaders,
+                  correlationIds: correlationIdsOf(firstNet),
                   responsePreview: firstNet.responseBody?.slice(0, 400),
                 }
               : undefined,
@@ -193,6 +194,12 @@ export function buildDraftFromBundle(
   if (technicalSummary) candidate.technicalEvidenceJson = clip(technicalSummary, 30000);
 
   return BugDraftSchema.parse(candidate);
+}
+
+/** Backend logunda aranacak izleme kimlikleri (`ad: değer`); yoksa JSON'da hiç görünmesin diye undefined. */
+function correlationIdsOf(item: NetworkError): Record<string, string> | undefined {
+  const ids = extractCorrelationIds(item);
+  return ids.length > 0 ? Object.fromEntries(ids.map((id) => [id.name, id.value])) : undefined;
 }
 
 function safePath(url: string): string {

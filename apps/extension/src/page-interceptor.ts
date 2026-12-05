@@ -9,9 +9,11 @@
  */
 
 import {
+  CAPTURED_BODY_LIMIT_CHARS,
   absoluteUrl,
   inspectResponseBodyForErrors,
   isAbortError,
+  pickCorrelationHeaders,
   readXhrBody,
   serializeRequestBody,
   shouldInspectForGraphQl,
@@ -24,7 +26,7 @@ import {
   win.__qaCopilotPageInstalled = true;
 
   const SENSITIVE_HEADER_RE = /^(?:authorization|proxy-authorization|cookie|set-cookie|x-api-key|x-auth-token|x-csrf-token)$/i;
-  const MAX_BODY_CHARS = 2000;
+  const MAX_BODY_CHARS = CAPTURED_BODY_LIMIT_CHARS;
 
   function nowTime(): string {
     return new Date().toISOString();
@@ -168,6 +170,8 @@ import {
               requestHeaders,
               requestBody,
               responseBody,
+              // Yalnızca izin listesindeki izleme kimlikleri; çapraz kaynaklı yanıtta tarayıcı gizlerse boş kalır
+              responseHeaders: pickCorrelationHeaders((name) => response.headers.get(name)),
             });
           } else {
             postToContent('NOISE_FILTERED', 1);
@@ -241,6 +245,7 @@ import {
             durationMs,
             requestBody: serializeRequestBody(body, MAX_BODY_CHARS),
             responseBody: readXhrBody(this, MAX_BODY_CHARS),
+            responseHeaders: pickCorrelationHeaders((name) => this.getResponseHeader(name)),
           });
         } else {
           postToContent('NOISE_FILTERED', 1);

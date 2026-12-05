@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { ChevronDown, ChevronRight, Copy, Lock, Trash2 } from 'lucide-react';
-import type { ConsoleError, NetworkError, UserStep } from '@qa-copilot/core';
+import { buildCurl, extractCorrelationIds, type ConsoleError, type NetworkError, type UserStep } from '@qa-copilot/core';
 import { formatEvidenceTime } from '../timeline.js';
 
 export const REDACTION_CATEGORY_LABELS: Record<string, string> = {
@@ -62,6 +62,7 @@ function formatNetworkCopyPayload(item: NetworkError, occurrences: number): stri
   const repeat = occurrences > 1 ? ` [×${occurrences}]` : '';
   const lines = [`${item.method} ${item.url} -> ${statusText}${duration}${repeat}`];
   if (item.errorText) lines.push(`Hata: ${item.errorText}`);
+  for (const id of extractCorrelationIds(item)) lines.push(`İzleme kimliği: ${id.name}: ${id.value}`);
   if (item.requestHeaders && Object.keys(item.requestHeaders).length > 0) {
     lines.push('İstek başlıkları:');
     for (const [k, v] of Object.entries(item.requestHeaders)) {
@@ -140,6 +141,7 @@ export function NetworkErrorInspector({
         const statusTone = ne.status === 0 || ne.status >= 500 ? 'is-danger' : ne.status >= 400 ? 'is-warn' : '';
         const statusLabel = ne.status === 0 ? 'Ağ' : String(ne.status);
         const headers = ne.requestHeaders ? Object.entries(ne.requestHeaders) : [];
+        const correlationIds = extractCorrelationIds(ne);
         return (
           <div className="qc-inspector-item" key={group.key}>
             <div className="qc-inspector-row">
@@ -195,6 +197,14 @@ export function NetworkErrorInspector({
                     <span className="qc-inspector-v">{ne.errorText}</span>
                   </div>
                 )}
+                {correlationIds.map((id) => (
+                  <div className="qc-inspector-kv" key={`${id.name}:${id.value}`}>
+                    <span className="qc-inspector-k">İzleme kimliği</span>
+                    <span className="qc-mono qc-inspector-v">
+                      {id.name}: {id.value}
+                    </span>
+                  </div>
+                ))}
                 {group.items.length > 1 && (
                   <div className="qc-inspector-kv">
                     <span className="qc-inspector-k">Tekrarlar</span>
@@ -227,6 +237,15 @@ export function NetworkErrorInspector({
                     </pre>
                   </div>
                 )}
+                <div className="qc-inspector-block">
+                  <button
+                    type="button"
+                    className="qc-btn qc-btn-sm qc-btn-ghost"
+                    onClick={() => onCopyText(buildCurl(ne), 'Maskelenmiş cURL komutu kopyalandı')}
+                  >
+                    <Copy size={13} aria-hidden="true" /> cURL olarak kopyala
+                  </button>
+                </div>
               </div>
             )}
           </div>

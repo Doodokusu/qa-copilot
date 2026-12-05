@@ -158,3 +158,27 @@ describe('Taslak metni — yanıt alınamayan istek (status 0)', () => {
     expect(d.triageReasoning).toContain('HTTP 500 döndü');
   });
 });
+
+describe('Teknik kanıt — izleme kimlikleri', () => {
+  const base: EvidenceBundle = {
+    id: 'b', createdAt: '2026-12-03T18:00:00.000Z', channel: 'web',
+    environment: { platform: 'web', browser: 'Chrome 131' },
+    steps: [], networkErrors: [], consoleErrors: [], files: [], noiseFilteredCount: 0,
+  };
+  const report = { totalRedactions: 0, byCategory: {}, findings: [] };
+  const net = { id: 'n1', timestamp: '1', method: 'POST', url: 'https://a.test/pay', status: 500 };
+
+  it('pozitif: ilk ağ hatasındaki kimlikler technicalEvidenceJson içinde ad→değer olarak görünür', () => {
+    const d = buildDraftFromBundle(
+      { ...base, networkErrors: [{ ...net, responseHeaders: { 'x-request-id': 'req-9', 'x-other': 'yok' } }] },
+      report,
+    );
+    const tech = JSON.parse(d.technicalEvidenceJson ?? '{}') as { networkError: { correlationIds?: Record<string, string> } };
+    expect(tech.networkError.correlationIds).toEqual({ 'x-request-id': 'req-9' });
+  });
+
+  it('negatif: kimlik yoksa alan hiç yazılmaz', () => {
+    const d = buildDraftFromBundle({ ...base, networkErrors: [net] }, report);
+    expect(d.technicalEvidenceJson).not.toContain('correlationIds');
+  });
+});

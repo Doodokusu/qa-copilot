@@ -4,4 +4,6 @@ export * from './noise-filter.js';
 export * from './parsers.js';
 export * from './capture-settings.js';
 export * from './hosts.js';
+export * from './correlation.js';
+export * from './curl-builder.js';
 export * from './gateway-response.js';

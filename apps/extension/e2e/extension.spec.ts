@@ -507,3 +507,85 @@ test('gerçek Chromium: div tabanlı öneri listesi, ARIA seçenek, tablo hücre
     await browser.close();
   }
 });
+
+test('gerçek Chromium: hatalı istekte izleme kimliği yakalanır; çapraz kaynakta yalnızca sunucu açığa çıkardıysa; diğer yanıt başlıkları asla okunmaz', async () => {
+  const browser = await chromium.launch({ channel: 'chromium', headless: true });
+  try {
+    const page = await browser.newPage();
+    const captured: Array<{ url: string; status: number; responseHeaders?: Record<string, string> }> = [];
+    await page.exposeFunction('__qaNet', (payload: { url: string; status: number; responseHeaders?: Record<string, string> }) => {
+      captured.push(payload);
+    });
+
+    const cors = { 'access-control-allow-origin': '*' };
+    await page.route('http://qa.test/**', (route) => {
+      const { pathname } = new URL(route.request().url());
+      if (pathname === '/') return route.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><title>t</title>' });
+      return route.fulfill({
+        status: 500,
+        contentType: 'application/json',
+        headers: { 'x-request-id': 'same-origin-1', traceparent: '00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01', 'set-cookie': 'sid=gizli', 'x-internal-note': 'okunmamali' },
+        body: '{"error":"boom"}',
+      });
+    });
+    await page.route('http://api.other.test/**', (route) => {
+      const { pathname } = new URL(route.request().url());
+      const exposed = pathname === '/exposed' ? { 'access-control-expose-headers': 'x-request-id' } : {};
+      return route.fulfill({ status: 502, contentType: 'application/json', headers: { ...cors, ...exposed, 'x-request-id': 'cross-origin-1' }, body: '{}' });
+    });
+
+    await page.goto('http://qa.test/');
+    // Gerçek content.js ve page-interceptor.js; yalnızca chrome.runtime.sendMessage sahte (köprü iletileri yakalanır)
+    await page.evaluate(() => {
+      const w = window as unknown as { chrome: Record<string, unknown>; __qaNet: (p: unknown) => void };
+      w.chrome = {
+        ...w.chrome,
+        runtime: {
+          sendMessage: (msg: { type?: string; payload?: unknown }) => {
+            if (msg.type === 'PUSH_NETWORK_ERROR') w.__qaNet(msg.payload);
+            return Promise.resolve();
+          },
+        },
+      };
+    });
+    await page.addScriptTag({ path: path.join(distPath, 'content.js') });
+    await page.addScriptTag({ path: path.join(distPath, 'page-interceptor.js') });
+
+    const fireFetch = (url: string) => page.evaluate((u) => fetch(u).then(() => undefined, () => undefined), url);
+    const waitFor = async (needle: string) => {
+      await expect.poll(() => captured.some((c) => c.url.includes(needle))).toBe(true);
+      return captured.find((c) => c.url.includes(needle))!;
+    };
+
+    // 1) Aynı kaynak (fetch): izleme kimlikleri yakalanır, ilgisiz/gizli başlıklar yakalanmaz
+    await fireFetch('/api/pay');
+    const same = await waitFor('/api/pay');
+    expect(same.status).toBe(500);
+    expect(same.responseHeaders?.['x-request-id']).toBe('same-origin-1');
+    expect(same.responseHeaders?.traceparent).toContain('0af7651916cd43dd8448eb211c80319c');
+    expect(JSON.stringify(same.responseHeaders)).not.toMatch(/set-cookie|sid=gizli|x-internal-note|okunmamali/i);
+
+    // 2) Aynı kaynak (XHR): getResponseHeader ile aynı sonuç
+    await page.evaluate(() => new Promise<void>((res) => {
+      const x = new XMLHttpRequest();
+      x.open('GET', '/api/xhr');
+      x.onloadend = () => res();
+      x.send();
+    }));
+    const xhr = await waitFor('/api/xhr');
+    expect(xhr.responseHeaders?.['x-request-id']).toBe('same-origin-1');
+
+    // 3) Çapraz kaynak, sunucu başlığı açığa çıkarmıyor: tarayıcı gizler → kimlik yok (bilinen sınır)
+    await fireFetch('http://api.other.test/hidden');
+    const hidden = await waitFor('/hidden');
+    expect(hidden.status).toBe(502);
+    expect(hidden.responseHeaders).toBeUndefined();
+
+    // 4) Çapraz kaynak + Access-Control-Expose-Headers: kimlik yakalanır
+    await fireFetch('http://api.other.test/exposed');
+    const exposed = await waitFor('/exposed');
+    expect(exposed.responseHeaders).toEqual({ 'x-request-id': 'cross-origin-1' });
+  } finally {
+    await browser.close();
+  }
+});
