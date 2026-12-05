@@ -8,7 +8,7 @@ Bu sayfa pilot katılımcıları içindir: 5 dakikada kur, dene ve geri bildirim
 
 ## 1. Kurulum (Chrome veya Edge)
 
-1. Pilot sorumlusunun paylaştığı `qa-copilot-extension-v0.3.11.zip` (güncel sürüm: **v0.3.11**) dosyasını indir (GitHub Releases sayfasında da bulunur).
+1. Pilot sorumlusunun paylaştığı eklenti ZIP’ini indir. Ekip aynı paketi kullansın. Yerel pilot paketinin dosya adında sürüm ve kaynak commit kimliği bulunur.
 2. Zip'i **kalıcı bir klasöre** aç (ör. `Belgeler/qa-copilot`). İçinden `qa-copilot-extension` klasörü çıkar. *Bu klasörü silme; eklenti oradan çalışır.*
 3. Tarayıcıda `chrome://extensions` (Edge'de `edge://extensions`) adresini aç ve sağ üstten **Geliştirici modu**'nu aç.
 4. **Paketlenmemiş öğe yükle** → `qa-copilot-extension` klasörünü seç.
@@ -20,7 +20,7 @@ Bu sayfa pilot katılımcıları içindir: 5 dakikada kur, dene ve geri bildirim
 
 | | Windows | macOS |
 | :--- | :--- | :--- |
-| Zip'i açma | Sağ tık → **Tümünü ayıkla**. Windows bir klasör daha ekler: `qa-copilot-extension-v0.3.11\qa-copilot-extension`. **İçteki** klasörü seç (içinde `manifest.json` olan). | Çift tıkla; `İndirilenler`'de çıkan `qa-copilot-extension` klasörünü `Belgeler`'e taşı. |
+| Zip'i açma | Sağ tık → **Tümünü ayıkla**. Windows bir dış klasör ekler. İçindeki `manifest.json` dosyasını içeren **`qa-copilot-extension`** klasörünü seç. | Çift tıkla; `İndirilenler`'de çıkan `qa-copilot-extension` klasörünü `Belgeler`'e taşı. |
 | Edge'de geliştirici modu | `edge://extensions` → sol alttaki **Geliştirici modu**, ardından üstte **Paketlenmemiş öğe yükle**. | Aynı. |
 | Ekran görüntüsü ekleme kısayolu | `Alt+Shift+B` | `⌥⇧B` (Option+Shift+B) |
 | Yapıştırma (log, cURL, görsel) | `Ctrl+V` | `⌘V` |
@@ -87,6 +87,21 @@ Tekrarlanabiliyor mu? (her zaman / bazen / bir kez)
 ```
 
 Ekran görüntüsü paylaşacaksan önce **Alan gizle** ile kişisel bilgileri kapat ya da sorunu **Örnek vakayla dene** üzerinde yeniden üret.
+
+### Kısa ekip pilotu
+
+Bir testçi ve bulguları inceleyecek bir geliştiriciyle aynı test akışından **5–10 benzer bulgu** seç. İlk grupta ekibin mevcut yöntemini, ikinci grupta Co-Pilot’un yerel taslağını kullan. İki grupta kaydı benzer ayrıntı düzeyinde ve aynı paylaşım kanalına hazırla.
+
+İlk kurulumdan sonra `qa-copilot-pilot-ornek.har` dosyasıyla prova yap. **Dosya seç → Kontrol Et → Bulgu Kaydını Hazırla** akışında başlık, gerçekleşen sonuç ve teknik özet `POST /api/checkout/payment` isteğindeki `503` hatasını göstermeli. İndirilen ZIP iki ağ hatasını da içermeli. Ölçüm tablosuna gerçek ekip vakalarını kaydet.
+
+Her vaka için süreyi hatayı fark ettiğin anda başlat, geliştiriciye göndermeye hazır olduğunda durdur. Otomatik taslakta ilk önerilen ana hatayı düzenlemeden önce değerlendir. Geliştirici ilk incelemede yeniden üretim için ek bilgi isterse son sütuna nedenini yaz. Ölçümde vaka kodu ve kısa iş türü yeterli.
+
+| Vaka kodu ve türü | Yöntem | Süre (dk) | Önerilen ana hata doğru mu? | Elle düzeltilen alanlar | Geliştirici ek bilgi istedi mi? |
+| :--- | :--- | ---: | :--- | :--- | :--- |
+| P01 | Mevcut yöntem | | Uygulanmaz | | Bekliyor |
+| P02 | Co-Pilot | | Evet / Hayır / Belirsiz | Başlık / Gerçekleşen / Teknik kanıt | Bekliyor |
+
+Pilot sonunda iki yöntemin **medyan hazırlama süresini** ve **ek bilgi istenen kayıt oranını** karşılaştır. Co-Pilot’ta ana hatanın yanlış seçildiği vakalar tekrarlanıyorsa beklenen hata türünü ve düzeltilen alanı not al. Bu kayıtlar, ana kanıtın testçi tarafından seçilmesine öncelik verip vermeyeceğimizi belirler.
 
 ---
 
