@@ -70,5 +70,11 @@ jobs:
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" release/*.zip --clobber
           else
-            gh release create "$TAG" release/*.zip --title "$TAG" --generate-notes
+            # Elle yazılmış sürüm notu varsa otomatik değişiklik listesinin önüne eklenir
+            NOTES="docs/surum-notlari/$TAG.md"
+            if [ -f "$NOTES" ]; then
+              gh release create "$TAG" release/*.zip --title "$TAG" --notes-file "$NOTES" --generate-notes
+            else
+              gh release create "$TAG" release/*.zip --title "$TAG" --generate-notes
+            fi
           fi
