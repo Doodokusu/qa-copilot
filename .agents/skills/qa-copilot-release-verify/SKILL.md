@@ -25,7 +25,7 @@ Değişikliğin kapsamına göre aşağıdaki kapıları sırayla çalıştır v
 | :---: | :--- | :--- | :--- |
 | 1 | `pnpm typecheck` | 10 pakette strict TS (`exactOptionalPropertyTypes`, `noUncheckedIndexedAccess`) | Her zaman zorunlu. **`-s` ile ÇALIŞTIRMA**: `pnpm -s` hata çıktısını gizler ve çıkış kodu görülmeden "temiz" sanılır; çıkış kodunu (`echo $?`) ve `error TS` satırlarını kontrol et. Vitest tür denetlemez: arayüz değişince sahte köprü/mock'lar yalnızca bu kapıda yakalanır |
 | 2 | `pnpm test` | Tüm birim, PII, tasarım lint (`design-tokens.test.ts`) ve bileşen testleri | Her zaman zorunlu |
-| 3 | `pnpm eval` | 25 altın vaka + 6 kötü-LLM fikstürü (`.zip`, Jira DC/Cloud, oturum özeti dahil) | Prompt/LLM/redaction/jira değişince zorunlu |
+| 3 | `pnpm eval` | Altın vakalar + kötü-LLM fikstürleri (`.zip`, Jira DC/Cloud, oturum özeti dahil) | Prompt/LLM/redaction/jira değişince zorunlu |
 | 4 | `pnpm build` | Web, Gateway (`dist/server.mjs`), Extension MV3 + Side Panel bundle bütçesi | **E2E'den önce mutlaka çalıştır!** |
 | 5 | `pnpm --filter @qa-copilot/gateway smoke` | Derlenmiş Gateway ESM paketinin `/health` başlatma testi | Gateway/jira-kit değişince zorunlu (loopback port) |
 | 6 | `pnpm test:e2e` | Web (420px/1280px, Light/Dark, WCAG AA, layout ölçümü, font) + Extension MV3 | UI/extension değişince zorunlu (loopback port) |

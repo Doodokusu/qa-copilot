@@ -22,7 +22,7 @@ Bu doküman Faz 3 **tasarım** niyetini anlatır. Gerçekleşen uygulama bazı n
 | §7.2 Jira Cloud yalnızca "Cloud MD" | Cloud için **REST v3**, Basic Auth (e-posta zorunlu), açıklama **ADF** (`formatJiraCloudAdf`), proje kapsamlı JQL arama. |
 | §7.2 İdempotent gönderim | Ek olarak `qacp-<bulgu-id>` etiketi, JQL ile kurtarma, `unknown` durumu (gateway 502) ve var olan ek/link atlama. |
 | §7.2 Gateway güvenliği | Allowlist zorunlu (boşsa süreç başlamaz), varsayılan yalnızca `127.0.0.1`, kimlik doğrulama **yok** (ADR-11), DNS rebinding korunmaz. |
-| §8.3 Eval piramidi | 25 altın vaka + 6 düşmanca "kötü LLM" fikstürü + `.zip`/Jira payload/oturum özeti kapıları + promptfoo üretim-prompt köprüsü. Hepsi Mock/deterministik; canlı çoklu bulut kıyaslaması **yapılmadı**. |
+| §8.3 Eval piramidi | 25 altın vaka + düşmanca "kötü LLM" fikstürleri + `.zip`/Jira payload/oturum özeti kapıları + promptfoo üretim-prompt köprüsü. Hepsi Mock/deterministik; canlı çoklu bulut kıyaslaması **yapılmadı**. |
 
 ---
 

@@ -158,7 +158,7 @@ Her değişiklik aşağıdaki 8 otomatik kapıdan geçer (GitHub Actions CI ile 
 | :--- | :--- |
 | `pnpm typecheck` | Tüm 10 monorepo paketinde katı TypeScript (`strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`) |
 | `pnpm test` | **808** birim/bileşen testi (8 paket): çekirdek şemalar, pozitif+negatif PII testleri, çoklu ekran görüntüsü oturum tamponu + galeri + Jira ekleri, Jira proje/kayıt tipi listesi, alan çözümleme ve okunur 400 mesajı, prompt + ekran görüntüsü rızası, LLM adaptörleri (`redirect: 'error'`, loopback/IPv6/credential kuralları), UI bileşenleri (`GuideModal` ve `DESIGN.md` renk eşleşmesi dahil), eklenti ve Gateway |
-| `pnpm eval` | **25 sentetik altın vaka** + 6 düşmanca "kötü LLM" fikstürü üzerinde 36 deterministik Hard-Gate testi: PII=0 sızıntı (prompt, taslak, Wiki, `.zip`, Jira payload, oturum özeti), Prompt Injection izolasyonu, şema/Wiki geçerliliği, kanıt bağı (halüsinasyon). Gerçek LLM değil Mock ile koşar. |
+| `pnpm eval` | **25 sentetik altın vaka** ve düşmanca "kötü LLM" fikstürleri üzerinde deterministik Hard-Gate testleri: PII=0 sızıntı (prompt, taslak, Wiki, `.zip`, Jira payload, oturum özeti), Prompt Injection izolasyonu, şema/Wiki geçerliliği, kanıt bağı (halüsinasyon). Gerçek LLM değil Mock ile koşar. |
 | `pnpm build` | `apps/web`, `apps/extension` (MV3 `dist/`) ve `apps/gateway` (`dist/server.mjs`) üretim paketleri; Side Panel bundle bütçesi (`JS ≤ 560 KB`, `CSS ≤ 44 KB`, `font ≤ 240 KB`) ve enjekte edilen eklenti betikleri (`≤ 30 KB`) için otomatik bekçi |
 | `pnpm test:e2e` | Playwright + `@axe-core/playwright`: **70** Web E2E testi (**320–1280px** tüm ekran taraması, çoklu ekran görüntüsü Adım 1–3 akışı ve galeri, sahte Jira sunucusuyla uçtan uca Jira aktarımı, stepper simetrisi, checkbox-başlık ve rozet hizalama ölçümleri, **320–480px** PAT bağlı Jira footer, **320/420px** canlı LLM ekran görüntüsü rızası + uygulama içi `GuideModal` Light & Dark, **0 WCAG 2.1 AA ihlali**, **0 yatay taşma**) + **6** gerçek Chromium MV3 testi (içerik betiği tıklama etiketleri: div öneri listesi, ARIA seçenek, tablo hücresi, test kimliği; kayıt, sekme bağlamı, canlı kayıtta çoklu kare biriktirme + IndexedDB yenileme kalıcılığı + Adım 1–3 galeri, araç çubuğu rozeti, simge ve sürüm gösterimi). **Not:** e2e derlenmiş paketi sunar; kaynağı değiştirdiysen önce `pnpm build` çalıştır. |
 | `pnpm license:check` | Tüm bağımlılık ağacında yalnızca izin verici OSS lisansları (`MIT`, `Apache-2.0`, `ISC`, `BSD`, `0BSD`, `Unlicense`, `CC0-1.0`, fontlar için `OFL-1.1`; dev-only istisnalar: `axe-core`/`@axe-core/playwright` MPL-2.0, `caniuse-lite` CC-BY-4.0; 154 paket, 0 ihlal) |
@@ -194,7 +194,7 @@ qa-copilot/
 │   ├── prompts/            # Versiyonlu prompt şablonları, <UNTRUSTED_EVIDENCE> izolasyonu, token kırpıcı
 │   ├── llm-adapters/       # 12 sağlayıcı adaptörü (10'u arayüzde seçilebilir), dayanıklı HTTP, çıktı koruması, BYO-Chat & ResilientLlmClient
 │   └── ui/                 # Paylaşılan Zero-Confusion tasarım sistemi & React ekranları (HostBridge)
-├── evals/                  # 25 sentetik altın vaka, 6 kötü-LLM fikstürü, deterministik grader'lar & promptfoo üretim köprüsü
+├── evals/                  # 25 sentetik altın vaka, kötü-LLM fikstürleri, deterministik grader'lar & promptfoo üretim köprüsü
 ├── config/
 │   └── team-config.example.json  # Çoklu proje (PAY/MOB) & bulgu türü (Fonksiyonel/Regresyon) örnek ekip şablonu
 ├── docs/                   # Faz 1–5 mimari/UX dokümanları, İyileştirme Planı (Dalga 1–10), Eklenti UX Benchmark & Öğrenme Günlüğü
