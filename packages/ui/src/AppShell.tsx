@@ -63,6 +63,7 @@ import { useLiveSession } from './hooks/useLiveSession.js';
 export interface AppShellProps {
   bridge: HostBridge;
   initialBundle?: EvidenceBundle | null;
+  splitNetworkDetails?: boolean;
 }
 
 const REPORT_VIEWS = [
@@ -80,7 +81,7 @@ const TONES = [
 ] as const;
 const DEFAULT_SELECTION: EvidenceSelection = { screenshot: true, errors: true, steps: true, files: true };
 
-export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
+export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = false }: AppShellProps) {
   const [prefs, setPrefs] = useState<UiPreferences>(() => {
     const initial = bridge.loadPreferences();
     if (typeof document !== 'undefined') {
@@ -807,6 +808,7 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
                   otherFiles={otherFiles}
                   activeErrorCount={activeErrorCount}
                   maskedErrors={step1MaskedErrors}
+                  splitNetworkDetails={splitNetworkDetails}
                   primaryNetworkErrorIndex={primaryNetworkErrorIndex}
                   onPrimaryNetworkErrorChange={(index) => {
                     resetAiState();

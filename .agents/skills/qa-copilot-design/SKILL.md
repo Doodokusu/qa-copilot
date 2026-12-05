@@ -129,6 +129,12 @@ Bir ekran veya bileşen tamamlandı sayılmadan önce şu 4 denetimden geçirilm
 * Uzun URL/metin/placeholder satır kırar veya ellipsis alır; kartı taşırmaz. Satır içi inceleme paneline (`.qc-detail-panel`) tıklamak üstteki seçim checkbox'ını değiştirmez ve Adım 1'de açılan/kopyalanan her hata detayı **yalnızca maskelenmiş paketten** okunur.
 * **Eklenti yüzeyi & bağlamı:** Test edilen sayfaya yüzer araç çubuğu (floating DOM widget) enjekte edilmez; kayıt durumu Side Panel'de (`LiveSessionPanel`) ve tarayıcı araç çubuğu rozetinde (`chrome.action`) gösterilir. Kayıtlı sekme arka plandaysa veya kapandıysa bu durum tek satırda açıkça belirtilir; farklı sekmelerin kanıtları asla karıştırılmaz.
 
+## 9b. Geniş Web’de Kanıt İnceleme (Zero-Confusion v2)
+
+* Kullanıcının incelerken birden çok kayıt arasında geçiş yaptığı listelerde, yeterli genişlik varsa listeyi solda ve tek açık ayrıntıyı sağda göster. Ayrıntı açıldığında listedeki satırlar yerini korusun. 320–420 px’te ayrıntıyı kendi satırının altında aç.
+* Satırı açmak incelemedir. Pakete dahil etme ve ana kanıtı belirleme kendi kontrollerinden yapılır. Klavyeyle açışta odak ayrıntı başlığına, Escape ile açan satıra döner.
+* Pilot, Adım 1’de ağ hataları için 1100 px’den itibaren açılır. Yerleşim CSS’i `apps/web` altında ve ortak token’ları kullanır. `apps/web/e2e/network-inspector.spec.ts` açık/koyu temada satır konumunu, klavye akışını, maskelenmiş kopyayı ve ana hatanın rapora ulaşmasını denetler.
+
 ---
 
 ## 10. Test Piramidi (hangi durumda hangisi yazılır)

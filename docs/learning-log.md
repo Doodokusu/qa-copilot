@@ -287,3 +287,10 @@ Commit'ler: `ee245fc` (Aşama 0, ajan zemini) · `29a5968` (Aşama 1) · `a209be
 * **Karar:** Web’de **Dosya seç** yerleşik bir düğme olarak öne çıktı. Eklentide **Aktif Sekmede Kaydı Başlat** tek birincil eylem ve dosya alanı daha küçük. Örnek vaka iki yüzeyde de ayrı bir bağlantı düğmesi olarak erişilebilir. Rehber uygulamanın adım adlarını kullanır.
 * **Kanıt:** 320 px eklenti başlangıç içeriği 82 px kısaldı. 320, 420 ve 1280 px önizlemelerinde yatay taşma görülmedi. Dosya seçici klavyeyle açılır ve bırakılan HAR Adım 1’e geçer. Yan panel CSS’i 43.973’ten 43.918 bayta düştü.
 * **Ders:** İki giriş yolu olan bir ekranda ilk eylemi kullanılan yüzeye göre seç. Erişilebilir ad, eylemi kısa söylemeli. Biçimler ve kısayol açıklama olarak ayrıca okunabilir.
+
+## Giriş 31 — Ağ hatasını incelerken listeyi yerinde tutmak (5 Aralık 2026)
+
+* **Sorun:** Adım 1’de ilk isteğin ayrıntısı açıldığında sekiz hatalık HAR listesindeki hedef satır 383 px aşağı kayıyordu. Hedefi ana hata olarak seçene kadar sayfa 718 px kaydı.
+* **Karar:** Web’de 1100 px’den itibaren ağ hataları solda, tek açık istek ayrıntısı sağda. Klavyeyle açışta odak ayrıntı başlığına, Escape ile isteğin satırına gider. Ana hata seçimi kendi düğmesinden yapılır. Dar web ve eklentide ayrıntı satırın altında açılır.
+* **Kanıt:** 1280 × 800 Chromium’da aynı sentetik HAR ve aynı dört eylemle satır kayması ve sayfa kaydırması 0 px oldu. Seçilen 404 rapor başlığına taşındı, ekranda ve panoda e-posta maskelendi. Koyu temadaki rozet kontrastı listeye nötr yüzey verilince axe taramasından geçti. Web ve MV3 uçtan uca testleri yeşil. Eklenti CSS’i 43.918 bayt, JS’i 557.052 bayt.
+* **Ders:** Ayrıntıyı ayırmanın etkisini aynı kanıtla, satır konumunu ve çıkan raporu birlikte ölçerek denetle. Bu ölçüm yerleşimi sınar. Ekipte bulgu hazırlama süresi ayrı bir kullanım ölçümüdür.

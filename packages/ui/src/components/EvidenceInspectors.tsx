@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Check, ChevronDown, ChevronRight, Copy, Lock, Trash2 } from 'lucide-react';
 import { buildCurl, extractCorrelationIds, type ConsoleError, type NetworkError, type UserStep } from '@qa-copilot/core';
 import { formatEvidenceTime } from '../timeline.js';
@@ -101,6 +101,7 @@ export interface NetworkErrorInspectorProps {
   consoleErrors: ConsoleError[];
   onCopyText: (text: string, label: string) => void;
   initiallyOpen?: boolean;
+  splitNetworkDetails?: boolean;
   primaryNetworkErrorIndex?: number | undefined;
   onPrimaryNetworkErrorChange?: ((index: number | undefined) => void) | undefined;
 }
@@ -114,10 +115,15 @@ export function NetworkErrorInspector({
   consoleErrors,
   onCopyText,
   initiallyOpen = false,
+  splitNetworkDetails = false,
   primaryNetworkErrorIndex,
   onPrimaryNetworkErrorChange,
 }: NetworkErrorInspectorProps) {
   const [openIds, setOpenIds] = useState<Record<string, boolean>>({});
+  const detailId = useId();
+  const detailHeadingRef = useRef<HTMLHeadingElement>(null);
+  const networkListRef = useRef<HTMLDivElement>(null);
+  const focusDetailOnOpen = useRef(false);
 
   const groups = useMemo<NetworkErrorGroup[]>(() => {
     const map = new Map<string, NetworkErrorGroup>();
@@ -142,139 +148,201 @@ export function NetworkErrorInspector({
     setOpenIds((prev) => ({ ...prev, [id]: !(prev[id] ?? initiallyOpen) }));
   }
 
+  const split = splitNetworkDetails && groups.length > 0;
+  const openGroup = split ? groups.find(({ key }) => openIds[key]) : undefined;
+  const openGroupKey = openGroup?.key;
+
+  useLayoutEffect(() => {
+    if (openGroupKey && focusDetailOnOpen.current) {
+      focusDetailOnOpen.current = false;
+      detailHeadingRef.current?.focus();
+    }
+  }, [openGroupKey]);
+
+  function showNetworkGroup(key?: string) {
+    setOpenIds((prev) => {
+      const next = { ...prev };
+      for (const group of groups) next[group.key] = group.key === key;
+      return next;
+    });
+  }
+
+  function renderNetworkDetails(group: NetworkErrorGroup) {
+    const ne = group.primary;
+    const isPrimary = primaryNetworkErrorIndex === group.primaryIndex;
+    const headers = ne.requestHeaders ? Object.entries(ne.requestHeaders) : [];
+    const correlationIds = extractCorrelationIds(ne);
+    return (
+      <>
+        {onPrimaryNetworkErrorChange && (groups.length > 1 || isPrimary) && (
+          <div className="qc-inspector-block">
+            <button
+              type="button"
+              className="qc-link-btn"
+              aria-pressed={isPrimary}
+              onClick={() => onPrimaryNetworkErrorChange(isPrimary ? undefined : group.primaryIndex)}
+            >
+              {isPrimary && <Check size={13} aria-hidden="true" />}
+              Ana hata olarak seç
+            </button>
+          </div>
+        )}
+        <div className="qc-inspector-kv">
+          <span className="qc-inspector-k">Adres</span>
+          <span className="qc-mono qc-inspector-v">{ne.url}</span>
+        </div>
+        {split && ne.durationMs !== undefined && (
+          <div className="qc-inspector-kv">
+            <span className="qc-inspector-k">Süre</span>
+            <span className="qc-mono qc-inspector-v">{Math.round(ne.durationMs)} ms</span>
+          </div>
+        )}
+        {ne.errorText && (
+          <div className="qc-inspector-kv">
+            <span className="qc-inspector-k">Hata</span>
+            <span className="qc-inspector-v">{ne.errorText}</span>
+          </div>
+        )}
+        {correlationIds.map((id) => (
+          <div className="qc-inspector-kv" key={`${id.name}:${id.value}`}>
+            <span className="qc-inspector-k">İzleme kimliği</span>
+            <span className="qc-mono qc-inspector-v">
+              {id.name}: {id.value}
+            </span>
+          </div>
+        ))}
+        {group.items.length > 1 && (
+          <div className="qc-inspector-kv">
+            <span className="qc-inspector-k">Tekrarlar</span>
+            <span className="qc-mono qc-tabular qc-inspector-v">
+              {group.items.map((item) => formatEvidenceTime(item.timestamp)).join(', ')}
+            </span>
+          </div>
+        )}
+        {headers.length > 0 && (
+          <div className="qc-inspector-block">
+            <span className="qc-inspector-k">İstek başlıkları (maskelenmiş)</span>
+            <pre className="qc-code qc-code-compact" tabIndex={0}>
+              {headers.map(([k, v]) => `${k}: ${v}`).join('\n')}
+            </pre>
+          </div>
+        )}
+        {ne.requestBody && (
+          <div className="qc-inspector-block">
+            <span className="qc-inspector-k">İstek gövdesi (maskelenmiş)</span>
+            <pre className="qc-code qc-code-compact" tabIndex={0}>
+              {formatMaskedBody(ne.requestBody)}
+            </pre>
+          </div>
+        )}
+        {ne.responseBody && (
+          <div className="qc-inspector-block">
+            <span className="qc-inspector-k">Yanıt gövdesi (maskelenmiş)</span>
+            <pre className="qc-code qc-code-compact" tabIndex={0}>
+              {formatMaskedBody(ne.responseBody)}
+            </pre>
+          </div>
+        )}
+        <div className="qc-inspector-block">
+          <button
+            type="button"
+            className="qc-btn qc-btn-sm qc-btn-ghost"
+            onClick={() => onCopyText(buildCurl(ne), 'Maskelenmiş cURL komutu kopyalandı')}
+          >
+            <Copy size={13} aria-hidden="true" /> cURL olarak kopyala
+          </button>
+        </div>
+      </>
+    );
+  }
+
+  const networkRows = groups.map((group) => {
+    const ne = group.primary;
+    const isOpen = split ? openGroupKey === group.key : openIds[group.key] ?? initiallyOpen;
+    const isPrimary = primaryNetworkErrorIndex === group.primaryIndex;
+    const statusTone = ne.status === 0 || ne.status >= 500 ? 'is-danger' : ne.status >= 400 ? 'is-warn' : '';
+    const statusLabel = ne.status === 0 ? 'Ağ' : String(ne.status);
+    return (
+      <div className="qc-inspector-item" key={group.key}>
+        <div className="qc-inspector-row">
+          <button
+            type="button"
+            className="qc-inspector-toggle"
+            aria-expanded={isOpen}
+            aria-controls={split ? detailId : undefined}
+            onClick={(event) => {
+              if (!split) {
+                toggleOpen(group.key);
+                return;
+              }
+              focusDetailOnOpen.current = !isOpen && event.detail === 0;
+              showNetworkGroup(isOpen ? undefined : group.key);
+            }}
+          >
+            {isOpen ? (
+              <ChevronDown size={14} aria-hidden="true" />
+            ) : (
+              <ChevronRight size={14} aria-hidden="true" />
+            )}
+            <span className={`qc-pill ${statusTone} qc-mono`}>{statusLabel}</span>
+            <span className="qc-inspector-path qc-mono">
+              {ne.method} {group.shortPath}
+            </span>
+            {isPrimary && <span className="qc-pill">Ana hata</span>}
+            {group.items.length > 1 && (
+              <span className="qc-pill qc-tabular" aria-label={`${group.items.length} tekrar`}>
+                ×{group.items.length}
+              </span>
+            )}
+            {!split && ne.durationMs !== undefined && (
+              <span className="qc-inspector-meta qc-tabular">{Math.round(ne.durationMs)} ms</span>
+            )}
+          </button>
+          <button
+            type="button"
+            className="qc-icon-btn"
+            aria-label={`Maskelenmiş isteği kopyala: ${ne.method} ${group.shortPath}`}
+            title="Maskelenmiş isteği kopyala"
+            onClick={() =>
+              onCopyText(
+                formatNetworkCopyPayload(ne, group.items.length),
+                'Maskelenmiş ağ hatası kopyalandı',
+              )
+            }
+          >
+            <Copy size={13} aria-hidden="true" />
+          </button>
+        </div>
+
+        {!split && isOpen && (
+          <div className="qc-inspector-drawer">{renderNetworkDetails(group)}</div>
+        )}
+      </div>
+    );
+  });
+
   return (
     <div className="qc-detail-panel">
-      {groups.map((group) => {
-        const ne = group.primary;
-        const isOpen = openIds[group.key] ?? initiallyOpen;
-        const isPrimary = primaryNetworkErrorIndex === group.primaryIndex;
-        const statusTone = ne.status === 0 || ne.status >= 500 ? 'is-danger' : ne.status >= 400 ? 'is-warn' : '';
-        const statusLabel = ne.status === 0 ? 'Ağ' : String(ne.status);
-        const headers = ne.requestHeaders ? Object.entries(ne.requestHeaders) : [];
-        const correlationIds = extractCorrelationIds(ne);
-        return (
-          <div className="qc-inspector-item" key={group.key}>
-            <div className="qc-inspector-row">
-              <button
-                type="button"
-                className="qc-inspector-toggle"
-                aria-expanded={isOpen}
-                onClick={() => toggleOpen(group.key)}
-              >
-                {isOpen ? (
-                  <ChevronDown size={14} aria-hidden="true" />
-                ) : (
-                  <ChevronRight size={14} aria-hidden="true" />
-                )}
-                <span className={`qc-pill ${statusTone} qc-mono`}>{statusLabel}</span>
-                <span className="qc-inspector-path qc-mono">
-                  {ne.method} {group.shortPath}
-                </span>
-                {isPrimary && <span className="qc-pill">Ana hata</span>}
-                {group.items.length > 1 && (
-                  <span className="qc-pill qc-tabular" aria-label={`${group.items.length} tekrar`}>
-                    ×{group.items.length}
-                  </span>
-                )}
-                {ne.durationMs !== undefined && (
-                  <span className="qc-inspector-meta qc-tabular">{Math.round(ne.durationMs)} ms</span>
-                )}
-              </button>
-              <button
-                type="button"
-                className="qc-icon-btn"
-                aria-label={`Maskelenmiş isteği kopyala: ${ne.method} ${group.shortPath}`}
-                title="Maskelenmiş isteği kopyala"
-                onClick={() =>
-                  onCopyText(
-                    formatNetworkCopyPayload(ne, group.items.length),
-                    'Maskelenmiş ağ hatası kopyalandı',
-                  )
-                }
-              >
-                <Copy size={13} aria-hidden="true" />
-              </button>
-            </div>
-
-            {isOpen && (
-              <div className="qc-inspector-drawer">
-                {onPrimaryNetworkErrorChange && (groups.length > 1 || isPrimary) && (
-                  <div className="qc-inspector-block">
-                    <button
-                      type="button"
-                      className="qc-link-btn"
-                      aria-pressed={isPrimary}
-                      onClick={() => onPrimaryNetworkErrorChange(isPrimary ? undefined : group.primaryIndex)}
-                    >
-                      {isPrimary && <Check size={13} aria-hidden="true" />}
-                      Ana hata olarak seç
-                    </button>
-                  </div>
-                )}
-                <div className="qc-inspector-kv">
-                  <span className="qc-inspector-k">Adres</span>
-                  <span className="qc-mono qc-inspector-v">{ne.url}</span>
-                </div>
-                {ne.errorText && (
-                  <div className="qc-inspector-kv">
-                    <span className="qc-inspector-k">Hata</span>
-                    <span className="qc-inspector-v">{ne.errorText}</span>
-                  </div>
-                )}
-                {correlationIds.map((id) => (
-                  <div className="qc-inspector-kv" key={`${id.name}:${id.value}`}>
-                    <span className="qc-inspector-k">İzleme kimliği</span>
-                    <span className="qc-mono qc-inspector-v">
-                      {id.name}: {id.value}
-                    </span>
-                  </div>
-                ))}
-                {group.items.length > 1 && (
-                  <div className="qc-inspector-kv">
-                    <span className="qc-inspector-k">Tekrarlar</span>
-                    <span className="qc-mono qc-tabular qc-inspector-v">
-                      {group.items.map((item) => formatEvidenceTime(item.timestamp)).join(', ')}
-                    </span>
-                  </div>
-                )}
-                {headers.length > 0 && (
-                  <div className="qc-inspector-block">
-                    <span className="qc-inspector-k">İstek başlıkları (maskelenmiş)</span>
-                    <pre className="qc-code qc-code-compact" tabIndex={0}>
-                      {headers.map(([k, v]) => `${k}: ${v}`).join('\n')}
-                    </pre>
-                  </div>
-                )}
-                {ne.requestBody && (
-                  <div className="qc-inspector-block">
-                    <span className="qc-inspector-k">İstek gövdesi (maskelenmiş)</span>
-                    <pre className="qc-code qc-code-compact" tabIndex={0}>
-                      {formatMaskedBody(ne.requestBody)}
-                    </pre>
-                  </div>
-                )}
-                {ne.responseBody && (
-                  <div className="qc-inspector-block">
-                    <span className="qc-inspector-k">Yanıt gövdesi (maskelenmiş)</span>
-                    <pre className="qc-code qc-code-compact" tabIndex={0}>
-                      {formatMaskedBody(ne.responseBody)}
-                    </pre>
-                  </div>
-                )}
-                <div className="qc-inspector-block">
-                  <button
-                    type="button"
-                    className="qc-btn qc-btn-sm qc-btn-ghost"
-                    onClick={() => onCopyText(buildCurl(ne), 'Maskelenmiş cURL komutu kopyalandı')}
-                  >
-                    <Copy size={13} aria-hidden="true" /> cURL olarak kopyala
-                  </button>
-                </div>
-              </div>
-            )}
-          </div>
-        );
-      })}
+      {split ? (
+        <div className="qc-network-split">
+          <div className="qc-network-list" ref={networkListRef}>{networkRows}</div>
+          <section
+            className="qc-inspector-drawer qc-network-selection"
+            aria-label="Ağ hatası ayrıntısı"
+            id={detailId}
+            onKeyDown={(event) => {
+              if (event.key === 'Escape' && openGroup) {
+                event.stopPropagation();
+                networkListRef.current?.querySelector<HTMLButtonElement>('[aria-expanded="true"]')?.focus();
+                showNetworkGroup();
+              }
+            }}
+          >
+            <h2 ref={detailHeadingRef} tabIndex={-1}>İstek ayrıntısı</h2>
+            {openGroup ? renderNetworkDetails(openGroup) : <p>Ayrıntı için bir istek seç.</p>}
+          </section>
+        </div>
+      ) : networkRows}
 
       {consoleErrors.map((ce) => {
         const isOpen = openIds[ce.id] ?? initiallyOpen;
