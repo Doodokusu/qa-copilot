@@ -44,7 +44,8 @@ function inferLayerSeverityCategory(bundle: EvidenceBundle, preferredNetworkErro
       layer: 'backend',
       severity: networkError.status >= 500 || networkError.status === 0 ? 'high' : 'medium',
       category: isRegressionHint ? 'regression' : bundle.channel === 'api' ? 'api-integration' : 'functional',
-      reasoning: `${networkError.method} ${networkError.url} isteği ${statusClause(networkError.status)} (${networkError.id}).`,
+      // Dahili kanıt kimliği (n1, har-3) rapora yazılmaz: Jira okuru için anlamsızdır; bağ `evidenceRefs`'te kalır
+      reasoning: `${networkError.method} ${networkError.url} isteği ${statusClause(networkError.status)}.`,
       networkError,
     };
   }
@@ -55,7 +56,7 @@ function inferLayerSeverityCategory(bundle: EvidenceBundle, preferredNetworkErro
       layer: bundle.channel === 'mobile' ? 'mobile' : 'frontend',
       severity: /fatal|crash|sigabrt/i.test(first.message) ? 'critical' : 'high',
       category: isRegressionHint ? 'regression' : 'functional',
-      reasoning: `İstemci / cihaz logunda hata yakalandı: ${first.message.slice(0, 100)} (${first.id}).`,
+      reasoning: `İstemci / cihaz logunda hata yakalandı: ${first.message.slice(0, 100)}.`,
     };
   }
 
@@ -63,7 +64,7 @@ function inferLayerSeverityCategory(bundle: EvidenceBundle, preferredNetworkErro
     layer: 'unknown',
     severity: 'medium',
     category: isRegressionHint ? 'regression' : /taşma|görsel|hiza|tasarım|buton/i.test(note) ? 'ui-ux' : 'functional',
-    reasoning: 'Ağ veya console hatası bulunmadı; kanıtlar görsel/not bazlı inceleme gerektirir.',
+    reasoning: 'Ağ veya konsol hatası bulunmadı; kanıtlar görsel/not bazlı inceleme gerektirir.',
   };
 }
 

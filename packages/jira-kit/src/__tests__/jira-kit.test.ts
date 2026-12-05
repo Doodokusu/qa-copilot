@@ -131,7 +131,9 @@ describe('@qa-copilot/jira-kit — Araç-Agnostik Bulgu Formatları, Jira Wiki &
     expect(draft.title).toBe('[WEB] POST /api/checkout/payment HTTP 503 hatası');
     expect(draft.actualResult).toContain('POST /api/checkout/payment isteği HTTP 503 döndü');
     expect(draft.stepsToReproduce[0]).toContain('POST https://shop.example.test/api/checkout/payment');
-    expect(draft.triageReasoning).toContain('(payment-error)');
+    // Seçilen hata adresiyle anlatılır; dahili kanıt kimliği rapor metnine girmez (bağ `evidenceRefs`'te)
+    expect(draft.triageReasoning).toContain('POST https://shop.example.test/api/checkout/payment isteği');
+    expect(draft.triageReasoning).not.toContain('payment-error');
     expect(draft.evidenceRefs).toEqual(['catalog-error', 'payment-error']);
 
     const zip = unzipSync(createEvidenceZip(sanitized, draft, report));
@@ -152,7 +154,8 @@ describe('@qa-copilot/jira-kit — Araç-Agnostik Bulgu Formatları, Jira Wiki &
     const preferred = buildDraftFromBundle(sanitized, report, 'standard', 0);
     expect(preferred.title).toBe('[WEB] GET /api/recommendations HTTP 404 hatası');
     expect(preferred.actualResult).toContain('HTTP 404 döndü');
-    expect(preferred.triageReasoning).toContain('(catalog-error)');
+    expect(preferred.triageReasoning).toContain('GET https://shop.example.test/api/recommendations isteği');
+    expect(preferred.triageReasoning).not.toContain('catalog-error');
     expect(preferred.severity).toBe('medium');
     expect(JSON.parse(preferred.technicalEvidenceJson!)).toMatchObject({
       networkError: { correlationIds: { 'x-request-id': 'catalog-request' } },
@@ -175,6 +178,32 @@ describe('@qa-copilot/jira-kit — Araç-Agnostik Bulgu Formatları, Jira Wiki &
     expect(Object.keys(fullZip)).toContain('jira-wiki-markup.txt');
     expect(Object.keys(fullZip)).toContain('screenshot-redacted-1.png');
     expect(strFromU8(fullZip['finding-report.md']!)).not.toContain('ahmet@test.internal');
+  });
+});
+
+describe('Yerel ön değerlendirme metni dahili kanıt kimliği taşımaz', () => {
+  // Kimlik ("n1", "har-3") Jira okuru için anlamsızdır; kanıtla bağ yapısal `evidenceRefs` alanında kalır
+  const allFormats = (draft: ReturnType<typeof buildDraftFromBundle>) =>
+    [formatStandardMarkdown(draft), formatPlainText(draft), formatJiraWikiMarkup(draft), formatJiraCloudMarkdown(draft)].join('\n');
+
+  it('ağ hatasında metin ve dört rapor biçimi kimliği içermez; bağ evidenceRefs ile korunur', () => {
+    const { sanitized, report } = redactEvidenceBundle(createSampleBundle());
+    const draft = buildDraftFromBundle(sanitized, report);
+    expect(draft.triageReasoning).toContain('POST https://shop.test.internal/api/cart/coupon isteği');
+    expect(draft.triageReasoning).not.toMatch(/\((n1|c1)\)/);
+    expect(allFormats(draft)).not.toMatch(/\((n1|c1)\)/);
+    expect(draft.evidenceRefs).toContain('n1');
+  });
+
+  it('yalnız konsol hatasında da kimlik metne girmez; mesaj korunur', () => {
+    const bundle = createSampleBundle();
+    bundle.networkErrors = [];
+    const { sanitized, report } = redactEvidenceBundle(bundle);
+    const draft = buildDraftFromBundle(sanitized, report);
+    expect(draft.triageReasoning).toContain('TypeError: Cannot read properties of undefined');
+    expect(draft.triageReasoning).not.toContain('(c1)');
+    expect(allFormats(draft)).not.toContain('(c1)');
+    expect(draft.evidenceRefs).toContain('c1');
   });
 });
 
