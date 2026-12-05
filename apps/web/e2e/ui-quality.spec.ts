@@ -236,6 +236,90 @@ test.describe('BlurModal odak kararlılığı', () => {
   });
 });
 
+for (const colorScheme of ['light', 'dark'] as const) {
+  test(`320px görsel düzenleyici (${colorScheme}): klavyeyle seçilen alan kaydedilen PNG'de piksellenir`, async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 780 });
+    await page.emulateMedia({ colorScheme });
+    await page.goto('/');
+    // Her komşu piksel farklı renkte. Maskenin içi eşitlenmeli, dışındaki örnekler korunmalı.
+    await page.locator('input[type="file"][accept*=".har"]').evaluate(async (input: HTMLInputElement) => {
+      const canvas = document.createElement('canvas');
+      canvas.width = 240;
+      canvas.height = 160;
+      const ctx = canvas.getContext('2d')!;
+      const pattern = ctx.createImageData(canvas.width, canvas.height);
+      for (let y = 0; y < canvas.height; y++) {
+        for (let x = 0; x < canvas.width; x++) {
+          const offset = (y * canvas.width + x) * 4;
+          pattern.data.set((x + y) % 2 ? [40, 180, 70, 255] : [170, 35, 100, 255], offset);
+        }
+      }
+      ctx.putImageData(pattern, 0, 0);
+      const png = await fetch(canvas.toDataURL()).then((response) => response.blob());
+      const transfer = new DataTransfer();
+      transfer.items.add(new File([png], 'klavye-maskesi.png', { type: 'image/png' }));
+      input.files = transfer.files;
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+
+    const image = page.getByRole('img', { name: 'Yakalanan ekran görüntüsü' });
+    const samplePixels = () => image.evaluate(async (img: HTMLImageElement) => {
+      await img.decode();
+      const canvas = document.createElement('canvas');
+      canvas.width = img.naturalWidth;
+      canvas.height = img.naturalHeight;
+      const ctx = canvas.getContext('2d')!;
+      ctx.drawImage(img, 0, 0);
+      return [[120, 80], [121, 80], [12, 12], [13, 12]].map(([x, y]) =>
+        Array.from(ctx.getImageData(x!, y!, 1, 1).data));
+    });
+    const original = await samplePixels();
+    expect(original[0]).not.toEqual(original[1]);
+    await page.getByRole('button', { name: 'Görselde alan gizle' }).press('Enter');
+    const dialog = page.getByRole('dialog');
+    const selection = dialog.getByRole('group', { name: 'Görsel alan seçimi' });
+    const canvas = dialog.locator('canvas');
+    await expect.poll(() => canvas.evaluate((el: HTMLCanvasElement) => el.width)).toBe(240);
+
+    for (let tab = 0; tab < 3; tab++) await page.keyboard.press('Tab');
+    await expect(selection).toBeFocused();
+    await expect(selection).toHaveCSS('outline-style', 'solid');
+    await expect(selection).toHaveAccessibleDescription(/Enter/);
+    await assertNoHorizontalOverflow(page);
+    await assertWcagAA(page, `320px / Klavyeyle görsel düzenleme (${colorScheme})`);
+
+    const preview = () => canvas.evaluate((el: HTMLCanvasElement) => el.toDataURL());
+    const unselected = await preview();
+    await page.keyboard.press('Enter');
+    await expect.poll(preview).not.toBe(unselected);
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByText('0 alan gizlendi')).toBeVisible();
+    await expect.poll(preview).toBe(unselected);
+
+    await page.keyboard.press('Enter');
+    await expect.poll(preview).not.toBe(unselected);
+    const initial = await preview();
+    await page.keyboard.press('ArrowRight');
+    await expect.poll(preview).not.toBe(initial);
+    const moved = await preview();
+    await page.keyboard.press('Shift+ArrowDown');
+    await expect.poll(preview).not.toBe(moved);
+    await page.keyboard.press('Enter');
+    await expect(dialog.getByText('1 alan gizlendi')).toBeVisible();
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Tab');
+    await expect(dialog.getByRole('button', { name: 'Kaydet' })).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(dialog).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Gizlenen alanları düzenle' })).toBeFocused();
+
+    const masked = await samplePixels();
+    expect(masked[0]).toEqual(masked[1]);
+    expect(masked.slice(2)).toEqual(original.slice(2));
+  });
+}
+
 test.describe('Canlı LLM ekran görüntüsü rızası: 320px Reflow & Light/Dark WCAG AA', () => {
   for (const width of [320, 420]) {
     test(`${width}px: anahtar yokken gizli; anahtar girilince onay kutusu + uyarı Light & Dark 0 WCAG ihlali ve 0 taşma verir`, async ({

@@ -29,6 +29,11 @@ export interface BlurModalProps {
 
 const FOCUSABLE_SELECTOR =
   'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+const MIN_PIXELATION_SIDE = 6;
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, value));
+}
 
 function readThemeToken(name: string): string {
   if (typeof window === 'undefined' || typeof document === 'undefined') return '';
@@ -40,7 +45,7 @@ function readThemeToken(name: string): string {
  * - "Gizle": seçilen pikseller HTML5 Canvas üzerinde geri alınamaz blok pikselizasyonuyla ezilir
  *   ve yeni PNG olarak dışa aktarılır (EXIF metadata otomatik silinir).
  * - "Vurgula": hata bölgesini çift halkalı yüksek kontrastlı çerçeveyle işaretler.
- * - Pointer Events (fare + dokunmatik + kalem), Escape, Tab odak hapsi ve Ctrl/⌘+Z geri alma destekli.
+ * - İşaretçiyle sürükleme, klavyeyle alan seçimi, Tab odak hapsi ve Ctrl/⌘+Z geri alma destekli.
  * - Sıfır sabit hex renk: tüm çizim renkleri tokens.css değişkenlerinden okunur.
  */
 export function BlurModal({ imageDataUrl, onClose, onSave }: BlurModalProps) {
@@ -51,6 +56,7 @@ export function BlurModal({ imageDataUrl, onClose, onSave }: BlurModalProps) {
   const [tool, setTool] = useState<AnnotationTool>('blur');
   const [annotations, setAnnotations] = useState<CanvasAnnotation[]>([]);
   const [draftRect, setDraftRect] = useState<CanvasAnnotation | null>(null);
+  const [keyboardRect, setKeyboardRect] = useState<CanvasAnnotation | null>(null);
   const [announcement, setAnnouncement] = useState('');
   const dragStart = useRef<{ x: number; y: number } | null>(null);
   const undoShortcutLabel = isMacPlatform() ? '⌘Z' : 'Ctrl+Z';
@@ -118,9 +124,9 @@ export function BlurModal({ imageDataUrl, onClose, onSave }: BlurModalProps) {
   }, [imageDataUrl]);
 
   useEffect(() => {
-    drawCanvas(annotations, draftRect);
+    drawCanvas(annotations, draftRect ?? keyboardRect);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [annotations, draftRect]);
+  }, [annotations, draftRect, keyboardRect]);
 
   function drawHighlightRect(
     ctx: CanvasRenderingContext2D,
@@ -206,7 +212,7 @@ export function BlurModal({ imageDataUrl, onClose, onSave }: BlurModalProps) {
     const y = Math.max(0, Math.round(r.y));
     const w = Math.min(cw - x, Math.round(r.w));
     const h = Math.min(ch - y, Math.round(r.h));
-    if (w < 6 || h < 6) return;
+    if (w < MIN_PIXELATION_SIDE || h < MIN_PIXELATION_SIDE) return;
 
     const block = 12;
     const imgData = ctx.getImageData(x, y, w, h);
@@ -245,6 +251,7 @@ export function BlurModal({ imageDataUrl, onClose, onSave }: BlurModalProps) {
   }
 
   function handlePointerDown(e: React.PointerEvent<HTMLCanvasElement>) {
+    cancelKeyboardSelection();
     e.currentTarget.setPointerCapture?.(e.pointerId);
     const pt = getPoint(e);
     dragStart.current = pt;
@@ -272,12 +279,71 @@ export function BlurModal({ imageDataUrl, onClose, onSave }: BlurModalProps) {
     }
     dragStart.current = null;
     if (draftRect && draftRect.w > 10 && draftRect.h > 8) {
-      setAnnotations((prev) => [...prev, draftRect]);
-      setAnnouncement(
-        draftRect.tool === 'blur' ? 'Gizlenecek alan eklendi.' : 'Vurgu çerçevesi eklendi.',
-      );
+      addAnnotation(draftRect);
     }
     setDraftRect(null);
+  }
+
+  function addAnnotation(area: CanvasAnnotation) {
+    setAnnotations((prev) => [...prev, area]);
+    setAnnouncement(area.tool === 'blur' ? 'Gizlenecek alan eklendi.' : 'Vurgu çerçevesi eklendi.');
+  }
+
+  function cancelKeyboardSelection() {
+    if (!keyboardRect) return;
+    setKeyboardRect(null);
+    setAnnouncement('Seçim iptal edildi.');
+  }
+
+  function handleSelectionKeyDown(e: React.KeyboardEvent<HTMLDivElement>) {
+    if (e.ctrlKey || e.metaKey || e.altKey || dragStart.current) return;
+    const canvas = canvasRef.current;
+    if (!canvas || !imgRef.current) return;
+    const { width, height } = canvas;
+    if (width < MIN_PIXELATION_SIDE || height < MIN_PIXELATION_SIDE) return;
+
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      if (e.repeat) return;
+      if (keyboardRect) {
+        addAnnotation(keyboardRect);
+        setKeyboardRect(null);
+      } else {
+        const w = Math.max(MIN_PIXELATION_SIDE, Math.round(width / 4));
+        const h = Math.max(MIN_PIXELATION_SIDE, Math.round(height / 4));
+        setKeyboardRect({ tool, x: Math.floor((width - w) / 2), y: Math.floor((height - h) / 2), w, h });
+        setAnnouncement('Seçim başladı.');
+      }
+      return;
+    }
+    if (!keyboardRect) return;
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+      cancelKeyboardSelection();
+      return;
+    }
+
+    const stepX = Math.max(1, Math.round(width / 60));
+    const stepY = Math.max(1, Math.round(height / 60));
+    const dx = e.key === 'ArrowLeft' ? -stepX : e.key === 'ArrowRight' ? stepX : 0;
+    const dy = e.key === 'ArrowUp' ? -stepY : e.key === 'ArrowDown' ? stepY : 0;
+    if (dx === 0 && dy === 0) return;
+    e.preventDefault();
+
+    if (e.shiftKey) {
+      setKeyboardRect({
+        ...keyboardRect,
+        w: clamp(keyboardRect.w + dx, MIN_PIXELATION_SIDE, width - keyboardRect.x),
+        h: clamp(keyboardRect.h + dy, MIN_PIXELATION_SIDE, height - keyboardRect.y),
+      });
+    } else {
+      setKeyboardRect({
+        ...keyboardRect,
+        x: clamp(keyboardRect.x + dx, 0, width - keyboardRect.w),
+        y: clamp(keyboardRect.y + dy, 0, height - keyboardRect.h),
+      });
+    }
   }
 
   function handleUndo() {
@@ -328,10 +394,8 @@ export function BlurModal({ imageDataUrl, onClose, onSave }: BlurModalProps) {
             <h2 id="blur-modal-title" style={{ margin: 0, fontSize: 'var(--fs-lg)', fontWeight: 650 }}>
               Görselde alan gizle ve vurgula
             </h2>
-            <p style={{ margin: '2px 0 0', fontSize: 'var(--fs-xs)', color: 'var(--text-secondary)' }}>
-              {tool === 'blur'
-                ? 'Gizlemek istediğin bölgeyi sürükleyerek seç. Seçilen pikseller kalıcı olarak kapatılır.'
-                : 'Öne çıkarmak istediğin hata bölgesini sürükleyerek çerçevele.'}
+            <p id="blur-selection-hint" style={{ margin: '2px 0 0', fontSize: 'var(--fs-sm)', color: 'var(--text-secondary)' }}>
+              Sürükle veya Tab ile görsele geç. Enter ile başla, oklarla taşı, Shift + oklarla boyutlandır. Enter ile ekle.
             </p>
           </div>
           <button
@@ -372,16 +436,20 @@ export function BlurModal({ imageDataUrl, onClose, onSave }: BlurModalProps) {
             <span className="qc-pill">{statusSummaryLabel()}</span>
           </div>
 
-          <div className="qc-canvas-frame">
+          <div
+            className="qc-canvas-frame"
+            role="group"
+            aria-label="Görsel alan seçimi"
+            aria-describedby="blur-selection-hint"
+            tabIndex={0}
+            onKeyDown={handleSelectionKeyDown}
+            onBlur={cancelKeyboardSelection}
+          >
             <canvas
               ref={canvasRef}
               className="qc-canvas"
               role="img"
-              aria-label={
-                tool === 'blur'
-                  ? 'Ekran görüntüsü maskeleme alanı; gizlemek istediğin bölgeleri sürükleyerek seç'
-                  : 'Ekran görüntüsü maskeleme alanı; vurgulamak istediğin hata bölgelerini sürükleyerek çerçevele'
-              }
+              aria-label="Ekran görüntüsü maskeleme alanı"
               onPointerDown={handlePointerDown}
               onPointerMove={handlePointerMove}
               onPointerUp={finishPointerDrag}

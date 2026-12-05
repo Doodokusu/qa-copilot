@@ -95,7 +95,7 @@ describe('BlurModal — klavye ve odak yönetimi (WCAG 2.1.1, 2.4.3)', () => {
 });
 
 describe('BlurModal — Gizle + Vurgula araçları ve Ctrl/⌘+Z geri alma (Dalga 8.2)', () => {
-  it('varsayılan araç Gizle olur, Vurgula seçilince açıklama güncellenir', async () => {
+  it('varsayılan araç Gizle olur ve Vurgula seçilebilir', async () => {
     render(<BlurModal imageDataUrl={IMG} onClose={() => {}} onSave={() => {}} />);
     const blurTool = screen.getByRole('button', { name: 'Gizle' });
     const highlightTool = screen.getByRole('button', { name: 'Vurgula' });
@@ -105,7 +105,7 @@ describe('BlurModal — Gizle + Vurgula araçları ve Ctrl/⌘+Z geri alma (Dalg
     await userEvent.click(highlightTool);
     expect(highlightTool).toHaveAttribute('aria-pressed', 'true');
     expect(blurTool).toHaveAttribute('aria-pressed', 'false');
-    expect(screen.getByText(/hata bölgesini sürükleyerek çerçevele/i)).toBeInTheDocument();
+    expect(screen.getByRole('group', { name: 'Görsel alan seçimi' })).toHaveAccessibleDescription(/Enter/);
   });
 
   it('yalnızca Vurgula çizilip kaydedilince blurredAreasCount 0 döner, summary highlightedAreasCount 1 olur', async () => {

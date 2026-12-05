@@ -273,3 +273,10 @@ Commit'ler: `ee245fc` (Aşama 0, ajan zemini) · `29a5968` (Aşama 1) · `a209be
 * **Karar:** Jira ve AI her denemeyi ayrı izler. İlgili ayar veya oturum anahtarı değiştiğinde sonuç temizlenir ve eski yanıt geçersiz olur. Yalnızca güncel denemenin başarı ya da hatası görünür.
 * **Kanıt:** Dört regresyon testi eski kodda kırıldı. Chromium'da Jira B'nin başarısı, A'nın geç yanıtından sonra ekranda kaldı. AI B'ye gerçekten istek gönderilip yanıt alınana kadar başarı görünmedi.
 * **Ders:** Bir sonuç satırını temizlemek, bekleyen işlemin artık o satıra ait olmadığını belirtmez. Asenkron durumları ters yanıt sırası ve aktif anahtarı değiştirme adımıyla sınamak gerekir.
+
+## Giriş 29 — Görsel alanı klavyeyle seçip kaydetmek (5 Aralık 2026)
+
+* **Sorun:** Tab ve Escape görsel düzenleyicide çalışıyordu. Klavyeyle gizlenecek bölge seçilemiyordu; axe taraması yine geçiyordu.
+* **Karar:** Görsel alanı Tab sırasına alındı. Enter seçimi başlatır ve ekler, oklar taşır, Shift ve oklar boyutlandırır, Escape devam eden seçimi iptal eder. Gizle ve Vurgula aynı seçim kontrollerini kullanır. İptal edilen önizleme gizlenen alan sayısına girmez.
+* **Kanıt:** 320 px açık ve koyu temada seçim, odak dönüşü ve yatay taşma ölçüldü. Yeni uçtan uca test, seçili bölgedeki iki farklı pikselin kaydedilen PNG'de eşitlendiğini ve dışarıdaki kontrol piksellerinin korunduğunu denetler. Aynı klavye akışı derlenmiş MV3 eklentisinde de tamamlandı.
+* **Ders:** Erişilebilirlik taramasına görev testi ekle. Görsel gizlemede başarıyı, sayaçla birlikte çıktıdaki pikseller üzerinden doğrula.

@@ -73,10 +73,12 @@ Eklenti başlatmadan da doğrudan kanıt toplayabilirsin:
 Ekran görüntüsündeki piksel yazıları (müşteri adı, TCKN, kart no, e-posta) metin maskelemesinden geçmez; bunun için dahili görsel düzenleyiciyi kullan:
 1. Adım 1, Adım 2 veya Adım 3 kanıt kartındaki (**Kanıtı göster** ile açılır) **Alan gizle** (önceden alan gizlediysen **Alanı düzenle**) düğmesine tıkla.
 2. Üstteki araç seçiciden aracını seç:
-   * **Gizle (varsayılan):** Sürüklediğin bölgenin piksellerini **geri alınamaz** blok pikselizasyonuyla kapatır.
+   * **Gizle (varsayılan):** Seçtiğin bölgeyi pikseller. Kaydettiğin gizlemeyi düzenleyicide geri alamazsın.
    * **Vurgula:** Geliştiricinin dikkatini çekmek istediğin hata bölgesini yüksek kontrastlı çerçeveyle işaretler (*Vurgula* çerçeveleri gizlenen alan sayacını artırmaz).
 3. Yanlış çizdiysen **Geri Al** düğmesini veya **`Ctrl+Z` / `⌘Z`** kısayolunu kullan.
 4. **Kaydet** dediğinde yeni temiz PNG hem önizlemeye hem `.zip` / Jira ekine yansır.
+
+Klavyeyle **Tab** ile görsel alanına git ve **Enter** ile seçime başla. Ok tuşları seçimi taşır. **Shift + ok tuşları** boyutunu değiştirir. **Enter** alanı ekler, **Escape** devam eden seçimi iptal eder. Düzenlemeyi bitirince **Kaydet** düğmesine git.
 
 ---
 
