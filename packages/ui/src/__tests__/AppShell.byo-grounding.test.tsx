@@ -7,6 +7,12 @@ import { AppShell } from '../AppShell.js';
 import { DEFAULT_UI_PREFERENCES, type HostBridge } from '../host-bridge.js';
 import { createSampleEvidenceBundle } from '../sample-data.js';
 
+/** Adım 3'te biçim sekmeleri ve ton katlanır satırın arkasındadır; kapalıysa açar. */
+async function openFormatPanel() {
+  const toggle = screen.queryByRole('button', { name: 'Biçim ve tonu değiştir' });
+  if (toggle) await userEvent.click(toggle);
+}
+
 afterEach(cleanup);
 
 /**
@@ -59,6 +65,7 @@ async function pasteAndApply(user: ReturnType<typeof userEvent.setup>) {
   await user.paste(BYO_RESPONSE);
   await user.click(screen.getByRole('button', { name: 'Taslağa Uygula' }));
   await screen.findByDisplayValue('[WEB] BYO başlık');
+  await openFormatPanel();
   await user.click(screen.getByRole('tab', { name: 'JSON' }));
   return JSON.parse(screen.getByRole('tabpanel').querySelector('pre')!.textContent!) as {
     evidenceRefs: string[];

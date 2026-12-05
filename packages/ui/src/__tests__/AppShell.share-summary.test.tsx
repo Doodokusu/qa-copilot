@@ -9,6 +9,12 @@ import { DEFAULT_UI_PREFERENCES, type HostBridge } from '../host-bridge.js';
 import { reviewScopeKey } from '../review-scope.js';
 import { createSampleEvidenceBundle } from '../sample-data.js';
 
+/** Adım 3'te biçim sekmeleri ve ton katlanır satırın arkasındadır; kapalıysa açar. */
+async function openFormatPanel() {
+  const toggle = screen.queryByRole('button', { name: 'Biçim ve tonu değiştir' });
+  if (toggle) await userEvent.click(toggle);
+}
+
 afterEach(cleanup);
 
 const IMG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
@@ -27,7 +33,8 @@ function makeBridge(extra: Partial<HostBridge> = {}): HostBridge {
 const nav = () => screen.getByRole('navigation', { name: 'Bulgu kaydı adımları' });
 const stepBtn = (name: RegExp) => within(nav()).getByRole('button', { name });
 const summary = () => screen.getByRole('region', { name: 'Paylaşılacaklar' });
-const row = (label: string) => within(summary()).getByText(label).closest('li') as HTMLElement;
+/** Gidecek kategorilerin çipleri (liste öğeleri). */
+const chips = () => within(summary()).getAllByRole('listitem').map((li) => li.textContent);
 
 async function reviewThenReport() {
   await userEvent.click(stepBtn(/Kontrol Et/));
@@ -46,10 +53,10 @@ describe('Paylaşılacaklar özeti (T4): gerçekten gidecek olanı gösterir', (
     render(<AppShell bridge={makeBridge()} initialBundle={bundle} />);
     await reviewThenReport();
 
-    expect(row('Hatalar')).toHaveTextContent(`${bundle.networkErrors.length} ağ, ${bundle.consoleErrors.length} konsol`);
-    expect(row('Adımlar')).toHaveTextContent(`${bundle.steps.length} adım`);
+    expect(chips()).toContain(`${bundle.networkErrors.length} ağ, ${bundle.consoleErrors.length} konsol hatası`);
+    expect(chips()).toContain(`${bundle.steps.length} adım`);
     // Sayfa adresi taslağa her zaman girer; kullanıcı görmeden gitmesin (sorgu parametreleri maskeli)
-    expect(row('Sayfa adresi')).toHaveTextContent('https://shop.test.internal/checkout');
+    expect(summary()).toHaveTextContent('Sayfa adresi: https://shop.test.internal/checkout');
   });
 
   it('özet Adım 1 ve 2\'de yoktur (yalnızca paylaşım öncesi, Adım 3\'te)', async () => {
@@ -59,14 +66,15 @@ describe('Paylaşılacaklar özeti (T4): gerçekten gidecek olanı gösterir', (
     expect(screen.queryByRole('region', { name: 'Paylaşılacaklar' })).toBeNull();
   });
 
-  it('seçimi kaldırılan kategori "Pakete dahil değil" der ve çıktıda gerçekten yoktur', async () => {
+  it('seçimi kaldırılan kategori "dahil değil" der ve çıktıda gerçekten yoktur', async () => {
     const copyText = vi.fn().mockResolvedValue(true);
     render(<AppShell bridge={makeBridge({ copyText })} initialBundle={createSampleEvidenceBundle()} />);
     await userEvent.click(screen.getByRole('checkbox', { name: /Kullanıcı Adımları/ }));
     await reviewThenReport();
 
-    expect(row('Adımlar')).toHaveTextContent('Pakete dahil değil');
-    expect(row('Hatalar')).not.toHaveTextContent('dahil değil');
+    expect(chips()).toContain('Adımlar dahil değil');
+    expect(chips()).not.toContain('Hatalar dahil değil');
+    await openFormatPanel();
     await userEvent.click(screen.getByRole('tab', { name: 'Markdown' }));
     await userEvent.click(screen.getByRole('button', { name: /Raporu Kopyala/ }));
     const md = copyText.mock.calls.at(-1)![0] as string;
@@ -77,42 +85,44 @@ describe('Paylaşılacaklar özeti (T4): gerçekten gidecek olanı gösterir', (
   it('görsel satırı yanlış güvence vermez: alan gizlenmediyse bunu söyler, gizlendiyse sayar', async () => {
     render(<AppShell bridge={makeBridge()} initialBundle={withShot(0)} />);
     await reviewThenReport();
-    expect(row('Ekran görüntüsü')).toHaveTextContent('1 görsel');
-    expect(row('Ekran görüntüsü')).toHaveTextContent('alan gizlenmedi');
-    expect(row('Ekran görüntüsü')).not.toHaveTextContent('alan gizlendi');
+    expect(chips()).toContain('1 görsel');
+    expect(summary()).toHaveTextContent('Görselde alan gizlenmedi.');
+    expect(summary()).not.toHaveTextContent('alan gizlendi');
     cleanup();
 
     render(<AppShell bridge={makeBridge()} initialBundle={withShot(2)} />);
     await reviewThenReport();
-    expect(row('Ekran görüntüsü')).toHaveTextContent('2 alan gizlendi');
+    expect(summary()).toHaveTextContent('Görselde 2 alan gizlendi.');
   });
 
   it('hiç görsel yoksa "Görsel yok" der', async () => {
     render(<AppShell bridge={makeBridge()} initialBundle={createSampleEvidenceBundle()} />);
     await reviewThenReport();
-    expect(row('Ekran görüntüsü')).toHaveTextContent('Görsel yok');
+    expect(chips()).toContain('Görsel yok');
+    // Görsel yoksa görsel gizliliği satırı da yoktur (söylenecek bir şey yok)
+    expect(summary()).not.toHaveTextContent('Görselde');
   });
 
-  it('her satırdaki "Değiştir" kapsamı seçtiğin Adım 1\'e götürür', async () => {
+  it('tek "Değiştir" kapsamı seçtiğin Adım 1\'e götürür', async () => {
     render(<AppShell bridge={makeBridge()} initialBundle={createSampleEvidenceBundle()} />);
     await reviewThenReport();
-    await userEvent.click(within(row('Hatalar')).getByRole('button', { name: /Değiştir/ }));
+    await userEvent.click(within(summary()).getByRole('button', { name: 'Paylaşılacakları değiştir' }));
     expect(stepBtn(/Yakala/)).toHaveAttribute('aria-current', 'step');
   });
 
   it('gizlilik kontrolü satırı durumu söyler: yapılmadı → yapıldı → kapsam değişti', async () => {
     render(<AppShell bridge={makeBridge()} initialBundle={createSampleEvidenceBundle()} />);
     await userEvent.click(stepBtn(/Bulgu Kaydı/)); // Adım 2 atlandı
-    expect(row('Gizlilik kontrolü')).toHaveTextContent('Yapılmadı');
+    expect(summary()).toHaveTextContent('Gizlilik kontrolü yapılmadı.');
 
     await userEvent.click(stepBtn(/Kontrol Et/));
     await userEvent.click(screen.getByRole('button', { name: /Bulgu Kaydını Hazırla/ }));
-    expect(row('Gizlilik kontrolü')).toHaveTextContent('Yapıldı');
+    expect(summary()).toHaveTextContent('Gizlilik kontrolü yapıldı.');
 
     await userEvent.click(stepBtn(/Yakala/));
     await userEvent.click(screen.getByRole('checkbox', { name: /Kullanıcı Adımları/ }));
     await userEvent.click(stepBtn(/Bulgu Kaydı/));
-    expect(row('Gizlilik kontrolü')).toHaveTextContent('Kapsam değişti');
+    expect(summary()).toHaveTextContent('Gizlilik kontrolü: kapsam değişti.');
   });
 });
 
@@ -137,6 +147,7 @@ describe('Mühür anı (T4): rapor kontrol edilmiş kapsamla hazır olunca bir k
     const { container } = render(<AppShell bridge={makeBridge()} initialBundle={createSampleEvidenceBundle()} />);
     await reviewThenReport();
     const node = sealEnd(container)!;
+    await openFormatPanel();
     await userEvent.click(screen.getByRole('tab', { name: 'Markdown' }));
     await userEvent.click(screen.getByRole('button', { name: /Raporu Kopyala/ }));
     expect(sealEnd(container)).toBe(node);

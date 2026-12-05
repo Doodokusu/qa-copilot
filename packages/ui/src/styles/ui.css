@@ -2021,6 +2021,11 @@ select:focus-visible,
   padding: var(--space-4);
 }
 
+/* Biçim/ton satırı iki sütunlu alan ızgarasında tam genişlik */
+.qc-report-fields > .qc-handoff-row {
+  grid-column: 1 / -1;
+}
+
 @media (min-width: 600px) {
   .qc-report-fields {
     grid-template-columns: minmax(0, 1fr) 210px;
@@ -2543,17 +2548,6 @@ select:focus-visible,
   list-style: none;
   margin: 0;
   padding: 0;
-}
-
-.qc-share-val {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 4px 8px;
-  min-width: 0;
-  text-align: right;
-  overflow-wrap: anywhere;
 }
 
 .qc-seal {

@@ -14,6 +14,12 @@ import {
 } from '../host-bridge.js';
 import { createSampleEvidenceBundle } from '../sample-data.js';
 
+/** Adım 3'te biçim sekmeleri ve ton katlanır satırın arkasındadır; kapalıysa açar. */
+async function openFormatPanel() {
+  const toggle = screen.queryByRole('button', { name: 'Biçim ve tonu değiştir' });
+  if (toggle) await userEvent.click(toggle);
+}
+
 afterEach(cleanup);
 
 function makeWebBridge(opts: { prefs?: Partial<UiPreferences>; copyResult?: boolean } = {}) {
@@ -91,6 +97,7 @@ describe('AppShell — 3 adımlı uçtan uca akış ve güvenlik sözleşmesi', 
     expect(screen.queryByRole('button', { name: /Jira'ya Aktar/ })).toBeNull();
 
     // Markdown ve JSON görünümü geçişi + kopyalama + .zip indirme
+    await openFormatPanel();
     await userEvent.click(screen.getByRole('tab', { name: 'Markdown' }));
     await userEvent.click(screen.getByRole('button', { name: /Raporu Kopyala/ }));
     expect(copyText).toHaveBeenCalledTimes(1);

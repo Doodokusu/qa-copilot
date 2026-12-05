@@ -66,6 +66,7 @@ test.describe('420px Side Panel düzeni', () => {
       expect((await box(el)).height, await el.innerText()).toBeGreaterThanOrEqual(32);
     }
     await page.getByRole('button', { name: 'Bulgu Kaydı', exact: false }).first().click();
+    await page.getByRole('button', { name: 'Biçim ve tonu değiştir' }).click(); // ton seçimi bu satırın arkasında
     const seg = page.locator('.qc-seg button');
     expect(await seg.count()).toBeGreaterThan(0);
     for (const el of await seg.all()) expect((await box(el)).height).toBeGreaterThanOrEqual(32);
@@ -178,6 +179,7 @@ test.describe('Bulgu kaydı ekranı: hizalama ve ölçek (320–1280px)', () => 
       await expect(page.getByRole('heading', { name: 'Bulgu kaydı' })).toBeVisible();
       await page.getByRole('button', { name: 'Kanıtı göster' }).click();
       await expect(page.getByRole('img', { name: 'Yakalanan ekran görüntüsü' })).toBeVisible();
+      await page.getByRole('button', { name: 'Biçim ve tonu değiştir' }).click();
 
       const problems = await page.evaluate(() => {
         const out: string[] = [];
@@ -464,10 +466,10 @@ test.describe('Tasarım hizalama ve sunum bekçisi (Dalga 10: 320px, 420px, 1280
         const out: string[] = [];
         const report = document.querySelector('.qc-report')!.getBoundingClientRect();
         const evidence = document.querySelector('[aria-labelledby="evidence-section-title"]')!.getBoundingClientRect();
-        const tabs = document.querySelector('.qc-tabs')!.getBoundingClientRect();
+        const format = document.querySelector('[aria-controls="report-format-panel"]')!.getBoundingClientRect();
         if (report.top >= evidence.top) out.push('rapor kartı kanıt bölümünden önce gelmeli');
-        if (tabs.bottom > window.innerHeight) {
-          out.push(`rapor sekmeleri ilk ekranda değil: bottom=${Math.round(tabs.bottom)} > ${window.innerHeight}`);
+        if (format.bottom > window.innerHeight) {
+          out.push(`biçim satırı ilk ekranda değil: bottom=${Math.round(format.bottom)} > ${window.innerHeight}`);
         }
         return out;
       });
@@ -845,7 +847,8 @@ test.describe('Başlık simgesi metne yapışmaz (320px, 1280px)', () => {
 /**
  * Adım 3 odaklı düzen (yön A). Ölçüm 420×900: başlangıç 2654 px ve 21 düğmeydi.
  * Dalga A1 (kanıt + zaman çizgisi + oturum özeti katlanır) sonrası ~1813 px, 14 düğme.
- * Çıta her dalgada düşürülür; nihai hedef ≤ 1350 px (1,5 ekran) ve ≤ 10 düğme.
+ * Dalga A2 + A3 (biçim/ton katlanır, Paylaşılacaklar çip + tek "Değiştir") sonrası ~1603 px, 5 düğme.
+ * Çıta her dalgada düşürülür; yükseklik hedefi ≤ 1350 px (1,5 ekran), düğme hedefi (≤ 10) karşılandı.
  */
 test.describe('Adım 3 odaklı düzen: yükseklik ve kontrol sayısı (420×900)', () => {
   test('kanıt bölümü kapalı açılır, sayfa çıtanın altında kalır, gizlilik uyarısı görünür kalır', async ({ page }) => {
@@ -858,7 +861,7 @@ test.describe('Adım 3 odaklı düzen: yükseklik ve kontrol sayısı (420×900)
     await expect(page.getByRole('button', { name: 'Kanıtı göster' })).toHaveAttribute('aria-expanded', 'false');
     await expect(page.getByRole('img', { name: 'Yakalanan ekran görüntüsü' })).toHaveCount(0);
     // Görsel katlansa da gizlenmemiş alan uyarısı paylaşım özetinde kalır (yanlış güvence yok)
-    await expect(page.getByRole('region', { name: 'Paylaşılacaklar' })).toContainText('alan gizlenmedi');
+    await expect(page.getByRole('region', { name: 'Paylaşılacaklar' })).toContainText('Görselde alan gizlenmedi.');
 
     const m = await page.evaluate(() => {
       const main = document.querySelector('main')!;
@@ -867,7 +870,7 @@ test.describe('Adım 3 odaklı düzen: yükseklik ve kontrol sayısı (420×900)
       );
       return { height: document.scrollingElement!.scrollHeight, buttons: buttons.length };
     });
-    expect(m.height, 'Adım 3 sayfa yüksekliği (px)').toBeLessThanOrEqual(1900);
-    expect(m.buttons, 'Adım 3 ana alandaki düğme sayısı').toBeLessThanOrEqual(14);
+    expect(m.height, 'Adım 3 sayfa yüksekliği (px)').toBeLessThanOrEqual(1650);
+    expect(m.buttons, 'Adım 3 ana alandaki düğme sayısı').toBeLessThanOrEqual(5);
   });
 });

@@ -124,7 +124,8 @@ for (const vp of [
       await assertNoHorizontalOverflow(page);
       await assertWcagAA(page, `${vp.name} / Adım 3 Araç-Agnostik (Light)`);
 
-      // Standart Markdown çıktısında sızıntı yok
+      // Standart Markdown çıktısında sızıntı yok (biçim sekmeleri katlanır satırın arkasında)
+      await page.getByRole('button', { name: 'Biçim ve tonu değiştir' }).click();
       await page.getByRole('tab', { name: 'Markdown', exact: true }).click();
       const mdText = await page.locator('pre.qc-code').innerText();
       expect(mdText).toContain('# [WEB] POST /api/cart/coupon HTTP 500 hatası');

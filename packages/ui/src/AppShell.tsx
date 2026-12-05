@@ -71,6 +71,13 @@ const REPORT_VIEWS = [
   ['plain', 'Düz Metin'],
   ['json', 'JSON'],
 ] as const;
+/** Kapalı satırda "ne kopyalanacak" (Önizleme Markdown kopyalar) ve ton. */
+const COPY_FORMAT_LABELS = { preview: 'Markdown', markdown: 'Markdown', plain: 'Düz metin', json: 'JSON' } as const;
+const TONES = [
+  ['standard', 'Standart'],
+  ['short', 'Kısa'],
+  ['technical', 'Teknik'],
+] as const;
 const DEFAULT_SELECTION: EvidenceSelection = { screenshot: true, errors: true, steps: true, files: true };
 
 export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
@@ -136,6 +143,8 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
   const [showAllTimeline, setShowAllTimeline] = useState(false);
   /** Adım 3 odaklı düzen: kanıt kartı, zaman çizgisi ve oturum özeti tek satırın arkasında, varsayılan kapalı. */
   const [showEvidence, setShowEvidence] = useState(false);
+  /** Biçim sekmeleri ve yazım tonu tek satırın arkasında; satır seçili olanı söyler. */
+  const [showFormat, setShowFormat] = useState(false);
   const [showTechJson, setShowTechJson] = useState(false);
   const [hasLlmKey, setHasLlmKey] = useState(false);
 
@@ -917,41 +926,59 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
                           )}
                         </select>
                       </div>
+                      <div className="qc-handoff-row">
+                        <div className="qc-minw-0">
+                          <div className="qc-row-title">Biçim ve yazım tonu</div>
+                          <div className="qc-row-meta">
+                            {COPY_FORMAT_LABELS[draftView]}, {TONES.find(([k]) => k === tone)![1].toLowerCase()} ton
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          className="qc-btn qc-btn-sm"
+                          aria-label={showFormat ? 'Biçim ve tonu kapat' : 'Biçim ve tonu değiştir'}
+                          aria-expanded={showFormat}
+                          aria-controls="report-format-panel"
+                          onClick={() => setShowFormat((v) => !v)}
+                        >
+                          {showFormat ? 'Kapat' : 'Değiştir'}
+                        </button>
+                      </div>
                     </div>
 
-                    <ViewTabs
-                      label="Görünüm biçimi"
-                      idBase="report-view"
-                      value={draftView}
-                      options={REPORT_VIEWS}
-                      onChange={setDraftView}
-                    />
-
-                    <div className="qc-report-body" {...tabPanelProps('report-view', draftView)}>
-                      <div className="qc-report-tools">
-                        <span className="qc-report-tools-label">Yazım tonu</span>
-                        <div className="qc-seg" role="group" aria-label="Yazım tonu">
-                          {(
-                            [
-                              ['standard', 'Standart'],
-                              ['short', 'Kısa'],
-                              ['technical', 'Teknik'],
-                            ] as const
-                          ).map(([k, lbl]) => (
-                            <button
-                              key={k}
-                              type="button"
-                              aria-pressed={tone === k}
-                              onClick={() => {
-                                setExternalDraft(null);
-                                setTone(k);
-                              }}
-                            >
-                              {lbl}
-                            </button>
-                          ))}
+                    {showFormat && (
+                      <div id="report-format-panel">
+                        <ViewTabs
+                          label="Görünüm biçimi"
+                          idBase="report-view"
+                          value={draftView}
+                          options={REPORT_VIEWS}
+                          onChange={setDraftView}
+                        />
+                        <div className="qc-report-body">
+                          <div className="qc-report-tools">
+                            <span className="qc-report-tools-label">Yazım tonu</span>
+                            <div className="qc-seg" role="group" aria-label="Yazım tonu">
+                              {TONES.map(([k, lbl]) => (
+                                <button
+                                  key={k}
+                                  type="button"
+                                  aria-pressed={tone === k}
+                                  onClick={() => {
+                                    setExternalDraft(null);
+                                    setTone(k);
+                                  }}
+                                >
+                                  {lbl}
+                                </button>
+                              ))}
+                            </div>
+                          </div>
                         </div>
                       </div>
+                    )}
+
+                    <div className="qc-report-body" {...(showFormat ? tabPanelProps('report-view', draftView) : {})}>
 
                       {prefs.llmProvider === 'byo-chat' && (
                         <ByoChatPanel

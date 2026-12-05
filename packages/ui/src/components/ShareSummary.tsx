@@ -18,12 +18,10 @@ export interface ShareSummaryProps {
   onEdit: (step: FlowStep) => void;
 }
 
-const NOT_INCLUDED = 'Pakete dahil değil';
-
 /**
- * "Paylaşılacaklar": kopyala/.zip/Jira öncesi gerçekten gidecek olanın özeti (gerçek paket sayıları).
- * Seçilebilir kategoriler Adım 1'e dönüş bağlantısı taşır; adres ve gizlilik durumu yalnızca bilgidir.
- * Yanlış güvence yok: alan gizlenmediyse "alan gizlenmedi" yazar.
+ * "Paylaşılacaklar": kopyala/.zip/Jira öncesi gerçekten gidecek olanın kısa özeti (gerçek paket sayıları).
+ * Gidecek her kategori bir çip; çıkarılan kategori "dahil değil" diye yine görünür. Tek "Değiştir" kapsam
+ * seçimine (Adım 1) döner. Gizlilik satırları katlanmaz ve yanlış güvence vermez: alan gizlenmediyse bunu söyler.
  */
 export function ShareSummary({
   selected,
@@ -37,63 +35,48 @@ export function ShareSummary({
   privacyReview,
   onEdit,
 }: ShareSummaryProps) {
-  const rows: { label: string; value: string; editable: boolean }[] = [
-    {
-      label: 'Ekran görüntüsü',
-      value: !selected.screenshot
-        ? NOT_INCLUDED
-        : screenshotCount === 0
-          ? 'Görsel yok'
-          : `${screenshotCount} görsel · ${blurredAreas > 0 ? `${blurredAreas} alan gizlendi` : 'alan gizlenmedi'}`,
-      editable: true,
-    },
-    {
-      label: 'Hatalar',
-      value: selected.errors ? `${networkCount} ağ, ${consoleCount} konsol` : NOT_INCLUDED,
-      editable: true,
-    },
-    { label: 'Adımlar', value: selected.steps ? `${stepCount} adım` : NOT_INCLUDED, editable: true },
-    {
-      label: 'Ek dosyalar',
-      value: !selected.files ? NOT_INCLUDED : otherFileCount === 0 ? 'Dosya yok' : `${otherFileCount} dosya`,
-      editable: true,
-    },
-    { label: 'Sayfa adresi', value: pageUrl ?? 'Yok', editable: false },
-    {
-      label: 'Gizlilik kontrolü',
-      value: privacyReview === 'done' ? 'Yapıldı' : privacyReview === 'stale' ? 'Kapsam değişti' : 'Yapılmadı',
-      editable: false,
-    },
-  ];
+  const chips = [
+    !selected.screenshot ? 'Ekran görüntüsü dahil değil' : screenshotCount === 0 ? 'Görsel yok' : `${screenshotCount} görsel`,
+    selected.errors ? `${networkCount} ağ, ${consoleCount} konsol hatası` : 'Hatalar dahil değil',
+    selected.steps ? `${stepCount} adım` : 'Adımlar dahil değil',
+    !selected.files ? 'Ek dosyalar dahil değil' : otherFileCount > 0 ? `${otherFileCount} ek dosya` : null,
+  ].filter((c): c is string => c !== null);
   return (
     <section
-      className={`qc-card qc-card-pad${privacyReview === 'done' ? ' is-sealed' : ''}`}
+      className={`qc-card qc-card-pad qc-stack qc-gap-3${privacyReview === 'done' ? ' is-sealed' : ''}`}
       aria-labelledby="share-summary-title"
     >
-      <h2 id="share-summary-title" className="qc-section-kicker">
-        Paylaşılacaklar
-        {privacyReview === 'done' && <Check size={13} className="qc-sealed-mark" aria-hidden="true" />}
-      </h2>
-      <ul className="qc-share-list">
-        {rows.map((r) => (
-          <li key={r.label} className="qc-kv-row">
-            <span className="qc-text-2">{r.label}</span>
-            <span className="qc-share-val">
-              <span className="qc-fw-600">{r.value}</span>
-              {r.editable && (
-                <button
-                  type="button"
-                  className="qc-link-btn"
-                  aria-label={`Değiştir: ${r.label}`}
-                  onClick={() => onEdit(1)}
-                >
-                  Değiştir
-                </button>
-              )}
-            </span>
+      <div className="qc-handoff-row">
+        <h2 id="share-summary-title" className="qc-section-kicker qc-m-0">
+          Paylaşılacaklar
+          {privacyReview === 'done' && <Check size={13} className="qc-sealed-mark" aria-hidden="true" />}
+        </h2>
+        <button type="button" className="qc-link-btn" aria-label="Paylaşılacakları değiştir" onClick={() => onEdit(1)}>
+          Değiştir
+        </button>
+      </div>
+      <ul className="qc-share-list qc-wrap-row">
+        {chips.map((c) => (
+          <li key={c} className="qc-pill">
+            {c}
           </li>
         ))}
       </ul>
+      <div className="qc-row-meta qc-mt-0">
+        {selected.screenshot && screenshotCount > 0 && (
+          <div className="qc-text-1 qc-fw-600">
+            {blurredAreas > 0 ? `Görselde ${blurredAreas} alan gizlendi.` : 'Görselde alan gizlenmedi.'}
+          </div>
+        )}
+        <div>
+          {privacyReview === 'done'
+            ? 'Gizlilik kontrolü yapıldı.'
+            : privacyReview === 'stale'
+              ? 'Gizlilik kontrolü: kapsam değişti.'
+              : 'Gizlilik kontrolü yapılmadı.'}
+        </div>
+        <div>Sayfa adresi: {pageUrl ?? 'yok'}</div>
+      </div>
     </section>
   );
 }

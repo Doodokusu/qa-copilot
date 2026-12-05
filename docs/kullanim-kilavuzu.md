@@ -24,7 +24,7 @@ Her bulgu aynı 3 sakin adımdan geçer: **`1. Yakala → 2. Kontrol Et → 3. B
 
 > **Not:** Adımlara istediğin sırayla geçebilirsin, ancak *Kontrol Et* yalnızca gizlilik kontrolünü gerçekten gördüğünde "tamamlandı" olur. Adımı atlarsan veya sonradan kanıt kapsamını değiştirirsen (kategori, dosya) Bulgu Kaydı ekranında **Kontrol Et** uyarısı çıkar ve paket özeti "hazır" demez.
 
-> **Paylaşılacaklar:** Bulgu Kaydı ekranında rapor kartının altındaki **Paylaşılacaklar** özeti, kopyalama/.zip öncesi gerçekten gidecekleri listeler: ekran görüntüsü (kaç alanın gizlendiği; gizlenmediyse "alan gizlenmedi"), hatalar, adımlar, ek dosyalar, maskelenmiş **sayfa adresi** ve gizlilik kontrolünün durumu. Bir satırı değiştirmek için **Değiştir** seni Adım 1'e götürür. Kontrol edilmiş kapsamla rapor ilk kez hazır olunca başlığın yanında küçük bir **mühür** işareti belirir; kontrolü atladıysan mühür yoktur.
+> **Paylaşılacaklar:** Bulgu Kaydı ekranında rapor kartının altındaki **Paylaşılacaklar** özeti, kopyalama/.zip öncesi gerçekten gidecekleri kısa çipler hâlinde listeler: görsel, hata ve adım sayıları, ek dosyalar (çıkardığın kategori "dahil değil" diye görünür). Altında görselde kaç alanın gizlendiği (gizlenmediyse "Görselde alan gizlenmedi."), gizlilik kontrolünün durumu ve maskelenmiş **sayfa adresi** yazar. Kapsamı değiştirmek için başlığın yanındaki tek **Değiştir** seni Adım 1'e götürür. Kontrol edilmiş kapsamla rapor ilk kez hazır olunca başlığın yanında küçük bir **mühür** işareti belirir; kontrolü atladıysan mühür yoktur.
 
 > **Alan durumları:** Bulgu Kaydı'nda Başlık, Beklenen ve Gerçekleşen alanlarının altındaki küçük satır metnin kaynağını (otomatik, AI önerisi veya senin düzenlemen) gösterir; düzenlediysen **Otomatik metne dön** / **Öneriye dön** ile geri alabilirsin. Yazdığın metinde hassas veri varsa **"N veri maskeli girer"** rozeti çıkar (değerin kendisi gösterilmez). Sınıra yaklaşınca sayaç uyarır.
 
@@ -71,7 +71,7 @@ Eklenti başlatmadan da doğrudan kanıt toplayabilirsin:
 ### Görselde Alan Gizle & Vurgula (`BlurModal`)
 
 Ekran görüntüsündeki piksel yazıları (müşteri adı, TCKN, kart no, e-posta) metin maskelemesinden geçmez; bunun için dahili görsel düzenleyiciyi kullan:
-1. Adım 1, Adım 2 veya Adım 3 kanıt kartındaki **Alan gizle** (önceden alan gizlediysen **Alanı düzenle**) düğmesine tıkla.
+1. Adım 1, Adım 2 veya Adım 3 kanıt kartındaki (**Kanıtı göster** ile açılır) **Alan gizle** (önceden alan gizlediysen **Alanı düzenle**) düğmesine tıkla.
 2. Üstteki araç seçiciden aracını seç:
    * **Gizle (varsayılan):** Sürüklediğin bölgenin piksellerini **geri alınamaz** blok pikselizasyonuyla kapatır.
    * **Vurgula:** Geliştiricinin dikkatini çekmek istediğin hata bölgesini yüksek kontrastlı çerçeveyle işaretler (*Vurgula* çerçeveleri gizlenen alan sayacını artırmaz).
@@ -94,8 +94,8 @@ Ekran görüntüsündeki piksel yazıları (müşteri adı, TCKN, kart no, e-pos
 Bu ekran **araç-bağımsızdır**; Jira kullanmıyorsan sürecin burada biter:
 1. **Kanıt Kartı & Zaman Çizgisi (*"Neler yaşandı"*):** Ekran görüntünü, hata sayaçlarını ve kronolojik olay izini gözden geçir; çok olay varsa **Tümünü göster** ile genişletebilirsin. Her olayın simgesi türünü gösterir: 🖱 tıklama, ⌨ giriş, gezinme oku, gönderim oku, kilit (gizli alan değeri okunmadı), sunucu simgesi (ağ hatası, kırmızı), terminal (konsol hatası) ve uyarı üçgeni (konsol uyarısı, sarı). Hem adım hem ağ/konsol olayı varsa üstteki **Tümü / Adımlar / Ağ / Konsol** düğmeleriyle yalnızca istediğin türü görebilirsin.
    * Tıklama adımları artık yalnızca "div öğesine tıklandı" demez: butonlar adıyla, öneri/liste/tablo öğeleri ise konumuyla ve ait olduğu alan/bölüm adıyla yazılır (ör. *"Şehir" alanının öneri listesinde 2. seçeneğe tıklandı*). Güvenlik gereği sayfadaki metin ve alana yazılan/otomatik dolan **değer okunmaz**; bu yüzden hangi eski kaydın seçildiği adımda görünmez.
-2. **Başlık, Bulgu Türü, Beklenen / Gerçekleşen ve Yazım Tonu:** Başlığı ve türü düzenle. **Önizleme** sekmesinde **Beklenen** ve **Gerçekleşen** kutularına kendi gözlemini yaz; boş bırakırsan otomatik üretilen genel metin kullanılır. Yazdıkların rapora girmeden maskelenir (ör. e-posta `[REDACTED:EMAIL_1]` olur; kutuda yazdığın hâliyle kalır). Yeni bir AI/BYO taslağı geldiğinde bu kutular sıfırlanır. **Standart / Kısa / Teknik** yazım tonlarından birini seç; elle yazdıkların ton değişince korunur.
-3. **Biçim Sekmeleri:** **Önizleme**, **Markdown**, **Düz Metin** veya **JSON** sekmesine geç (`← / →` ok tuşlarıyla da gezebilirsin). Önizleme altında **Teknik kanıt özeti (JSON)** açılır bloğu bulunur.
+2. **Başlık, Bulgu Türü, Beklenen / Gerçekleşen ve Yazım Tonu:** Başlığı ve türü düzenle. **Önizleme** sekmesinde **Beklenen** ve **Gerçekleşen** kutularına kendi gözlemini yaz; boş bırakırsan otomatik üretilen genel metin kullanılır. Yazdıkların rapora girmeden maskelenir (ör. e-posta `[REDACTED:EMAIL_1]` olur; kutuda yazdığın hâliyle kalır). Yeni bir AI/BYO taslağı geldiğinde bu kutular sıfırlanır. Yazım tonu ve biçim, rapor kartındaki **Biçim ve yazım tonu** satırının arkasındadır (satır seçili olanı söyler, ör. *Markdown, standart ton*); **Değiştir** ile açıp **Standart / Kısa / Teknik** tonlarından birini seç. Elle yazdıkların ton değişince korunur.
+3. **Biçim Sekmeleri:** **Biçim ve yazım tonu → Değiştir** ile açılan **Önizleme**, **Markdown**, **Düz Metin** veya **JSON** sekmesine geç (`← / →` ok tuşlarıyla da gezebilirsin). Önizleme altında **Teknik kanıt özeti (JSON)** açılır bloğu bulunur.
 4. **Paylaşım:**
    * **Raporu Kopyala:** Seçili sekmedeki biçimi panoya kopyalar (GitHub Issues, Linear, GitLab, Azure Boards, Slack, e-posta için hazır).
    * **`.zip` İndir:** Maskelenmiş ekran görüntüsü, rapor ve tüm temizlenmiş log/JSON kanıtlarını tek arşivde indirir.
@@ -116,7 +116,7 @@ Varsayılan mod **Yerel Taslak (Mock / Çevrimdışı)** olup sıfır ağ çağr
 ### Canlı AI Kullanırken Bilmen Gerekenler
 * **AI ile Geliştir:** Adım 3'te seçili sağlayıcıya yalnızca yerelde maskelenmiş kanıtları gönderir. Uzun sürerse **İptal** düğmesiyle isteği anında kesebilirsin; sağlayıcı yanıt vermezse uygulama çökmez, sakin bir bildirimle yerel taslağa döner.
 * **Ekran görüntüsü rızası (önemli):** Ekran görüntüsü LLM'e **varsayılan olarak gönderilmez**. Görseli de göndermek istiyorsan **Ekran görüntüsünü de gönder** kutusunu işaretle. Görselde gizlenen alan yoksa uyarı çıkar; her tamamlanan istek, yeni görsel yükleme veya sağlayıcı değişiminde onay kutusu güvenlik için otomatik sıfırlanır.
-* **Keşif Oturumu Özeti (`SessionReport`):** Adım 3 altındaki **Keşif oturumu özeti → Oturum Özeti** bölümünü açıp oturum hedefini (*charter*) girerek kapsanan alanlar, riskler ve önerilen kenar durumlarını üretip **Özeti Kopyala** ile Markdown olarak paylaşabilirsin.
+* **Keşif Oturumu Özeti (`SessionReport`):** Adım 3 altındaki **Kanıt ve zaman çizgisi → Kanıtı göster** bölümünü, ardından **Keşif oturumu özeti → Oturum Özeti** bölümünü açıp oturum hedefini (*charter*) girerek kapsanan alanlar, riskler ve önerilen kenar durumlarını üretip **Özeti Kopyala** ile Markdown olarak paylaşabilirsin.
 
 ---
 

@@ -7,6 +7,12 @@ import { AppShell } from '../AppShell.js';
 import { DEFAULT_UI_PREFERENCES, type HostBridge, type UiPreferences } from '../host-bridge.js';
 import { createSampleEvidenceBundle } from '../sample-data.js';
 
+/** Adım 3'te biçim sekmeleri ve ton katlanır satırın arkasındadır; kapalıysa açar. */
+async function openFormatPanel() {
+  const toggle = screen.queryByRole('button', { name: 'Biçim ve tonu değiştir' });
+  if (toggle) await userEvent.click(toggle);
+}
+
 afterEach(cleanup);
 
 const SAMPLE_IMG =
@@ -36,6 +42,7 @@ async function openStep3(bridge: HostBridge) {
 }
 
 async function copiedMarkdown(copyText: ReturnType<typeof vi.fn>): Promise<string> {
+  await openFormatPanel();
   await userEvent.click(screen.getByRole('tab', { name: 'Markdown' }));
   await userEvent.click(screen.getByRole('button', { name: /Raporu Kopyala/ }));
   return copyText.mock.calls.at(-1)![0] as string;
@@ -117,6 +124,7 @@ describe('AppShell — Beklenen / Gerçekleşen düzenlenebilir', () => {
     const { expected } = await openStep3(bridge);
     await userEvent.clear(expected);
     await userEvent.type(expected, 'Elle yazilan beklenen');
+    await openFormatPanel();
     await userEvent.click(screen.getByRole('button', { name: 'Kısa' }));
     expect((screen.getByLabelText('Beklenen') as HTMLTextAreaElement).value).toBe('Elle yazilan beklenen');
     const md = await copiedMarkdown(copyText);
