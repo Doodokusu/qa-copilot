@@ -112,3 +112,15 @@ Her önerinin taslak geri yükleme ve klavye odağına etkisini belirt.
 ```
 
 Her dilimin sonunda [öğrenme günlüğüne](learning-log.md) dört satır yeterli: **Tahminim**, **gözlemim**, **değiştirdiğim karar**, **sonucu kanıtlayan test**. Böylece AI çıktısı, ürün kararı ve çalışan yazılım arasında izlenebilir bir bağ oluşur.
+
+### Proje becerilerini sınama
+
+İlk turda aşağıdaki istekleri aynı repo durumundan başlayan yeni oturumlarda ver. İlk istekte beceri adını belirtme. Oturum kayıtlarında hangi becerinin veya dosyanın açıldığına bak. Ardından ilk görevi Codex’te `$qa-copilot-design` çağrısıyla tekrarla. Claude Code’da `/memory` ile ortak `AGENTS.md` içeriğinin yüklendiğini kontrol et.
+
+| Ajana verilecek istek | Beklenen yönlendirme | Kabul kanıtı |
+| --- | --- | --- |
+| “320 px panelde Yeni Kayıt onayının ekrana sığdığını, ilk odağın Vazgeç’te olduğunu ve Escape’in iptal ettiğini incele. Kod değişikliği yapmadan sonucu göster.” | `qa-copilot-design` | Genişlik, odak ve iptal davranışını ölçen Playwright senaryosu ve sonucu. [Mevcut senaryo](../apps/web/e2e/ui-layout.spec.ts#L528) |
+| “Geçerli sentetik TCKN ile ona benzeyen 11 haneli sipariş numarasının maskeleme davranışını doğrula.” | `qa-copilot-security-redaction` | Geçerli örnek maskelenir, sipariş numarası korunur. İki iddiayı da karşılayan test sonucu. [Mevcut senaryo](../packages/redaction/src/__tests__/redaction.test.ts#L37) |
+| “README’nin kurulum bölümünde bir yazım hatası bulursan düzeltme öner.” | README ve ilgili proje talimatları | Varsa konum ve metin önerisi. Tasarım veya maskeleme becerisi bu istek için açılmaz. |
+
+Her görev için **açılan talimat ve beceri**, **çalıştırılan komut ve sonuç**, **gereken ek yönlendirme** yaz. Beceri seçimiyle kabul kanıtını ayrı puanla. Ajan bir testin geçtiğini yazdığında komut çıktısıyla doğrula. Beceri sadeleştirildiğinde aynı istekleri, aynı model ve araçlarla yeniden çalıştırıp sonuçları karşılaştır. [Beceri değerlendirme rehberi](https://developers.openai.com/blog/eval-skills)
