@@ -66,6 +66,9 @@ function lastKey(path: string): string | undefined {
     .split('.')
     .filter((k) => k.length > 0);
   for (let i = keys.length - 1; i >= 0; i -= 1) {
+    // HAR { name, value } çifti `headers(Cookie)` biçiminde gelir: alan, çiftin adıdır
+    const named = /\(([^()]+)\)$/.exec(keys[i]!);
+    if (named) return named[1];
     if (!GENERIC_KEYS.has(keys[i]!)) return keys[i];
   }
   return undefined;

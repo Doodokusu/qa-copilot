@@ -4,7 +4,7 @@ import { redactEvidenceBundle } from '@qa-copilot/redaction';
 import { describeRedactionLocation } from '../redaction-location.js';
 
 /** Testçinin görmemesi gereken iç yol parçaları: şema alan adları, dizi indeksleri. */
-const TECHNICAL = /networkErrors|consoleErrors|requestHeaders|responseHeaders|requestBody|responseBody|errorText|contentText|environment\.|userNote|steps\[|files\[|\[\d+\]/;
+const TECHNICAL = /networkErrors|consoleErrors|requestHeaders|responseHeaders|requestBody|responseBody|errorText|contentText|environment\.|userNote|steps\[|files\[|\[\d+\]|\w\(/;
 
 const ctx: Pick<EvidenceBundle, 'networkErrors' | 'files'> = {
   networkErrors: [
@@ -72,6 +72,13 @@ describe('describeRedactionLocation: maskelenen verinin yeri testçi dilinde', (
     expect(
       describeRedactionLocation('files[0](network.har).log.entries[3].request.headers[2].value', ctx),
     ).toBe('Dosya network.har, içerik (headers alanı)');
+    // Motorun HAR { name, value } çifti için ürettiği gerçek biçim: `…headers[0](Cookie)`
+    expect(
+      describeRedactionLocation('files[0](network.har).log.entries[0].request.headers[0](Cookie)', ctx),
+    ).toBe('Dosya network.har, içerik (Cookie alanı)');
+    expect(describeRedactionLocation('networkErrors[0].requestBody.headers[1](Authorization)', ctx)).toBe(
+      'Ağ hatası POST /api/checkout, istek gövdesi (Authorization alanı)',
+    );
     expect(describeRedactionLocation('files[0].name', ctx)).toBe('Dosya network.har, dosya adı');
     expect(describeRedactionLocation('files[0].contentText', ctx)).toBe('Dosya network.har, içerik');
     expect(describeRedactionLocation('files[3].contentText')).toBe('Dosya 4, içerik');

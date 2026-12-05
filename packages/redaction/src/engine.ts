@@ -269,7 +269,7 @@ class PlaceholderVault {
           category,
           placeholder,
           location,
-          ruleName: 'Önceden maskelendi',
+          ruleName: 'Daha önce maskelenmiş değer',
           previewMasked: placeholder,
         });
       }
@@ -321,7 +321,7 @@ function redactUrlQueryInternal(url: string, vault: PlaceholderVault, location: 
         'JSON_SECRET',
         'QUERY_SECRET',
         `${location}?${key}`,
-        `Query parametresi (${key})`,
+        'Adresteki gizli değer',
       );
       return `${rawKey}=${placeholder}`;
     });
@@ -340,22 +340,22 @@ function redactTextInternal(
 
   // 1. Private Key blokları
   out = out.replace(PRIVATE_KEY_RE, (m) =>
-    vault.redact(m, 'PRIVATE_KEY', 'PRIVATE_KEY', location, 'PEM Private Key'),
+    vault.redact(m, 'PRIVATE_KEY', 'PRIVATE_KEY', location, 'Özel şifreleme anahtarı'),
   );
 
   // 2. JWT token'ları
   if (options.enableBuiltinJwt !== false) {
-    out = out.replace(JWT_RE, (m) => vault.redact(m, 'JWT', 'JWT', location, 'JWT Deseni'));
+    out = out.replace(JWT_RE, (m) => vault.redact(m, 'JWT', 'JWT', location, 'Oturum belirteci (JWT)'));
   }
 
   // 3. Bilinen API Key prefix'leri
   out = out.replace(API_KEY_RE, (m) =>
-    vault.redact(m, 'API_KEY', 'API_KEY', location, 'API Key Prefix'),
+    vault.redact(m, 'API_KEY', 'API_KEY', location, 'API anahtarı'),
   );
 
   // 3b. Opak Bearer/Basic token, cURL -u/-b/-H ve satır başı ham HTTP hassas başlıkları
   out = out.replace(AUTH_SCHEME_RE, (_m, scheme: string, ws: string, tok: string) =>
-    `${scheme}${ws}${vault.redact(tok, 'HEADER_SECRET', 'HEADER_SECRET', location, `${scheme} token`)}`,
+    `${scheme}${ws}${vault.redact(tok, 'HEADER_SECRET', 'HEADER_SECRET', location, `Kimlik bilgisi (${scheme.charAt(0).toUpperCase()}${scheme.slice(1)})`)}`,
   );
   out = out.replace(
     CURL_USER_RE,
@@ -370,7 +370,7 @@ function redactTextInternal(
     ) => {
       const val = sq ?? dq ?? bare ?? '';
       if (!val || val.includes('[REDACTED:')) return m;
-      const ph = vault.redact(val, 'HEADER_SECRET', 'HEADER_SECRET', location, 'cURL kimlik bilgisi (-u)');
+      const ph = vault.redact(val, 'HEADER_SECRET', 'HEADER_SECRET', location, 'Kullanıcı adı ve parola (cURL)');
       if (sq !== undefined) return `${lead}${flag}${sep}'${ph}'`;
       if (dq !== undefined) return `${lead}${flag}${sep}"${ph}"`;
       return `${lead}${flag}${sep}${ph}`;
@@ -389,7 +389,7 @@ function redactTextInternal(
     ) => {
       const val = sq ?? dq ?? bare ?? '';
       if (!val || val.includes('[REDACTED:')) return m;
-      const ph = vault.redact(val, 'HEADER_SECRET', 'HEADER_SECRET', location, 'cURL çerez (-b)');
+      const ph = vault.redact(val, 'HEADER_SECRET', 'HEADER_SECRET', location, 'Çerez (cURL)');
       if (sq !== undefined) return `${lead}${flag}${sep}'${ph}'`;
       if (dq !== undefined) return `${lead}${flag}${sep}"${ph}"`;
       return `${lead}${flag}${sep}${ph}`;
@@ -413,7 +413,7 @@ function redactTextInternal(
       const colon = sColon ?? dColon ?? ': ';
       const val = sVal ?? dVal ?? '';
       if (!name || !isSensitiveHeaderName(name) || !val.trim() || val.includes('[REDACTED:')) return m;
-      const ph = vault.redact(val.trim(), 'HEADER_SECRET', 'HEADER_SECRET', location, `cURL başlığı (${name})`);
+      const ph = vault.redact(val.trim(), 'HEADER_SECRET', 'HEADER_SECRET', location, `Gizli başlık değeri (${name})`);
       if (sName !== undefined) return `${lead}${flag}${sep}'${name}${colon}${ph}'`;
       return `${lead}${flag}${sep}"${name}${colon}${ph}"`;
     },
@@ -424,7 +424,7 @@ function redactTextInternal(
       if (!SENSITIVE_HEADER_KEYS.has(name.toLowerCase()) || !val.trim() || val.includes('[REDACTED:')) {
         return m;
       }
-      const ph = vault.redact(val.trim(), 'HEADER_SECRET', 'HEADER_SECRET', location, `HTTP başlığı (${name})`);
+      const ph = vault.redact(val.trim(), 'HEADER_SECRET', 'HEADER_SECRET', location, `Gizli başlık değeri (${name})`);
       return `${lead}${name}${colon}${ph}`;
     },
   );
@@ -449,7 +449,7 @@ function redactTextInternal(
         'JSON_SECRET',
         'JSON_SECRET',
         location,
-        `Anahtar=değer (${key})`,
+        `Gizli değer (${key})`,
       );
       if (escDq !== undefined) return `${key}=\\"${placeholder}\\"`;
       if (dq !== undefined) return `${key}="${placeholder}"`;
@@ -462,7 +462,7 @@ function redactTextInternal(
   out = out.replace(EMBEDDED_JSON_SECRET_RE, (m, head: string, val: string) => {
     if (val === '""' || val.includes('[REDACTED:')) return m;
     const raw = val.startsWith('"') ? val.slice(1, -1) : val;
-    return `${head}"${vault.redact(raw, 'JSON_SECRET', 'JSON_SECRET', location, 'Gömülü JSON anahtarı')}"`;
+    return `${head}"${vault.redact(raw, 'JSON_SECRET', 'JSON_SECRET', location, 'Gizli alan değeri')}"`;
   });
   out = out.replace(HAR_NV_PAIR_RE, (m, head: string, name: string, val: string, tail: string) => {
     if ((!isSensitiveHeaderName(name) && !isSensitiveJsonKey(name)) || val.includes('[REDACTED:')) return m;
@@ -472,7 +472,7 @@ function redactTextInternal(
       isHdr ? 'HEADER_SECRET' : 'JSON_SECRET',
       isHdr ? 'HEADER_SECRET' : 'JSON_SECRET',
       location,
-      `HAR alanı (${name})`,
+      isHdr ? `Gizli başlık değeri (${name})` : `Gizli değer (${name})`,
     );
     return `${head}${ph}${tail}`;
   });
@@ -484,7 +484,7 @@ function redactTextInternal(
       isHdr ? 'HEADER_SECRET' : 'JSON_SECRET',
       isHdr ? 'HEADER_SECRET' : 'JSON_SECRET',
       location,
-      `HAR alanı (${name})`,
+      isHdr ? `Gizli başlık değeri (${name})` : `Gizli değer (${name})`,
     );
     return `${head}${ph}${tail}`;
   });
@@ -492,7 +492,7 @@ function redactTextInternal(
   // 4. Türkiye IBAN (Mod-97 checksum doğrulamalı)
   if (options.enableBuiltinIban !== false) {
     out = out.replace(TR_IBAN_RE, (m) =>
-      isValidTrIban(m) ? vault.redact(m, 'IBAN', 'IBAN', location, 'TR IBAN (Mod-97)') : m,
+      isValidTrIban(m) ? vault.redact(m, 'IBAN', 'IBAN', location, 'IBAN') : m,
     );
   }
 
@@ -502,7 +502,7 @@ function redactTextInternal(
       const digits = m.replace(/[\s-]+/g, '');
       if (digits.length < 13 || digits.length > 19) return m;
       return isValidLuhn(digits)
-        ? vault.redact(digits, 'CREDIT_CARD', 'CREDIT_CARD', location, 'Kart (Luhn)')
+        ? vault.redact(digits, 'CREDIT_CARD', 'CREDIT_CARD', location, 'Kart numarası')
         : m;
     });
   }
@@ -510,21 +510,21 @@ function redactTextInternal(
   // 6. TCKN (10-11. hane checksum doğrulamalı)
   if (options.enableBuiltinTckn !== false) {
     out = out.replace(TCKN_CANDIDATE_RE, (m) =>
-      isValidTckn(m) ? vault.redact(m, 'TCKN', 'TCKN', location, 'TCKN (Checksum)') : m,
+      isValidTckn(m) ? vault.redact(m, 'TCKN', 'TCKN', location, 'TC kimlik numarası') : m,
     );
   }
 
   // 7. E-posta
   if (options.enableBuiltinEmail !== false) {
     out = out.replace(EMAIL_RE, (m) =>
-      vault.redact(m.toLowerCase(), 'EMAIL', 'EMAIL', location, 'E-posta Deseni'),
+      vault.redact(m.toLowerCase(), 'EMAIL', 'EMAIL', location, 'E-posta adresi'),
     );
   }
 
   // 8. TR Telefon
   if (options.enableBuiltinPhoneTr !== false) {
     out = out.replace(PHONE_TR_RE, (m) =>
-      vault.redact(m, 'PHONE_TR', 'PHONE_TR', location, 'TR Telefon Deseni'),
+      vault.redact(m, 'PHONE_TR', 'PHONE_TR', location, 'Telefon numarası'),
     );
   }
 
@@ -536,7 +536,7 @@ function redactTextInternal(
         const re = new RegExp(rule.pattern, 'g');
         out = out.split(/(\[REDACTED:[A-Z0-9_]+_\d+\])/gi).map((part, idx) => idx % 2 === 1
           ? part
-          : part.replace(re, (m) => vault.redact(m, 'CUSTOM', rule.placeholderPrefix, location, `Özel Kural: ${rule.name}`)),
+          : part.replace(re, (m) => vault.redact(m, 'CUSTOM', rule.placeholderPrefix, location, `Özel kural: ${rule.name}`)),
         ).join('');
       } catch {
         // Geçersiz özel regex sessizce atlanır; yerleşik güvenlik kuralları kesintisiz çalışır
@@ -563,7 +563,7 @@ function redactHeadersInternal(
             'HEADER_SECRET',
             'HEADER_SECRET',
             `${location} (${key})`,
-            `Hassas HTTP Başlığı (${key})`,
+            'Gizli başlık değeri',
           );
     } else {
       sanitized[key] = redactTextInternal(val, vault, options, `${location} (${key})`);
@@ -612,7 +612,7 @@ function redactValueInternal(
             isHdr ? 'HEADER_SECRET' : 'JSON_SECRET',
             isHdr ? 'HEADER_SECRET' : 'JSON_SECRET',
             `${location}(${harName})`,
-            `HAR alanı (${harName})`,
+            isHdr ? 'Gizli başlık değeri' : 'Gizli alan değeri',
           );
         }
       } else if (isSensitiveJsonKey(key) && (typeof val === 'string' || typeof val === 'number')) {
@@ -624,7 +624,7 @@ function redactValueInternal(
               'JSON_SECRET',
               'JSON_SECRET',
               nextLoc,
-              `Hassas JSON Anahtarı (${key})`,
+              'Gizli alan değeri',
             );
       } else {
         out[key] = redactValueInternal(val, vault, options, nextLoc);
