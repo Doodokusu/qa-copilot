@@ -4,6 +4,7 @@ import { TeamConfigSchema, type HostCount, type TeamConfig } from '@qa-copilot/c
 import { PROVIDER_PRESETS, type LlmProviderId } from '@qa-copilot/llm-adapters';
 import type { HostBridge, UiPreferences } from '../host-bridge.js';
 import { captureShortcutAriaLabel, captureShortcutLabel } from '../platform.js';
+import { CONN_IDLE, ConnTestResult, type ConnTestState } from './ConnTestResult.js';
 import { HelpTip } from './HelpTip.js';
 import { TrackedServicesCard } from './TrackedServicesCard.js';
 
@@ -55,12 +56,11 @@ export function SettingsView({
   const [hasPat, setHasPat] = useState(false);
   const [llmKeyInput, setLlmKeyInput] = useState('');
   const [hasLlmKey, setHasLlmKey] = useState(false);
-  const [testingConn, setTestingConn] = useState(false);
-  const [testingLlm, setTestingLlm] = useState(false);
+  const [jiraTest, setJiraTest] = useState<ConnTestState>(CONN_IDLE);
   // Yazarken "9" → "90" gibi ara değerler kıstırılmasın diye ham metin yerelde tutulur; geçerli değer anında,
   // geçersiz değer odak çıkınca (blur) kıstırılarak tercihe yazılır.
   const [timeoutText, setTimeoutText] = useState(prefs.llmTimeoutSec > 0 ? String(prefs.llmTimeoutSec) : '');
-  const [llmTest, setLlmTest] = useState<{ ok: boolean; message: string } | null>(null);
+  const [llmTest, setLlmTest] = useState<ConnTestState>(CONN_IDLE);
   const [settingsError, setSettingsError] = useState<string | null>(null);
   const configFileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -69,8 +69,12 @@ export function SettingsView({
   }, [prefs.llmTimeoutSec]);
 
   useEffect(() => {
-    setLlmTest(null); // ayar değişince eski sonuç yanıltmasın
+    setLlmTest(CONN_IDLE); // ayar değişince eski sonuç yanıltmasın
   }, [prefs.llmProvider, prefs.llmEndpoint, prefs.llmModel]);
+
+  useEffect(() => {
+    setJiraTest(CONN_IDLE);
+  }, [prefs.jiraTarget, prefs.jiraBaseUrl, prefs.jiraGatewayUrl, prefs.jiraEmail, hasPat]);
 
   useEffect(() => {
     bridge.jira?.hasSessionPat().then(setHasPat).catch(() => setHasPat(false));
@@ -171,8 +175,7 @@ export function SettingsView({
 
   async function handleTestLlm() {
     if (!bridge.llm) return;
-    setLlmTest(null);
-    setTestingLlm(true);
+    setLlmTest({ kind: 'testing' });
     try {
       const res = await bridge.llm.testConnection({
         provider: prefs.llmProvider,
@@ -180,25 +183,20 @@ export function SettingsView({
         ...(prefs.llmModel.trim() ? { model: prefs.llmModel.trim() } : {}),
         ...(prefs.llmTimeoutSec > 0 ? { timeoutMs: prefs.llmTimeoutSec * 1000 } : {}),
       });
-      setLlmTest({ ok: res.ok, message: res.message });
+      setLlmTest({ kind: res.ok ? 'ok' : 'fail', message: res.message });
     } catch (err) {
       // Köprü/izin hatası (ör. eklentide adres izni reddedildi) da kullanıcıya açıkça gösterilir
-      setLlmTest({ ok: false, message: err instanceof Error ? err.message : 'AI bağlantısı test edilemedi.' });
-    } finally {
-      setTestingLlm(false);
+      setLlmTest({ kind: 'fail', message: err instanceof Error ? err.message : 'AI bağlantısı test edilemedi.' });
     }
   }
 
   async function handleTestJira() {
     if (!bridge.jira) return;
-    setSettingsError(null);
     if (prefs.jiraTarget === 'cloud' && !prefs.jiraEmail.trim()) {
-      const msg = 'Jira Cloud bağlantısı için e-posta adresi zorunludur.';
-      setSettingsError(msg);
-      onNotify(msg);
+      setJiraTest({ kind: 'fail', message: 'Jira Cloud bağlantısı için e-posta adresi zorunludur.' });
       return;
     }
-    setTestingConn(true);
+    setJiraTest({ kind: 'testing' });
     try {
       const user = await bridge.jira.testConnection({
         target: prefs.jiraTarget,
@@ -206,13 +204,9 @@ export function SettingsView({
         ...(prefs.jiraGatewayUrl ? { gatewayUrl: prefs.jiraGatewayUrl } : {}),
         ...(prefs.jiraEmail ? { email: prefs.jiraEmail } : {}),
       });
-      onNotify(`Jira bağlantısı başarılı: ${user.displayName}`);
+      setJiraTest({ kind: 'ok', message: `Bağlandı: ${user.displayName}` });
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Jira bağlantısı kurulamadı.';
-      setSettingsError(msg);
-      onNotify(msg);
-    } finally {
-      setTestingConn(false);
+      setJiraTest({ kind: 'fail', message: err instanceof Error ? err.message : 'Jira bağlantısı kurulamadı.' });
     }
   }
 
@@ -509,24 +503,18 @@ export function SettingsView({
         )}
 
         {bridge.llm && prefs.llmProvider !== 'mock' && prefs.llmProvider !== 'byo-chat' && (
-          <div>
-            <button
-              type="button"
-              className="qc-btn qc-btn-sm"
-              disabled={testingLlm}
-              onClick={handleTestLlm}
-            >
-              {testingLlm ? 'Test ediliyor...' : 'Bağlantıyı Test Et'}
-            </button>
-            {llmTest && (
-              <div
-                className={llmTest.ok ? 'qc-row-meta' : 'qc-inline-alert is-danger'}
-                role={llmTest.ok ? 'status' : 'alert'}
-                style={{ marginTop: 8 }}
+          <div className="qc-stack qc-gap-3" role="group" aria-label="AI bağlantı testi">
+            <div>
+              <button
+                type="button"
+                className="qc-btn qc-btn-sm"
+                disabled={llmTest.kind === 'testing'}
+                onClick={handleTestLlm}
               >
-                {llmTest.message}
-              </div>
-            )}
+                {llmTest.kind === 'testing' ? 'Test ediliyor…' : 'Bağlantıyı Test Et'}
+              </button>
+            </div>
+            <ConnTestResult state={llmTest} />
           </div>
         )}
       </div>
@@ -639,18 +627,21 @@ export function SettingsView({
                 Yalnızca bu oturum belleğinde tutulur; ekip ayar dosyasına asla yazılmaz.
               </div>
               {hasPat && (
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 8 }}>
-                  <button
-                    type="button"
-                    className="qc-btn qc-btn-sm"
-                    disabled={testingConn}
-                    onClick={handleTestJira}
-                  >
-                    {testingConn ? 'Test ediliyor...' : 'Bağlantıyı Test Et'}
-                  </button>
-                  <button type="button" className="qc-btn qc-btn-sm qc-btn-ghost" onClick={handleClearPat}>
-                    PAT Temizle
-                  </button>
+                <div className="qc-stack qc-gap-3" role="group" aria-label="Jira bağlantı testi" style={{ marginTop: 8 }}>
+                  <div className="qc-wrap-row">
+                    <button
+                      type="button"
+                      className="qc-btn qc-btn-sm"
+                      disabled={jiraTest.kind === 'testing'}
+                      onClick={handleTestJira}
+                    >
+                      {jiraTest.kind === 'testing' ? 'Test ediliyor…' : 'Bağlantıyı Test Et'}
+                    </button>
+                    <button type="button" className="qc-btn qc-btn-sm qc-btn-ghost" onClick={handleClearPat}>
+                      PAT Temizle
+                    </button>
+                  </div>
+                  <ConnTestResult state={jiraTest} />
                 </div>
               )}
             </div>

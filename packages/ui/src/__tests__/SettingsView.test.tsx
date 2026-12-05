@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import '@testing-library/jest-dom/vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SettingsView } from '../components/SettingsView.js';
@@ -109,15 +109,15 @@ describe('SettingsView — Jira bölümü', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Bağlantıyı Test Et' }));
     expect(jira.testConnection).not.toHaveBeenCalled();
     expect(screen.getByRole('alert')).toHaveTextContent('e-posta adresi zorunludur');
-    expect(onNotify).toHaveBeenCalledWith(expect.stringContaining('e-posta'));
+    // Sonuç düğmenin altında kalıcı; aynı mesaj ayrıca kaybolan bildirimle tekrarlanmaz
+    expect(onNotify).not.toHaveBeenCalled();
   });
 
-  it('başarılı bağlantı testi kullanıcı adını bildirir', async () => {
+  it('başarılı bağlantı testi kullanıcı adını düğmenin altında gösterir (bildirim tekrarı yok)', async () => {
     const { onNotify } = setup({ showJiraExport: true, jiraBaseUrl: 'https://jira.example.test' }, true);
     await userEvent.click(await screen.findByRole('button', { name: 'Bağlantıyı Test Et' }));
-    await waitFor(() =>
-      expect(onNotify).toHaveBeenCalledWith('Jira bağlantısı başarılı: Test Kullanıcı'),
-    );
+    expect(await screen.findByText('Bağlandı: Test Kullanıcı')).toBeInTheDocument();
+    expect(onNotify).not.toHaveBeenCalled();
   });
 });
 
@@ -409,5 +409,86 @@ describe('SettingsView — sürüm bilgisi (pilot geri bildirimi için)', () => 
   it('sürüm yoksa satır hiç çizilmez', () => {
     renderWith();
     expect(screen.queryByText(/^Sürüm /)).toBeNull();
+  });
+});
+
+/**
+ * Manuel test bulgusu: bağlantı testinin geri bildirimi zayıftı (Jira başarısı yalnızca kaybolan bildirim, AI başarısı
+ * gri metin, test sürerken gösterge yok). İkisi de aynı sonuç satırını kullanır: düğmenin hemen altında, kalıcı.
+ */
+describe('SettingsView — bağlantı testi sonucu (Jira ve AI aynı satır)', () => {
+  function deferred<T>() {
+    let resolve!: (v: T) => void;
+    let reject!: (e: unknown) => void;
+    const promise = new Promise<T>((res, rej) => {
+      resolve = res;
+      reject = rej;
+    });
+    return { promise, resolve, reject };
+  }
+
+  it('Jira: test sürerken gösterge; başarı düğmenin yanında kalıcı ve "güvenli" görünümde', async () => {
+    const { jira } = setup({ showJiraExport: true, jiraBaseUrl: 'https://jira.example.test' }, true);
+    const d = deferred<{ displayName: string }>();
+    jira.testConnection.mockReturnValueOnce(d.promise);
+    await userEvent.click(await screen.findByRole('button', { name: 'Bağlantıyı Test Et' }));
+    const group = screen.getByRole('group', { name: 'Jira bağlantı testi' });
+    const busy = within(group).getByRole('status');
+    expect(busy).toHaveTextContent('Bağlantı test ediliyor');
+    expect(busy.querySelector('.qc-spin')).not.toBeNull();
+    expect(within(group).getByRole('button', { name: /Test ediliyor/ })).toBeDisabled();
+
+    d.resolve({ displayName: 'Test Kullanıcı' });
+    const ok = await within(group).findByText('Bağlandı: Test Kullanıcı');
+    expect(ok.closest('[role="status"]')).toHaveClass('qc-safe-summary');
+  });
+
+  it('Jira: hata düğmenin hemen altında uyarı olarak görünür; ayar değişince eski sonuç silinir', async () => {
+    const { jira, rerender, ...props } = setup({ showJiraExport: true, jiraBaseUrl: 'https://jira.example.test' }, true);
+    jira.testConnection.mockRejectedValueOnce(new Error('Jira 401 döndü: anahtar geçersiz.'));
+    await userEvent.click(await screen.findByRole('button', { name: 'Bağlantıyı Test Et' }));
+    const group = screen.getByRole('group', { name: 'Jira bağlantı testi' });
+    expect(await within(group).findByRole('alert')).toHaveTextContent('Jira 401 döndü: anahtar geçersiz.');
+
+    rerender(<SettingsView {...props} prefs={{ ...props.prefs, jiraBaseUrl: 'https://baska.example.test' }} />);
+    expect(within(screen.getByRole('group', { name: 'Jira bağlantı testi' })).queryByRole('alert')).toBeNull();
+  });
+
+  it('Jira: Cloud e-posta eksikse uyarı aynı satırda (sayfanın tepesinde değil)', async () => {
+    const { jira } = setup({ showJiraExport: true, jiraTarget: 'cloud', jiraEmail: '' }, true);
+    await userEvent.click(await screen.findByRole('button', { name: 'Bağlantıyı Test Et' }));
+    expect(jira.testConnection).not.toHaveBeenCalled();
+    const group = screen.getByRole('group', { name: 'Jira bağlantı testi' });
+    expect(within(group).getByRole('alert')).toHaveTextContent('e-posta adresi zorunludur');
+  });
+
+  it('AI: test sürerken gösterge; başarı "güvenli" görünümde, hata uyarı', async () => {
+    const { bridge } = makeBridge();
+    const d = deferred<{ ok: boolean; message: string; latencyMs: number }>();
+    bridge.llm = {
+      hasSessionApiKey: vi.fn(async () => true),
+      setSessionApiKey: vi.fn(),
+      clearSessionApiKey: vi.fn(),
+      generateDraft: vi.fn(),
+      summarizeSession: vi.fn(),
+      testConnection: vi.fn().mockReturnValueOnce(d.promise),
+    };
+    render(
+      <SettingsView
+        bridge={bridge}
+        prefs={{ ...DEFAULT_UI_PREFERENCES, llmProvider: 'ollama', llmEndpoint: 'http://127.0.0.1:11434/v1', llmModel: 'llama3' }}
+        onChangePrefs={vi.fn()}
+        onBack={vi.fn()}
+        onNotify={vi.fn()}
+        onDownloadConfig={vi.fn()}
+        onImportConfig={vi.fn()}
+      />,
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Bağlantıyı Test Et' }));
+    const group = screen.getByRole('group', { name: 'AI bağlantı testi' });
+    expect(within(group).getByRole('status').querySelector('.qc-spin')).not.toBeNull();
+    d.resolve({ ok: true, message: 'Bağlantı başarılı (120 ms).', latencyMs: 120 });
+    const ok = await within(group).findByText('Bağlantı başarılı (120 ms).');
+    expect(ok.closest('[role="status"]')).toHaveClass('qc-safe-summary');
   });
 });
