@@ -851,7 +851,8 @@ test.describe('Başlık simgesi metne yapışmaz (320px, 1280px)', () => {
  * Dalga A2 + A3 (biçim/ton katlanır, Paylaşılacaklar çip + tek "Değiştir") sonrası ~1603 px, 5 düğme.
  * Dalga A4 (alan durumu etiket satırında, tekrar eden tür çipi yok, tek satır alt başlık) sonrası ~1482 px
  * (bu test kontrolü atlıyor; Kontrol Et'ten geçen normal akışta uyarı olmadığından ~1412 px).
- * Yükseklik hedefi ≤ 1350 px (1,5 ekran) tutmadı: kalan yük raporun kendisi; düğme hedefi (≤ 10) karşılandı.
+ * Kabul edilen hedef (kullanıcı kararı, 5 Aralık 2026): ≤ 1500 px ve ≤ 10 düğme. İlk hedef 1350 px idi; kalanı
+ * kapatmak içerik gizlemek ya da kartları birleştirmek demekti. Çıta gerilemeyi yakalar; yükselmesi gerekiyorsa gerekçe yaz.
  */
 test.describe('Adım 3 odaklı düzen: yükseklik ve kontrol sayısı (420×900)', () => {
   test('kanıt bölümü kapalı açılır, sayfa çıtanın altında kalır, gizlilik uyarısı görünür kalır', async ({ page }) => {
