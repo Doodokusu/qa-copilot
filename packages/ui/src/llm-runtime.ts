@@ -42,6 +42,7 @@ export async function runLlmDraftGeneration(
     tone: req.tone,
     // Varsayılan: ekran görüntüsü gönderilmez (yalnızca açık izinle)
     includeScreenshots: req.includeScreenshots === true,
+    ...(typeof req.primaryNetworkErrorId === 'string' ? { primaryNetworkErrorId: req.primaryNetworkErrorId } : {}),
     ...(req.redactionOptions ? { redactionOptions: req.redactionOptions } : {}),
     ...(req.signal ? { signal: req.signal } : {}),
   });

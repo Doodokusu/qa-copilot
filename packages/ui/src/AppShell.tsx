@@ -395,6 +395,9 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
     bridge,
     prefs,
     filteredBundle,
+    // Dizin yerel taslakla aynı diziye bakar (maskeleme sırayı korur); AI'ya kayması olmayan kimlik gider.
+    primaryNetworkErrorId:
+      primaryNetworkErrorIndex === undefined ? undefined : filteredBundle?.networkErrors[primaryNetworkErrorIndex]?.id,
     redactionOptions,
     tone,
     aiCanSendScreenshot,

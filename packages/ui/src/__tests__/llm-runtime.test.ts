@@ -70,6 +70,43 @@ describe('runLlmDraftGeneration — ağa çıkan istekte ekran görüntüsü', (
   });
 });
 
+describe('runLlmDraftGeneration — testçinin seçtiği ana ağ hatası ağa çıkan isteme ulaşır', () => {
+  it('seçilen kayıt dar bütçede de istek gövdesinde ve odak yönergesinde yer alır', async () => {
+    const dense = bundle();
+    dense.files = [];
+    dense.networkErrors = [
+      ...Array.from({ length: 29 }, (_, i) => ({
+        id: `n${i + 1}`,
+        timestamp: '10:00:00',
+        method: 'GET',
+        // URL bütçede kısaltılmayan bir alan: 29 uzun adres varsayılan 12.000 karakteri aşar
+        url: `https://shop.test/api/catalog/recommendations?slot=${'urun-onerisi-'.repeat(35)}${i}`,
+        status: 404,
+      })),
+      { id: 'n30', timestamp: '10:00:40', method: 'POST', url: 'https://shop.test/api/payment/authorize', status: 503 },
+    ];
+    const req = {
+      provider: 'openai-compatible' as const,
+      endpoint: 'https://llm.example.test/v1',
+      model: 'test-model',
+      bundle: dense,
+      tone: 'standard' as const,
+    };
+
+    const plain = stubFetch();
+    await runLlmDraftGeneration(req, FAKE_KEY);
+    expect(plain.some((b) => b.includes('/api/payment/authorize'))).toBe(false);
+
+    const pinned = stubFetch();
+    await runLlmDraftGeneration({ ...req, primaryNetworkErrorId: 'n30' }, FAKE_KEY);
+    expect(pinned.length).toBeGreaterThan(0);
+    for (const body of pinned) {
+      expect(body).toContain('/api/payment/authorize');
+      expect(body).toContain('ana hata olarak seçtiği ağ kaydı');
+    }
+  });
+});
+
 describe('resolveLlmEndpointForPermission — izin penceresi yalnızca güvenli adresler için', () => {
   it('https adresi döner', () => {
     expect(resolveLlmEndpointForPermission('openai-compatible', 'https://llm.example.test/v1')).toBe(

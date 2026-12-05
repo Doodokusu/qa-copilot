@@ -124,13 +124,48 @@ function dropHeadersFromNetworkErrors(root: Record<string, unknown>): void {
   }
 }
 
-function trimArrayLengths(root: Record<string, unknown>, maxItems: number): void {
+function itemId(item: unknown): unknown {
+  return item && typeof item === 'object' ? (item as Record<string, unknown>)['id'] : undefined;
+}
+
+/**
+ * Listeyi `maxItems` öğeye indirir. Önce kimliği `pinnedIds` içinde olan öğeler (ör. testçinin seçtiği
+ * ana hata) tutulur, kalan yer baştan (`fromTail` ise sondan) doldurulur. Özgün sıra korunur: seçilen
+ * öğe öne taşınmaz, böylece modele giden olay kronolojisi bozulmaz. Sabitlenen öğe yoksa davranış
+ * `slice` ile birebir aynıdır. `maxItems === 0` yalnızca sabitlenen öğeleri bırakır.
+ */
+function keepWithinLimit(
+  value: readonly unknown[],
+  maxItems: number,
+  fromTail: boolean,
+  pinnedIds: ReadonlySet<string>,
+): unknown[] {
+  const keep = new Set<number>();
+  value.forEach((item, i) => {
+    const id = itemId(item);
+    if ((maxItems === 0 || keep.size < maxItems) && typeof id === 'string' && pinnedIds.has(id)) keep.add(i);
+  });
+  if (maxItems === 0) return value.filter((_, i) => keep.has(i));
+  const order = value.map((_, i) => i);
+  if (fromTail) order.reverse();
+  for (const i of order) {
+    if (keep.size >= maxItems) break;
+    keep.add(i);
+  }
+  return value.filter((_, i) => keep.has(i));
+}
+
+function trimArrayLengths(
+  root: Record<string, unknown>,
+  maxItems: number,
+  pinnedIds: ReadonlySet<string>,
+): void {
   for (const [key, value] of Object.entries(root)) {
-    if (!Array.isArray(value) || value.length <= maxItems) continue;
+    if (!Array.isArray(value) || (maxItems > 0 && value.length <= maxItems)) continue;
     if (TAIL_PRIORITY_ARRAY_FIELDS.has(key)) {
-      root[key] = maxItems === 0 ? [] : value.slice(-maxItems);
+      root[key] = keepWithinLimit(value, maxItems, true, pinnedIds);
     } else if (HEAD_PRIORITY_ARRAY_FIELDS.has(key)) {
-      root[key] = value.slice(0, maxItems);
+      root[key] = keepWithinLimit(value, maxItems, false, pinnedIds);
     }
   }
 }
@@ -144,10 +179,14 @@ function serializeEscaped(payload: unknown, pretty: boolean): string {
  * (`requestBody`, `responseBody`, `stack`, `contentText`), ardından ikincil metinleri ve
  * listeleri kademeli kısaltarak GEÇERLİ JSON üretmeye çalışır.
  * Bütçe yine de yetmezse son çare `smartTrimText` fallback'ine düşer (`truncated: true`).
+ * `pinnedIds`: liste kırpılırken yer alan öğeler (kimliğe göre) elenmez. Listeler boşaltılırken önce
+ * yalnızca bunlar bırakılır; o da sığmazsa onlar da düşer. Çağıran, öğenin gerçekten gönderildiğini
+ * dönen metinden doğrulamalıdır.
  */
 export function trimEvidenceJsonWithinBudget(
   payload: Record<string, unknown>,
   maxChars: number,
+  pinnedIds: ReadonlySet<string> = new Set(),
 ): StructuralTrimResult {
   const initial = serializeEscaped(payload, true);
   if (initial.length <= maxChars) {
@@ -183,7 +222,7 @@ export function trimEvidenceJsonWithinBudget(
 
   // 4. Aşama: Listeleri kademeli kısalt (compact JSON)
   for (const maxItems of [20, 10, 5, 2, 1]) {
-    trimArrayLengths(clone, maxItems);
+    trimArrayLengths(clone, maxItems, pinnedIds);
     const candidate = serializeEscaped(clone, false);
     if (candidate.length <= maxChars) {
       return { text: candidate, wasTrimmed: true, truncated: false };
@@ -198,7 +237,14 @@ export function trimEvidenceJsonWithinBudget(
     return { text: compactTight, wasTrimmed: true, truncated: false };
   }
 
-  trimArrayLengths(clone, 0);
+  if (pinnedIds.size > 0) {
+    trimArrayLengths(clone, 0, pinnedIds);
+    const compactPinned = serializeEscaped(clone, false);
+    if (compactPinned.length <= maxChars) {
+      return { text: compactPinned, wasTrimmed: true, truncated: false };
+    }
+  }
+  trimArrayLengths(clone, 0, new Set());
   const compactMinimal = serializeEscaped(clone, false);
   if (compactMinimal.length <= maxChars) {
     return { text: compactMinimal, wasTrimmed: true, truncated: false };

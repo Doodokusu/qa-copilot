@@ -109,6 +109,8 @@ export interface LlmGenerateDraftRequest {
   tone: DraftTone;
   /** Ekran görüntüsünü de gönder (görseldeki yazı maskelenemez); varsayılan false. */
   includeScreenshots?: boolean | undefined;
+  /** Testçinin seçtiği ana ağ hatasının kimliği; dar kanıt bütçesinde de modele gider. */
+  primaryNetworkErrorId?: string | undefined;
   signal?: AbortSignal | undefined;
 }
 

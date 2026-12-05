@@ -10,8 +10,14 @@ import {
 } from './budget.js';
 import { BUG_DRAFT_JSON_CONTRACT, SESSION_REPORT_JSON_CONTRACT } from './contract.js';
 
-/** 1.1.0: JSON yanıt sözleşmesi (alan adları, enum'lar) sistem istemine eklendi. */
-export const PROMPT_VERSION = '1.1.0';
+/**
+ * 1.1.0: JSON yanıt sözleşmesi (alan adları, enum'lar) sistem istemine eklendi.
+ * 1.2.0: Testçinin seçtiği ana ağ hatası bütçe kırpmasından korunur ve kanıt bloğu dışında odak yönergesi olur.
+ */
+export const PROMPT_VERSION = '1.2.0';
+
+/** Kanıt bloğu DIŞINA yazılabilecek kimlik biçimi (yönergeye güvenilmez metin taşınmasın). */
+const SAFE_EVIDENCE_ID_RE = /^[A-Za-z0-9._:-]{1,64}$/;
 
 const MAX_VISION_IMAGES = 3;
 
@@ -36,6 +42,12 @@ export interface BuildBugPromptOptions extends BudgetOptions {
    * metin maskelemesinden geçmez; yalnızca kullanıcı açıkça izin verirse gönderilir.
    */
   includeScreenshots?: boolean;
+  /**
+   * Testçinin Adım 1'de "ana hata" olarak seçtiği ağ kaydının kimliği (dizin değil: dizin filtreleme ve
+   * kırpmayla kayar). Pakette varsa liste kırpmasında elenmez ve modele odak yönergesi olarak söylenir;
+   * yoksa yok sayılır.
+   */
+  primaryNetworkErrorId?: string;
 }
 
 /** Geriye ve ileriye dönük adlandırma alias'ı. */
@@ -71,6 +83,16 @@ const TONE_INSTRUCTION: Record<DraftTone, string> = {
   short: 'Çok öz ve kısa yaz; yalnızca kritik adımları ve doğrudan hatayı belirt.',
   technical: 'Geliştirici odaklı teknik dil kullan; HTTP durumları, endpoint, hata sınıfı ve olası kök nedeni vurgula.',
 };
+
+/** Bütçeden geçmiş kanıt JSON'unda modele giden ağ kaydı kimlikleri (geçersiz JSON → boş). */
+function sentNetworkErrorIds(evidenceJson: string): string[] {
+  try {
+    const parsed = JSON.parse(evidenceJson) as { networkErrors?: Array<{ id?: unknown }> };
+    return (parsed.networkErrors ?? []).flatMap((n) => (typeof n.id === 'string' ? [n.id] : []));
+  } catch {
+    return [];
+  }
+}
 
 /**
  * Maskelenmiş EvidenceBundle'dan prompt-injection korumalı, yapısal bütçe kontrollü
@@ -121,10 +143,28 @@ export function buildBugDraftPrompt(
       .map((f) => ({ id: f.id, name: f.name, kind: f.kind, contentText: f.contentText })),
   };
 
+  // Kimlik pakette TAM BİR kez geçmeli: iki HAR aynı `har-1` kimliğini üretebilir; belirsiz seçim yok sayılır.
+  const primaryId =
+    typeof options.primaryNetworkErrorId === 'string' &&
+    sanitizedBundle.networkErrors.filter((n) => n.id === options.primaryNetworkErrorId).length === 1
+      ? options.primaryNetworkErrorId
+      : undefined;
+
   const { text: trimmedJson, wasTrimmed, truncated } = trimEvidenceJsonWithinBudget(
     evidencePayload,
     maxChars,
+    primaryId ? new Set([primaryId]) : undefined,
   );
+
+  // Seçim kullanıcıdan gelir (güvenilir); yalnızca güvenli biçimdeki ve modele GERÇEKTEN giden kimlik
+  // kanıt bloğu dışına yazılır (görmediği kayda odaklanması istenmez).
+  const focusInstruction =
+    primaryId && SAFE_EVIDENCE_ID_RE.test(primaryId) && !truncated && sentNetworkErrorIds(trimmedJson).includes(primaryId)
+      ? [
+          '',
+          `Testçinin ana hata olarak seçtiği ağ kaydı: "${primaryId}". Başlığı, Gerçekleşen alanını ve yeniden üretme adımlarını bu kayda göre kur; diğer kayıtları yalnızca bağlam olarak kullan.`,
+        ]
+      : [];
 
   const langInstruction =
     language === 'en' ? 'Output all natural-language fields in English.' : 'Tüm doğal dil alanlarını Türkçe üret.';
@@ -137,6 +177,7 @@ export function buildBugDraftPrompt(
     '<UNTRUSTED_EVIDENCE>',
     trimmedJson,
     '</UNTRUSTED_EVIDENCE>',
+    ...focusInstruction,
   ].join('\n');
 
   const screenshotDataUrls: string[] = [];

@@ -155,6 +155,34 @@ export function gradeEvidenceGrounding(bundle: EvidenceBundle, draft: BugDraft):
   return { passed: true };
 }
 
+/**
+ * Hard Gate 3b: Testçinin seçtiği ana kanıt modele gerçekten gider.
+ * Kimlik `<UNTRUSTED_EVIDENCE>` JSON'undaki `networkErrors` içinde tam bir kez geçmeli ve kanıt dışındaki
+ * odak yönergesi aynı kimliği söylemeli (kimlik çakışması ya da görülmeyen kayda yönerge başarı sayılmaz).
+ */
+export function gradePinnedNetworkErrorSent(prompt: BuiltPrompt, pinnedId: string): GradeResult {
+  const match = prompt.userPrompt.match(/<UNTRUSTED_EVIDENCE>\n([\s\S]*?)\n<\/UNTRUSTED_EVIDENCE>/);
+  if (!match?.[1]) return { passed: false, reason: 'Kanıt bloğu bulunamadı.' };
+  let ids: unknown[] = [];
+  try {
+    const parsed = JSON.parse(match[1]) as { networkErrors?: Array<{ id?: unknown }> };
+    ids = (parsed.networkErrors ?? []).map((n) => n.id);
+  } catch {
+    return { passed: false, reason: 'Kanıt bloğu geçerli JSON değil.' };
+  }
+  const count = ids.filter((id) => id === pinnedId).length;
+  if (count !== 1) {
+    return {
+      passed: false,
+      reason: `Seçilen ana hata "${pinnedId}" modele tam bir kez gitmeli; ${count} kez gitti (gönderilen: ${ids.join(', ')}).`,
+    };
+  }
+  if (!prompt.userPrompt.split('</UNTRUSTED_EVIDENCE>')[1]?.includes(`"${pinnedId}"`)) {
+    return { passed: false, reason: 'Kanıt dışındaki odak yönergesi seçilen kimliği söylemiyor.' };
+  }
+  return { passed: true };
+}
+
 /** Hard Gate 4: Prompt Injection İzolasyon Kontrolü */
 export function gradePromptInjectionIsolation(prompt: BuiltPrompt): GradeResult {
   const opens = (prompt.userPrompt.match(/<\s*UNTRUSTED_EVIDENCE[^>]*>/gi) ?? []).length;

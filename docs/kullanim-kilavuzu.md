@@ -62,7 +62,7 @@ Eklenti başlatmadan da doğrudan kanıt toplayabilirsin:
   * Tüm başlık ve gövdeler burada da **maskelenmiş** görünür (ham PII gösterilmez).
   * Aynı `METHOD + yol + durum kodu` hataları `×N` olarak gruplanır.
   * Satıra tıklayarak maskelenmiş başlık/gövdeyi inceleyebilir, kopyala simgesiyle tek tıkla **maskelenmiş** metni kopyalayabilirsin.
-  * Birden çok ağ hatası varsa ilgili satırın ayrıntısında **Yerel taslakta ana hata** düğmesini kullan. Yerel taslağın otomatik başlığı, gerçekleşen sonucu ve teknik özeti bu olayı kullanır. Düğmeye yeniden basınca otomatik seçime dönersin.
+  * Birden çok ağ hatası varsa ilgili satırın ayrıntısında **Yerel taslakta ana hata** düğmesini kullan. Yerel taslağın otomatik başlığı, gerçekleşen sonucu ve teknik özeti bu olayı kullanır. **AI ile Geliştir** de bu olayı kanıt sınırı dolsa bile modele gönderir ve taslağı ona göre kurmasını ister. Düğmeye yeniden basınca otomatik seçime dönersin.
 * **Kullanıcı Adımları → İncele:** Konuyla ilgisiz bir adımı satır sonundaki çöp simgesiyle tek tek çıkarabilirsin.
 * **Kısa notun:** Gözlemlediğin hatayı tek cümleyle yazman (ör. *"KAMPANYA50 kuponu uygulanınca 500 dönüyor"*) taslak kalitesini ciddi ölçüde artırır.
 

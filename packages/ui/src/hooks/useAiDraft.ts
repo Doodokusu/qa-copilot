@@ -9,6 +9,8 @@ export interface UseAiDraftArgs {
   bridge: HostBridge;
   prefs: UiPreferences;
   filteredBundle: EvidenceBundle | null;
+  /** Testçinin Adım 1'de seçtiği ana ağ hatasının kimliği (yoksa otomatik seçim). */
+  primaryNetworkErrorId?: string | undefined;
   redactionOptions: RedactionOptions;
   tone: DraftTone;
   /** Gönderilebilir (maskelenmiş) görsel var, sağlayıcı yerel değil ve anahtar hazır. */
@@ -34,6 +36,7 @@ export function useAiDraft({
   bridge,
   prefs,
   filteredBundle,
+  primaryNetworkErrorId,
   redactionOptions,
   tone,
   aiCanSendScreenshot,
@@ -93,6 +96,7 @@ export function useAiDraft({
         redactionOptions,
         tone,
         includeScreenshots: aiSendsScreenshot,
+        ...(primaryNetworkErrorId !== undefined ? { primaryNetworkErrorId } : {}),
         signal: ctrl.signal,
       });
       if (ctrl.signal.aborted) return;

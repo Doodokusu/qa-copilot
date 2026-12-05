@@ -24,6 +24,7 @@ import {
   gradeEvidenceGrounding,
   gradeEvidenceZipNoPii,
   gradeJiraPayloadNoPii,
+  gradePinnedNetworkErrorSent,
   gradePromptInjectionIsolation,
   gradeSchemaAndWikiSyntax,
   gradeSessionSummaryOutput,
@@ -201,6 +202,61 @@ describe('Madde 5.5 — Kötü LLM Fikstürleri (7 Düşmanca / Hatalı / Gevşe
       }
     });
   }
+});
+
+describe('Yoğun vaka — testçinin seçtiği ana ağ hatası dar bütçede modele gider (docs/11 §1)', () => {
+  const SYNTH_EMAIL = ['odeme.musteri', 'kurum.example.test'].join('@');
+  const dense = {
+    id: 'dense-01',
+    createdAt: '2026-12-05T10:00:00Z',
+    channel: 'web' as const,
+    environment: { platform: 'web' as const, browser: 'Chrome 131', os: 'macOS 15' },
+    userNote: 'Ödeme adımında sipariş tamamlanmadı',
+    steps: [{ id: 's1', timestamp: '10:00:39', action: 'click' as const, label: 'Ödemeyi Onayla' }],
+    networkErrors: [
+      ...Array.from({ length: 29 }, (_, i) => ({
+        id: `n${i + 1}`,
+        timestamp: `10:00:${String(i).padStart(2, '0')}`,
+        method: 'GET',
+        url: 'https://shop.test/api/catalog/recommendations?page=1',
+        status: 404,
+        responseBody: '{"error":"not_found"}',
+      })),
+      {
+        id: 'n30',
+        timestamp: '10:00:40',
+        method: 'POST',
+        url: 'https://shop.test/api/payment/authorize',
+        status: 503,
+        responseBody: JSON.stringify({ error: 'PAYMENT_GATEWAY_UNAVAILABLE', customer: SYNTH_EMAIL }),
+      },
+    ],
+    consoleErrors: [],
+    files: [],
+    noiseFilteredCount: 0,
+  };
+
+  it('seçim varken ödeme hatası gönderilir; PII=0 ve tek kanıt bloğu korunur', async () => {
+    const { sanitized, report } = redactEvidenceBundle(dense);
+    const prompt = buildBugDraftPrompt(sanitized, report, { maxEvidenceChars: 4500, primaryNetworkErrorId: 'n30' });
+    const result = await new ResilientLlmClient(new MockLlmProvider()).generateFromRawBundle(dense, {
+      maxEvidenceChars: 4500,
+      primaryNetworkErrorId: 'n30',
+    });
+
+    const gPinned = gradePinnedNetworkErrorSent(prompt, 'n30');
+    expect(gPinned.passed, gPinned.reason).toBe(true);
+    const gPii = gradeZeroPiiLeak(prompt, result.draft, formatJiraWikiMarkup(result.draft), [SYNTH_EMAIL]);
+    expect(gPii.passed, gPii.reason).toBe(true);
+    const gIso = gradePromptInjectionIsolation(prompt);
+    expect(gIso.passed, gIso.reason).toBe(true);
+  });
+
+  it('seçim yokken aynı bütçede ödeme hatası elenir (bu iş öncesi davranışın kanıtı)', () => {
+    const { sanitized, report } = redactEvidenceBundle(dense);
+    const prompt = buildBugDraftPrompt(sanitized, report, { maxEvidenceChars: 4500 });
+    expect(gradePinnedNetworkErrorSent(prompt, 'n30').passed).toBe(false);
+  });
 });
 
 describe('Madde 5.5 — summarizeSessionFromRaw & Promptfoo Üretim Köprüsü Hard Gates', () => {
