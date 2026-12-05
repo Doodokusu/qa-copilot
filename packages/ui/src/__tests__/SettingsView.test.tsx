@@ -462,7 +462,7 @@ describe('SettingsView — bağlantı testi sonucu (Jira ve AI aynı satır)', (
     expect(within(group).getByRole('alert')).toHaveTextContent('e-posta adresi zorunludur');
   });
 
-  it('AI: test sürerken gösterge; başarı "güvenli" görünümde, hata uyarı', async () => {
+  it('AI: test sürerken gösterge; başarı "güvenli" görünümde (hata yolu üstteki llm testlerinde)', async () => {
     const { bridge } = makeBridge();
     const d = deferred<{ ok: boolean; message: string; latencyMs: number }>();
     bridge.llm = {
