@@ -10,10 +10,12 @@ import {
   MAX_BUNDLE_SCREENSHOTS,
   RedactionCustomRuleSchema,
   bumpHostCount,
+  collectBrowserEnvironment,
   interpretGatewayResponse,
   topHosts,
   resolveCaptureSettings,
   type CaptureSettings,
+  type NavigatorLike,
   type EvidenceBundle,
   type EvidenceFile,
 } from '@qa-copilot/core';
@@ -129,6 +131,19 @@ const bundleStore = createBundleStore(idbKv, async () => {
 });
 const sessionShotsStore = createSessionScreenshotsStore(idbKv);
 
+/**
+ * Tarayıcı adı + sürümü ve işletim sistemi (Jira "Ortam"). Servis çalışanı ömrü boyunca bir kez okunur;
+ * ipuçları alınamazsa eski davranışa (yalnızca "Chrome"/"Edge") düşer.
+ */
+let browserEnvPromise: Promise<{ browser: string; os?: string }> | null = null;
+function browserEnvironment(): Promise<{ browser: string; os?: string }> {
+  browserEnvPromise ??= collectBrowserEnvironment(navigator as unknown as NavigatorLike).then((env) => ({
+    browser: env.browser ?? (navigator.userAgent.includes('Edg/') ? 'Edge' : 'Chrome'),
+    ...(env.os ? { os: env.os } : {}),
+  }));
+  return browserEnvPromise;
+}
+
 /** Yeni kayıt başlarken, henüz bulguya dönüşmemiş (ve saklanan bulgusu olmayan) oturum verisi kaybolmasın. */
 async function preserveUnsavedSession(prev: ExtensionSessionData): Promise<void> {
   const prevShots = await sessionShotsStore.loadAll().catch(() => []);
@@ -140,7 +155,7 @@ async function preserveUnsavedSession(prev: ExtensionSessionData): Promise<void>
     await bundleStore.save(
       buildBundleFromSession({
         session: prev,
-        browser: navigator.userAgent.includes('Edg/') ? 'Edge' : 'Chrome',
+        ...(await browserEnvironment()),
         files: prevShots,
         now: new Date(),
         idSuffix: 'prev',
@@ -443,7 +458,7 @@ async function captureBugNow(): Promise<EvidenceBundle | null> {
 
   const bundle = buildBundleFromSession({
     session,
-    browser: navigator.userAgent.includes('Edg/') ? 'Edge' : 'Chrome',
+    ...(await browserEnvironment()),
     url: tab?.url ?? session.tabUrl,
     viewport: tab?.width && tab?.height ? `${tab.width}×${tab.height}` : undefined,
     files,

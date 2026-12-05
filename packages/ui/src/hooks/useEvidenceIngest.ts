@@ -2,6 +2,7 @@ import { useEffect, type Dispatch, type SetStateAction } from 'react';
 import { MAX_BUNDLE_SCREENSHOTS, effectiveTrackedEndpoints, resolveCaptureSettings, type EvidenceBundle, type TeamConfig } from '@qa-copilot/core';
 import { stripImageMetadataFromDataUrl } from '@qa-copilot/jira-kit';
 import type { EvidenceSelection, FlowStep } from '../flow-types.js';
+import { panelBrowserEnvironment } from '../platform.js';
 import { MAX_TEXT_INGEST_BYTES, ingestEvidenceText, mergeIngestResult, newEvidenceId } from '../ingest.js';
 
 function createEmptyBundle(channel: 'web' | 'mobile' | 'api' = 'api'): EvidenceBundle {
@@ -11,7 +12,7 @@ function createEmptyBundle(channel: 'web' | 'mobile' | 'api' = 'api'): EvidenceB
     channel,
     environment: {
       platform: channel,
-      browser: typeof navigator !== 'undefined' ? navigator.userAgent.slice(0, 48) : 'Tarayıcı',
+      ...panelBrowserEnvironment(),
     },
     steps: [],
     networkErrors: [],

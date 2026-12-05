@@ -172,6 +172,13 @@ describe('buildBundleFromSession — oturumdan bulgu paketi', () => {
     const none = buildBundleFromSession({ ...base, session: { ...session, tabUrl: undefined } });
     expect('url' in none.environment).toBe(false);
   });
+
+  it('pozitif: tarayıcı sürümü ve işletim sistemi pakete yazılır (Jira "Ortam"); yoksa os alanı yazılmaz', () => {
+    const b = buildBundleFromSession({ ...base, browser: 'Edge 131', os: 'Windows 11' });
+    expect(b.environment.browser).toBe('Edge 131');
+    expect(b.environment.os).toBe('Windows 11');
+    expect('os' in buildBundleFromSession(base).environment).toBe(false);
+  });
 });
 
 describe('createSessionScreenshotsStore — canlı oturum çoklu ekran görüntüsü tamponu', () => {

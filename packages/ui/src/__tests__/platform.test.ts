@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { captureShortcutLabel, isMacPlatform } from '../platform.js';
+import { captureShortcutLabel, isMacPlatform, panelBrowserEnvironment } from '../platform.js';
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -27,5 +27,22 @@ describe('platforma duyarlı kısayol', () => {
     vi.stubGlobal('navigator', undefined);
     expect(isMacPlatform()).toBe(false);
     expect(captureShortcutLabel()).toBe('Alt+Shift+B');
+  });
+});
+
+describe('panelBrowserEnvironment: web panelinde kanıt paketine yazılan ortam', () => {
+  it('kullanıcı aracısının ham ilk 48 karakteri değil, "Chrome 131" ve işletim sistemi', () => {
+    vi.stubGlobal('navigator', {
+      platform: 'Win32',
+      userAgent:
+        'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+      userAgentData: { brands: [{ brand: 'Google Chrome', version: '131' }], platform: 'Windows' },
+    });
+    expect(panelBrowserEnvironment()).toEqual({ browser: 'Chrome 131', os: 'Windows 10/11' });
+  });
+
+  it('navigator yoksa ya da tanınmazsa boş (uydurmaz)', () => {
+    vi.stubGlobal('navigator', undefined);
+    expect(panelBrowserEnvironment()).toEqual({});
   });
 });

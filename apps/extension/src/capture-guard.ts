@@ -249,6 +249,8 @@ export function buildBundleFromSession(input: {
     tabUrl?: string | undefined;
   };
   browser: string;
+  /** İşletim sistemi ("Windows 11", "macOS 15"); bilinmiyorsa yazılmaz. */
+  os?: string | undefined;
   /** Güncel sekme URL'i; yoksa oturumun tabUrl'i kullanılır. */
   url?: string | undefined;
   viewport?: string | undefined;
@@ -264,6 +266,7 @@ export function buildBundleFromSession(input: {
     environment: {
       platform: 'web',
       browser: input.browser,
+      ...(input.os ? { os: input.os } : {}),
       ...(url ? { url } : {}),
       ...(input.viewport ? { viewport: input.viewport } : {}),
     },
