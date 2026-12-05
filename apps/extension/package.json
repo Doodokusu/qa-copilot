@@ -16,7 +16,8 @@
     "@qa-copilot/redaction": "workspace:*",
     "@qa-copilot/ui": "workspace:*",
     "react": "^19.0.0",
-    "react-dom": "^19.0.0"
+    "react-dom": "^19.0.0",
+    "zod": "^3.24.2"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.10.2",

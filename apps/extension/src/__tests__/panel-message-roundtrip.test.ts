@@ -1,0 +1,115 @@
+import type { JiraConnectionSettings } from '@qa-copilot/ui';
+import { createSampleEvidenceBundle } from '@qa-copilot/ui';
+import type { z } from 'zod';
+import { afterEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
+import { createExtensionHostBridge } from '../extension-bridge.js';
+import { validateIncomingMessage } from '../message-guard.js';
+import { PANEL_MESSAGE_SCHEMAS, type JiraConnectionSettingsSchema } from '../panel-message-schemas.js';
+
+/**
+ * Panelin bütün mesajları `extension-bridge.ts`'ten çıkar. Köprünün her mesajlaşma yöntemini gerçek
+ * argümanlarla çağırıp üretilen her mesajı servis çalışanının sınırından geçiririz: şema fazla sıkıysa
+ * (geçerli isteği reddediyorsa) burada düşer. Chrome mesajlaşması `undefined` alanları düşürür; JSON
+ * gidiş-dönüşüyle taklit edilir.
+ */
+const RUNTIME = 'ext-panel-roundtrip';
+const PANEL = { id: RUNTIME, url: `chrome-extension://${RUNTIME}/sidepanel.html` };
+const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+
+function stubChrome() {
+  const sent: Array<{ type: string }> = [];
+  vi.stubGlobal('chrome', {
+    runtime: {
+      id: RUNTIME,
+      lastError: undefined,
+      getManifest: () => ({ version: '0.0.0-test' }),
+      sendMessage: (msg: unknown, cb: (res: unknown) => void) => {
+        sent.push(JSON.parse(JSON.stringify(msg)) as { type: string });
+        cb({ ok: false, error: 'test: yanıt gerekmiyor' });
+      },
+    },
+    permissions: { contains: async () => true, request: async () => true },
+    tabs: { query: async () => [] },
+    storage: { local: { set: async () => undefined, get: async () => ({}) } },
+  });
+  return sent;
+}
+
+afterEach(() => vi.unstubAllGlobals());
+
+const conn: JiraConnectionSettings = {
+  target: 'cloud',
+  baseUrl: 'https://kurum.atlassian.net',
+  gatewayUrl: undefined,
+  email: 'qa@kurum.test',
+};
+const attachment = { id: 'a1', filename: 'kanit.zip', mimeType: 'application/zip', base64Content: 'UEsDBA==', sizeBytes: 4 };
+const link = { targetIssueKey: 'PAY-1420', linkTypeName: 'Relates', direction: 'outward' as const };
+
+describe('Panel köprüsü → mesaj sınırı: köprünün ürettiği her mesaj şemadan geçer', () => {
+  it('Jira, anahtar, oturum, ekran görüntüsü ve paket mesajları', async () => {
+    const sent = stubChrome();
+    const bridge = createExtensionHostBridge();
+    const jira = bridge.jira!;
+    const llm = bridge.llm!;
+    const calls: Array<() => Promise<unknown>> = [
+      () => jira.hasSessionPat(),
+      () => jira.setSessionPat('pat-degeri'),
+      () => jira.clearSessionPat(),
+      () => jira.testConnection(conn),
+      () => jira.listProjects!({ ...conn, gatewayUrl: 'http://127.0.0.1:8787' }),
+      () => jira.listIssueTypes!(conn, 'QA'),
+      () => jira.fetchCreateMeta(conn, 'QA', 'Bug'),
+      () =>
+        jira.submitIssue(conn, {
+          target: 'cloud',
+          projectKey: 'QA',
+          issueTypeName: 'Bug',
+          idempotencyKey: 'ext-1',
+          issueBody: { fields: { summary: '[WEB] Ödeme 503' } },
+          attachments: [attachment],
+          issueLinks: [link],
+          redactionsApplied: 2,
+        }),
+      () => jira.retryArtifacts(conn, 'QA-12', [attachment], [link]),
+      () => llm.hasSessionApiKey(),
+      () => llm.setSessionApiKey('anahtar-degeri'),
+      () => llm.clearSessionApiKey(),
+      () => llm.testConnection({ provider: 'ollama' }),
+      () => bridge.getSessionState!(),
+      () => bridge.startSession!(),
+      () => bridge.stopSession!(),
+      () => bridge.focusRecordedTab!(),
+      () => bridge.captureScreenshot!(),
+      () => bridge.captureScreenshot!({ addToSession: false }),
+      () => bridge.loadSessionScreenshots!(),
+      () => bridge.removeSessionScreenshot!('shot-1'),
+      () => bridge.captureBugNow!(),
+      () => bridge.loadPendingBundle!(),
+      () => bridge.savePendingBundle!(createSampleEvidenceBundle(PNG)),
+      () => bridge.clearPendingBundle!(),
+    ];
+    for (const call of calls) await call().catch(() => undefined);
+
+    // İptal mesajı: üretim sırasında sinyal tetiklenince köprü LLM_ABORT gönderir
+    const ctrl = new AbortController();
+    const pending = llm
+      .generateDraft({ provider: 'mock', bundle: createSampleEvidenceBundle(PNG), tone: 'standard', signal: ctrl.signal })
+      .catch(() => undefined);
+    ctrl.abort();
+    await pending;
+
+    const types = new Set(sent.map((m) => m.type));
+    // Şeması olan her tür gerçek köprüden en az bir kez üretilmeli: test boşuna geçmesin
+    const missing = Object.keys(PANEL_MESSAGE_SCHEMAS).filter((type) => !types.has(type));
+    expect(missing, 'köprüde üretilmeyen şemalı tür').toEqual([]);
+    for (const msg of sent) {
+      const verdict = validateIncomingMessage(msg, PANEL, RUNTIME);
+      expect(verdict.ok, `${msg.type}: ${verdict.ok ? '' : verdict.reason}`).toBe(true);
+    }
+  });
+
+  it('bağlantı ayarı şeması JiraConnectionSettings ile iki yönde eşittir', () => {
+    expectTypeOf<z.infer<typeof JiraConnectionSettingsSchema>>().toEqualTypeOf<JiraConnectionSettings>();
+  });
+});

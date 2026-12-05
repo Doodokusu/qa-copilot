@@ -17,7 +17,8 @@ describe('validateIncomingMessage — gönderici ve payload doğrulaması', () =
   });
 
   it('pozitif: side panel tüm mesaj türlerini gönderebilir', () => {
-    for (const m of [{ type: 'START_SESSION' }, { type: 'STOP_SESSION' }, { type: 'CAPTURE_BUG_NOW' }, { type: 'GET_PENDING_BUNDLE' }, { type: 'CLEAR_PENDING_BUNDLE' }, { type: 'FOCUS_RECORDED_TAB' }, { type: 'JIRA_HAS_PAT' }, { type: 'JIRA_SET_PAT', pat: 'x' }, { type: 'JIRA_LIST_PROJECTS' }, { type: 'JIRA_LIST_ISSUE_TYPES', projectKey: 'QA' }]) {
+    const conn = { target: 'data-center', baseUrl: 'https://jira.kurum.test' };
+    for (const m of [{ type: 'START_SESSION' }, { type: 'STOP_SESSION' }, { type: 'CAPTURE_BUG_NOW' }, { type: 'GET_PENDING_BUNDLE' }, { type: 'CLEAR_PENDING_BUNDLE' }, { type: 'FOCUS_RECORDED_TAB' }, { type: 'JIRA_HAS_PAT' }, { type: 'JIRA_SET_PAT', pat: 'x' }, { type: 'JIRA_LIST_PROJECTS', conn }, { type: 'JIRA_LIST_ISSUE_TYPES', conn, projectKey: 'QA' }]) {
       expect(validateIncomingMessage(m, fromPanel, RUNTIME).ok, m.type).toBe(true);
     }
   });
@@ -79,15 +80,15 @@ describe('validateIncomingMessage — gönderici ve payload doğrulaması', () =
   });
 
   it('LLM oturum anahtarı ve üretim mesajları yalnızca side panelden kabul edilir; sayfa bağlamı reddedilir', () => {
-    const llmTypes = [
-      'LLM_HAS_KEY',
-      'LLM_SET_KEY',
-      'LLM_CLEAR_KEY',
-      'LLM_ABORT',
+    const llmMessages = [
+      { type: 'LLM_HAS_KEY' },
+      { type: 'LLM_SET_KEY', apiKey: 'k' },
+      { type: 'LLM_CLEAR_KEY' },
+      { type: 'LLM_ABORT', requestId: 'llm-1-abc' },
     ];
-    for (const type of llmTypes) {
-      expect(validateIncomingMessage({ type }, fromPanel, RUNTIME).ok, `panel:${type}`).toBe(true);
-      expect(validateIncomingMessage({ type }, fromPage, RUNTIME).ok, `page:${type}`).toBe(false);
+    for (const m of llmMessages) {
+      expect(validateIncomingMessage(m, fromPanel, RUNTIME).ok, `panel:${m.type}`).toBe(true);
+      expect(validateIncomingMessage(m, fromPage, RUNTIME).ok, `page:${m.type}`).toBe(false);
     }
   });
 
@@ -193,6 +194,84 @@ describe('validateIncomingMessage — gönderici ve payload doğrulaması', () =
       ]) {
         expect(validateIncomingMessage(msg(payload), fromPanel, RUNTIME).ok, JSON.stringify(payload)?.slice(0, 60)).toBe(false);
       }
+    });
+  });
+
+  describe('Jira, anahtar, iptal ve oturum mesajları da Zod şemasından geçer', () => {
+    const conn = { target: 'cloud', baseUrl: 'https://kurum.atlassian.net', email: 'qa@kurum.test' };
+    const attachment = { id: 'a1', filename: 'kanit.zip', mimeType: 'application/zip', base64Content: 'UEsDBA==', sizeBytes: 4 };
+    const link = { targetIssueKey: 'PAY-1420', linkTypeName: 'Relates', direction: 'outward' };
+    const submitPayload = {
+      target: 'cloud',
+      projectKey: 'QA',
+      issueTypeName: 'Bug',
+      issueBody: { fields: { summary: '[WEB] Ödeme 503' } },
+      attachments: [attachment],
+      issueLinks: [link],
+      redactionsApplied: 2,
+    };
+    const valid = [
+      { type: 'JIRA_TEST_CONNECTION', conn },
+      { type: 'JIRA_LIST_PROJECTS', conn: { ...conn, gatewayUrl: 'http://127.0.0.1:8787' } },
+      { type: 'JIRA_LIST_ISSUE_TYPES', conn, projectKey: 'QA' },
+      { type: 'JIRA_FETCH_CREATEMETA', conn, projectKey: 'QA', issueTypeName: 'Bug' },
+      { type: 'JIRA_SUBMIT_ISSUE', conn, payload: submitPayload },
+      { type: 'JIRA_RETRY_ARTIFACTS', conn, issueKey: 'QA-12', attachments: [attachment], issueLinks: [link] },
+      { type: 'JIRA_SET_PAT', pat: 'p' },
+      { type: 'LLM_SET_KEY', apiKey: 'k' },
+      { type: 'LLM_ABORT', requestId: 'llm-1-abc' },
+      { type: 'CAPTURE_SCREENSHOT' },
+      { type: 'CAPTURE_SCREENSHOT', addToSession: false },
+      { type: 'GET_SESSION_STATE' },
+    ];
+
+    it('geçerli mesajlar kabul edilir', () => {
+      for (const m of valid) {
+        const r = validateIncomingMessage(m, fromPanel, RUNTIME);
+        expect(r.ok, `${m.type}: ${r.ok ? '' : r.reason}`).toBe(true);
+      }
+    });
+
+    it('negatif: eksik, fazladan veya yanlış türde alan reddedilir', () => {
+      const bad: unknown[] = [
+        { type: 'JIRA_TEST_CONNECTION' },
+        { type: 'JIRA_TEST_CONNECTION', conn: { ...conn, target: 'server' } },
+        { type: 'JIRA_TEST_CONNECTION', conn: { ...conn, pat: 'sizdirma' } },
+        { type: 'JIRA_TEST_CONNECTION', conn: { ...conn, baseUrl: 5 } },
+        { type: 'JIRA_TEST_CONNECTION', conn, pat: 'sizdirma' },
+        { type: 'JIRA_LIST_ISSUE_TYPES', conn },
+        { type: 'JIRA_LIST_ISSUE_TYPES', conn, projectKey: '' },
+        { type: 'JIRA_FETCH_CREATEMETA', conn, projectKey: 'QA' },
+        { type: 'JIRA_SUBMIT_ISSUE', conn },
+        { type: 'JIRA_SUBMIT_ISSUE', conn, payload: { ...submitPayload, redactionsApplied: -1 } },
+        { type: 'JIRA_SUBMIT_ISSUE', conn, payload: { ...submitPayload, attachments: [{ id: 'a1' }] } },
+        { type: 'JIRA_RETRY_ARTIFACTS', conn, issueKey: 'qa 12', attachments: [], issueLinks: [] },
+        { type: 'JIRA_RETRY_ARTIFACTS', conn, issueKey: 'QA-12', attachments: [], issueLinks: [{ targetIssueKey: 'x' }] },
+        { type: 'JIRA_SET_PAT' },
+        { type: 'JIRA_SET_PAT', pat: '' },
+        { type: 'JIRA_SET_PAT', pat: '   ' },
+        { type: 'LLM_SET_KEY', apiKey: '\t\n' },
+        { type: 'JIRA_SET_PAT', pat: 5 },
+        { type: 'LLM_SET_KEY', apiKey: '' },
+        { type: 'LLM_ABORT' },
+        { type: 'LLM_ABORT', requestId: '' },
+        { type: 'CAPTURE_SCREENSHOT', addToSession: 'evet' },
+        { type: 'START_SESSION', payload: { gizli: true } },
+      ];
+      for (const m of bad) {
+        expect(validateIncomingMessage(m, fromPanel, RUNTIME).ok, JSON.stringify(m).slice(0, 80)).toBe(false);
+      }
+    });
+
+    it('reddedilen Jira ve anahtar isteğinde panel Türkçe nedeni alır; oturum mesajları yanıt almaz', () => {
+      for (const m of [{ type: 'JIRA_SUBMIT_ISSUE', conn }, { type: 'JIRA_SET_PAT', pat: '' }, { type: 'LLM_SET_KEY' }]) {
+        const r = validateIncomingMessage(m, fromPanel, RUNTIME);
+        expect(r.ok).toBe(false);
+        const res = rejectionResponse(m, fromPanel, RUNTIME, r.ok ? '' : r.reason);
+        expect(res?.ok, m.type).toBe(false);
+        expect(res?.error, m.type).toMatch(/^Geçersiz /);
+      }
+      expect(rejectionResponse({ type: 'START_SESSION', x: 1 }, fromPanel, RUNTIME, 'x')).toBeUndefined();
     });
   });
 

@@ -6,6 +6,7 @@ import {
   LlmTestConnectionRequestSchema,
 } from '@qa-copilot/ui/llm-runtime';
 import type { ExtensionRequestMessage } from './messages.js';
+import { PANEL_MESSAGE_REJECTION, PANEL_MESSAGE_SCHEMAS, type PanelMessageType } from './panel-message-schemas.js';
 
 /** AGENTS.md §2: gelen her mesaj Zod şemasından geçmeden işlenmez. */
 export interface SenderLike {
@@ -26,20 +27,35 @@ const MAX_NOISE_INCREMENT = 1000;
 /** Sayfa bağlamının (content script) gönderebileceği tek mesaj türleri. */
 const CONTENT_SCRIPT_TYPES = new Set(['PUSH_USER_STEP', 'PUSH_CONSOLE_ERROR', 'PUSH_NETWORK_ERROR', 'INCREMENT_NOISE']);
 
-/** Yalnızca eklentinin kendi sayfalarından (side panel) kabul edilen mesaj türleri. */
-const PANEL_ONLY_TYPES = new Set([
-  'GET_SESSION_STATE',
-  'START_SESSION',
-  'STOP_SESSION',
-  'CAPTURE_SCREENSHOT',
-  'GET_SESSION_SCREENSHOTS',
-  'REMOVE_SESSION_SCREENSHOT',
-  'CAPTURE_BUG_NOW',
-  'GET_PENDING_BUNDLE',
-  'SAVE_PENDING_BUNDLE',
-  'SAVE_FINDING_REVIEW',
-  'CLEAR_PENDING_BUNDLE',
-  'FOCUS_RECORDED_TAB',
+/** Dedike `case` ile doğrulanan türler; geri kalan panel mesajları `PANEL_MESSAGE_SCHEMAS` ile doğrulanır. */
+type DedicatedType =
+  | 'PUSH_USER_STEP'
+  | 'PUSH_CONSOLE_ERROR'
+  | 'PUSH_NETWORK_ERROR'
+  | 'INCREMENT_NOISE'
+  | 'REMOVE_SESSION_SCREENSHOT'
+  | 'SAVE_PENDING_BUNDLE'
+  | 'SAVE_FINDING_REVIEW'
+  | 'LLM_TEST_CONNECTION'
+  | 'LLM_GENERATE_DRAFT'
+  | 'LLM_SUMMARIZE_SESSION';
+/** Derleme bekçisi: yeni mesaj türü ne dedike `case`'e ne şemaya eklenirse burası `never` olmaz ve derleme düşer. */
+type UncoveredType = Exclude<ExtensionRequestMessage['type'], DedicatedType | PanelMessageType>;
+const ALL_TYPES_COVERED: [UncoveredType] extends [never] ? true : UncoveredType = true;
+void ALL_TYPES_COVERED;
+
+function isPanelMessageType(type: string): type is PanelMessageType {
+  return Object.prototype.hasOwnProperty.call(PANEL_MESSAGE_SCHEMAS, type);
+}
+
+/** Panelin `{ ok, error }` yanıtı beklediği istekler (`sendJiraRpc`): reddedilince neden panele iletilir. */
+const RPC_TYPES = new Set([
+  'LLM_TEST_CONNECTION',
+  'LLM_GENERATE_DRAFT',
+  'LLM_SUMMARIZE_SESSION',
+  'LLM_HAS_KEY',
+  'LLM_SET_KEY',
+  'LLM_CLEAR_KEY',
   'JIRA_HAS_PAT',
   'JIRA_SET_PAT',
   'JIRA_CLEAR_PAT',
@@ -49,20 +65,10 @@ const PANEL_ONLY_TYPES = new Set([
   'JIRA_FETCH_CREATEMETA',
   'JIRA_SUBMIT_ISSUE',
   'JIRA_RETRY_ARTIFACTS',
-  'LLM_HAS_KEY',
-  'LLM_SET_KEY',
-  'LLM_CLEAR_KEY',
-  'LLM_GENERATE_DRAFT',
-  'LLM_SUMMARIZE_SESSION',
-  'LLM_TEST_CONNECTION',
-  'LLM_ABORT',
 ]);
 
-/** Panelin `{ ok, error }` yanıtı beklediği LLM istekleri: reddedilince neden panele iletilir. */
-const LLM_RPC_TYPES = new Set(['LLM_TEST_CONNECTION', 'LLM_GENERATE_DRAFT', 'LLM_SUMMARIZE_SESSION']);
-
 /**
- * Reddedilen mesaja verilecek yanıt. Yalnızca eklentinin kendi sayfasından gelen LLM isteğine Türkçe neden
+ * Reddedilen mesaja verilecek yanıt. Yalnızca eklentinin kendi sayfasından gelen LLM/Jira isteğine Türkçe neden
  * döner; yanıtsız kalırsa panel Chrome'un İngilizce "message port closed" hatasını gösterirdi.
  * Diğer her durumda `undefined`: sayfa bağlamına ve bilinmeyen göndericiye bilgi verilmez.
  */
@@ -75,7 +81,7 @@ export function rejectionResponse(
   if (sender.id !== runtimeId) return undefined;
   if (typeof sender.url !== 'string' || !sender.url.startsWith(`chrome-extension://${runtimeId}/`)) return undefined;
   const type = raw !== null && typeof raw === 'object' ? (raw as { type?: unknown }).type : undefined;
-  return typeof type === 'string' && LLM_RPC_TYPES.has(type) ? { ok: false, error: reason } : undefined;
+  return typeof type === 'string' && RPC_TYPES.has(type) ? { ok: false, error: reason } : undefined;
 }
 
 function tooLarge(value: unknown): boolean {
@@ -162,8 +168,15 @@ export function validateIncomingMessage(raw: unknown, sender: SenderLike, runtim
         ? { ok: true, msg: { type: 'LLM_SUMMARIZE_SESSION', requestId: requestId.data, payload: parsed.data } }
         : { ok: false, reason: 'Geçersiz oturum özeti isteği.' };
     }
-    default:
-      // Panel mesajları: gövde şekli ilgili işleyicide kullanılır; tür beyaz listede olmalı
-      return PANEL_ONLY_TYPES.has(msg.type) ? { ok: true, msg: raw as ExtensionRequestMessage } : { ok: false, reason: 'Bilinmeyen mesaj türü.' };
+    default: {
+      // Panel mesajları: tam mesaj `.strict()` şemadan geçer; işleyiciye yalnız ayrıştırılmış veri gider
+      if (!isPanelMessageType(msg.type)) return { ok: false, reason: 'Bilinmeyen mesaj türü.' };
+      const parsed = PANEL_MESSAGE_SCHEMAS[msg.type].safeParse(raw);
+      if (!parsed.success) {
+        return { ok: false, reason: PANEL_MESSAGE_REJECTION[msg.type] ?? 'Geçersiz panel mesajı.' };
+      }
+      const validated: ExtensionRequestMessage = parsed.data;
+      return { ok: true, msg: validated };
+    }
   }
 }

@@ -16,7 +16,7 @@ export type ExtensionRequestMessage =
   | { type: 'GET_SESSION_STATE' }
   | { type: 'START_SESSION' }
   | { type: 'STOP_SESSION' }
-  | { type: 'CAPTURE_SCREENSHOT'; addToSession?: boolean }
+  | { type: 'CAPTURE_SCREENSHOT'; addToSession?: boolean | undefined }
   | { type: 'GET_SESSION_SCREENSHOTS' }
   | { type: 'REMOVE_SESSION_SCREENSHOT'; id: string }
   | { type: 'CAPTURE_BUG_NOW' }
