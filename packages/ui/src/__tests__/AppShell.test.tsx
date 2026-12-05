@@ -45,7 +45,10 @@ describe('AppShell — 3 adımlı uçtan uca akış ve güvenlik sözleşmesi', 
     const { bridge } = makeWebBridge();
     render(<AppShell bridge={bridge} />);
     expect(screen.getByRole('heading', { name: 'Yeni bulgu kaydı oluştur' })).toBeInTheDocument();
-    expect(screen.getByText('1. Yakala · 2. Gizliliği kontrol et · 3. Paylaş')).toBeInTheDocument();
+    const filePicker = screen.getByRole('button', { name: 'Dosya seç' });
+    expect(filePicker.tagName).toBe('BUTTON');
+    expect(filePicker).toHaveAccessibleDescription(/ekran görüntüsü, HAR, cURL veya mobil log/i);
+    expect(screen.getByText('Yakala → Kontrol Et → Bulgu Kaydı')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Örnek vakayla dene' })).toBeInTheDocument();
   });
 

@@ -68,6 +68,15 @@ test('Chrome MV3 eklentisi yüklenir, Service Worker canlı kayıt başlatır/du
     // 3. İlk açılışta Canlı Kayıt düğmesi görünür ve 0 taşma / 0 WCAG AA ihlali
     const startBtn = panel.getByRole('button', { name: /Aktif Sekmede Kaydı Başlat/i });
     await expect(startBtn).toBeVisible();
+    await panel.setViewportSize({ width: 320, height: 600 });
+    const filePicker = panel.getByRole('button', { name: 'Dosya seç', exact: true });
+    await expect(startBtn).toHaveClass(/qc-btn-primary/);
+    await expect(panel.locator('main .qc-btn-primary')).toHaveCount(1);
+    await expect(filePicker).toBeInViewport();
+    await expect(panel.getByRole('button', { name: 'Örnek vakayla dene' })).toBeInViewport();
+    expect((await startBtn.boundingBox())!.y).toBeLessThan((await filePicker.boundingBox())!.y);
+    expect(await panel.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+    await panel.setViewportSize({ width: 420, height: 780 });
 
     const overflow = await panel.evaluate(
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth,

@@ -61,12 +61,12 @@ for (const vp of [
       await expect(page.getByRole('heading', { name: 'Yeni bulgu kaydı oluştur' })).toBeVisible();
       if (vp.width >= 960) {
         // Geniş ekranda aynı üç adımı sağ rehber paneli anlatır; tek satırlık özet tekrar olacağı için gizlenir
-        const guide = page.getByRole('complementary', { name: 'Rehber özeti' });
-        for (const t of ['Kanıtı topla', 'Gizliliği doğrula', 'Raporu paylaş']) {
-          await expect(guide.getByText(t)).toBeVisible();
+        const guide = page.getByRole('complementary', { name: 'Bulgu akışı' });
+        for (const title of ['Yakala', 'Kontrol Et', 'Bulgu Kaydı']) {
+          await expect(guide.getByText(title, { exact: true })).toBeVisible();
         }
       } else {
-        await expect(page.getByText('1. Yakala · 2. Gizliliği kontrol et · 3. Paylaş')).toBeVisible();
+        await expect(page.getByText('Yakala → Kontrol Et → Bulgu Kaydı')).toBeVisible();
       }
       await assertNoHorizontalOverflow(page);
       await assertWcagAA(page, `${vp.name} / İlk Açılış (Light)`);

@@ -88,7 +88,6 @@ select:focus-visible,
 
 /* Ortak hizalama ve kırpma kalıpları (tekrarsız, bütçe dostu) */
 .qc-brand-mark,
-.qc-dropzone-icon,
 .qc-workbench-idx,
 .qc-step-num,
 .qc-live-stop,
@@ -523,20 +522,20 @@ select:focus-visible,
   height: 22px;
   margin-top: 1px;
   border-radius: 50%;
-  border: 2px solid var(--accent);
-  color: var(--accent-strong);
-  background: var(--accent-soft);
+  border: 1px solid var(--border-strong);
+  color: var(--text-secondary);
+  background: var(--bg-subtle);
   font-size: var(--fs-2xs);
   font-weight: 650;
 }
 
 .qc-dropzone {
-  position: relative;
-  border: 1.5px dashed var(--border-strong);
+  border: 1px dashed var(--border-strong);
   border-radius: var(--radius-lg);
   background: var(--bg-surface);
   background-image: radial-gradient(var(--grid-dot) 1px, transparent 1.2px);
   background-size: 14px 14px;
+  box-shadow: var(--shadow-sm);
   padding: var(--space-8) var(--space-5);
   text-align: center;
   cursor: pointer;
@@ -547,7 +546,22 @@ select:focus-visible,
   transition: border-color var(--dur-base) var(--dur-ease);
 }
 
-.qc-dropzone:hover,
+.qc-dropzone.is-compact {
+  background-image: none;
+  align-items: flex-start;
+  padding: 12px 16px;
+  gap: 4px;
+  text-align: left;
+}
+
+.qc-dropzone>* {
+  pointer-events: none;
+}
+
+.qc-dropzone:hover {
+  background-color: var(--bg-subtle);
+}
+
 .qc-dropzone.is-dragover {
   border-color: var(--accent);
   background-color: var(--accent-soft);
@@ -561,28 +575,17 @@ select:focus-visible,
   stroke-width: 1.5;
   stroke-linecap: round;
   stroke-linejoin: round;
-  transition: stroke var(--dur-base) var(--dur-ease);
 }
 
 .qc-dropzone-trace circle {
-  fill: var(--accent);
+  fill: var(--text-muted);
   stroke: none;
 }
 
-.qc-dropzone:hover .qc-dropzone-trace,
-.qc-dropzone.is-dragover .qc-dropzone-trace {
-  stroke: var(--accent);
-}
-
-.qc-dropzone-icon {
-  width: 40px;
-  height: 40px;
-  border-radius: var(--radius-md);
-  background: var(--accent-soft);
-  color: var(--accent-strong);
-}
-
 .qc-dropzone-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   font-size: var(--fs-md);
   font-weight: 600;
   color: var(--text-primary);

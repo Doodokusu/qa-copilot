@@ -280,3 +280,10 @@ Commit'ler: `ee245fc` (Aşama 0, ajan zemini) · `29a5968` (Aşama 1) · `a209be
 * **Karar:** Görsel alanı Tab sırasına alındı. Enter seçimi başlatır ve ekler, oklar taşır, Shift ve oklar boyutlandırır, Escape devam eden seçimi iptal eder. Gizle ve Vurgula aynı seçim kontrollerini kullanır. İptal edilen önizleme gizlenen alan sayısına girmez.
 * **Kanıt:** 320 px açık ve koyu temada seçim, odak dönüşü ve yatay taşma ölçüldü. Yeni uçtan uca test, seçili bölgedeki iki farklı pikselin kaydedilen PNG'de eşitlendiğini ve dışarıdaki kontrol piksellerinin korunduğunu denetler. Aynı klavye akışı derlenmiş MV3 eklentisinde de tamamlandı.
 * **Ders:** Erişilebilirlik taramasına görev testi ekle. Görsel gizlemede başarıyı, sayaçla birlikte çıktıdaki pikseller üzerinden doğrula.
+
+## Giriş 30 — Karşılama ekranında ilk eylemi belirginleştirmek (5 Aralık 2026)
+
+* **Sorun:** Web’de dosya seçme eylemi, sürükleme ve yapıştırma açıklamasıyla aynı satırdaydı. Dar eklenti panelinde büyük dosya alanı kayıt düğmesiyle yarışıyordu. Masaüstü rehberi kabul edilen biçimleri tekrar ediyordu.
+* **Karar:** Web’de **Dosya seç** yerleşik bir düğme olarak öne çıktı. Eklentide **Aktif Sekmede Kaydı Başlat** tek birincil eylem ve dosya alanı daha küçük. Örnek vaka iki yüzeyde de ayrı bir bağlantı düğmesi olarak erişilebilir. Rehber uygulamanın adım adlarını kullanır.
+* **Kanıt:** 320 px eklenti başlangıç içeriği 82 px kısaldı. 320, 420 ve 1280 px önizlemelerinde yatay taşma görülmedi. Dosya seçici klavyeyle açılır ve bırakılan HAR Adım 1’e geçer. Yan panel CSS’i 43.973’ten 43.918 bayta düştü.
+* **Ders:** İki giriş yolu olan bir ekranda ilk eylemi kullanılan yüzeye göre seç. Erişilebilir ad, eylemi kısa söylemeli. Biçimler ve kısayol açıklama olarak ayrıca okunabilir.

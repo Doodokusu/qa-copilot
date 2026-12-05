@@ -151,7 +151,7 @@ test.describe('1280px Masaüstü düzeni ve hiza rayı', () => {
 
   test('sağ rehber paneli adımları anlatırken ana kolondaki tekrar eden adım satırı gizlenir', async ({ page }) => {
     await page.goto('/');
-    await expect(page.getByRole('complementary', { name: 'Rehber özeti' })).toBeVisible();
+    await expect(page.getByRole('complementary', { name: 'Bulgu akışı' })).toBeVisible();
     await expect(page.locator('.qc-steps-hint')).toBeHidden();
   });
 
@@ -166,6 +166,38 @@ test.describe('1280px Masaüstü düzeni ve hiza rayı', () => {
     expect(Math.abs(brand.x - heading.x), 'marka ve adım başlığı aynı sol rayda olmalı').toBeLessThanOrEqual(2);
     await expect(page.getByRole('complementary', { name: 'Paket Özeti' })).toBeVisible();
   });
+});
+
+test('320px karşılama ekranında dosya seçici klavyeyle açılır ve bırakılan kanıt alınır', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 600 });
+  await page.goto('/');
+  const picker = page.getByRole('button', { name: 'Dosya seç', exact: true });
+  const sample = page.getByRole('button', { name: 'Örnek vakayla dene' });
+  await expect(picker.locator('.qc-btn-primary')).toBeVisible();
+  await expect(page.locator('main .qc-btn-primary')).toHaveCount(1);
+  expect((await box(picker)).y).toBeLessThan((await box(sample)).y);
+  await expect(sample).toBeInViewport();
+  const chooser = page.waitForEvent('filechooser');
+  await picker.press('Enter');
+  const fileChooser = await chooser;
+  expect(fileChooser.isMultiple()).toBe(true);
+  await fileChooser.setFiles([]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+
+  const dataTransfer = await page.evaluateHandle(() => {
+    const entries = [{
+      request: { method: 'POST', url: 'https://shop.example.test/api/payment' },
+      response: { status: 503 },
+    }];
+    const transfer = new DataTransfer();
+    transfer.items.add(new File([JSON.stringify({ log: { entries } })], 'odeme.har', { type: 'application/json' }));
+    return transfer;
+  });
+  await picker.dispatchEvent('dragover', { dataTransfer });
+  await expect(picker).toHaveAccessibleDescription(/Eklemek için dosyayı bırak/);
+  await picker.dispatchEvent('drop', { dataTransfer });
+  await expect(page.getByRole('heading', { name: 'Pakete dahil edilecek kanıtları seç' })).toBeVisible();
+  await expect(page.getByText('1 hata yakalandı')).toBeVisible();
 });
 
 test.describe('Bulgu kaydı ekranı: hizalama ve ölçek (320–1280px)', () => {
