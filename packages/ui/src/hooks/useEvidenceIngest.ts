@@ -2,7 +2,7 @@ import { useEffect, type Dispatch, type SetStateAction } from 'react';
 import { MAX_BUNDLE_SCREENSHOTS, effectiveTrackedEndpoints, resolveCaptureSettings, type EvidenceBundle, type TeamConfig } from '@qa-copilot/core';
 import { stripImageMetadataFromDataUrl } from '@qa-copilot/jira-kit';
 import type { EvidenceSelection, FlowStep } from '../flow-types.js';
-import { MAX_TEXT_INGEST_BYTES, ingestEvidenceText, newEvidenceId } from '../ingest.js';
+import { MAX_TEXT_INGEST_BYTES, ingestEvidenceText, mergeIngestResult, newEvidenceId } from '../ingest.js';
 
 function createEmptyBundle(channel: 'web' | 'mobile' | 'api' = 'api'): EvidenceBundle {
   return {
@@ -144,14 +144,8 @@ export function useEvidenceIngest({
     }
     const defaultChannel = result.files.some((f) => f.kind === 'logcat') ? 'mobile' : 'api';
     setBundle((prev) => {
-      const base = prev ?? createEmptyBundle(defaultChannel);
-      return {
-        ...base,
-        networkErrors: [...base.networkErrors, ...result.networkErrors],
-        consoleErrors: [...base.consoleErrors, ...result.consoleErrors],
-        files: [...base.files, ...result.files],
-        noiseFilteredCount: base.noiseFilteredCount + result.noiseFilteredCount,
-      };
+      // İkinci HAR/log aynı `har-1`/`log-1` kimliğini üretir; birleştirme çakışanı yeniden adlar
+      return mergeIngestResult(prev ?? createEmptyBundle(defaultChannel), result);
     });
     if (result.level === 'warn') {
       setInlineAlert({ text: result.notice, tone: 'warn' });

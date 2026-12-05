@@ -137,3 +137,10 @@ Commit'ler: `ee245fc` (Aşama 0, ajan zemini) · `29a5968` (Aşama 1) · `a209be
 * **Karar:** Son maskeleme ve kimlik çıkarımı tek yardımcıya (`final-prompt.ts`) taşındı; iki yol da onu kullanır. `parseByoChatResponse` kopyalama kaydı (`ByoChatGrounding`) olmadan çağrılamaz: tür sistemi unutmayı engeller. Kayıt kopyalanan pakete bağlıdır; başka paket yüklenince ya da kopyalama yoksa hiçbir referans kabul edilmez.
 * **İnceleme:** Codex kullanım sınırındaydı; aynı istem salt okunur `claude -p` oturumuna verildi. Bulgu: paket değişince kayıt sıfırlanmıyordu (örnek veri sabit `n1` taşıdığı için gerçek). Düzeltildi, mutasyonla testlendi.
 * **Ders:** Yöntemin değerli kısmı inceleyicinin markası değil, girdisi: kabul ölçütü, kapsam dışı, risk sınıfları ve diff. Ayrıca "kendi süzgecini tekrar sayan" eval kontrolü totolojidir; kapı, panoya giden metinden bağımsız okunan kümeyle kuruldu.
+
+## Giriş 12 — Sessiz hatayı kullanıcı adımıyla yeniden üretmek (5 Aralık 2026)
+
+* **Sorun:** İki HAR art arda eklenince ikisi de `har-1` üretiyordu. İstem tarafındaki savunma belirsiz seçimi doğru biçimde yok sayıyordu; sonuç, testçinin seçtiği ana hatanın AI'a hiç ulaşmaması ve bunu kimsenin görmemesiydi.
+* **Karar:** Düzeltme kaynağa yakın, tek birleştirme noktasında (`mergeIngestResult`): yalnız çakışan yeni kayıt `-2`, `-3`… eki alır, var olan kimliğe dokunulmaz. İstemdeki "tam bir kez" denetimi savunma olarak kalır.
+* **Kanıt:** Birim testi saf fonksiyonu; AppShell testi gerçek adımları (iki HAR yapıştır → ikinci dosyadan hatayı seç → AI ile Geliştir) sınar. AppShell testi düzeltmeden önce tam olarak "iki kayıt, tek kimlik" noktasında kırıldı; hook'taki bağlantı kaldırılınca yine kırılıyor.
+* **Ders:** Güvenli tarafta kalan savunma, hatayı gizleyebilir. Savunmanın tetiklendiği durumu kullanıcı adımıyla yeniden üretmek, düzeltilecek yeri (kaynak mı, savunma mı) gösterdi.

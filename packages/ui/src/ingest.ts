@@ -160,3 +160,37 @@ export function ingestEvidenceText(
     level: failures.length > 0 ? 'warn' : 'ok',
   };
 }
+
+/** Kanıt kimliği üst uzunluğu (istem tarafındaki `SAFE_EVIDENCE_ID_RE` ile aynı sınır). */
+const MAX_EVIDENCE_ID_CHARS = 64;
+
+/**
+ * İçe aktarılan sonucu pakete ekler; gelen kaydın kimliği pakette (adım, ağ, konsol, dosya; tek ad alanı)
+ * zaten varsa ona `-2`, `-3`… eki verilir.
+ *
+ * Neden? HAR ve cihaz logu kimliği dosya içindeki sıradan üretir (`har-1`, `log-1`); iki dosya art arda
+ * eklenince aynı kimlik iki kayda düşer. Ana hata seçimi ve AI referansları kimliğe dayanır; belirsiz
+ * kimlik istemde güvenli tarafta kalıp yok sayıldığından testçinin seçimi sessizce kayboluyordu.
+ * Pakette zaten duran kayıtların kimliği hiç değişmez: daha önce verilmiş seçim ve referanslar geçerli kalır.
+ */
+export function mergeIngestResult(base: EvidenceBundle, result: IngestResult): EvidenceBundle {
+  const taken = new Set(
+    [base.steps, base.networkErrors, base.consoleErrors, base.files].flatMap((list) => list.map((item) => item.id)),
+  );
+  const claim = <T extends { id: string }>(item: T): T => {
+    let id = item.id;
+    for (let n = 2; taken.has(id); n++) {
+      const suffix = `-${n}`;
+      id = `${item.id.slice(0, MAX_EVIDENCE_ID_CHARS - suffix.length)}${suffix}`;
+    }
+    taken.add(id);
+    return id === item.id ? item : { ...item, id };
+  };
+  return {
+    ...base,
+    networkErrors: [...base.networkErrors, ...result.networkErrors.map(claim)],
+    consoleErrors: [...base.consoleErrors, ...result.consoleErrors.map(claim)],
+    files: [...base.files, ...result.files.map(claim)],
+    noiseFilteredCount: base.noiseFilteredCount + result.noiseFilteredCount,
+  };
+}

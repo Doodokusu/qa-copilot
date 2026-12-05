@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { NetworkErrorSchema } from '@qa-copilot/core';
-import { ingestEvidenceText } from '../ingest.js';
+import { NetworkErrorSchema, type EvidenceBundle } from '@qa-copilot/core';
+import { ingestEvidenceText, mergeIngestResult } from '../ingest.js';
 
 const har = (entries: unknown[]) => JSON.stringify({ log: { entries } });
 const harEntry = (over: Record<string, unknown> = {}) => ({
@@ -97,5 +97,94 @@ describe('ingestEvidenceText — takım yakalama ayarları (team-config.capture)
     const r = ingestEvidenceText(har(many), 't.har', 100, { harLimits: { maxErrors: 2 } });
     expect(r.networkErrors).toHaveLength(2);
     expect(r.notice).toMatch(/3 hata sınır nedeniyle alınmadı/);
+  });
+});
+
+describe('mergeIngestResult — art arda içe aktarılan kanıtın kimlikleri pakette tekildir', () => {
+  const emptyBundle = (): EvidenceBundle => ({
+    id: 'bundle-t',
+    createdAt: '2026-12-05T10:00:00.000Z',
+    channel: 'api',
+    environment: { platform: 'web' },
+    steps: [],
+    networkErrors: [],
+    consoleErrors: [],
+    files: [],
+    noiseFilteredCount: 0,
+  });
+  const allIds = (b: EvidenceBundle) =>
+    [b.steps, b.networkErrors, b.consoleErrors, b.files].flatMap((list) => list.map((item) => item.id));
+  const harA = har([harEntry({ request: { method: 'GET', url: 'https://a.test/api/catalog' }, response: { status: 404 } })]);
+  const harB = har([
+    harEntry({ request: { method: 'POST', url: 'https://a.test/api/payment' }, response: { status: 503 } }),
+    harEntry({ request: { method: 'POST', url: 'https://a.test/api/stock' }, response: { status: 500 } }),
+  ]);
+  const log = 'E/Payment: kart reddedildi\nE/Payment: zaman aşımı';
+
+  it('iki HAR aynı har-N kimliklerini üretse de pakette her kimlik bir kez geçer', () => {
+    const first = mergeIngestResult(emptyBundle(), ingestEvidenceText(harA, 'a.har', harA.length));
+    const second = mergeIngestResult(first, ingestEvidenceText(harB, 'b.har', harB.length));
+    const ids = allIds(second);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(second.networkErrors.map((n) => n.url)).toEqual([
+      'https://a.test/api/catalog',
+      'https://a.test/api/payment',
+      'https://a.test/api/stock',
+    ]);
+  });
+
+  it('pakette zaten duran kayıtların kimliği değişmez; yalnız çakışan yeni kayıt yeniden adlanır', () => {
+    const first = mergeIngestResult(emptyBundle(), ingestEvidenceText(harA, 'a.har', harA.length));
+    const second = mergeIngestResult(first, ingestEvidenceText(harB, 'b.har', harB.length));
+    expect(second.networkErrors[0]!.id).toBe('har-1');
+    expect(second.networkErrors[1]!.id).not.toBe('har-1');
+    // Çakışmayan yeni kayıt kendi kimliğini korur
+    expect(second.networkErrors[2]!.id).toBe('har-2');
+  });
+
+  it('çakışma yoksa gelen kimlikler aynen kalır', () => {
+    const result = ingestEvidenceText(harB, 'b.har', harB.length);
+    const merged = mergeIngestResult(emptyBundle(), result);
+    expect(merged.networkErrors.map((n) => n.id)).toEqual(result.networkErrors.map((n) => n.id));
+    expect(merged.files.map((f) => f.id)).toEqual(result.files.map((f) => f.id));
+  });
+
+  it('iki cihaz logu aynı log-N kimliklerini üretse de konsol kayıtları tekildir', () => {
+    const first = mergeIngestResult(emptyBundle(), ingestEvidenceText(log, 'a.log', log.length));
+    const second = mergeIngestResult(first, ingestEvidenceText(log, 'b.log', log.length));
+    expect(second.consoleErrors).toHaveLength(4);
+    const ids = allIds(second);
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+
+  it('yeni ad da pakette varsa sıradaki boş ad seçilir; ad kanıt kimliği biçimine uyar', () => {
+    const base = emptyBundle();
+    base.networkErrors = [
+      { id: 'har-1', timestamp: 't', method: 'GET', url: 'https://a.test/x', status: 404 },
+      { id: 'har-1-2', timestamp: 't', method: 'GET', url: 'https://a.test/y', status: 404 },
+    ];
+    const merged = mergeIngestResult(base, ingestEvidenceText(harA, 'a.har', harA.length));
+    const added = merged.networkErrors[2]!.id;
+    expect(['har-1', 'har-1-2']).not.toContain(added);
+    expect(added).toMatch(/^[A-Za-z0-9._:-]{1,64}$/);
+  });
+
+  it('uzun kimlik çakışınca ek sığacak kadar kısaltılır; 64 karakter sınırı aşılmaz', () => {
+    const longId = `har-${'x'.repeat(60)}`;
+    const entry = { id: longId, timestamp: 't', method: 'GET', url: 'https://a.test/x', status: 404 };
+    const base = { ...emptyBundle(), networkErrors: [entry] };
+    const incoming = { ...ingestEvidenceText(harA, 'a.har', harA.length), networkErrors: [{ ...entry, url: 'https://a.test/y' }] };
+    const added = mergeIngestResult(base, incoming).networkErrors[1]!.id;
+    expect(added).not.toBe(longId);
+    expect(added.length).toBeLessThanOrEqual(64);
+    expect(added.endsWith('-2')).toBe(true);
+  });
+
+  it('gürültü sayacı ve diğer alanlar birleştirmede korunur', () => {
+    const base = { ...emptyBundle(), noiseFilteredCount: 2 };
+    const result = { ...ingestEvidenceText(harA, 'a.har', harA.length), noiseFilteredCount: 3 };
+    const merged = mergeIngestResult(base, result);
+    expect(merged.noiseFilteredCount).toBe(5);
+    expect(merged.id).toBe('bundle-t');
   });
 });

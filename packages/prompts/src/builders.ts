@@ -177,7 +177,8 @@ export function buildBugDraftPrompt(
       .map((f) => ({ id: f.id, name: f.name, kind: f.kind, contentText: f.contentText })),
   };
 
-  // Kimlik pakette TAM BİR kez geçmeli: iki HAR aynı `har-1` kimliğini üretebilir; belirsiz seçim yok sayılır.
+  // Kimlik pakette TAM BİR kez geçmeli; belirsiz seçim yok sayılır. UI içe aktarması çakışanı yeniden adlar
+  // (`mergeIngestResult`); bu denetim paketi başka yoldan kuran çağıranlar için savunma olarak kalır.
   const primaryId =
     typeof options.primaryNetworkErrorId === 'string' &&
     sanitizedBundle.networkErrors.filter((n) => n.id === options.primaryNetworkErrorId).length === 1
