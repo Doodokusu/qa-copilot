@@ -1,0 +1,109 @@
+// @vitest-environment happy-dom
+import '@testing-library/jest-dom/vitest';
+import { cleanup, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { AppShell } from '../AppShell.js';
+import { DEFAULT_UI_PREFERENCES, type HostBridge } from '../host-bridge.js';
+import { createSampleEvidenceBundle } from '../sample-data.js';
+
+afterEach(cleanup);
+
+/**
+ * BYO-Chat (kendi sohbetin) API yoluyla aynı sözleşmeye bağlıdır:
+ * kopyalanan istem testçinin seçtiği ana hatayı taşır, yapıştırılan yanıtın referansları yalnızca
+ * kopyalanan istemde duran kimliklerden olabilir.
+ */
+function setup() {
+  const copyText = vi.fn<(text: string) => Promise<boolean>>().mockResolvedValue(true);
+  const bridge: HostBridge = {
+    mode: 'web',
+    copyText,
+    downloadBinary: vi.fn(),
+    loadPreferences: () => ({ ...DEFAULT_UI_PREFERENCES, llmProvider: 'byo-chat' }),
+    savePreferences: vi.fn(),
+  };
+  const bundle = createSampleEvidenceBundle();
+  bundle.networkErrors.push({
+    ...bundle.networkErrors[0]!,
+    id: 'catalog-error',
+    method: 'GET',
+    url: 'https://shop.example.test/api/catalog',
+    status: 404,
+  });
+  return { bridge, bundle, copyText };
+}
+
+const BYO_RESPONSE = JSON.stringify({
+  title: '[WEB] BYO başlık',
+  findingCategory: 'functional',
+  severity: 'high',
+  suspectedLayer: 'backend',
+  triageReasoning: 'Sunucu hata döndü.',
+  environmentSummary: 'Chrome 131',
+  preconditions: [],
+  stepsToReproduce: ['Kuponu uygula'],
+  expectedResult: 'İndirim uygulanmalı',
+  actualResult: '500 döndü',
+  missingInformation: [],
+  // n1 istemde var; ekran görüntüsü kimliği isteme yazılmaz; üçüncüsü uydurma
+  evidenceRefs: ['n1', 'f-shot-1', 'uydurma-kayit'],
+  redactionsApplied: 99,
+});
+
+const stepBtn = (name: RegExp) => screen.getAllByRole('button', { name })[0]!;
+
+async function pasteAndApply(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(screen.getByRole('button', { name: 'JSON Yanıt Yapıştır' }));
+  await user.click(screen.getByLabelText('AI JSON yanıtı'));
+  await user.paste(BYO_RESPONSE);
+  await user.click(screen.getByRole('button', { name: 'Taslağa Uygula' }));
+  await screen.findByDisplayValue('[WEB] BYO başlık');
+  await user.click(screen.getByRole('tab', { name: 'JSON' }));
+  return JSON.parse(screen.getByRole('tabpanel').querySelector('pre')!.textContent!) as {
+    evidenceRefs: string[];
+    redactionsApplied: number;
+  };
+}
+
+describe('BYO-Chat kopyalanan istemle yapıştırılan yanıtı aynı kanıt kümesine bağlar', () => {
+  it('seçilen ana hata kopyalanan istemde odak yönergesiyle yer alır', async () => {
+    const { bridge, bundle, copyText } = setup();
+    const user = userEvent.setup();
+    render(<AppShell bridge={bridge} initialBundle={bundle} />);
+
+    await user.click(screen.getByRole('button', { name: 'Ağ ve konsol hatalarını incele' }));
+    await user.click(screen.getByRole('button', { name: /404\s+GET \/api\/catalog/ }));
+    await user.click(screen.getByRole('button', { name: 'Yerel taslakta ana hata' }));
+    await user.click(stepBtn(/Bulgu Kaydı/));
+    await user.click(screen.getByRole('button', { name: 'İstem Kopyala' }));
+
+    expect(copyText).toHaveBeenCalledTimes(1);
+    expect(copyText.mock.calls[0]![0]).toContain('ana hata olarak seçtiği ağ kaydı: "catalog-error"');
+  });
+
+  it('kopyalamadan sonra yapıştırılan yanıtta yalnız istemdeki kimlikler kalır, sayı yerelden gelir', async () => {
+    const { bridge, bundle } = setup();
+    const user = userEvent.setup();
+    render(<AppShell bridge={bridge} initialBundle={bundle} />);
+
+    await user.click(stepBtn(/Bulgu Kaydı/));
+    await user.click(screen.getByRole('button', { name: 'İstem Kopyala' }));
+    const json = await pasteAndApply(user);
+
+    expect(json.evidenceRefs).toEqual(['n1']);
+    expect(json.redactionsApplied).not.toBe(99);
+  });
+
+  it('kopyalama yapılmadan yapıştırılan yanıtın hiçbir referansı kabul edilmez', async () => {
+    const { bridge, bundle } = setup();
+    const user = userEvent.setup();
+    render(<AppShell bridge={bridge} initialBundle={bundle} />);
+
+    await user.click(stepBtn(/Bulgu Kaydı/));
+    const json = await pasteAndApply(user);
+
+    expect(json.evidenceRefs).toEqual([]);
+    expect(json.redactionsApplied).not.toBe(99);
+  });
+});

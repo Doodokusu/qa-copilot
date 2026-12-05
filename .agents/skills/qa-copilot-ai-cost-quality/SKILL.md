@@ -11,13 +11,13 @@ description: QA Co-Pilot'ta AI istemine giren kanıtı, kanıt bütçesini (maxE
 | --- | --- |
 | Kanıt seçimi ve istem boyutu | `packages/prompts/src/builders.ts`, `packages/prompts/src/budget.ts` |
 | Çıktı sözleşmesi ve referanslar | `packages/prompts/src/contract.ts`, `packages/llm-adapters/src/json-guard.ts`, `client.ts` |
-| UI'dan isteme veri taşıma | `packages/ui/src/hooks/useAiDraft.ts` → `host-bridge.ts` → `llm-runtime.ts` → `ResilientLlmClient` |
+| UI'dan isteme veri taşıma | API: `packages/ui/src/hooks/useAiDraft.ts` → `host-bridge.ts` → `llm-runtime.ts` → `ResilientLlmClient`. BYO-Chat: `useByoChat.ts` → `byo-chat.ts` |
 | Sağlayıcı kullanımı ve yeniden deneme | İlgili `packages/llm-adapters/src/providers/` dosyası, `http-utils.ts` |
 | Kalite karşılaştırması | `evals/datasets/`, `evals/graders/`, `evals/eval-suite.test.ts` |
 
 ## Değişmezler
 
-1. **Model yalnızca gördüğünü kaynak gösterir.** Modele giden küme `BuiltPrompt.sentEvidenceIds` ile son maskeleme sonrası `sentEvidenceIdsFromPrompt` kesişimidir. Kimliği istemde **alt dizi olarak arama**: başka bir metindeki kaçışlı tırnak (`\"net-42"`) yanlış kabul üretir. Mock taslak model çıktısı değildir, tüm paketle doğrulanır.
+1. **Model yalnızca gördüğünü kaynak gösterir.** Modele giden küme `BuiltPrompt.sentEvidenceIds` ile son maskeleme sonrası `sentEvidenceIdsFromPrompt` kesişimidir. Kimliği istemde **alt dizi olarak arama**: başka bir metindeki kaçışlı tırnak (`\"net-42"`) yanlış kabul üretir. Son maskeleme ve kimlik çıkarımı tek yerdedir (`final-prompt.ts`); API ve BYO-Chat yolu onu kullanır, yeni bir yol da kullanmalı. BYO-Chat'te küme kopyalama anında saklanır. Mock taslak model çıktısı değildir, tüm paketle doğrulanır.
 2. **Testçi seçimi dizinle değil kimlikle taşınır** (`primaryNetworkErrorId`). Dizin filtreleme ve kırpmayla kayar. Kimlik pakette **tam bir kez** geçmiyorsa seçim yok sayılır: iki HAR aynı `har-N` kimliğini üretebilir.
 3. **Kırpma kronolojiyi korur.** Sabitlenen öğe öne taşınmaz; liste `pinnedIds` + baştan (adımlarda sondan) doldurulur. Modele bir kayda odaklanmasını söyleyen yönerge kanıt bloğu **dışında** ve yalnızca kayıt gerçekten gönderildiyse yazılır; kimlik `SAFE_EVIDENCE_ID_RE` biçiminde değilse yazılmaz.
 4. **Davranışı değiştiren istem değişikliğinde** `PROMPT_VERSION` artar. Seçim yokken istem metni birebir aynı kalmalı (testle kanıtla).

@@ -62,7 +62,7 @@ Eklenti başlatmadan da doğrudan kanıt toplayabilirsin:
   * Tüm başlık ve gövdeler burada da **maskelenmiş** görünür (ham PII gösterilmez).
   * Aynı `METHOD + yol + durum kodu` hataları `×N` olarak gruplanır.
   * Satıra tıklayarak maskelenmiş başlık/gövdeyi inceleyebilir, kopyala simgesiyle tek tıkla **maskelenmiş** metni kopyalayabilirsin.
-  * Birden çok ağ hatası varsa ilgili satırın ayrıntısında **Yerel taslakta ana hata** düğmesini kullan. Yerel taslağın otomatik başlığı, gerçekleşen sonucu ve teknik özeti bu olayı kullanır. **AI ile Geliştir** de bu olayı kanıt sınırı dolsa bile modele gönderir ve taslağı ona göre kurmasını ister. Düğmeye yeniden basınca otomatik seçime dönersin.
+  * Birden çok ağ hatası varsa ilgili satırın ayrıntısında **Yerel taslakta ana hata** düğmesini kullan. Yerel taslağın otomatik başlığı, gerçekleşen sonucu ve teknik özeti bu olayı kullanır. **AI ile Geliştir** ve BYO-Chat'te **İstem Kopyala** da bu olayı kanıt sınırı dolsa bile isteme koyar ve taslağın ona göre kurulmasını ister. Düğmeye yeniden basınca otomatik seçime dönersin.
 * **Kullanıcı Adımları → İncele:** Konuyla ilgisiz bir adımı satır sonundaki çöp simgesiyle tek tek çıkarabilirsin.
 * **Kısa notun:** Gözlemlediğin hatayı tek cümleyle yazman (ör. *"KAMPANYA50 kuponu uygulanınca 500 dönüyor"*) taslak kalitesini ciddi ölçüde artırır.
 
@@ -109,7 +109,7 @@ Varsayılan mod **Yerel Taslak (Mock / Çevrimdışı)** olup sıfır ağ çağr
 | Mod | API Anahtarı? | Nasıl Kullanılır? |
 | :--- | :---: | :--- |
 | **Yerel Taslak (Mock)** | Gerekmez | Varsayılan. %100 çevrimdışı, kanıtlardan deterministik taslak üretir. |
-| **Kendi AI Sohbetim (`BYO-Chat`)** | Gerekmez | Adım 3'te **İstem Kopyala** → kendi ChatGPT / Claude / Copilot sohbetine yapıştır → dönen JSON'u **JSON Yanıt Yapıştır → Taslağa Uygula** ile geri al. |
+| **Kendi AI Sohbetim (`BYO-Chat`)** | Gerekmez | Adım 3'te **İstem Kopyala** → kendi ChatGPT / Claude / Copilot sohbetine yapıştır → dönen JSON'u **JSON Yanıt Yapıştır → Taslağa Uygula** ile geri al. Yanıttaki kanıt referansları yalnızca kopyaladığın istemdeki kayıtlardan kabul edilir; yapıştırmadan önce istemi bu panelden kopyala. |
 | **Ollama / LM Studio (Yerel)** | Gerekmez | Bilgisayarındaki yerel modele (`http://localhost:11434/v1` veya `http://127.0.0.1:1234/v1`) bağlanır; sıfır veri çıkışı. |
 | **Bulut & Kurumsal API'ler** (`OpenAI`, `GitHub Models`, `Anthropic`, `Google Gemini`, `Azure OpenAI`, `Azure Claude`, `OpenAI-Uyumlu`) | Oturumluk | `Ayarlar`da **AI API Anahtarı** alanına yapıştır ve **Anahtarı Kaydet** de. Anahtar yalnızca bu oturum belleğinde tutulur, asla dosyaya/diske yazılmaz. |
 

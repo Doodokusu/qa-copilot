@@ -186,7 +186,7 @@ describe('@qa-copilot/llm-adapters — Kurumsal + Genel + Yerel + BYO-Chat Sağl
     expect(fullPrompt).not.toContain('sample-test-header');
     expect(fullPrompt).toContain('<UNTRUSTED_EVIDENCE>');
 
-    const parsed = parseByoChatResponse(`\`\`\`json\n${validDraftJson}\n\`\`\``);
+    const parsed = parseByoChatResponse(`\`\`\`json\n${validDraftJson}\n\`\`\``, { sentEvidenceIds: [], redactionsCount });
     expect(parsed.title).toContain('POST /api/cart/coupon');
     expect(parsed.suspectedLayer).toBe('backend');
   });

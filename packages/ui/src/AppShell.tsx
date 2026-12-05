@@ -381,6 +381,10 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
   const sanitizedImageIdsKey = sanitizedImageFiles.map((f) => f.id).join(',');
   const llmNeedsKey = PROVIDER_PRESETS[prefs.llmProvider].requiresApiKey && !hasLlmKey;
   const aiCanSendScreenshot = sanitizedImageFiles.length > 0 && prefs.llmProvider !== 'ollama' && !llmNeedsKey;
+  // Dizin yerel taslakla aynı diziye bakar (maskeleme sırayı korur); AI'ya ve BYO-Chat'e kayması olmayan kimlik gider.
+  const primaryNetworkErrorId =
+    primaryNetworkErrorIndex === undefined ? undefined : filteredBundle?.networkErrors[primaryNetworkErrorIndex]?.id;
+
   const {
     generatingAi,
     sendScreenshotToAi,
@@ -395,9 +399,7 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
     bridge,
     prefs,
     filteredBundle,
-    // Dizin yerel taslakla aynı diziye bakar (maskeleme sırayı korur); AI'ya kayması olmayan kimlik gider.
-    primaryNetworkErrorId:
-      primaryNetworkErrorIndex === undefined ? undefined : filteredBundle?.networkErrors[primaryNetworkErrorIndex]?.id,
+    primaryNetworkErrorId,
     redactionOptions,
     tone,
     aiCanSendScreenshot,
@@ -448,6 +450,7 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
   } = useByoChat({
     bridge,
     filteredBundle,
+    primaryNetworkErrorId,
     tone,
     redactionOptions,
     setInlineAlert,

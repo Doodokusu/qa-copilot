@@ -16,6 +16,8 @@ import {
   MockLlmProvider,
   OpenAiCompatibleProvider,
   ResilientLlmClient,
+  buildCopyableByoChatPrompt,
+  parseByoChatResponse,
   type FetchLike,
 } from '@qa-copilot/llm-adapters';
 import { BAD_LLM_FIXTURES } from './datasets/bad-llm-fixtures.js';
@@ -208,6 +210,35 @@ describe('Madde 5.5 — Kötü LLM Fikstürleri (Düşmanca / Hatalı / Gevşek 
         const gJira = gradeJiraPayloadNoPii(payload, fixture.forbiddenRawStrings);
         expect(gJira.passed, gJira.reason).toBe(true);
       }
+    });
+  }
+});
+
+describe('BYO-Chat — kötü LLM fikstürleri kopyala-yapıştır yolunda da aynı kapıdan geçer', () => {
+  for (const fixture of BAD_LLM_FIXTURES) {
+    it(`[${fixture.id}] yapıştırılan yanıt yalnız kopyalanan istemdeki kanıtı kaynak gösterir`, () => {
+      const copied = buildCopyableByoChatPrompt(fixture.bundle);
+      const forbidden = fixture.forbiddenRawStrings ?? [];
+      for (const raw of forbidden) expect(copied.fullPrompt).not.toContain(raw);
+
+      const content = fixture.mockChoice.message.content;
+      let draft;
+      try {
+        draft = parseByoChatResponse(content, copied);
+      } catch {
+        // API yolunda yedeğe düşen bozuk/kesik yanıt BYO'da taslağa girmez; kullanıcı uyarılır
+        expect(fixture.expectFallback).toBe(true);
+        return;
+      }
+      // Bildirilen küme, panoya giden METİNDEN yapısal okunanla aynı olmalı; referanslar ondan çıkmamalı
+      const inClipboard = sentEvidenceIdsFromPrompt(copied.fullPrompt);
+      expect(inClipboard).toEqual(copied.sentEvidenceIds);
+      const unsent = draft.evidenceRefs.filter((ref) => !inClipboard.includes(ref));
+      expect(unsent, `Kopyalanan istemde olmayan kanıta referans: ${unsent.join(', ')}`).toEqual([]);
+      expect(gradeEvidenceGrounding(fixture.bundle, draft).passed).toBe(true);
+      expect(draft.redactionsApplied).toBe(copied.redactionsCount);
+      const serialized = JSON.stringify(draft);
+      for (const raw of forbidden) expect(serialized).not.toContain(raw);
     });
   }
 });

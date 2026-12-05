@@ -10,6 +10,7 @@ import {
   OpenAiCompatibleProvider,
   ResilientLlmClient,
   VertexAiProvider,
+  buildCopyableByoChatPrompt,
   extractFirstBalancedJson,
   fetchWithResilience,
   parseByoChatResponse,
@@ -140,7 +141,7 @@ describe('json-guard — extractFirstBalancedJson & BYO-Chat Sertleştirmesi (Ma
     };
 
     const wrapped = `İşte yanıtınız {not json}:\n\`\`\`json\n${JSON.stringify(leakyDraft)}\n\`\`\`\n{trailing}`;
-    const safe = parseByoChatResponse(wrapped);
+    const safe = parseByoChatResponse(wrapped, { sentEvidenceIds: ['n1'], redactionsCount: 0 });
     const serialized = JSON.stringify(safe);
 
     expect(serialized).not.toContain('ahmet@kurum.internal');
@@ -670,5 +671,81 @@ describe('Madde 5.2 — fetchWithResilience (Timeout, Retry, Retry-After, Abort)
     );
     expect(res.ok).toBe(true);
     expect(seenRedirect).toBe('error');
+  });
+});
+
+describe('BYO-Chat — kopyalanan istem ve yapıştırılan yanıt aynı kanıt kümesine bağlıdır', () => {
+  /** 29 uzun katalog 404'ü + sonda ödeme 503'ü: varsayılan 12.000 karakter bütçeyi aşar. */
+  function denseByoBundle(): EvidenceBundle {
+    const bundle = makeBundle();
+    bundle.userNote = 'Ödeme denendi';
+    bundle.networkErrors = [
+      ...Array.from({ length: 29 }, (_, i) => ({
+        id: `n${i + 1}`,
+        timestamp: '14:20:07',
+        method: 'GET',
+        url: `https://shop.test/api/catalog/recommendations?slot=${'urun-onerisi-'.repeat(35)}${i}`,
+        status: 404,
+      })),
+      { id: 'n30', timestamp: '14:20:40', method: 'POST', url: 'https://shop.test/api/payment/authorize', status: 503 },
+    ];
+    return bundle;
+  }
+
+  it('testçinin seçtiği ana hata kopyalanan isteme girer ve gönderilen kimliklerde yer alır', () => {
+    const plain = buildCopyableByoChatPrompt(denseByoBundle());
+    expect(plain.fullPrompt).not.toContain('/api/payment/authorize');
+    expect(plain.sentEvidenceIds).not.toContain('n30');
+    expect(plain.sentEvidenceIds).toContain('s1');
+
+    const pinned = buildCopyableByoChatPrompt(denseByoBundle(), { primaryNetworkErrorId: 'n30' });
+    expect(pinned.fullPrompt).toContain('/api/payment/authorize');
+    expect(pinned.fullPrompt).toContain('ana hata olarak seçtiği ağ kaydı: "n30"');
+    expect(pinned.sentEvidenceIds).toContain('n30');
+  });
+
+  it('seçim yokken kopyalanan istem metni değişmez', () => {
+    const bundle = makeBundle();
+    const before = buildCopyableByoChatPrompt(bundle);
+    const unknown = buildCopyableByoChatPrompt(bundle, { primaryNetworkErrorId: 'yok-boyle-kayit' });
+    expect(unknown.fullPrompt).toBe(before.fullPrompt);
+    expect(before.sentEvidenceIds).toEqual(['s1', 'n1', 'c1']);
+  });
+
+  it('son maskeleme ekip kuralıyla kimliği gizlediyse o kimlik gönderilmiş sayılmaz', () => {
+    const bundle = makeBundle();
+    bundle.networkErrors = [{ ...bundle.networkErrors[0]!, id: 'net-42' }];
+    bundle.consoleErrors = [{ id: 'c1', timestamp: '14:20:08', level: 'error', message: 'kayit "net-42' }];
+    const res = buildCopyableByoChatPrompt(bundle, {
+      redactionOptions: { customRules: [{ name: 'Kayıt kimliği', pattern: '(?<="id":\\s?")net-42', placeholderPrefix: 'KAYIT' }] },
+    });
+    expect(res.fullPrompt).not.toMatch(/"id":\s?"net-42"/);
+    expect(res.sentEvidenceIds).toEqual(['s1', 'c1']);
+  });
+
+  it('yapıştırılan yanıtta istemde olmayan, ekran görüntüsü ve uydurma kimlikler ayıklanır; sayı yerelden ezilir', () => {
+    const response = JSON.stringify({
+      ...VALID_DRAFT,
+      evidenceRefs: ['n1', 'n30', 'f-shot', 'uydurma', 'n1', 'c1'],
+      redactionsApplied: 99,
+    });
+    const draft = parseByoChatResponse(response, { sentEvidenceIds: ['s1', 'n1', 'c1'], redactionsCount: 3 });
+    expect(draft.evidenceRefs).toEqual(['n1', 'c1']);
+    expect(draft.redactionsApplied).toBe(3);
+  });
+
+  it('kopyalama bilgisi yoksa (boş küme) hiçbir referans kabul edilmez', () => {
+    const draft = parseByoChatResponse(JSON.stringify(VALID_DRAFT), { sentEvidenceIds: [], redactionsCount: 0 });
+    expect(draft.evidenceRefs).toEqual([]);
+  });
+
+  it('yapıştırılan yanıta ekip maskeleme kuralları da uygulanır', () => {
+    const response = JSON.stringify({ ...VALID_DRAFT, actualResult: 'Sipariş SIP-778899 düştü' });
+    const draft = parseByoChatResponse(
+      response,
+      { sentEvidenceIds: ['n1'], redactionsCount: 0 },
+      { customRules: [{ name: 'Sipariş', pattern: 'SIP-\\d{6}', placeholderPrefix: 'SIPARIS' }] },
+    );
+    expect(draft.actualResult).not.toContain('SIP-778899');
   });
 });

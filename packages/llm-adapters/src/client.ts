@@ -1,7 +1,8 @@
 import type { EvidenceBundle } from '@qa-copilot/core';
 import type { DraftTone } from '@qa-copilot/jira-kit';
-import { buildBugDraftPrompt, sentEvidenceIdsFromPrompt, type BuildBugPromptOptions } from '@qa-copilot/prompts';
+import { buildBugDraftPrompt, type BuildBugPromptOptions } from '@qa-copilot/prompts';
 import { redactEvidenceBundle, redactText, type RedactionOptions } from '@qa-copilot/redaction';
+import { finalizePromptForModel } from './final-prompt.js';
 import { LlmUserFacingError, explainLlmError, type LlmFailureInfo } from './errors.js';
 import { sanitizeBugDraftOutput, sanitizeSessionReportOutput } from './json-guard.js';
 import { MockLlmProvider } from './providers/mock.js';
@@ -94,20 +95,13 @@ export class ResilientLlmClient {
     const { sanitized, report } = redactEvidenceBundle(rawBundle, options.redactionOptions);
     const builtPrompt = buildBugDraftPrompt(sanitized, report, options);
 
-    // Son savunma hattı: prompt içinden tek bir maskelenmemiş PII geçemediğini doğrula
-    const finalPromptCheck = redactText(builtPrompt.userPrompt, options.redactionOptions);
-    const safePrompt = {
-      ...builtPrompt,
-      userPrompt: finalPromptCheck.sanitized,
-    };
+    // Son savunma hattı: prompt içinden tek bir maskelenmemiş PII geçemediğini doğrula.
     // Uzak model yalnızca son maskelemeden sonra kanıt JSON'unda hâlâ duran kimliklere referans verebilir
     // (ekip kuralı bir kimliği maskelediyse model onu görmedi). Mock sağlayıcı istemi okumaz, yerel taslağı
     // tüm paketten kurar; onun referansları tüm paketle doğrulanır.
-    const finalIds = new Set(sentEvidenceIdsFromPrompt(safePrompt.userPrompt));
-    const sentIds =
-      this.provider.id === 'mock'
-        ? undefined
-        : new Set(builtPrompt.sentEvidenceIds.filter((id) => finalIds.has(id)));
+    const finalized = finalizePromptForModel(builtPrompt, options.redactionOptions);
+    const safePrompt = finalized.prompt;
+    const sentIds = this.provider.id === 'mock' ? undefined : new Set(finalized.sentEvidenceIds);
 
     const req = {
       sanitizedBundle: sanitized,

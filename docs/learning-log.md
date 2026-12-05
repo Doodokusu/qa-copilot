@@ -130,3 +130,10 @@ Commit'ler: `ee245fc` (Aşama 0, ajan zemini) · `29a5968` (Aşama 1) · `a209be
 
 * **Yöntem dersi:** Kendi testlerim kendi düşündüğüm senaryoyu doğruladı; bağımsız inceleyici düşünmediğim girdiyi buldu. "Bu küme yalnız küçülür" gibi bir gerekçe doğrulama değildir; karşı örnek aranır. İnceleyiciye kabul ölçütü, kapsam dışı ve aranacak risk sınıfları verilince bulgular somut ve doğrulanabilir geldi.
 * **Talimat dersi:** Kod tarafından denetlenen sayı ("25 altın vaka") doğru kaldı, denetlenmeyen ("6 fikstür") eskidi. Talimata komut yazılır, değişen rakam yazılmaz.
+
+## Giriş 11 — BYO-Chat aynı sözleşmeye bağlandı; inceleyici değişince yöntem değişmedi (5 Aralık 2026)
+
+* **Sorun:** "AI ile Geliştir" seçilen ana hatayı taşıyor ve referansları gönderilen kanıtla sınırlıyordu, kopyala-yapıştır yolu (BYO-Chat) ikisini de yapmıyordu. Aynı kural iki yerde ayrı yazılınca biri geride kalmıştı.
+* **Karar:** Son maskeleme ve kimlik çıkarımı tek yardımcıya (`final-prompt.ts`) taşındı; iki yol da onu kullanır. `parseByoChatResponse` kopyalama kaydı (`ByoChatGrounding`) olmadan çağrılamaz: tür sistemi unutmayı engeller. Kayıt kopyalanan pakete bağlıdır; başka paket yüklenince ya da kopyalama yoksa hiçbir referans kabul edilmez.
+* **İnceleme:** Codex kullanım sınırındaydı; aynı istem salt okunur `claude -p` oturumuna verildi. Bulgu: paket değişince kayıt sıfırlanmıyordu (örnek veri sabit `n1` taşıdığı için gerçek). Düzeltildi, mutasyonla testlendi.
+* **Ders:** Yöntemin değerli kısmı inceleyicinin markası değil, girdisi: kabul ölçütü, kapsam dışı, risk sınıfları ve diff. Ayrıca "kendi süzgecini tekrar sayan" eval kontrolü totolojidir; kapı, panoya giden metinden bağımsız okunan kümeyle kuruldu.
