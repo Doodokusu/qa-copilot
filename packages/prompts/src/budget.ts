@@ -27,6 +27,8 @@ const ZERO_WIDTH_AND_BIDI_RE = /[\u200B-\u200F\u202A-\u202E\u2060\u2066-\u2069\u
 
 /** Boşluk, öznitelik ve büyük/küçük harf varyasyonlarıyla UNTRUSTED_EVIDENCE etiketleri. */
 const UNTRUSTED_EVIDENCE_TAG_RE = /<\s*\/?\s*UNTRUSTED_EVIDENCE[^>]*>/gi;
+/** `>` ile kapanmayan etiket açılışı (ör. değerin sonundaki `</UNTRUSTED_EVIDENCE`). */
+const UNTRUSTED_EVIDENCE_OPENING_RE = /<\s*\/?\s*UNTRUSTED_EVIDENCE/gi;
 
 export function estimateTokens(text: string): number {
   if (!text) return 0;
@@ -55,10 +57,34 @@ export function smartTrimText(text: string, maxChars: number): { text: string; t
  * 1. Sıfır-genişlik ve bidi kontrol karakterlerini temizler (gizli etiket parçalamasını önler).
  * 2. Boşluk, öznitelik veya büyük/küçük harf içeren tüm `<UNTRUSTED_EVIDENCE...>` etiketlerini
  *    zararsız köşeli parantez yer tutucusuna dönüştürür.
+ * 3. `>` ile kapanmayan etiket açılışını da etkisizleştirir (kalan metne dokunmadan). Kapanmamış açılış
+ *    kalsaydı, başka bir metindeki `>` ile birleşip etiket oluşturabilirdi.
  */
 export function escapeUntrustedDelimiters(raw: string): string {
   const withoutInvisible = raw.replace(ZERO_WIDTH_AND_BIDI_RE, '');
-  return withoutInvisible.replace(UNTRUSTED_EVIDENCE_TAG_RE, '[ESCAPED_DELIMITER]');
+  return withoutInvisible
+    .replace(UNTRUSTED_EVIDENCE_TAG_RE, '[ESCAPED_DELIMITER]')
+    .replace(UNTRUSTED_EVIDENCE_OPENING_RE, '[ESCAPED_DELIMITER]');
+}
+
+/**
+ * Nesnedeki her metin değerini VE anahtarı (ör. saldırgan kontrolündeki başlık adı) kaçırır.
+ *
+ * Neden değer düzeyinde? Kaçış serileştirilmiş JSON metnine uygulanınca `[^>]*` bir değerden başlayıp
+ * sonraki bir değerdeki `>`'e kadar uzanabiliyor, aradaki tırnak/virgül/anahtarları yutup JSON'u
+ * bozuyordu (kimlik kümesi boş kalıyordu). Tek bir JSON dizesi içinde kalan kaçış yapıyı bozamaz.
+ */
+function escapeDeep(value: unknown): unknown {
+  if (typeof value === 'string') return escapeUntrustedDelimiters(value);
+  if (Array.isArray(value)) return value.map(escapeDeep);
+  if (value && typeof value === 'object') {
+    const out: Record<string, unknown> = {};
+    for (const [key, inner] of Object.entries(value as Record<string, unknown>)) {
+      out[escapeUntrustedDelimiters(key)] = escapeDeep(inner);
+    }
+    return out;
+  }
+  return value;
 }
 
 /**
@@ -171,7 +197,10 @@ function trimArrayLengths(
 }
 
 function serializeEscaped(payload: unknown, pretty: boolean): string {
-  return escapeUntrustedDelimiters(pretty ? JSON.stringify(payload, null, 2) : JSON.stringify(payload));
+  // Kırpma her aşamada yeni dize üretir (baş + işaret + son); kaçış bu yüzden her serileştirmede, kırpılmış
+  // değerlere uygulanır. JSON ayraçları (`"`, `,`, `:`) etiket adını bölemediğinden değerler arası etiket oluşamaz.
+  const escaped = escapeDeep(payload);
+  return pretty ? JSON.stringify(escaped, null, 2) : JSON.stringify(escaped);
 }
 
 /**
