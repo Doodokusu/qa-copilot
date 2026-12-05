@@ -1428,7 +1428,8 @@ select:focus-visible,
   color: inherit;
 }
 
-.qc-state-desc {
+.qc-state-desc,
+.qc-live-shots-head {
   font-size: var(--fs-xs);
   color: var(--text-secondary);
 }
@@ -1486,6 +1487,22 @@ select:focus-visible,
   border-radius: var(--radius-sm);
   background: var(--bg-subtle);
   animation: qc-pulse 1.4s ease-in-out infinite;
+}
+
+/* Ağ isteği sürerken bekleme göstergesi (AI isteği, bağlantı testi): vurgu rengi halka, iz rengi kenarlık */
+.qc-spin {
+  /* 6px dolgu + 2px kenarlık = 16px kare (genişlik/yükseklikten kısa) */
+  padding: 6px;
+  border: 2px solid var(--border-strong);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: qc-spin 0.8s linear infinite;
+}
+
+@keyframes qc-spin {
+  to {
+    transform: rotate(1turn);
+  }
 }
 
 .qc-skeleton-line.is-short {
@@ -1566,6 +1583,11 @@ select:focus-visible,
     transition-duration: 0.01ms !important;
     animation-duration: 0.01ms !important;
     scroll-behavior: auto !important;
+  }
+
+  /* Sonsuz dönüş 0,01 ms'de titrer: durağan halka + metin bekleme durumunu yine anlatır */
+  .qc-spin {
+    animation: none !important;
   }
 }
 
@@ -1684,11 +1706,6 @@ select:focus-visible,
   padding-top: var(--space-3);
   border-top: 1px solid var(--accent-border);
   gap: var(--space-2);
-}
-
-.qc-live-shots-head {
-  font-size: var(--fs-xs);
-  color: var(--text-secondary);
 }
 
 .qc-shot-strip,

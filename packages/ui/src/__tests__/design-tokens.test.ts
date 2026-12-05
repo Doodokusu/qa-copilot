@@ -135,6 +135,18 @@ describe('boşluk, hareket ve katman (z-index) tokenları', () => {
     expect(tokensCss).toContain('--dur-ease:');
   });
 
+  it('sonsuz döngü yalnızca canlı kayıt noktası, iskelet ve ağ isteği bekleme göstergesinde; göstergeler reduced-motion altında durur (SKILL.md §7)', () => {
+    const ALLOWED = ['.qc-live-dot', '.qc-skeleton-line', '.qc-spin'];
+    const users = [...uiCss.matchAll(/([^{}]+)\{([^{}]*animation:[^;{}]*infinite[^{}]*)\}/g)].map((x) =>
+      x[1]!.replace(/\/\*[\s\S]*?\*\//g, '').trim(),
+    );
+    expect(users.length).toBeGreaterThan(0);
+    for (const sel of users) expect(ALLOWED, `sonsuz animasyon izinli değil: ${sel}`).toContain(sel);
+    // Dönen gösterge 0,01 ms'lik süre kısaltmasıyla titrer: reduced-motion altında açıkça durdurulur
+    const reduced = /@media \(prefers-reduced-motion: reduce\)\s*\{([\s\S]*?)\n\}/.exec(uiCss);
+    expect(reduced?.[1]).toMatch(/\.qc-spin\s*\{\s*animation:\s*none/);
+  });
+
   it('"an" hareketi (--dur-moment) ≤ 400ms; yalnızca mühür kullanır ve yalnızca transform/opacity oynatır (SKILL.md §7)', () => {
     const m = /--dur-moment:\s*([0-9]+)ms/.exec(tokensCss);
     expect(m, '--dur-moment tanımlı olmalı').not.toBeNull();

@@ -416,8 +416,6 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
     aiCanSendScreenshot,
     sanitizedImageIdsKey,
     setExternalDraft,
-    setCustomTitle,
-    setCustomCategory,
     setInlineAlert,
     notify,
   });
@@ -889,7 +887,7 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
                     </div>
                   )}
 
-                  <div className="qc-card is-focus qc-report">
+                  <div className="qc-card is-focus qc-report" aria-busy={generatingAi || undefined}>
                     <div className="qc-report-fields">
                       <div>
                         <div className="qc-field-head">

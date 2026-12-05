@@ -1,5 +1,5 @@
+import { useEffect, useState } from 'react';
 import { Sparkles, X } from 'lucide-react';
-import { StateView } from './StateView.js';
 
 export interface AiAssistPanelProps {
   providerLabel: string;
@@ -49,6 +49,16 @@ export function AiAssistPanel({
   onRevertToLocal,
   onBlurTarget,
 }: AiAssistPanelProps) {
+  // Geçen süre: yavaş sağlayıcıda "takıldı mı?" sorusunu yanıtlar; her istekte sıfırdan başlar
+  const [elapsed, setElapsed] = useState(0);
+  useEffect(() => {
+    if (!generatingAi) return;
+    setElapsed(0);
+    const started = Date.now();
+    const timer = setInterval(() => setElapsed(Math.floor((Date.now() - started) / 1000)), 1000);
+    return () => clearInterval(timer);
+  }, [generatingAi]);
+
   return (
     <div
       style={{
@@ -150,16 +160,28 @@ export function AiAssistPanel({
           )}
         </div>
       )}
-      {generatingAi && (
-        <StateView
-          variant="loading"
-          title="AI bulgu taslağını iyileştiriyor"
-          description={
-            sendsScreenshot
-              ? 'Maskelenmiş kanıtlar ve ekran görüntüsü gönderiliyor.'
-              : 'Yalnızca yerelde maskelenmiş kanıtlar işleniyor.'
-          }
-        />
+      {generatingAi ? (
+        <div role="status" aria-label="AI yanıtı bekleniyor">
+          <div className="qc-wrap-row">
+            <span className="qc-spin" aria-hidden="true" />
+            <span className="qc-text-1 qc-fw-600">AI yanıtı bekleniyor</span>
+            {/* Süre ekran okuyucuya her saniye okunmaz */}
+            <span className="qc-row-meta qc-mt-0 qc-tabular" aria-hidden="true">
+              {elapsed} sn
+            </span>
+          </div>
+          <div className="qc-row-meta">
+            {sendsScreenshot
+              ? 'Maskelenmiş kanıt ve ekran görüntüsü gönderildi.'
+              : 'Yalnızca maskelenmiş kanıt gönderildi.'}
+          </div>
+        </div>
+      ) : (
+        !needsKey && (
+          <div className="qc-row-meta qc-mt-0">
+            Maskelenmiş kanıtla taslağı yeniden yazar; düzenlediğin alanlar korunur.
+          </div>
+        )
       )}
       {aiNotice && !generatingAi && (
         <div className="qc-row-meta qc-mt-0" role="status">

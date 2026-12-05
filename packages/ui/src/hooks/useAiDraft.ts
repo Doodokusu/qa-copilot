@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
-import type { FindingCategory, EvidenceBundle } from '@qa-copilot/core';
+import type { EvidenceBundle } from '@qa-copilot/core';
 import type { RedactionOptions } from '@qa-copilot/redaction';
 import type { BugDraft, DraftTone } from '@qa-copilot/jira-kit';
 import { PROVIDER_PRESETS } from '@qa-copilot/llm-adapters';
@@ -18,8 +18,6 @@ export interface UseAiDraftArgs {
   /** Görsel kümesi değişince verilen rıza taşınmasın diye efekt anahtarı. */
   sanitizedImageIdsKey: string;
   setExternalDraft: Dispatch<SetStateAction<BugDraft | null>>;
-  setCustomTitle: Dispatch<SetStateAction<string | null>>;
-  setCustomCategory: Dispatch<SetStateAction<FindingCategory | null>>;
   setInlineAlert: Dispatch<SetStateAction<{ text: string; tone: 'warn' | 'danger' } | null>>;
   notify: (message: string) => void;
 }
@@ -42,8 +40,6 @@ export function useAiDraft({
   aiCanSendScreenshot,
   sanitizedImageIdsKey,
   setExternalDraft,
-  setCustomTitle,
-  setCustomCategory,
   setInlineAlert,
   notify,
 }: UseAiDraftArgs) {
@@ -102,9 +98,8 @@ export function useAiDraft({
       if (ctrl.signal.aborted) return;
       // AGENTS.md §3: ekran görüntüsü rızası tek istek içindir; sonraki istekte yeniden açık onay gerekir
       setSendScreenshotToAi(false);
+      // Testçinin elle yazdığı başlık ve seçtiği tür korunur (diğer alanlar gibi); "Öneriye dön" AI'ninkini getirir
       setExternalDraft(res.draft);
-      setCustomTitle(null);
-      setCustomCategory(null);
       if (res.usedFallback) {
         // Neden açıkça gösterilir (yanlış model/kota/kesinti ayırt edilebilsin); neden yoksa eski genel metin
         const text = res.fallbackMessage
