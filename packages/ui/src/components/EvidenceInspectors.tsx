@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { ChevronDown, ChevronRight, Copy, Lock, Trash2 } from 'lucide-react';
+import { Check, ChevronDown, ChevronRight, Copy, Lock, Trash2 } from 'lucide-react';
 import { buildCurl, extractCorrelationIds, type ConsoleError, type NetworkError, type UserStep } from '@qa-copilot/core';
 import { formatEvidenceTime } from '../timeline.js';
 
@@ -90,6 +90,7 @@ function formatConsoleCopyPayload(item: ConsoleError): string {
 interface NetworkErrorGroup {
   key: string;
   primary: NetworkError;
+  primaryIndex: number;
   items: NetworkError[];
   shortPath: string;
 }
@@ -100,6 +101,8 @@ export interface NetworkErrorInspectorProps {
   consoleErrors: ConsoleError[];
   onCopyText: (text: string, label: string) => void;
   initiallyOpen?: boolean;
+  primaryNetworkErrorIndex?: number | undefined;
+  onPrimaryNetworkErrorChange?: ((index: number | undefined) => void) | undefined;
 }
 
 /**
@@ -111,23 +114,29 @@ export function NetworkErrorInspector({
   consoleErrors,
   onCopyText,
   initiallyOpen = false,
+  primaryNetworkErrorIndex,
+  onPrimaryNetworkErrorChange,
 }: NetworkErrorInspectorProps) {
   const [openIds, setOpenIds] = useState<Record<string, boolean>>({});
 
   const groups = useMemo<NetworkErrorGroup[]>(() => {
     const map = new Map<string, NetworkErrorGroup>();
-    for (const ne of networkErrors) {
+    for (const [index, ne] of networkErrors.entries()) {
       const sp = shortPathOf(ne.url);
       const key = `${ne.method.toUpperCase()}|${sp}|${ne.status}`;
       const existing = map.get(key);
       if (existing) {
         existing.items.push(ne);
+        if (index === primaryNetworkErrorIndex) {
+          existing.primary = ne;
+          existing.primaryIndex = index;
+        }
       } else {
-        map.set(key, { key, primary: ne, items: [ne], shortPath: sp });
+        map.set(key, { key, primary: ne, primaryIndex: index, items: [ne], shortPath: sp });
       }
     }
     return Array.from(map.values());
-  }, [networkErrors]);
+  }, [networkErrors, primaryNetworkErrorIndex]);
 
   function toggleOpen(id: string) {
     setOpenIds((prev) => ({ ...prev, [id]: !(prev[id] ?? initiallyOpen) }));
@@ -138,6 +147,7 @@ export function NetworkErrorInspector({
       {groups.map((group) => {
         const ne = group.primary;
         const isOpen = openIds[group.key] ?? initiallyOpen;
+        const isPrimary = primaryNetworkErrorIndex === group.primaryIndex;
         const statusTone = ne.status === 0 || ne.status >= 500 ? 'is-danger' : ne.status >= 400 ? 'is-warn' : '';
         const statusLabel = ne.status === 0 ? 'Ağ' : String(ne.status);
         const headers = ne.requestHeaders ? Object.entries(ne.requestHeaders) : [];
@@ -160,6 +170,7 @@ export function NetworkErrorInspector({
                 <span className="qc-inspector-path qc-mono">
                   {ne.method} {group.shortPath}
                 </span>
+                {isPrimary && <span className="qc-pill">Ana hata</span>}
                 {group.items.length > 1 && (
                   <span className="qc-pill qc-tabular" aria-label={`${group.items.length} tekrar`}>
                     ×{group.items.length}
@@ -187,6 +198,19 @@ export function NetworkErrorInspector({
 
             {isOpen && (
               <div className="qc-inspector-drawer">
+                {onPrimaryNetworkErrorChange && (groups.length > 1 || isPrimary) && (
+                  <div className="qc-inspector-block">
+                    <button
+                      type="button"
+                      className="qc-link-btn"
+                      aria-pressed={isPrimary}
+                      onClick={() => onPrimaryNetworkErrorChange(isPrimary ? undefined : group.primaryIndex)}
+                    >
+                      {isPrimary && <Check size={13} aria-hidden="true" />}
+                      Yerel taslakta ana hata
+                    </button>
+                  </div>
+                )}
                 <div className="qc-inspector-kv">
                   <span className="qc-inspector-k">Adres</span>
                   <span className="qc-mono qc-inspector-v">{ne.url}</span>

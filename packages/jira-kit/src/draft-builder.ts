@@ -26,7 +26,7 @@ function formatEnvironment(bundle: EvidenceBundle): string {
   return parts.length > 0 ? parts.join(' · ') : `Platform: ${bundle.channel}`;
 }
 
-function inferLayerSeverityCategory(bundle: EvidenceBundle): {
+function inferLayerSeverityCategory(bundle: EvidenceBundle, preferredNetworkError?: NetworkError): {
   layer: SuspectedLayer;
   severity: BugSeverity;
   category: FindingCategory;
@@ -36,12 +36,13 @@ function inferLayerSeverityCategory(bundle: EvidenceBundle): {
   const note = bundle.userNote ?? '';
   const isRegressionHint = /regresyon|regression|önceki sürüm|eskiden çalış/i.test(note);
 
-  const serverError = bundle.networkErrors.find((error) => error.status >= 500 || error.status === 0);
-  const networkError = serverError ?? bundle.networkErrors.find((error) => error.status >= 400);
+  const networkError = preferredNetworkError
+    ?? bundle.networkErrors.find((error) => error.status >= 500 || error.status === 0)
+    ?? bundle.networkErrors.find((error) => error.status >= 400);
   if (networkError) {
     return {
       layer: 'backend',
-      severity: serverError ? 'high' : 'medium',
+      severity: networkError.status >= 500 || networkError.status === 0 ? 'high' : 'medium',
       category: isRegressionHint ? 'regression' : bundle.channel === 'api' ? 'api-integration' : 'functional',
       reasoning: `${networkError.method} ${networkError.url} isteği ${statusClause(networkError.status)} (${networkError.id}).`,
       networkError,
@@ -79,8 +80,15 @@ export function buildDraftFromBundle(
   sanitizedBundle: EvidenceBundle,
   report: RedactionReport,
   tone: DraftTone = 'standard',
+  primaryNetworkErrorIndex?: number,
 ): BugDraft {
-  const { layer, severity, category, reasoning, networkError } = inferLayerSeverityCategory(sanitizedBundle);
+  const preferredNetworkError = primaryNetworkErrorIndex === undefined
+    ? undefined
+    : sanitizedBundle.networkErrors[primaryNetworkErrorIndex];
+  const { layer, severity, category, reasoning, networkError } = inferLayerSeverityCategory(
+    sanitizedBundle,
+    preferredNetworkError,
+  );
   const primaryNetworkError = networkError ?? sanitizedBundle.networkErrors[0];
   const firstCon = sanitizedBundle.consoleErrors[0];
   const evidenceRefs: string[] = [

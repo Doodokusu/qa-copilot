@@ -29,6 +29,8 @@ export interface CaptureStepProps {
   activeErrorCount: number;
   /** Adım 1 inceleyicisinde gösterilen maskelenmiş (ham olmayan) hata kayıtları. */
   maskedErrors: { networkErrors: NetworkError[]; consoleErrors: ConsoleError[] };
+  primaryNetworkErrorIndex: number | undefined;
+  onPrimaryNetworkErrorChange: (index: number | undefined) => void;
   /** Açık satır ayrıntısı ('errors' | 'steps' | null). */
   expanded: string | null;
   onExpandedChange: (value: string | null) => void;
@@ -60,6 +62,8 @@ export function CaptureStep({
   otherFiles,
   activeErrorCount,
   maskedErrors,
+  primaryNetworkErrorIndex,
+  onPrimaryNetworkErrorChange,
   expanded,
   onExpandedChange,
   canCaptureViaExtension,
@@ -262,6 +266,8 @@ export function CaptureStep({
               <NetworkErrorInspector
                 networkErrors={maskedErrors.networkErrors}
                 consoleErrors={maskedErrors.consoleErrors}
+                primaryNetworkErrorIndex={selected.errors ? primaryNetworkErrorIndex : undefined}
+                onPrimaryNetworkErrorChange={selected.errors ? onPrimaryNetworkErrorChange : undefined}
                 onCopyText={(text, label) => {
                   onCopySnippet(text, label);
                 }}

@@ -113,6 +113,7 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
 
   // Adım 1 seçim durumu (Checkbox ile)
   const [selected, setSelected] = useState<EvidenceSelection>(DEFAULT_SELECTION);
+  const [primaryNetworkErrorIndex, setPrimaryNetworkErrorIndex] = useState<number>();
   const [expanded, setExpanded] = useState<string | null>(null);
   const [showPasteBox, setShowPasteBox] = useState(false);
   const [pasteInput, setPasteInput] = useState('');
@@ -158,6 +159,7 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
   function resetDraftOverrides() {
     resetAiState();
     setSelected(DEFAULT_SELECTION);
+    setPrimaryNetworkErrorIndex(undefined);
     setCustomTitle(null);
     setCustomCategory(null);
     setCustomExpected(null);
@@ -201,8 +203,9 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
     category: customCategory,
     expected: customExpected,
     actual: customActual,
+    ...(primaryNetworkErrorIndex !== undefined ? { primaryNetworkErrorIndex } : {}),
     ...(reviewedKey ? { reviewedKey } : {}),
-  } : null, [bundleId, step, selected, customTitle, customCategory, customExpected, customActual, reviewedKey]);
+  } : null, [bundleId, step, selected, customTitle, customCategory, customExpected, customActual, primaryNetworkErrorIndex, reviewedKey]);
 
   // Canlı eklenti kayıt oturumu (yalnızca extension modunda aktiftir)
   const {
@@ -226,6 +229,7 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
       sealedKey.current = review.reviewedKey ?? null; // geri yüklenen mühür hareketsiz gelir
       setSealNew(false);
       setSelected(review.selected);
+      setPrimaryNetworkErrorIndex(review.primaryNetworkErrorIndex);
       setCustomTitle(review.title);
       setCustomCategory(review.category);
       setCustomExpected(review.expected);
@@ -320,7 +324,7 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
     const base =
       externalDraft ??
       (redactionResult
-        ? buildDraftFromBundle(redactionResult.sanitized, redactionResult.report, tone)
+        ? buildDraftFromBundle(redactionResult.sanitized, redactionResult.report, tone, primaryNetworkErrorIndex)
         : null);
     if (!base) return null;
     // Testçinin yazdığı metin panoya/rapora girmeden maskelenir (kopyalama yolunda .zip'teki gibi son kapı yok);
@@ -340,10 +344,11 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
       ...(expected !== null ? { expectedResult: expected } : {}),
       ...(actual !== null ? { actualResult: actual } : {}),
     };
-  }, [externalDraft, redactionResult, tone, customTitle, customCategory, customExpected, customActual, redactionOptions]);
+  }, [externalDraft, redactionResult, tone, primaryNetworkErrorIndex, customTitle, customCategory, customExpected, customActual, redactionOptions]);
 
   // Yeni taslak (AI ya da BYO-Chat) geldiğinde elle yazılan Beklenen/Gerçekleşen sıfırlanır
   useEffect(() => {
+    if (!externalDraft) return;
     setCustomExpected(null);
     setCustomActual(null);
   }, [externalDraft]);
@@ -789,6 +794,12 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
                   otherFiles={otherFiles}
                   activeErrorCount={activeErrorCount}
                   maskedErrors={step1MaskedErrors}
+                  primaryNetworkErrorIndex={primaryNetworkErrorIndex}
+                  onPrimaryNetworkErrorChange={(index) => {
+                    resetAiState();
+                    setExternalDraft(null);
+                    setPrimaryNetworkErrorIndex(index);
+                  }}
                   expanded={expanded}
                   onExpandedChange={setExpanded}
                   canCaptureViaExtension={bridge.mode === 'extension' && Boolean(bridge.captureScreenshot)}

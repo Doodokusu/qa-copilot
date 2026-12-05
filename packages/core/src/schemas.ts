@@ -114,6 +114,8 @@ export const FindingReviewSchema = z.object({
   category: FindingCategorySchema.nullable(),
   expected: z.string().nullable(),
   actual: z.string().nullable(),
+  /** Maskelenmiş ağ hatası dizisindeki yerel taslak tercihi. */
+  primaryNetworkErrorIndex: z.number().int().nonnegative().optional(),
   /** Gizlilik kontrolünün yapıldığı kapsamın parmak izi (UI `reviewScopeKey`); yoksa kontrol yapılmadı. */
   reviewedKey: z.string().max(64).optional(),
 }).strict();

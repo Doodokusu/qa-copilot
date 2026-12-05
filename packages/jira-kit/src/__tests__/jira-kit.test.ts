@@ -148,6 +148,17 @@ describe('@qa-copilot/jira-kit — Araç-Agnostik Bulgu Formatları, Jira Wiki &
     expect(exported.technicalEvidenceJson).not.toContain('tester@example.test');
     const archivedErrors = JSON.parse(strFromU8(zip['network-errors-redacted.json']!)) as EvidenceBundle['networkErrors'];
     expect(archivedErrors.map((error) => error.id)).toEqual(['catalog-error', 'payment-error']);
+
+    const preferred = buildDraftFromBundle(sanitized, report, 'standard', 0);
+    expect(preferred.title).toBe('[WEB] GET /api/recommendations HTTP 404 hatası');
+    expect(preferred.actualResult).toContain('HTTP 404 döndü');
+    expect(preferred.triageReasoning).toContain('(catalog-error)');
+    expect(preferred.severity).toBe('medium');
+    expect(JSON.parse(preferred.technicalEvidenceJson!)).toMatchObject({
+      networkError: { correlationIds: { 'x-request-id': 'catalog-request' } },
+    });
+    expect(preferred.evidenceRefs).toEqual(draft.evidenceRefs);
+    expect(buildDraftFromBundle(sanitized, report, 'standard', 2)).toEqual(draft);
   });
 
   it('araç-agnostik çekirdek .zip (md/txt/json) ve opsiyonel Jira Wiki dosyalarını oluşturur', () => {

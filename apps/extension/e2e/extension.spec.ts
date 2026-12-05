@@ -435,6 +435,51 @@ test('panel yeniden açıldığında maskelenmiş taslak, adım ve kanıt seçim
   }
 });
 
+test('ana ağ hatası dar panelde klavyeyle seçilir ve rapora geri yüklenir', async () => {
+  const context = await chromium.launchPersistentContext('', {
+    channel: 'chromium',
+    headless: true,
+    args: [`--disable-extensions-except=${distPath}`, `--load-extension=${distPath}`],
+  });
+  try {
+    const worker = context.serviceWorkers()[0] ?? await context.waitForEvent('serviceworker');
+    const url = `chrome-extension://${new URL(worker.url()).host}/sidepanel.html`;
+    const panel = await context.newPage();
+    await panel.setViewportSize({ width: 320, height: 780 });
+    await panel.goto(url);
+    const entries = [
+      { request: { method: 'POST', url: 'https://app.example.test/api/payment' }, response: { status: 503 } },
+      {
+        request: { method: 'GET', url: 'https://app.example.test/api/catalog' },
+        response: { status: 404, headers: [{ name: 'x-request-id', value: 'catalog-request' }] },
+      },
+    ];
+    await panel.locator('input[type="file"][accept*=".har"]').setInputFiles({
+      name: 'two-errors.har', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ log: { entries } })),
+    });
+    await panel.getByRole('button', { name: 'Ağ ve konsol hatalarını incele' }).click();
+    await panel.getByRole('button', { name: /404\s+GET \/api\/catalog/ }).click();
+    const choose = panel.getByRole('button', { name: 'Yerel taslakta ana hata' });
+    await choose.focus();
+    await choose.press('Enter');
+    await expect(choose).toHaveAttribute('aria-pressed', 'true');
+    expect(await panel.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+    expect((await analyzeSettled(panel)).violations).toEqual([]);
+
+    await panel.getByRole('contentinfo').getByRole('button', { name: 'Kontrol Et' }).click();
+    await panel.getByRole('button', { name: 'Bulgu Kaydını Hazırla' }).click();
+    await expect(panel.getByLabel('Bulgu Başlığı', { exact: true })).toHaveValue(/GET \/api\/catalog HTTP 404/);
+    await panel.reload();
+    await expect(panel.getByLabel('Bulgu Başlığı', { exact: true })).toHaveValue(/GET \/api\/catalog HTTP 404/);
+    await panel.getByRole('tab', { name: 'JSON', exact: true }).click();
+    const draft = JSON.parse(await panel.locator('pre.qc-code').innerText());
+    expect(draft.evidenceRefs).toEqual(['har-1', 'har-2', expect.stringMatching(/^file-/)]);
+    expect(JSON.parse(draft.technicalEvidenceJson).networkError.correlationIds).toEqual({ 'x-request-id': 'catalog-request' });
+  } finally {
+    await context.close();
+  }
+});
+
 test('gerçek Chromium: div tabanlı öneri listesi, ARIA seçenek, tablo hücresi ve test kimliği tıklamaları anlamlı etiket alır; sayfa metni/alan değeri sızmaz', async () => {
   const browser = await chromium.launch({ channel: 'chromium', headless: true });
   try {

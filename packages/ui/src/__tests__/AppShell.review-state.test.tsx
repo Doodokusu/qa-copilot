@@ -31,6 +31,46 @@ const notice = (text: RegExp) =>
   screen.getAllByRole('status').find((el) => text.test(el.textContent ?? '')) as HTMLElement;
 
 describe('Adım modeli: konum ile tamamlanma ayrıdır (T1)', () => {
+  it('testçinin seçtiği ana ağ hatasını rapora ve geri yüklemeye taşır', async () => {
+    const bundle = createSampleEvidenceBundle();
+    const first = bundle.networkErrors[0]!;
+    bundle.networkErrors.push({
+      ...first,
+      id: 'catalog-error',
+      method: 'GET',
+      url: 'https://shop.example.test/api/catalog',
+      status: 404,
+    });
+    const saved: FindingReview[] = [];
+    const bridge = makeBridge({ saveFindingReview: async (review) => { saved.push(review); } });
+    const user = userEvent.setup();
+    const { unmount } = render(<AppShell bridge={bridge} initialBundle={bundle} />);
+
+    await user.click(screen.getByRole('button', { name: 'Ağ ve konsol hatalarını incele' }));
+    await user.click(screen.getByRole('button', { name: /404\s+GET \/api\/catalog/ }));
+    await user.click(screen.getByRole('button', { name: 'Yerel taslakta ana hata' }));
+    expect(screen.getByRole('button', { name: 'Yerel taslakta ana hata' })).toHaveAttribute('aria-pressed', 'true');
+
+    await user.click(stepBtn(/Bulgu Kaydı/));
+    expect(screen.getByRole('textbox', { name: 'Bulgu Başlığı' })).toHaveValue('[WEB] GET /api/catalog HTTP 404 hatası');
+    const expected = screen.getByRole('textbox', { name: 'Beklenen' });
+    await user.clear(expected);
+    await user.type(expected, 'Sipariş onayı gösterilmeli');
+    const review = saved.at(-1)!;
+    expect(review.primaryNetworkErrorIndex).toBe(1);
+    unmount();
+
+    render(<AppShell bridge={makeBridge({ loadPendingBundle: async () => ({ bundle, review }) })} />);
+    expect(await screen.findByRole('textbox', { name: 'Bulgu Başlığı' })).toHaveValue('[WEB] GET /api/catalog HTTP 404 hatası');
+    await user.click(stepBtn(/Yakala/));
+    await user.click(screen.getByRole('button', { name: 'Ağ ve konsol hatalarını incele' }));
+    await user.click(screen.getByRole('button', { name: /404\s+GET \/api\/catalog/ }));
+    await user.click(screen.getByRole('button', { name: 'Yerel taslakta ana hata' }));
+    await user.click(stepBtn(/Bulgu Kaydı/));
+    expect(screen.getByRole('textbox', { name: 'Bulgu Başlığı' })).toHaveValue('[WEB] POST /api/cart/coupon HTTP 500 hatası');
+    expect(screen.getByRole('textbox', { name: 'Beklenen' })).toHaveValue('Sipariş onayı gösterilmeli');
+  });
+
   it('Adım 2 görülmeden doğrudan Adım 3\'e atlanınca "Kontrol Et" tamamlandı SAYILMAZ; ekran okuyucu ve rapor bunu söyler', async () => {
     render(<AppShell bridge={makeBridge()} initialBundle={createSampleEvidenceBundle()} />);
     await userEvent.click(stepBtn(/Bulgu Kaydı/));
