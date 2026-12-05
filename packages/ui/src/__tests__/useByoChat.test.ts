@@ -41,7 +41,6 @@ function setup(initial: EvidenceBundle) {
     setExternalDraft: ((v: BugDraft | null) => {
       applied = v;
     }) as UseByoChatArgs['setExternalDraft'],
-    setCustomTitle: vi.fn(),
     notify: vi.fn(),
   };
   const hook = renderHook((props: { filteredBundle: EvidenceBundle }) => useByoChat({ ...base, ...props }), {

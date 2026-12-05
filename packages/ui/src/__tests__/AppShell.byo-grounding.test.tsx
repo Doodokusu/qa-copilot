@@ -3,6 +3,7 @@ import '@testing-library/jest-dom/vitest';
 import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { BugDraft } from '@qa-copilot/jira-kit';
 import { AppShell } from '../AppShell.js';
 import { DEFAULT_UI_PREFERENCES, type HostBridge } from '../host-bridge.js';
 import { createSampleEvidenceBundle } from '../sample-data.js';
@@ -64,13 +65,10 @@ async function pasteAndApply(user: ReturnType<typeof userEvent.setup>) {
   await user.click(screen.getByLabelText('AI JSON yanıtı'));
   await user.paste(BYO_RESPONSE);
   await user.click(screen.getByRole('button', { name: 'Taslağa Uygula' }));
-  await screen.findByDisplayValue('[WEB] BYO başlık');
+  await screen.findByText('Sohbetten gelen bulgu taslağı doğrulandı');
   await openFormatPanel();
   await user.click(screen.getByRole('tab', { name: 'JSON' }));
-  return JSON.parse(screen.getByRole('tabpanel').querySelector('pre')!.textContent!) as {
-    evidenceRefs: string[];
-    redactionsApplied: number;
-  };
+  return JSON.parse(screen.getByRole('tabpanel').querySelector('pre')!.textContent!) as BugDraft;
 }
 
 describe('BYO-Chat kopyalanan istemle yapıştırılan yanıtı aynı kanıt kümesine bağlar', () => {
@@ -112,5 +110,37 @@ describe('BYO-Chat kopyalanan istemle yapıştırılan yanıtı aynı kanıt kü
 
     expect(json.evidenceRefs).toEqual([]);
     expect(json.redactionsApplied).not.toBe(99);
+  });
+
+  it('sohbetten gelen taslak düzenlenen başlığı ve testçi metnini dışa aktarımda korur', async () => {
+    const { bridge, bundle, copyText } = setup();
+    const user = userEvent.setup();
+    render(<AppShell bridge={bridge} initialBundle={bundle} />);
+
+    await user.click(stepBtn(/Bulgu Kaydı/));
+    await user.selectOptions(screen.getByLabelText('Bulgu Türü'), 'ui-ux');
+    const edits = {
+      'Bulgu Başlığı': 'Kupon onay ekranı açılmıyor',
+      Beklenen: 'İndirimli toplam gösterilir.',
+      Gerçekleşen: 'İşlem yükleniyor durumunda kalır.',
+    };
+    for (const [label, value] of Object.entries(edits)) {
+      const field = screen.getByLabelText(label, { exact: true });
+      await user.clear(field);
+      await user.type(field, value);
+    }
+
+    const draft = await pasteAndApply(user);
+    const expected = {
+      title: edits['Bulgu Başlığı'],
+      findingCategory: 'ui-ux',
+      expectedResult: edits.Beklenen,
+      actualResult: edits.Gerçekleşen,
+      triageReasoning: 'Sunucu hata döndü.',
+    };
+    expect(draft).toMatchObject(expected);
+
+    await user.click(screen.getByRole('button', { name: 'JSON Kopyala' }));
+    expect(JSON.parse(copyText.mock.lastCall![0])).toMatchObject(expected);
   });
 });

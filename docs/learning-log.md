@@ -259,3 +259,10 @@ Commit'ler: `ee245fc` (Aşama 0, ajan zemini) · `29a5968` (Aşama 1) · `a209be
 * **Kanıt:** Her iş için test önce kırmızıydı (browser-env hariç: test ve kod birlikte yazıldı, ardından 4 mutasyonla telafi edildi). Son iş için 4 mutasyon düştü. Tüm kapılar yeşil (e2e web 76, eklenti 9). CSS 43.973 / 44.000 (son işte değişmedi), JS 554.703 / 560.000. Bekleme ve başarı durumları önizlemede sahte gecikmeli yanıtla 420 ve 320 px'te gözle görüldü.
 * **Açık kalan (kullanıcı kararı):** Etiket: "rastgele" görünen `qacp-<id>` çift kayıt korumasıdır; sabit `extension-qacopilot` etiketi yanına eklenebilir ama yerine geçemez. Jira açıklamasının yeniden düzeni önce önce/sonra örneğiyle gösterilecek.
 * **Ders:** Örnek veri gerçek veriden zengin olduğunda doğrulama yalan söyler. Bir özelliği "bitti" saymadan önce gerçek çıktısına (Jira kaydının gövdesi, eklentinin yakaladığı ortam) en az bir kez bak; durumları yalnızca var olduklarına göre değil, görünür olduklarına göre test et.
+
+## Giriş 27 — AI önerisi geldiğinde testçinin metnini korumak (5 Aralık 2026)
+
+* **Sorun:** Ekran düzenlenen alanların korunacağını söylüyordu. AI ve BYO-Chat yanıtı geldiğinde Beklenen ve Gerçekleşen sıfırlanıyordu. BYO-Chat ayrıca başlığı sıfırlıyordu. Eski bileşen testi bu sıfırlamayı bekliyordu.
+* **Karar:** AI ve BYO-Chat yeni öneriyi uygular. Testçinin düzenlediği başlık, bulgu türü, Beklenen ve Gerçekleşen korunur. Alanın güncel önerisi **Öneriye dön** ile alınabilir.
+* **Kanıt:** İki regresyon testi eski kodda kırıldı ve düzeltmeden sonra geçti. Gecikmeli sentetik AI yanıtıyla Chromium'da aynı testçi metni ekranda, panoda, indirilen ZIP'in JSON raporunda ve yerel Jira taklidine giden açıklamada doğrulandı.
+* **Ders:** Bir test arayüzde verilen sözle çelişiyorsa yeşil sonuç eski davranışı korur. Kabul ölçütü hem testçinin yazdığı metnin yaşadığını hem yeni önerinin gerçekten uygulandığını sınamalı.

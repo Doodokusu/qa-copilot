@@ -14,7 +14,6 @@ export interface UseByoChatArgs {
   redactionOptions: RedactionOptions;
   setInlineAlert: Dispatch<SetStateAction<{ text: string; tone: 'warn' | 'danger' } | null>>;
   setExternalDraft: Dispatch<SetStateAction<BugDraft | null>>;
-  setCustomTitle: Dispatch<SetStateAction<string | null>>;
   notify: (message: string) => void;
 }
 
@@ -34,7 +33,6 @@ export function useByoChat({
   redactionOptions,
   setInlineAlert,
   setExternalDraft,
-  setCustomTitle,
   notify,
 }: UseByoChatArgs) {
   const [copiedByo, setCopiedByo] = useState(false);
@@ -92,7 +90,6 @@ export function useByoChat({
     try {
       const parsed = parseByoChatResponse(byoJsonInput, currentGrounding(), redactionOptions);
       setExternalDraft(parsed);
-      setCustomTitle(null);
       setByoJsonInput('');
       setShowByoImport(false);
       notify('Sohbetten gelen bulgu taslağı doğrulandı');

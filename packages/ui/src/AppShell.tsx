@@ -357,13 +357,6 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
     };
   }, [externalDraft, redactionResult, tone, primaryNetworkErrorIndex, customTitle, customCategory, customExpected, customActual, redactionOptions]);
 
-  // Yeni taslak (AI ya da BYO-Chat) geldiğinde elle yazılan Beklenen/Gerçekleşen sıfırlanır
-  useEffect(() => {
-    if (!externalDraft) return;
-    setCustomExpected(null);
-    setCustomActual(null);
-  }, [externalDraft]);
-
   const screenshotFiles = useMemo(
     () => bundle?.files.filter((f) => f.kind === 'screenshot') ?? [],
     [bundle],
@@ -464,7 +457,6 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
     redactionOptions,
     setInlineAlert,
     setExternalDraft,
-    setCustomTitle,
     notify,
   });
 
