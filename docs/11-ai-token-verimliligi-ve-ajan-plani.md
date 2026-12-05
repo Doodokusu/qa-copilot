@@ -4,7 +4,7 @@
 
 ## Öneri
 
-İlk geliştirme diliminde **sağlayıcının bildirdiği kullanımı ölçelim ve isteme giren kanıtı daha iyi seçelim**. Yerel taslak, formatlama ve doğrulama mevcut kodla ilerlesin. AI, testçinin istediği anlatım değişikliğine veya oturum özetine odaklansın. Geliştirme için bir ana ajan, küçük bir görev tanımı ve ilgili testleri kullanalım. [Skill taslağı](skill-taslaklari/qa-copilot-ai-cost-quality/SKILL.md) bu işlerde açılacak kaynakları ve doğrulanacak davranışları tanımlar.
+İlk geliştirme diliminde **sağlayıcının bildirdiği kullanımı ölçelim ve isteme giren kanıtı daha iyi seçelim**. Yerel taslak, formatlama ve doğrulama mevcut kodla ilerlesin. AI, testçinin istediği anlatım değişikliğine veya oturum özetine odaklansın. Geliştirme için bir ana ajan, küçük bir görev tanımı ve ilgili testleri kullanalım. [Proje becerisi](../.agents/skills/qa-copilot-ai-cost-quality/SKILL.md) bu işlerde açılacak kaynakları ve doğrulanacak davranışları tanımlar.
 
 ## 1. Mevcut davranış ve yerel deney
 
@@ -67,7 +67,7 @@ Yoğun vakadaki azaltma, gerçekten özdeş 29 kayıt için tek temsilci seçen 
 
 Bir geliştirme görevinin kısa girdisi **amaç, ilgili dosyalar, kabul koşulu ve risk** olsun. Ajan önce `rg` ile doğru dosyayı bulur. Büyük test çıktısından ilgili hata bağlamı, sonuç ve çıkış kodu alınır. Hedefli test hızlı geri bildirim sağlar. Teslimden önce repo kalite kapıları uygulanır.
 
-[Skill taslağı](skill-taslaklari/qa-copilot-ai-cost-quality/SKILL.md), istem bütçesi, kanıt seçimi, sağlayıcı kullanımı ve AI sonuç kalitesi işlerine yönelik kısa bir giriş. Gizlilik ve teslimat ayrıntılarına mevcut repo talimatlarından erişir. Çalışan ürünün model sözleşmesi `packages/prompts` ve Zod’da, geliştirme ajanının açacağı bağlam ve testler skill’de yaşar.
+[Proje becerisi](../.agents/skills/qa-copilot-ai-cost-quality/SKILL.md) (5 Aralık 2026'da taslaktan kalıcı beceriye taşındı), istem bütçesi, kanıt seçimi, sağlayıcı kullanımı ve AI sonuç kalitesi işlerine yönelik kısa bir giriş. Gizlilik ve teslimat ayrıntılarına mevcut repo talimatlarından erişir. Çalışan ürünün model sözleşmesi `packages/prompts` ve Zod’da, geliştirme ajanının açacağı bağlam ve testler skill’de yaşar.
 
 ### Öğrenme çalışması
 

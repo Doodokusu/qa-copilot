@@ -114,3 +114,19 @@ Bu dosya, **QA Exploratory Co-Pilot** projesini geliştirirken edindiğimiz tekn
   1. **CSS Kaskad Sırası 320px'te Kendini Gösterir:** `@media (max-width: 359px)` bloğu dosyanın ortasında kaldığında, aşağıda tanımlanan `.qc-tabs`/`.qc-tab` kuralları medya sorgusunu eziyordu; `320px` otomatik ölçüm testi bunu anında yakaladı.
   2. **Kaydırılabilir Kod Blokları Klavye Erişimi İster (`scrollable-region-focusable`):** `.qc-code` üzerine `max-height + overflow-y: auto` eklenince `axe-core` klavye kullanıcılarının bu bölgeye odaklanamayacağını (WCAG 2.1.1) uyardı; tüm `<pre className="qc-code">` öğelerine `tabIndex={0}` eklenmesi hem gerçek klavye kaydırmayı hem 0 WCAG ihlalini sağladı.
   3. **Alt Paket (Subpath Export) ile Sıfır Lockfile & Sıfır React Sızıntısı:** `@qa-copilot/ui/llm-runtime` alt paketi, `background.js` Service Worker'ına React taşımadan ve `pnpm-lock.yaml`'a yeni bağımlılık eklemeden canlı LLM yürütücüsünü Web ve Eklenti arasında paylaşmamızı sağladı.
+
+---
+
+## Giriş 10 — Ajanlarla çalışma yöntemi: seçilen ana hata ve kanıta sadık AI referansı (5 Aralık 2026)
+
+Commit'ler: `ee245fc` (Aşama 0, ajan zemini) · `29a5968` (Aşama 1) · `a209be0` (Aşama 2). Uygulayan Claude Code, bağımsız inceleyen Codex.
+
+| | Aşama 1: seçilen ana hata AI istemine | Aşama 2: yalnız gönderilen kanıta referans |
+| --- | --- | --- |
+| **Tahmin** | Bütçe `networkErrors`'ı baştan kırptığı için 29 tekrar + sonda 503'te ödeme hatası elenir; seçimi isteme taşımak yeter. Açık soru: sabitlenen kayıt son yerin yerine mi geçer, ek mi olur? | `evidenceRefs` tüm paketle kesiştiği için elenmiş kayda referans kabul edilir. |
+| **Gözlem** | Tahmin doğruydu. İnceleme iki girdiyi gösterdi: iki HAR aynı `har-1` kimliğini üretiyor; bütçeyi tek başına dolduran konsol kaydı son aşamada seçimi siliyor ama odak yönergesi kalıyordu. | Tahmin doğruydu. İlk düzeltmedeki alt dizi araması, başka metindeki kaçışlı tırnakla maskelenmiş kimliği "görülmüş" saydı; doğrudan Mock seçimi yerel referansları kırptı. |
+| **Karar** | Kimlik taşınır (dizin değil); sabitlenen kayıt son yerin yerine geçer ve kronoloji korunur; belirsiz kimlik yok sayılır; yönerge yalnız gönderilen kayıt için yazılır. | Kesişim: builder'ın bildirdiği küme ∩ son istemden yapısal okunan kimlikler. Mock taslak tüm paketle doğrulanır. |
+| **Kanıt** | `prompts.test.ts` "ana ağ hatası" bloğu (mutasyon kontrollü), `llm-runtime.test.ts`, `AppShell.ai-primary-error.test.tsx`, eval yoğun vaka + `gradePinnedNetworkErrorSent`. | `prompts.test.ts` "kimliklerini bildirir", `resilience-and-guards.test.ts` (kaçışlı tırnak, doğrudan Mock), eval `bad-llm-08` + uzak modelde "yalnız gönderilen kimlik" kapısı. |
+
+* **Yöntem dersi:** Kendi testlerim kendi düşündüğüm senaryoyu doğruladı; bağımsız inceleyici düşünmediğim girdiyi buldu. "Bu küme yalnız küçülür" gibi bir gerekçe doğrulama değildir; karşı örnek aranır. İnceleyiciye kabul ölçütü, kapsam dışı ve aranacak risk sınıfları verilince bulgular somut ve doğrulanabilir geldi.
+* **Talimat dersi:** Kod tarafından denetlenen sayı ("25 altın vaka") doğru kaldı, denetlenmeyen ("6 fikstür") eskidi. Talimata komut yazılır, değişen rakam yazılmaz.

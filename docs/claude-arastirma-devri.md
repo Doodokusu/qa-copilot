@@ -13,7 +13,7 @@ Bu not, tasarım araştırması ile AI maliyet ve çıktı kalitesi çalışmas�
 | Mevcut görsel yön | [09 · Tasarım konsepti](09-tasarim-konsepti.md) | Canlı iz şeridi, sayaç, rapor hazırlama işareti ve mevcut tasarım kurallarıyla ilişki. |
 | Rakip tasarımları ve UI/UX | [10 · Rakip araştırması ve öğrenme planı](10-rakip-ui-ux-arastirmasi-ve-ogrenme-plani.md) | Öneri, rakip karşılaştırması, §4 uygulama ilkeleri ve §6 ilk mini çalışma. |
 | Token verimliliği ve çıktı kalitesi | [11 · AI çalışma planı](11-ai-token-verimliligi-ve-ajan-plani.md) | §1 ölçüm, §2 uygulama sırası, §3 kabul ölçütleri ve §4 ajan yapısı. |
-| Geliştirme ajanı için çalışma biçimi | [AI maliyeti ve kalite skill taslağı](skill-taslaklari/qa-copilot-ai-cost-quality/SKILL.md) | İlgili dosyaları ve testleri seçmek için görev rehberi. |
+| Geliştirme ajanı için çalışma biçimi | [AI maliyeti ve kalite becerisi](../.agents/skills/qa-copilot-ai-cost-quality/SKILL.md) | İlgili dosyaları ve testleri seçmek için görev rehberi. |
 
 ## Karar bağlamı
 

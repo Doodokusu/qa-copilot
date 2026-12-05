@@ -7,6 +7,7 @@ Codex, Antigravity ve Claude Code ortak repo kurallarını ve proje becerilerini
 1. **Göreve göre açılacak beceriler** (`.claude/skills`, `.agents/skills` klasörüne symlink'tir; beceriler tek yerde düzenlenir. Windows'ta symlink için `git config core.symlinks true` gerekir.)
    - UI, token, "İz" tasarım dili, 320px–1280px düzen ve bileşen testleri → [.agents/skills/qa-copilot-design/SKILL.md](.agents/skills/qa-copilot-design/SKILL.md)
    - PII maskeleme, Prompt Injection, LLM/Jira çıktı güvenliği → [.agents/skills/qa-copilot-security-redaction/SKILL.md](.agents/skills/qa-copilot-security-redaction/SKILL.md)
+   - AI istemine giren kanıt, bütçe, evidenceRefs, token kullanımı ve AI taslak kalitesi → [.agents/skills/qa-copilot-ai-cost-quality/SKILL.md](.agents/skills/qa-copilot-ai-cost-quality/SKILL.md)
    - 8 kalite kapısı, bundle bütçesi, commit ve devir kuralları → [.agents/skills/qa-copilot-release-verify/SKILL.md](.agents/skills/qa-copilot-release-verify/SKILL.md)
 2. **Yol haritası ve tasarım başvuruları**
    - Güncel geliştirme durumu → [docs/06-iyilestirme-plani.md](docs/06-iyilestirme-plani.md)
