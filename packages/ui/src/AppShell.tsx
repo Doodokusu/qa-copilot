@@ -841,6 +841,7 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
               {step === 2 && redactionResult && (
                 <PrivacyReviewStep
                   report={redactionResult.report}
+                  maskedBundle={redactionResult.sanitized}
                   totalRedactions={totalRedactions}
                   screenshotFiles={screenshotFiles}
                   screenshotSelected={selected.screenshot}

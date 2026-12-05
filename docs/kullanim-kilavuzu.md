@@ -83,7 +83,7 @@ Ekran görüntüsündeki piksel yazıları (müşteri adı, TCKN, kart no, e-pos
 ### Adım 2 — Yerel Gizliliği Kontrol Et
 
 1. Alt çubuktan **Kontrol Et** düğmesine tıkla.
-2. Tüm maskelenen veriler (`[REDACTED:HEADER_SECRET_1]`, `[REDACTED:EMAIL_1]`, `[REDACTED:TCKN_1]` vb.) listelenir; ham hassas değerler ekrana yazılmaz.
+2. Tüm maskelenen veriler (`[REDACTED:HEADER_SECRET_1]`, `[REDACTED:EMAIL_1]`, `[REDACTED:TCKN_1]` vb.) listelenir; ham hassas değerler ekrana yazılmaz. Her satırın altında verinin nerede bulunduğu yazar (ör. *Ağ hatası POST /api/checkout, istek başlığı (Authorization)* ya da *Test notu*).
 3. Üstteki **kategori filtre çipleri** (ör. *E-posta*, *İstek başlığı*) ile yalnızca belirli bir türe odaklanabilirsin.
 4. Ekran görüntün varsa hemen üstte kaç alanın gizlendiği görünür; gizleme yapmadıysan buradan doğrudan **Alan gizle** açabilirsin.
 

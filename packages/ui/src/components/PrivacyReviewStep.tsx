@@ -1,6 +1,7 @@
 import { EyeOff, ShieldCheck } from 'lucide-react';
 import type { EvidenceFile } from '@qa-copilot/core';
 import type { RedactionReport } from '@qa-copilot/redaction';
+import { describeRedactionLocation, type RedactionLocationContext } from '../redaction-location.js';
 import { formatRedactionCategory } from './EvidenceInspectors.js';
 import { HelpTip } from './HelpTip.js';
 import { StateView } from './StateView.js';
@@ -8,6 +9,8 @@ import { StateView } from './StateView.js';
 export interface PrivacyReviewStepProps {
   /** Yerel maskeleme raporu (kategori sayıları ve tek tek bulgular). */
   report: RedactionReport;
+  /** Maskelenmiş paket: bulgunun yeri (hangi istek, hangi dosya) buradan testçi diline çevrilir. */
+  maskedBundle: RedactionLocationContext;
   totalRedactions: number;
   screenshotFiles: EvidenceFile[];
   /** Adım 1'de "Ekran görüntüsü" kategorisi seçili mi (seçili değilse görsel gizliliği kartı gösterilmez). */
@@ -22,6 +25,7 @@ export interface PrivacyReviewStepProps {
 /** Adım 2: temizlenen hassas verilerin kontrolü (görsel gizliliği, kategori filtresi, bulgu listesi). */
 export function PrivacyReviewStep({
   report,
+  maskedBundle,
   totalRedactions,
   screenshotFiles,
   screenshotSelected,
@@ -198,7 +202,7 @@ export function PrivacyReviewStep({
                         </span>
                       </div>
                       <div className="qc-row-meta" style={{ marginTop: 4 }}>
-                        {f.location}
+                        {describeRedactionLocation(f.location, maskedBundle)}
                       </div>
                     </div>
                   </div>
