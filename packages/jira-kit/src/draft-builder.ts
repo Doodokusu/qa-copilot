@@ -31,27 +31,20 @@ function inferLayerSeverityCategory(bundle: EvidenceBundle): {
   severity: BugSeverity;
   category: FindingCategory;
   reasoning: string;
+  networkError?: NetworkError;
 } {
   const note = bundle.userNote ?? '';
   const isRegressionHint = /regresyon|regression|önceki sürüm|eskiden çalış/i.test(note);
 
-  const serverErr = bundle.networkErrors.find((e) => e.status >= 500 || e.status === 0);
-  if (serverErr) {
+  const serverError = bundle.networkErrors.find((error) => error.status >= 500 || error.status === 0);
+  const networkError = serverError ?? bundle.networkErrors.find((error) => error.status >= 400);
+  if (networkError) {
     return {
       layer: 'backend',
-      severity: 'high',
+      severity: serverError ? 'high' : 'medium',
       category: isRegressionHint ? 'regression' : bundle.channel === 'api' ? 'api-integration' : 'functional',
-      reasoning: `${serverErr.method} ${serverErr.url} isteği ${statusClause(serverErr.status)} (${serverErr.id}).`,
-    };
-  }
-
-  const clientErr = bundle.networkErrors.find((e) => e.status >= 400);
-  if (clientErr) {
-    return {
-      layer: 'backend',
-      severity: 'medium',
-      category: isRegressionHint ? 'regression' : bundle.channel === 'api' ? 'api-integration' : 'functional',
-      reasoning: `${clientErr.method} ${clientErr.url} isteği ${statusClause(clientErr.status)} (${clientErr.id}).`,
+      reasoning: `${networkError.method} ${networkError.url} isteği ${statusClause(networkError.status)} (${networkError.id}).`,
+      networkError,
     };
   }
 
@@ -87,8 +80,8 @@ export function buildDraftFromBundle(
   report: RedactionReport,
   tone: DraftTone = 'standard',
 ): BugDraft {
-  const { layer, severity, category, reasoning } = inferLayerSeverityCategory(sanitizedBundle);
-  const firstNet = sanitizedBundle.networkErrors[0];
+  const { layer, severity, category, reasoning, networkError } = inferLayerSeverityCategory(sanitizedBundle);
+  const primaryNetworkError = networkError ?? sanitizedBundle.networkErrors[0];
   const firstCon = sanitizedBundle.consoleErrors[0];
   const evidenceRefs: string[] = [
     ...sanitizedBundle.networkErrors.map((n) => n.id),
@@ -96,8 +89,8 @@ export function buildDraftFromBundle(
     ...sanitizedBundle.files.map((f) => f.id),
   ];
 
-  const baseTitle = firstNet
-    ? `[${sanitizedBundle.channel.toUpperCase()}] ${firstNet.method} ${safePath(firstNet.url)} ${firstNet.status === 0 ? 'yanıt alınamadı' : `HTTP ${firstNet.status} hatası`}`
+  const baseTitle = primaryNetworkError
+    ? `[${sanitizedBundle.channel.toUpperCase()}] ${primaryNetworkError.method} ${safePath(primaryNetworkError.url)} ${primaryNetworkError.status === 0 ? 'yanıt alınamadı' : `HTTP ${primaryNetworkError.status} hatası`}`
     : firstCon
       ? `[${sanitizedBundle.channel.toUpperCase()}] ${firstCon.message.slice(0, 72)}`
       : sanitizedBundle.userNote?.trim()
@@ -107,16 +100,16 @@ export function buildDraftFromBundle(
   const rawSteps =
     sanitizedBundle.steps.length > 0
       ? sanitizedBundle.steps.map((s) => s.label)
-      : firstNet
-        ? [`${firstNet.method} ${firstNet.url} isteğini tetikle ve yanıtı gözlemle.`]
+      : primaryNetworkError
+        ? [`${primaryNetworkError.method} ${primaryNetworkError.url} isteğini tetikle ve yanıtı gözlemle.`]
         : ['İlgili ekranda test akışını tekrarla ve ekli kanıtları incele.'];
 
   const stepsToReproduce = tone === 'short' ? rawSteps.slice(0, 2) : rawSteps;
 
   const actualParts: string[] = [];
-  if (firstNet) {
+  if (primaryNetworkError) {
     actualParts.push(
-      `${firstNet.method} ${safePath(firstNet.url)} isteği ${statusClause(firstNet.status)}${firstNet.durationMs ? ` (${firstNet.durationMs}ms)` : ''}.`,
+      `${primaryNetworkError.method} ${safePath(primaryNetworkError.url)} isteği ${statusClause(primaryNetworkError.status)}${primaryNetworkError.durationMs ? ` (${primaryNetworkError.durationMs}ms)` : ''}.`,
     );
   }
   if (firstCon) {
@@ -133,7 +126,7 @@ export function buildDraftFromBundle(
   const actualResult =
     actualParts.length > 0 ? actualParts.join(' ') : 'Ekli kanıtlarda beklenmeyen hata gözlemlendi.';
 
-  const expectedResult = firstNet
+  const expectedResult = primaryNetworkError
     ? 'İstek başarılı (2xx) dönmeli veya kullanıcıya kontrollü doğrulama mesajı gösterilmelidir.'
     : 'İşlem hata/çökme olmadan beklenen sonucu üretmelidir.';
 
@@ -146,18 +139,18 @@ export function buildDraftFromBundle(
   }
 
   const technicalSummary =
-    firstNet || firstCon
+    primaryNetworkError || firstCon
       ? JSON.stringify(
           {
-            networkError: firstNet
+            networkError: primaryNetworkError
               ? {
-                  method: firstNet.method,
-                  url: firstNet.url,
-                  status: firstNet.status,
-                  durationMs: firstNet.durationMs,
-                  headers: firstNet.requestHeaders,
-                  correlationIds: correlationIdsOf(firstNet),
-                  responsePreview: firstNet.responseBody?.slice(0, 400),
+                  method: primaryNetworkError.method,
+                  url: primaryNetworkError.url,
+                  status: primaryNetworkError.status,
+                  durationMs: primaryNetworkError.durationMs,
+                  headers: primaryNetworkError.requestHeaders,
+                  correlationIds: correlationIdsOf(primaryNetworkError),
+                  responsePreview: primaryNetworkError.responseBody?.slice(0, 400),
                 }
               : undefined,
             consoleError: firstCon

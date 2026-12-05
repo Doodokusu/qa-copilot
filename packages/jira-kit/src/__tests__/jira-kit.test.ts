@@ -104,6 +104,52 @@ describe('@qa-copilot/jira-kit — Araç-Agnostik Bulgu Formatları, Jira Wiki &
     }
   });
 
+  it('triyajın seçtiği ağ hatasını raporda öne çıkarır ve diğer hataları pakette korur', () => {
+    const bundle: EvidenceBundle = {
+      ...createSampleBundle(),
+      userNote: 'Ödeme tamamlanmadı.',
+      steps: [],
+      consoleErrors: [],
+      files: [],
+      networkErrors: [
+        {
+          id: 'catalog-error', timestamp: '14:20:01', method: 'GET', status: 404,
+          url: 'https://shop.example.test/api/recommendations',
+          responseHeaders: { 'x-request-id': 'catalog-request' },
+        },
+        {
+          id: 'payment-error', timestamp: '14:20:07', method: 'POST', status: 503,
+          url: 'https://shop.example.test/api/checkout/payment',
+          responseHeaders: { 'x-request-id': 'payment-request' },
+          responseBody: '{"error":"PAYMENT_TIMEOUT","email":"tester@example.test"}',
+        },
+      ],
+    };
+    const { sanitized, report } = redactEvidenceBundle(bundle);
+    const draft = buildDraftFromBundle(sanitized, report);
+
+    expect(draft.title).toBe('[WEB] POST /api/checkout/payment HTTP 503 hatası');
+    expect(draft.actualResult).toContain('POST /api/checkout/payment isteği HTTP 503 döndü');
+    expect(draft.stepsToReproduce[0]).toContain('POST https://shop.example.test/api/checkout/payment');
+    expect(draft.triageReasoning).toContain('(payment-error)');
+    expect(draft.evidenceRefs).toEqual(['catalog-error', 'payment-error']);
+
+    const zip = unzipSync(createEvidenceZip(sanitized, draft, report));
+    const exported = JSON.parse(strFromU8(zip['finding-report.json']!)) as typeof draft;
+    expect(exported.title).toBe(draft.title);
+    expect(JSON.parse(exported.technicalEvidenceJson!)).toMatchObject({
+      networkError: {
+        url: 'https://shop.example.test/api/checkout/payment',
+        status: 503,
+        correlationIds: { 'x-request-id': 'payment-request' },
+        responsePreview: expect.stringContaining('[REDACTED:EMAIL'),
+      },
+    });
+    expect(exported.technicalEvidenceJson).not.toContain('tester@example.test');
+    const archivedErrors = JSON.parse(strFromU8(zip['network-errors-redacted.json']!)) as EvidenceBundle['networkErrors'];
+    expect(archivedErrors.map((error) => error.id)).toEqual(['catalog-error', 'payment-error']);
+  });
+
   it('araç-agnostik çekirdek .zip (md/txt/json) ve opsiyonel Jira Wiki dosyalarını oluşturur', () => {
     const { sanitized, report } = redactEvidenceBundle(createSampleBundle());
     const draft = buildDraftFromBundle(sanitized, report);
