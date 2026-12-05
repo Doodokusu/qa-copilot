@@ -218,3 +218,11 @@ Commit'ler: `ee245fc` (Aşama 0, ajan zemini) · `29a5968` (Aşama 1) · `a209be
 * **Ders:** Hedef sayısı karar vermeye yarar, tapınılacak bir şey değildir. Ölçüm, hedefe varan yolun artık kullanıcıdan bir şey alacağını gösteriyorsa durup bunu söylemek gerekir. Bir de: yeni testin önce düştüğünü görmeden ona güvenme.
 
 * **Karar (sonradan):** Kullanıcı 1.500 px'i Adım 3 hedefi olarak kabul etti. e2e yorumu buna göre güncellendi; çıta artık bir "geçici durak" değil, gerilemeye karşı bekçi.
+
+## Giriş 22 — README kimin için? (5 Aralık 2026)
+
+* **Sorun:** README 238 satırdı; ilk ekranın altı geliştirici ayrıntısıydı (kalite kapıları tablosu, ağ geçidi ortam değişkenleri, sağlayıcı adres kuralları). Aracı tanımak isteyen bir testçi "ne işe yarar, nasıl kurarım" cevabını arada kaybediyordu. Test sayıları gibi her değişiklikte eskiyen rakamlar da içindeydi (808 birim, 70 e2e: gerçek sayılar çoktan farklıydı).
+* **Karar:** README tek okura yazıldı: aracı ilk kez gören kişi. Sıra: ne işe yarar → üç adımda nasıl çalışır → neden (gizlilik, araç bağımsızlığı, isteğe bağlı AI) → 2 dakikada kurulum → dürüst durum → geliştiriciye kısa yol. 238 → 84 satır. Teknik bölümlerin hiçbiri silinmedi; `docs/gelistirici-rehberi.md`'ye taşındı ve eskiyen sayılar çıkarıldı. README sabit sürüm numarası da yazmıyor (sürüm becerisi güncellendi).
+* **Görseller:** Akış görseli ve bulgu kaydı ekranları (açık/koyu) yeni Adım 3 düzeniyle, örnek vakayla gerçek uygulamadan Playwright ile yeniden alındı. Akış görseli uygulamanın kendi yazı tipi ve token'larıyla aynı belgede birleştirildi. İlk denemede "Örnek vaka yüklendi" bildirimi içeriğin üstüne binmişti; betik bildirimin kaybolmasını bekleyecek şekilde düzeltildi. Kullanılmayan `paylasilacaklar.png` kaldırıldı.
+* **Kanıt:** İki dosyadaki 43 yerel bağlantı ve başlık çapası betikle doğrulandı (0 hata).
+* **Ders:** Bir belge birden çok okura hizmet etmeye çalışınca hiçbirine iyi hizmet etmez. Belgede sayı yazacaksan, o sayıyı kimin güncel tutacağını da yaz; tutamıyorsan yazma.
