@@ -44,6 +44,7 @@ function setup(
     withMulti?: boolean;
     screenshots?: EvidenceFile[];
     maxScreenshots?: number;
+    trackedCount?: number;
   } = {},
 ) {
   const onCapture = vi.fn();
@@ -61,6 +62,7 @@ function setup(
       onCapture={onCapture}
       onStop={onStop}
       {...(props.withFocus === false ? {} : { onFocusTab })}
+      trackedCount={props.trackedCount}
     />,
   );
   return { onCapture, onCaptureScreenshot, onRemoveScreenshot, onStop, onFocusTab };
@@ -70,6 +72,23 @@ describe('LiveSessionPanel — aktif kayıt', () => {
   beforeEach(() => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-12-04T10:00:42.000Z'));
+  });
+
+  it('izleme listesi açıkken izlenen servis sayısını ve izleme dışı kalan hatayı söyler', () => {
+    setup({ untrackedCount: 3 }, { trackedCount: 2 });
+    const panel = screen.getByRole('region', { name: 'Canlı kayıt' });
+    expect(within(panel).getByText('2 servis izleniyor · 3 hata izleme dışında kaldı')).toBeInTheDocument();
+  });
+
+  it('negatif: filtre kapalı ve izleme dışı hata yokken filtre satırı hiç görünmez', () => {
+    setup();
+    const panel = screen.getByRole('region', { name: 'Canlı kayıt' });
+    expect(within(panel).queryByText(/servis izleniyor|izleme dışında/)).not.toBeInTheDocument();
+  });
+
+  it('liste ortada kapatılsa da izleme dışı kalan hata görünür kalır', () => {
+    setup({ untrackedCount: 1 });
+    expect(screen.getByText('Tüm servisler izleniyor · 1 hata izleme dışında kaldı')).toBeInTheDocument();
   });
 
   it('kaydın açık olduğunu, geçen süreyi ve sekmeyi gösterir', () => {

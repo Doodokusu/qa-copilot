@@ -34,7 +34,7 @@
 
 ## 2 dakikada kur (Node gerekmez)
 
-1. [Son sürümün](https://github.com/muhomerucar/qa-copilot/releases/latest) (güncel: **v0.3.10**) `qa-copilot-extension-v0.3.10.zip` dosyasını indir ve kalıcı bir klasöre aç.
+1. [Son sürümün](https://github.com/muhomerucar/qa-copilot/releases/latest) (güncel: **v0.3.11**) `qa-copilot-extension-v0.3.11.zip` dosyasını indir ve kalıcı bir klasöre aç.
 2. Chrome'da `chrome://extensions` (Edge'de `edge://extensions`) → **Geliştirici modu** → **Paketlenmemiş öğe yükle** → `qa-copilot-extension` klasörünü seç.
 3. Araç çubuğundan QA Co-Pilot'u sabitle ve aç. İlk deneme için **Örnek vakayla dene**.
 
@@ -53,7 +53,7 @@ Windows ve macOS farkları, güncelleme ve geri bildirim için: [Pilot rehberi](
 
 ## Temel Yetenekler
 
-> **v0.3.10 ile gelenler:** adım modeli (konum ≠ tamamlanma), Paylaşılacaklar özeti ve güvenli silme, canlı kayıt iz şeridi ve mühür, kart ağırlıkları, alan durumları ve yüksek kontrast desteği.
+> **v0.3.11 ile gelenler:** seçtiğin servisleri izleme (isteğe bağlı anahtar, hata veren servisleri tek tıkla ekleme, liste dışı kalan hataların ayrı sayılması), hatalı isteği cURL olarak kopyalama ve izleme kimliği yakalama. **v0.3.10 ile gelenler:** adım modeli (konum ≠ tamamlanma), Paylaşılacaklar özeti ve güvenli silme, canlı kayıt iz şeridi ve mühür, kart ağırlıkları, alan durumları ve yüksek kontrast desteği.
 
 1. **Araç-Agnostik Genel Bulgu Akışı (Jira Zorunlu Değil):**
    * Günlük test akışı **`1. Yakala → 2. Kontrol Et (Gizlilik) → 3. Bulgu Kaydı`** şeklinde Jira'ya bağımlı olmadan tamamlanır.

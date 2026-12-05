@@ -761,6 +761,9 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
             capturingLive={capturingLive}
             onCaptureScreenshot={bridge.captureScreenshot ? handleCaptureLiveScreenshot : undefined}
             onFocusTab={bridge.focusRecordedTab ? () => void bridge.focusRecordedTab?.() : undefined}
+            trackedCount={
+              teamConfig?.capture.trackedEndpointsEnabled ? (teamConfig.capture.trackedEndpoints.length || undefined) : undefined
+            }
             onRemoveScreenshot={handleRemoveLiveScreenshot}
             onCaptureBug={handleCaptureLiveBug}
             onStopLive={handleStopLiveSession}

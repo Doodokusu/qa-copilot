@@ -46,6 +46,8 @@ export interface LiveSessionSnapshot {
   stepsCount: number;
   errorsCount: number;
   noiseFilteredCount: number;
+  /** İzleme listesi dışında kalıp kaydedilmeyen gerçek hata sayısı. */
+  untrackedCount?: number;
   /** Canlı oturumda biriktirilmiş ekran görüntüsü sayısı (IndexedDB deposuyla senkron). */
   screenshotsCount?: number;
   /** Bu oturumda en çok hata veren servisler (Ayarlar'da "izle" önerisi olarak gösterilir). */

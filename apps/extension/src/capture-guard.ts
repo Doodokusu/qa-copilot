@@ -1,4 +1,13 @@
-import type { ConsoleError, EvidenceBundle, HostCount, NetworkError, UserStep } from '@qa-copilot/core';
+import {
+  effectiveTrackedEndpoints,
+  isNoisyNetworkRequest,
+  type CaptureSettings,
+  type ConsoleError,
+  type EvidenceBundle,
+  type HostCount,
+  type NetworkError,
+  type UserStep,
+} from '@qa-copilot/core';
 import type { CaptureLimitReason, ScreenshotIssue, TabContext } from '@qa-copilot/ui';
 
 export interface InputFieldMeta {
@@ -236,7 +245,7 @@ export function planInjection(changeInfo: {
 
 /** Canlı oturum verisinden bulgu paketi üretir (kısayol ve panel yakalamasında aynı yol; oturum verisi kopyalanır). */
 export function buildBundleFromSession(input: {
-  session: Pick<ExtensionSessionData, 'steps' | 'networkErrors' | 'consoleErrors' | 'noiseFilteredCount'> & {
+  session: Pick<ExtensionSessionData, 'steps' | 'networkErrors' | 'consoleErrors' | 'noiseFilteredCount' | 'untrackedCount'> & {
     tabUrl?: string | undefined;
   };
   browser: string;
@@ -263,7 +272,29 @@ export function buildBundleFromSession(input: {
     consoleErrors: [...input.session.consoleErrors],
     files: input.files,
     noiseFilteredCount: input.session.noiseFilteredCount,
+    ...(input.session.untrackedCount ? { untrackedCount: input.session.untrackedCount } : {}),
   };
+}
+
+/**
+ * Ağ hatasının akıbeti:
+ * - `record`: kayda girer;
+ * - `untracked`: gerçek hata ama izleme listesi dışında (ayrı sayılır, "normal kayıt" değildir);
+ * - `noise`: normal kayıt (statik dosya, yok sayılan alan adı vb.).
+ * `notable`: izleme listesi olmasa da kayda değer bir hata mı (Ayarlar'daki "izle" önerisi için sayılır).
+ */
+export function classifyNetworkError(
+  payload: Pick<NetworkError, 'url' | 'method' | 'status'>,
+  capture: Pick<CaptureSettings, 'ignoredDomains' | 'ignoredExtensions' | 'trackedEndpoints' | 'trackedEndpointsEnabled'>,
+): { outcome: 'record' | 'untracked' | 'noise'; notable: boolean } {
+  const baseFilter = { ignoredDomains: capture.ignoredDomains, ignoredExtensions: capture.ignoredExtensions };
+  const noisy = isNoisyNetworkRequest(payload, {
+    ...baseFilter,
+    trackedEndpoints: effectiveTrackedEndpoints(capture),
+  });
+  const notable = !isNoisyNetworkRequest(payload, baseFilter);
+  if (!noisy) return { outcome: 'record', notable };
+  return { outcome: notable ? 'untracked' : 'noise', notable };
 }
 
 const NAV_LABEL_MAX = 80;
@@ -341,6 +372,8 @@ export interface ExtensionSessionData {
   networkErrors: NetworkError[];
   consoleErrors: ConsoleError[];
   noiseFilteredCount: number;
+  /** İzleme listesi dışında kaldığı için kaydedilmeyen gerçek hata sayısı ("normal kayıt" sayılmaz). */
+  untrackedCount?: number;
   screenshotsCount: number;
   /** Bu oturumda hata veren servisler (izleme listesinin dışında kalanlar dahil); ayarlarda öneri olarak gösterilir. */
   errorHosts?: HostCount[];

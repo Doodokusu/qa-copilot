@@ -254,6 +254,9 @@ export function CaptureStep({
               {bundle.noiseFilteredCount > 0
                 ? ` (${bundle.noiseFilteredCount} normal kayıt elendi)`
                 : ''}
+              {bundle.untrackedCount
+                ? ` · ${bundle.untrackedCount} hata izleme listesi dışında kaldı`
+                : ''}
             </div>
             {expanded === 'errors' && (
               <NetworkErrorInspector

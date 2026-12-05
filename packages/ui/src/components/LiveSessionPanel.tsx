@@ -21,6 +21,8 @@ export interface LiveSessionPanelProps {
   /** Biriken ekran görüntüleri, adımlar ve hatalarla Adım 1'e (incelemeye) geçer. */
   onCapture: () => void;
   onStop: () => void;
+  /** Seçili servisleri izleme açıksa listedeki adres sayısı; 0/undefined: tüm servisler izlenir. */
+  trackedCount?: number | undefined;
   /** Kayıtlı sekme arka plandayken "Sekmeye dön" eylemi; verilmezse yalnızca ipucu görünür. */
   onFocusTab?: (() => void) | undefined;
 }
@@ -39,6 +41,7 @@ export function LiveSessionPanel({
   onCapture,
   onStop,
   onFocusTab,
+  trackedCount = 0,
 }: LiveSessionPanelProps) {
   const elapsed = useElapsed(session.startedAt);
   // Banner yığını yok: tek yönlendirme. Sekme arka plandaysa bu en önemlisidir.
@@ -48,6 +51,7 @@ export function LiveSessionPanel({
     : captureLimitMessage(session.captureLimited) || screenshotIssueMessage(session.screenshotIssue);
   const shortcut = captureShortcutLabel();
   const shortcutAria = captureShortcutAriaLabel();
+  const untracked = session.untrackedCount ?? 0;
   const shotCount = screenshots.length > 0 ? screenshots.length : (session.screenshotsCount ?? 0);
   const limitReached = shotCount >= maxScreenshots;
   const hasShots = shotCount > 0;
@@ -103,6 +107,12 @@ export function LiveSessionPanel({
             <code className="qc-live-url" title={session.tabUrl}>
               {session.tabUrl}
             </code>
+          )}
+          {(trackedCount > 0 || untracked > 0) && (
+            <span className="qc-row-meta">
+              {trackedCount > 0 ? `${trackedCount} servis izleniyor` : 'Tüm servisler izleniyor'}
+              {untracked > 0 ? ` · ${untracked} hata izleme dışında kaldı` : ''}
+            </span>
           )}
         </div>
 

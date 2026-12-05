@@ -10,9 +10,7 @@ import {
   MAX_BUNDLE_SCREENSHOTS,
   RedactionCustomRuleSchema,
   bumpHostCount,
-  effectiveTrackedEndpoints,
   interpretGatewayResponse,
-  isNoisyNetworkRequest,
   topHosts,
   resolveCaptureSettings,
   type CaptureSettings,
@@ -41,6 +39,7 @@ import {
   buildBundleFromSession,
   canScreenshotTab,
   classifyCaptureLimit,
+  classifyNetworkError,
   isRestrictedUrl,
   markRecordedTabClosed,
   planInjection,
@@ -227,6 +226,7 @@ function toSnapshot(data: ExtensionSessionData): LiveSessionSnapshot {
     noiseFilteredCount: data.noiseFilteredCount,
     screenshotsCount: data.screenshotsCount,
   };
+  if (data.untrackedCount) snap.untrackedCount = data.untrackedCount;
   if (data.errorHosts && data.errorHosts.length > 0) snap.errorHosts = topHosts(data.errorHosts);
   if (data.tabTitle) snap.tabTitle = data.tabTitle;
   if (data.tabUrl) snap.tabUrl = data.tabUrl;
@@ -641,6 +641,7 @@ chrome.runtime.onMessage.addListener((rawMsg: unknown, sender, sendResponse) => 
           networkErrors: [],
           consoleErrors: [],
           noiseFilteredCount: 0,
+          untrackedCount: 0,
           screenshotsCount: 0,
           errorHosts: [],
         }));
@@ -668,20 +669,19 @@ chrome.runtime.onMessage.addListener((rawMsg: unknown, sender, sendResponse) => 
       case 'PUSH_NETWORK_ERROR': {
         const capture = await getCaptureSettings();
         const payload = msg.payload;
-        const baseFilter = { ignoredDomains: capture.ignoredDomains, ignoredExtensions: capture.ignoredExtensions };
-        const noisy = isNoisyNetworkRequest(payload, {
-          ...baseFilter,
-          trackedEndpoints: effectiveTrackedEndpoints(capture),
-        });
+        const { outcome, notable } = classifyNetworkError(payload, capture);
         // İzleme listesi dışında kalsa da gerçek hata veren servis, Ayarlar'da "izle" önerisi olarak sayılır
-        const notable = !isNoisyNetworkRequest(payload, baseFilter);
         await updateSession((s) => {
           if (!s.recording) return null;
           const errorHosts = notable ? bumpHostCount(s.errorHosts ?? [], payload.url) : s.errorHosts;
           const withHosts = errorHosts ? { ...s, errorHosts } : s;
-          return noisy
-            ? { ...withHosts, noiseFilteredCount: s.noiseFilteredCount + 1 }
-            : { ...withHosts, networkErrors: pushRingItem(s.networkErrors, payload, capture.ringBufferErrors) };
+          if (outcome === 'record') {
+            return { ...withHosts, networkErrors: pushRingItem(s.networkErrors, payload, capture.ringBufferErrors) };
+          }
+          // Gerçek hata ama izleme listesi dışında: "normal kayıt" değil, ayrı sayılır (sessizce kaybolmasın)
+          return outcome === 'untracked'
+            ? { ...withHosts, untrackedCount: (s.untrackedCount ?? 0) + 1 }
+            : { ...withHosts, noiseFilteredCount: s.noiseFilteredCount + 1 };
         });
         return;
       }

@@ -96,6 +96,8 @@ export const EvidenceBundleSchema = z.object({
   consoleErrors: z.array(ConsoleErrorSchema),
   files: z.array(EvidenceFileSchema),
   noiseFilteredCount: z.number().int().nonnegative().default(0),
+  /** İzleme listesi dışında kalıp kaydedilmeyen gerçek hata sayısı (yalnızca canlı kayıttan gelir). */
+  untrackedCount: z.number().int().nonnegative().optional(),
 });
 export type EvidenceBundle = z.infer<typeof EvidenceBundleSchema>;
 

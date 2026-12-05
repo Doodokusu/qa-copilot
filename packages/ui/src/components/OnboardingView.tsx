@@ -14,6 +14,8 @@ export interface OnboardingViewProps {
   /** Köprü ekran görüntüsü çekmeyi / sekmeye dönmeyi desteklemiyorsa undefined (düğme gizlenir). */
   onCaptureScreenshot: LivePanelProps['onCaptureScreenshot'];
   onFocusTab: LivePanelProps['onFocusTab'];
+  /** İzleme listesi açıksa listedeki adres sayısı. */
+  trackedCount?: number | undefined;
   onRemoveScreenshot: LivePanelProps['onRemoveScreenshot'];
   onCaptureBug: LivePanelProps['onCapture'];
   onStopLive: LivePanelProps['onStop'];
@@ -45,6 +47,7 @@ export function OnboardingView({
   onOpenFilePicker,
   pasteShortcut,
   onStartSample,
+  trackedCount,
 }: OnboardingViewProps) {
   return (
     <section className="qc-onboarding" aria-labelledby="start-heading">
@@ -76,6 +79,7 @@ export function OnboardingView({
               onCapture={onCaptureBug}
               onStop={onStopLive}
               onFocusTab={onFocusTab}
+              trackedCount={trackedCount}
             />
           ) : (
             <button type="button" className="qc-btn qc-btn-primary qc-btn-lg" onClick={onStartLive}>

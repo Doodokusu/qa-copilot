@@ -589,3 +589,71 @@ test('gerçek Chromium: hatalı istekte izleme kimliği yakalanır; çapraz kayn
     await browser.close();
   }
 });
+
+test('gerçek eklenti: izleme listesi açıkken liste dışı hata "normal kayıt" sayılmaz, canlı panelde ayrı görünür ve 320px\'te taşmaz', async () => {
+  const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'qa-copilot-mv3-'));
+  const context = await chromium.launchPersistentContext(userDataDir, {
+    channel: 'chromium',
+    headless: true,
+    args: [`--disable-extensions-except=${distPath}`, `--load-extension=${distPath}`],
+  });
+  try {
+    let [sw] = context.serviceWorkers();
+    if (!sw) sw = await context.waitForEvent('serviceworker', { timeout: 15_000 });
+    const extId = new URL(sw.url()).host;
+
+    const panel = await context.newPage();
+    await panel.setViewportSize({ width: 420, height: 780 });
+    await panel.goto(`chrome-extension://${extId}/sidepanel.html`);
+
+    // Gerçek Ayarlar akışı: anahtarı aç, bir adres ekle (service worker aynasına yazılır)
+    await panel.getByRole('button', { name: 'Ayarlar' }).click();
+    await panel.getByRole('switch', { name: /Yalnızca seçtiğim servisleri izle/ }).click();
+    await panel.getByLabel('Servis adresi').fill('api.kurum.test');
+    await panel.getByRole('button', { name: 'Ekle' }).click();
+    await panel.getByRole('button', { name: /Teste Dön/i }).click();
+
+    await panel.getByRole('button', { name: /Aktif Sekmede Kaydı Başlat/i }).click();
+    await expect(panel.getByText('Kayıt açık')).toBeVisible();
+
+    const send = (url: string) =>
+      panel.evaluate(
+        (u) =>
+          chrome.runtime.sendMessage({
+            type: 'PUSH_NETWORK_ERROR',
+            payload: { id: `e2e-${Math.random()}`, url: u, method: 'GET', status: 500, timestamp: new Date().toISOString() },
+          }),
+        url,
+      );
+    await send('https://api.kurum.test/v1/odeme');
+    await send('https://baska.example/v1/x');
+    await send('https://baska.example/v1/y');
+
+    const live = panel.getByRole('region', { name: 'Canlı kayıt' });
+    await expect(live.getByText('1 servis izleniyor · 2 hata izleme dışında kaldı')).toBeVisible();
+    // Kaydedilen tek hata listedekidir; liste dışı hatalar "hata" sayacına girmez
+    await expect(live.getByRole('list', { name: 'Kayıt sayaçları' }).locator('li').nth(1)).toContainText('1');
+    // Oturum özeti: "normal kayıt" sayacı artmadı, yeni sayaç arttı
+    const snap = await panel.evaluate(() => chrome.runtime.sendMessage({ type: 'GET_SESSION_STATE' }));
+    expect(snap.noiseFilteredCount).toBe(0);
+    expect(snap.untrackedCount).toBe(2);
+    // Ayarlar'daki öneri akışı liste dışı servisi hâlâ görür
+    expect(snap.errorHosts.map((h: { host: string }) => h.host)).toContain('baska.example');
+
+    for (const width of [320, 360, 420]) {
+      await panel.setViewportSize({ width, height: 780 });
+      const problems = await panel.evaluate(() => {
+        const out: string[] = [];
+        for (const el of document.querySelectorAll('.qc-live-page, .qc-live-page .qc-row-meta')) {
+          if (el.scrollWidth > el.clientWidth + 1) out.push(`taşıyor: ${el.className}`);
+        }
+        if (document.documentElement.scrollWidth > document.documentElement.clientWidth) out.push('yatay taşma');
+        return out;
+      });
+      expect(problems, `canlı kayıt filtre satırı ${width}px`).toEqual([]);
+    }
+    expect((await analyzeSettled(panel)).violations).toEqual([]);
+  } finally {
+    await context.close();
+  }
+});
