@@ -226,3 +226,11 @@ Commit'ler: `ee245fc` (Aşama 0, ajan zemini) · `29a5968` (Aşama 1) · `a209be
 * **Görseller:** Akış görseli ve bulgu kaydı ekranları (açık/koyu) yeni Adım 3 düzeniyle, örnek vakayla gerçek uygulamadan Playwright ile yeniden alındı. Akış görseli uygulamanın kendi yazı tipi ve token'larıyla aynı belgede birleştirildi. İlk denemede "Örnek vaka yüklendi" bildirimi içeriğin üstüne binmişti; betik bildirimin kaybolmasını bekleyecek şekilde düzeltildi. Kullanılmayan `paylasilacaklar.png` kaldırıldı.
 * **Kanıt:** İki dosyadaki 43 yerel bağlantı ve başlık çapası betikle doğrulandı (0 hata).
 * **Ders:** Bir belge birden çok okura hizmet etmeye çalışınca hiçbirine iyi hizmet etmez. Belgede sayı yazacaksan, o sayıyı kimin güncel tutacağını da yaz; tutamıyorsan yazma.
+
+## Giriş 23 — Sürümü hazırlamadan önce son yayını doğrula (5 Aralık 2026)
+
+* **Sorun:** "v0.3.12'yi hazırla" isteği, v0.3.11'in yayınlandığı varsayımıyla geldi. `docs/06`'da "Sürüm v0.3.11 hazırlığı" satırı ve sürüm dosyalarında 0.3.11 vardı. Ama `git tag` ve `gh release view v0.3.11` ikisi de boş döndü: v0.3.11 hazırlanmış, hiç etiketlenmemişti. Son yayın v0.3.10'du.
+* **Karar:** v0.3.12 notları v0.3.10'dan bu yana olan her şeyi anlatır ve bunu ilk satırda söyler; aksi hâlde v0.3.11'in içeriği (servis izleme, cURL kopyalama, izleme dışı hata sayacı) hiçbir sürüm notunda görünmezdi.
+* **Sürüm notu:** Şimdiye kadar Release gövdesi `--generate-notes` ile üretiliyordu. Bu repo PR kullanmadığı için gövde tek satırdı: değişiklik karşılaştırma bağlantısı. Artık `docs/surum-notlari/v<sürüm>.md` varsa `release.yml` onu gövdeye koyar, karşılaştırma bağlantısı altında kalır; dosya yoksa eski davranış sürer. Notlar commit başlıklarından değil, testçinin fark edeceği değişikliklerden yazıldı.
+* **Kanıt:** Bütün kapılar yeşil (typecheck, test, eval, build, gateway smoke, license, secrets, e2e web 76 / eklenti 9); `pnpm pack:ext` 0.3.12 adlı zip üretti, içindeki manifest 0.3.12 ve `minimum_chrome_version` 114.
+* **Ders:** Belgedeki "hazırlandı" satırı, bir şeyin yayınlandığının kanıtı değildir. Kaynağın kendisine sor (`git tag`, `gh release list`). Otomatik üretilen notların ne ürettiğine de bir kez bak; bu repoda neredeyse hiçbir şey üretmiyordu.
