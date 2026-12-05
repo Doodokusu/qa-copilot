@@ -294,3 +294,9 @@ Commit'ler: `ee245fc` (Aşama 0, ajan zemini) · `29a5968` (Aşama 1) · `a209be
 * **Karar:** Web’de 1100 px’den itibaren ağ hataları solda, tek açık istek ayrıntısı sağda. Klavyeyle açışta odak ayrıntı başlığına, Escape ile isteğin satırına gider. Ana hata seçimi kendi düğmesinden yapılır. Dar web ve eklentide ayrıntı satırın altında açılır.
 * **Kanıt:** 1280 × 800 Chromium’da aynı sentetik HAR ve aynı dört eylemle satır kayması ve sayfa kaydırması 0 px oldu. Seçilen 404 rapor başlığına taşındı, ekranda ve panoda e-posta maskelendi. Koyu temadaki rozet kontrastı listeye nötr yüzey verilince axe taramasından geçti. Web ve MV3 uçtan uca testleri yeşil. Eklenti CSS’i 43.918 bayt, JS’i 557.052 bayt.
 * **Ders:** Ayrıntıyı ayırmanın etkisini aynı kanıtla, satır konumunu ve çıkan raporu birlikte ölçerek denetle. Bu ölçüm yerleşimi sınar. Ekipte bulgu hazırlama süresi ayrı bir kullanım ölçümüdür.
+
+## Giriş 32 — v0.3.13 adayını dağıtım ZIP’iyle doğrulamak (5 Aralık 2026)
+
+* **Kapsam:** GitHub sürüm listesinde son yayımlanan sürüm `v0.3.12`. Sonraki yakalama, maskeleme, AI/Jira ve arayüz iyileştirmeleri `v0.3.13` adayında toplandı.
+* **Kanıt:** Kaynak manifesti, paket sürümü, arşiv manifesti ve kılavuz eşleşiyor. Sürüm adayının ZIP’i temiz Chromium profiline yüklendi. Ayarlar’da sürüm görüldü, HAR e-postası maskelendi ve ana hata olarak seçilen 404 rapor başlığına taşındı.
+* **Ders:** Derlenmiş klasörü test etmek uygulamayı, dağıtım ZIP’ini açıp yüklemek kullanıcının kurulum yolunu doğrular. Paketleyici çıktı dizinini her çalışmada yeniden oluşturduğu için önceki ZIP’i koruyarak geçici dizinde paketledik.
