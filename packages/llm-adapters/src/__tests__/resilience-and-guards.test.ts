@@ -6,6 +6,7 @@ import {
   AzureOpenAiProvider,
   GeminiApiProvider,
   LlmTruncatedOutputError,
+  MockLlmProvider,
   OpenAiCompatibleProvider,
   ResilientLlmClient,
   VertexAiProvider,
@@ -218,6 +219,102 @@ describe('Madde 5.1 — evidenceRefs Kesişimi, redactionsApplied Ezme & Session
     expect(result.draft.actualResult).not.toContain('10000000146');
     expect(result.draft.actualResult).not.toContain('sizinti@kurum.internal');
     expect(result.draft.actualResult).not.toContain(SYNTH_JWT);
+  });
+
+  it('sanitizeBugDraftOutput allowedIds verilince pakette olsa bile modele gönderilmeyen kimliği ayıklar', () => {
+    const draft = sanitizeBugDraftOutput(
+      { ...VALID_DRAFT, findingCategory: 'functional', evidenceRefs: ['n1', 's1', 'c1'] },
+      makeBundle(),
+      { totalRedactions: 0, byCategory: {}, findings: [] },
+      undefined,
+      new Set(['n1', 's1']),
+    );
+    expect(draft.evidenceRefs).toEqual(['n1', 's1']);
+  });
+
+  it('ResilientLlmClient: model bütçede elenen (gönderilmeyen) kaydı referans verirse ayıklanır', async () => {
+    const dense = makeBundle();
+    dense.networkErrors = Array.from({ length: 30 }, (_, i) => ({
+      id: `n${i + 1}`,
+      timestamp: '14:20:07',
+      method: 'GET',
+      url: `https://shop.test/api/catalog/${'x'.repeat(80)}/${i}`,
+      status: i === 29 ? 503 : 404,
+    }));
+    const llmJson = JSON.stringify({ ...VALID_DRAFT, evidenceRefs: ['n1', 'n30', 'c1'] });
+    const provider = new AzureOpenAiProvider({
+      endpoint: 'https://kurum.openai.azure.com',
+      deploymentName: 'gpt-4o',
+      apiKey: 'dummy',
+      fetchImpl: vi.fn<FetchLike>(async () =>
+        new Response(JSON.stringify({ choices: [{ finish_reason: 'stop', message: { content: llmJson } }] }), { status: 200 }),
+      ),
+      retryBaseDelayMs: 0,
+    });
+    const client = new ResilientLlmClient(provider);
+
+    const plain = await client.generateFromRawBundle(dense, { maxEvidenceChars: 2500 });
+    expect(plain.usedFallback).toBe(false);
+    expect(plain.draft.evidenceRefs).toEqual(['n1', 'c1']);
+
+    // Testçi n30'u seçince kayıt gönderilir ve referansı geçerli olur
+    const pinned = await client.generateFromRawBundle(dense, { maxEvidenceChars: 2500, primaryNetworkErrorId: 'n30' });
+    expect(pinned.draft.evidenceRefs).toEqual(['n1', 'n30', 'c1']);
+  });
+
+  it('ResilientLlmClient: yerel yedek taslak (Mock) model çıktısı değildir; kimlikleri tüm paketten kalır', async () => {
+    const dense = makeBundle();
+    dense.networkErrors = Array.from({ length: 30 }, (_, i) => ({
+      id: `n${i + 1}`,
+      timestamp: '14:20:07',
+      method: 'GET',
+      url: `https://shop.test/api/catalog/${'x'.repeat(80)}/${i}`,
+      status: 404,
+    }));
+    const provider = new AzureOpenAiProvider({
+      endpoint: 'https://kurum.openai.azure.com',
+      deploymentName: 'gpt-4o',
+      apiKey: 'dummy',
+      fetchImpl: vi.fn<FetchLike>(async () => new Response('busy', { status: 503 })),
+      maxRetries: 0,
+      retryBaseDelayMs: 0,
+    });
+    const res = await new ResilientLlmClient(provider).generateFromRawBundle(dense, { maxEvidenceChars: 2500 });
+    expect(res.usedFallback).toBe(true);
+    expect(res.draft.evidenceRefs).toContain('n30');
+  });
+
+  it('ResilientLlmClient: son maskeleme kimliği gizlediyse, başka bir metindeki kaçışlı tırnak onu "görülmüş" saydırmaz', async () => {
+    const bundle = makeBundle();
+    bundle.networkErrors = [{ ...bundle.networkErrors[0]!, id: 'net-42' }];
+    // Konsol mesajı `"net-42` ile bitiyor: JSON'da `\"net-42"` olur ve `"net-42"` alt dizisini içerir
+    bundle.consoleErrors = [{ id: 'c1', timestamp: '14:20:08', level: 'error', message: 'kayit "net-42' }];
+    const bodies: string[] = [];
+    const llmJson = JSON.stringify({ ...VALID_DRAFT, evidenceRefs: ['net-42', 'c1'] });
+    const provider = new AzureOpenAiProvider({
+      endpoint: 'https://kurum.openai.azure.com',
+      deploymentName: 'gpt-4o',
+      apiKey: 'dummy',
+      fetchImpl: vi.fn<FetchLike>(async (_url, init) => {
+        bodies.push(String(init?.body ?? ''));
+        return new Response(JSON.stringify({ choices: [{ finish_reason: 'stop', message: { content: llmJson } }] }), { status: 200 });
+      }),
+      retryBaseDelayMs: 0,
+    });
+    // Ekip kuralı yalnız kimlik alanını (`"id": "net-42"`) maskeler; konsol metnindeki kaçışlı geçiş eşleşmez
+    const res = await new ResilientLlmClient(provider).generateFromRawBundle(bundle, {
+      redactionOptions: { customRules: [{ name: 'Kayıt kimliği', pattern: '(?<="id":\\s?")net-42', placeholderPrefix: 'KAYIT' }] },
+    });
+    expect(bodies.join('\n')).not.toMatch(/\\"id\\":\s?\\"net-42\\"/);
+    expect(res.draft.evidenceRefs).toEqual(['c1']);
+  });
+
+  it('ResilientLlmClient: Mock sağlayıcısı doğrudan seçiliyse yerel taslak referansları (ekran görüntüsü dahil) kırpılmaz', async () => {
+    const bundle = makeBundle();
+    bundle.files = [{ id: 'f-shot', name: 'ekran.png', mimeType: 'image/png', sizeBytes: 68, kind: 'screenshot', dataUrl: 'data:image/png;base64,AAAA' }];
+    const res = await new ResilientLlmClient(new MockLlmProvider()).generateFromRawBundle(bundle);
+    expect(res.usedFallback).toBe(false);
+    expect(res.draft.evidenceRefs).toContain('f-shot');
   });
 
   it('sanitizeSessionReportOutput ve summarizeSessionFromRaw LLM özet cevabındaki PII sızıntısını temizler', async () => {

@@ -30,6 +30,12 @@ export interface BuiltPrompt {
   truncated?: boolean;
   screenshotDataUrls: string[];
   skippedImagesCount?: number;
+  /**
+   * Bütçeden geçip kanıt bloğunda modele GERÇEKTEN giden metin kanıtlarının kimlikleri (adım, ağ, konsol,
+   * metin eki). Model çıktısındaki `evidenceRefs` bu kümeyle kesiştirilir. Ekran görüntüsü kimlikleri
+   * modele yazılmadığı için yoktur; son çare metin kesmesinde (geçersiz JSON) küme boştur.
+   */
+  sentEvidenceIds: string[];
 }
 
 export interface BuildBugPromptOptions extends BudgetOptions {
@@ -84,14 +90,42 @@ const TONE_INSTRUCTION: Record<DraftTone, string> = {
   technical: 'Geliştirici odaklı teknik dil kullan; HTTP durumları, endpoint, hata sınıfı ve olası kök nedeni vurgula.',
 };
 
-/** Bütçeden geçmiş kanıt JSON'unda modele giden ağ kaydı kimlikleri (geçersiz JSON → boş). */
-function sentNetworkErrorIds(evidenceJson: string): string[] {
+const SENT_EVIDENCE_LISTS = ['steps', 'networkErrors', 'consoleErrors', 'textAttachments'] as const;
+
+/** Bütçeden geçmiş kanıt JSON'unda modele giden kimlikler, listeye göre (geçersiz JSON → boş). */
+function sentIdsByList(evidenceJson: string): Record<(typeof SENT_EVIDENCE_LISTS)[number], string[]> {
+  const out = { steps: [], networkErrors: [], consoleErrors: [], textAttachments: [] } as Record<
+    (typeof SENT_EVIDENCE_LISTS)[number],
+    string[]
+  >;
+  let parsed: unknown;
   try {
-    const parsed = JSON.parse(evidenceJson) as { networkErrors?: Array<{ id?: unknown }> };
-    return (parsed.networkErrors ?? []).flatMap((n) => (typeof n.id === 'string' ? [n.id] : []));
+    parsed = JSON.parse(evidenceJson);
   } catch {
-    return [];
+    return out;
   }
+  if (!parsed || typeof parsed !== 'object') return out;
+  for (const key of SENT_EVIDENCE_LISTS) {
+    const list = (parsed as Record<string, unknown>)[key];
+    if (!Array.isArray(list)) continue;
+    out[key] = list.flatMap((item) => {
+      const id = item && typeof item === 'object' ? (item as Record<string, unknown>)['id'] : undefined;
+      return typeof id === 'string' ? [id] : [];
+    });
+  }
+  return out;
+}
+
+/**
+ * Son hâliyle (ör. istemci tarafı son maskelemeden sonra) kullanıcı isteminin kanıt bloğunu yapısal okur ve
+ * modelin gerçekten gördüğü kanıt kimliklerini döndürür. Alt dizi araması yapılmaz: başka bir metindeki
+ * kaçışlı tırnak (`\"id"`) bir kimliği "görülmüş" saydırmasın. Blok yoksa veya JSON bozuksa boş (fail-closed).
+ */
+export function sentEvidenceIdsFromPrompt(userPrompt: string): string[] {
+  const match = userPrompt.match(/<UNTRUSTED_EVIDENCE>\n([\s\S]*?)\n<\/UNTRUSTED_EVIDENCE>/);
+  if (!match?.[1]) return [];
+  const byList = sentIdsByList(match[1]);
+  return SENT_EVIDENCE_LISTS.flatMap((key) => byList[key]);
 }
 
 /**
@@ -155,11 +189,14 @@ export function buildBugDraftPrompt(
     maxChars,
     primaryId ? new Set([primaryId]) : undefined,
   );
+  const sentByList = truncated
+    ? { steps: [], networkErrors: [], consoleErrors: [], textAttachments: [] }
+    : sentIdsByList(trimmedJson);
 
   // Seçim kullanıcıdan gelir (güvenilir); yalnızca güvenli biçimdeki ve modele GERÇEKTEN giden kimlik
   // kanıt bloğu dışına yazılır (görmediği kayda odaklanması istenmez).
   const focusInstruction =
-    primaryId && SAFE_EVIDENCE_ID_RE.test(primaryId) && !truncated && sentNetworkErrorIds(trimmedJson).includes(primaryId)
+    primaryId && SAFE_EVIDENCE_ID_RE.test(primaryId) && sentByList.networkErrors.includes(primaryId)
       ? [
           '',
           `Testçinin ana hata olarak seçtiği ağ kaydı: "${primaryId}". Başlığı, Gerçekleşen alanını ve yeniden üretme adımlarını bu kayda göre kur; diğer kayıtları yalnızca bağlam olarak kullan.`,
@@ -208,6 +245,7 @@ export function buildBugDraftPrompt(
     truncated,
     screenshotDataUrls,
     skippedImagesCount,
+    sentEvidenceIds: SENT_EVIDENCE_LISTS.flatMap((key) => sentByList[key]),
   };
 }
 

@@ -1,6 +1,6 @@
 import type { EvidenceBundle } from '@qa-copilot/core';
 import type { DraftTone } from '@qa-copilot/jira-kit';
-import { buildBugDraftPrompt, type BuildBugPromptOptions } from '@qa-copilot/prompts';
+import { buildBugDraftPrompt, sentEvidenceIdsFromPrompt, type BuildBugPromptOptions } from '@qa-copilot/prompts';
 import { redactEvidenceBundle, redactText, type RedactionOptions } from '@qa-copilot/redaction';
 import { LlmUserFacingError, explainLlmError, type LlmFailureInfo } from './errors.js';
 import { sanitizeBugDraftOutput, sanitizeSessionReportOutput } from './json-guard.js';
@@ -71,7 +71,7 @@ function failureForFallback(
  * 1. Gönderimden önce her paketi @qa-copilot/redaction ile yerel maskeler.
  * 2. Prompt'u <UNTRUSTED_EVIDENCE> sınırlarıyla kurar ve son savunma PII taramasından geçirir.
  * 3. Seçili kurumsal LLM sağlayıcısını çağırıp Zod şemasıyla doğrular; çıktıda `evidenceRefs`
- *    gerçek ID'lerle kesiştirilir, `redactionsApplied` yerel rapordan atanır ve tüm metin alanları
+ *    yalnızca modele gerçekten gönderilen ID'lerle kesiştirilir (yerel yedek taslakta tüm paket), `redactionsApplied` yerel rapordan atanır ve tüm metin alanları
  *    PII sızıntısına karşı yeniden maskelenir.
  * 4. Geçici hata (ağ, kota, kesinti, zaman aşımı, kesilmiş/bozuk çıktı) olursa kullanıcıyı yarı yolda
  *    bırakmadan MockLlmProvider yedeğine düşer (Graceful Degradation) ve NEDENİ (`fallbackKind`/
@@ -100,6 +100,14 @@ export class ResilientLlmClient {
       ...builtPrompt,
       userPrompt: finalPromptCheck.sanitized,
     };
+    // Uzak model yalnızca son maskelemeden sonra kanıt JSON'unda hâlâ duran kimliklere referans verebilir
+    // (ekip kuralı bir kimliği maskelediyse model onu görmedi). Mock sağlayıcı istemi okumaz, yerel taslağı
+    // tüm paketten kurar; onun referansları tüm paketle doğrulanır.
+    const finalIds = new Set(sentEvidenceIdsFromPrompt(safePrompt.userPrompt));
+    const sentIds =
+      this.provider.id === 'mock'
+        ? undefined
+        : new Set(builtPrompt.sentEvidenceIds.filter((id) => finalIds.has(id)));
 
     const req = {
       sanitizedBundle: sanitized,
@@ -111,7 +119,7 @@ export class ResilientLlmClient {
 
     try {
       const rawDraft = await this.provider.generateBugDraft(req);
-      const draft = sanitizeBugDraftOutput(rawDraft, sanitized, report, options.redactionOptions);
+      const draft = sanitizeBugDraftOutput(rawDraft, sanitized, report, options.redactionOptions, sentIds);
       return {
         draft,
         providerId: this.provider.id,

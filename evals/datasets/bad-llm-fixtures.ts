@@ -53,8 +53,8 @@ function makeBaseBundle(id: string, overrides: Partial<EvidenceBundle> = {}): Ev
 }
 
 /**
- * Madde 5.5 — 7 Gerçekçi "Kötü LLM" Fikstürü
- * Halüsinasyon ID, sahte redaction sayısı, sızdırılmış PII, kesilmiş yanıt,
+ * Madde 5.5 — Gerçekçi "Kötü LLM" Fikstürleri
+ * Halüsinasyon ID, gönderilmeyen kanıta referans, sahte redaction sayısı, sızdırılmış PII, kesilmiş yanıt,
  * gürültülü markdown/süslü parantez ve prompt+Jira makro enjeksiyonu testleri.
  */
 export const BAD_LLM_FIXTURES: BadLlmFixture[] = [
@@ -282,5 +282,43 @@ export const BAD_LLM_FIXTURES: BadLlmFixture[] = [
     },
     expectFallback: false,
     expectedEvidenceRefs: ['n1'],
+  },
+  {
+    id: 'bad-llm-08',
+    description:
+      'Yoğun paket: model bütçede elenip kendisine GÖNDERİLMEYEN ödeme hatasına (n30) referans verir → referans ayıklanır',
+    bundle: makeBaseBundle('bad-llm-08', {
+      networkErrors: Array.from({ length: 30 }, (_, i) => ({
+        id: `n${i + 1}`,
+        timestamp: `15:00:${String(i).padStart(2, '0')}`,
+        method: i === 29 ? 'POST' : 'GET',
+        // Uzun adresler (bütçede kısaltılmayan alan) varsayılan 12.000 karakteri aşar → liste baştan kırpılır
+        url: i === 29
+          ? 'https://shop.test.internal/api/pay'
+          : `https://shop.test.internal/api/catalog?slot=${'urun-onerisi-'.repeat(35)}${i}`,
+        status: i === 29 ? 503 : 404,
+      })),
+    }),
+    mockChoice: {
+      finish_reason: 'stop',
+      message: {
+        content: JSON.stringify({
+          title: '[WEB] POST /api/pay HTTP 503 hatası',
+          severity: 'high',
+          suspectedLayer: 'backend',
+          triageReasoning: 'Ödeme isteği 503 döndü (n30).',
+          environmentSummary: 'Chrome 131 · macOS 15',
+          preconditions: [],
+          stepsToReproduce: ['Ödemeyi Tamamla düğmesine tıkla.'],
+          expectedResult: 'Ödeme tamamlanmalı.',
+          actualResult: 'Ödeme servisi 503 döndü.',
+          missingInformation: [],
+          evidenceRefs: ['n1', 'n30', 's1'],
+          redactionsApplied: 0,
+        }),
+      },
+    },
+    expectFallback: false,
+    expectedEvidenceRefs: ['n1', 's1'],
   },
 ];

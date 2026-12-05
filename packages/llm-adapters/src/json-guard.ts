@@ -205,7 +205,9 @@ export function redactBugDraftTextFields(
 /**
  * Madde 5.1 — LLM BugDraft Çıktı Doğrulama ve Temizleme Kapısı:
  * 1. `evidenceRefs` dizisini `sanitizedBundle` içindeki gerçek ID'lerle kesiştirir (halüsinasyon ID'ler
- *    ayıklanır, yinelenenler tekilleştirilir).
+ *    ayıklanır, yinelenenler tekilleştirilir). `allowedIds` verilirse (uzak model çıktısı) yalnızca
+ *    modele GERÇEKTEN gönderilen kimlikler kalır: bütçede elenen kayda verilen referans, model o kaydı
+ *    görmediği için kabul edilmez.
  * 2. `redactionsApplied` değerini yerel `redactionReport.totalRedactions` ile zorunlu olarak ezer.
  * 3. Tüm metin alanlarında (`technicalEvidenceJson` dahil) PII maskelemesi uygular.
  * 4. Sonucu `BugDraftSchema.parse` ile doğrular.
@@ -215,13 +217,16 @@ export function sanitizeBugDraftOutput(
   sanitizedBundle: EvidenceBundle,
   redactionReport: RedactionReport,
   redactionOptions?: RedactionOptions,
+  allowedIds?: ReadonlySet<string>,
 ): BugDraft {
-  const validIds = new Set<string>([
-    ...sanitizedBundle.steps.map((s) => s.id),
-    ...sanitizedBundle.networkErrors.map((n) => n.id),
-    ...sanitizedBundle.consoleErrors.map((c) => c.id),
-    ...sanitizedBundle.files.map((f) => f.id),
-  ]);
+  const validIds = new Set<string>(
+    [
+      ...sanitizedBundle.steps.map((s) => s.id),
+      ...sanitizedBundle.networkErrors.map((n) => n.id),
+      ...sanitizedBundle.consoleErrors.map((c) => c.id),
+      ...sanitizedBundle.files.map((f) => f.id),
+    ].filter((id) => allowedIds === undefined || allowedIds.has(id)),
+  );
 
   const seen = new Set<string>();
   const groundedRefs: string[] = [];

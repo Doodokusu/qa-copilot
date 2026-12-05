@@ -8,7 +8,7 @@ import {
   formatJiraWikiMarkup,
   resolveJiraFields,
 } from '@qa-copilot/jira-kit';
-import { buildBugDraftPrompt } from '@qa-copilot/prompts';
+import { buildBugDraftPrompt, sentEvidenceIdsFromPrompt } from '@qa-copilot/prompts';
 import { redactEvidenceBundle } from '@qa-copilot/redaction';
 import {
   AzureOpenAiProvider,
@@ -116,7 +116,7 @@ describe('QA Co-Pilot — 25 Altın Vaka Deterministik Eval Hattı (Katman 1 Har
   }
 });
 
-describe('Madde 5.5 — Kötü LLM Fikstürleri (7 Düşmanca / Hatalı / Gevşek Model Senaryosu)', () => {
+describe('Madde 5.5 — Kötü LLM Fikstürleri (Düşmanca / Hatalı / Gevşek Model Senaryoları)', () => {
   it('en az 7 kötü LLM fikstürü tanımlıdır', () => {
     expect(BAD_LLM_FIXTURES.length).toBeGreaterThanOrEqual(7);
   });
@@ -169,6 +169,14 @@ describe('Madde 5.5 — Kötü LLM Fikstürleri (7 Düşmanca / Hatalı / Gevşe
       expect(gGround.passed, gGround.reason).toBe(true);
       if (fixture.expectedEvidenceRefs) {
         expect(result.draft.evidenceRefs).toEqual(fixture.expectedEvidenceRefs);
+      }
+      // 1b. Uzak model yalnızca kendisine GÖNDERİLEN kanıta referans verebilir (bütçede elenen kayıt sayılmaz)
+      // Builder'ın bildirdiği küme, istemin kanıt bloğundan yapısal okunanla aynı olmalı.
+      expect(sentEvidenceIdsFromPrompt(prompt.userPrompt)).toEqual(prompt.sentEvidenceIds);
+      if (!result.usedFallback) {
+        const sent = new Set(prompt.sentEvidenceIds);
+        const unsent = result.draft.evidenceRefs.filter((ref) => !sent.has(ref));
+        expect(unsent, `Gönderilmeyen kanıta referans: ${unsent.join(', ')}`).toEqual([]);
       }
 
       // 2. redactionsApplied her zaman yerel rapordan gelmeli

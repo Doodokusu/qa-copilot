@@ -492,3 +492,45 @@ describe('testçinin seçtiği ana ağ hatası bütçe kırpmasından korunur', 
     expect(evidenceTail(built.userPrompt)).toContain('"n30"');
   });
 });
+
+/** `sentEvidenceIds`: bütçeden geçip modele GERÇEKTEN giden kanıt kimlikleri (evidenceRefs denetiminin temeli). */
+describe('buildBugDraftPrompt modele giden kanıt kimliklerini bildirir', () => {
+  function bundleWith(count: number): EvidenceBundle {
+    return makeMinimalBundle({
+      steps: [{ id: 's1', timestamp: '10:00:00', action: 'click', label: 'Öde' }],
+      networkErrors: Array.from({ length: count }, (_, i) => ({
+        id: `n${i + 1}`,
+        timestamp: '10:00:01',
+        method: 'GET',
+        url: `https://shop.test/api/catalog/${'x'.repeat(80)}/${i}`,
+        status: 404,
+      })),
+      consoleErrors: [{ id: 'c1', timestamp: '10:00:02', level: 'error', message: 'TypeError' }],
+      files: [
+        { id: 'f-log', name: 'app.log', mimeType: 'text/plain', sizeBytes: 5, kind: 'text', contentText: 'hata' },
+        { id: 'f-shot', name: 'ekran.png', mimeType: 'image/png', sizeBytes: 68, kind: 'screenshot', dataUrl: 'data:image/png;base64,AAAA' },
+      ],
+    });
+  }
+
+  it('bütçe yeterliyse metin kanıtlarının tüm kimlikleri gönderilmiş sayılır; ekran görüntüsü kimliği sayılmaz', () => {
+    const { sanitized, report } = redactEvidenceBundle(bundleWith(3));
+    const built = buildBugDraftPrompt(sanitized, report);
+    expect([...built.sentEvidenceIds].sort()).toEqual(['c1', 'f-log', 'n1', 'n2', 'n3', 's1']);
+  });
+
+  it('bütçe kırpınca elenen kayıtlar gönderilmiş sayılmaz', () => {
+    const { sanitized, report } = redactEvidenceBundle(bundleWith(30));
+    const built = buildBugDraftPrompt(sanitized, report, { maxEvidenceChars: 2500 });
+    expect(built.wasTrimmed).toBe(true);
+    expect(built.sentEvidenceIds).toContain('n1');
+    expect(built.sentEvidenceIds).not.toContain('n30');
+  });
+
+  it('son çare metin kesmesinde (geçersiz JSON) hiçbir kimlik gönderilmiş sayılmaz (fail-closed)', () => {
+    const { sanitized, report } = redactEvidenceBundle(bundleWith(3));
+    const built = buildBugDraftPrompt(sanitized, report, { maxEvidenceChars: 60 });
+    expect(built.truncated).toBe(true);
+    expect(built.sentEvidenceIds).toEqual([]);
+  });
+});
