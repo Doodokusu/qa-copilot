@@ -25,10 +25,16 @@ export interface StructuralTrimResult {
 /** Sıfır-genişlik, BOM ve Unicode çift-yönlü (bidi) kontrol karakterleri. */
 const ZERO_WIDTH_AND_BIDI_RE = /[\u200B-\u200F\u202A-\u202E\u2060\u2066-\u2069\uFEFF]/g;
 
-/** Boşluk, öznitelik ve büyük/küçük harf varyasyonlarıyla UNTRUSTED_EVIDENCE etiketleri. */
-const UNTRUSTED_EVIDENCE_TAG_RE = /<\s*\/?\s*UNTRUSTED_EVIDENCE[^>]*>/gi;
-/** `>` ile kapanmayan etiket açılışı (ör. değerin sonundaki `</UNTRUSTED_EVIDENCE`). */
-const UNTRUSTED_EVIDENCE_OPENING_RE = /<\s*\/?\s*UNTRUSTED_EVIDENCE/gi;
+/**
+ * UNTRUSTED_EVIDENCE etiketi ya da `>` ile kapanmayan açılışı (boşluk, `/`, öznitelik, büyük/küçük harf
+ * varyasyonlarıyla), tek geçişte.
+ *
+ * Geri izleme sınırlıdır (ReDoS yok): `<` ile ad arasındaki `[\s/]*` tek karakter sınıfı niceleyicisidir
+ * (eski `\s*\/?\s*` karesel geri izliyordu: 100k boşluk ≈ 7,5 sn). Öznitelik kısmı `<`/`>` içermeyen en fazla
+ * 256 karakterdir; `>` bulunamazsa yalnızca açılış değişir, kalan metin korunur. Yer tutucuda `<` olmadığı
+ * için değiştirme yeni bir açılış oluşturamaz.
+ */
+const UNTRUSTED_EVIDENCE_RE = /<[\s/]*UNTRUSTED_EVIDENCE(?:[^<>]{0,256}>)?/gi;
 
 export function estimateTokens(text: string): number {
   if (!text) return 0;
@@ -59,12 +65,11 @@ export function smartTrimText(text: string, maxChars: number): { text: string; t
  *    zararsız köşeli parantez yer tutucusuna dönüştürür.
  * 3. `>` ile kapanmayan etiket açılışını da etkisizleştirir (kalan metne dokunmadan). Kapanmamış açılış
  *    kalsaydı, başka bir metindeki `>` ile birleşip etiket oluşturabilirdi.
+ * Tek, geri izlemesi sınırlı bir desenle çalışır (bkz. `UNTRUSTED_EVIDENCE_RE`).
  */
 export function escapeUntrustedDelimiters(raw: string): string {
   const withoutInvisible = raw.replace(ZERO_WIDTH_AND_BIDI_RE, '');
-  return withoutInvisible
-    .replace(UNTRUSTED_EVIDENCE_TAG_RE, '[ESCAPED_DELIMITER]')
-    .replace(UNTRUSTED_EVIDENCE_OPENING_RE, '[ESCAPED_DELIMITER]');
+  return withoutInvisible.replace(UNTRUSTED_EVIDENCE_RE, '[ESCAPED_DELIMITER]');
 }
 
 /**
@@ -79,8 +84,22 @@ function escapeDeep(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(escapeDeep);
   if (value && typeof value === 'object') {
     const out: Record<string, unknown> = {};
+    // Kaçış iki farklı anahtarı aynı yer tutucuya indirebilir: sonraki öncekini ezmesin. Sayaç taban başına
+    // sürdüğü için çok sayıda çakışan anahtarda da arama doğrusal kalır.
+    const nextSuffix = new Map<string, number>();
     for (const [key, inner] of Object.entries(value as Record<string, unknown>)) {
-      out[escapeUntrustedDelimiters(key)] = escapeDeep(inner);
+      const base = escapeUntrustedDelimiters(key);
+      let safeKey = base;
+      if (Object.prototype.hasOwnProperty.call(out, safeKey)) {
+        let n = nextSuffix.get(base) ?? 2;
+        do {
+          safeKey = `${base} #${n}`;
+          n += 1;
+        } while (Object.prototype.hasOwnProperty.call(out, safeKey));
+        nextSuffix.set(base, n);
+      }
+      // Atama yerine özellik tanımı: "__proto__" anahtarı (JSON.parse'tan gelebilir) prototipi değiştirip düşmesin
+      Object.defineProperty(out, safeKey, { value: escapeDeep(inner), enumerable: true, writable: true, configurable: true });
     }
     return out;
   }
