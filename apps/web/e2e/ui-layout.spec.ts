@@ -315,6 +315,7 @@ test.describe('Tüm ekranlar: taşma ve düğme etiketi taraması (320–1280px)
       await page.setViewportSize({ width, height: 900 });
       await page.goto('/');
       await page.getByRole('button', { name: 'Ayarlar' }).click();
+      await page.getByRole('switch', { name: 'Yalnızca seçtiğim servisleri izle' }).click();
       const input = page.getByLabel('Servis adresi');
       const longPattern = `cok-uzun-bir-alan-adi-${'x'.repeat(60)}.kurum.internal/v1/odeme/uzun/yol`;
       for (const pattern of ['api.kurum.com', '/graphql', longPattern]) {
@@ -330,7 +331,7 @@ test.describe('Tüm ekranlar: taşma ve düğme etiketi taraması (320–1280px)
       );
       expect(overflow, `Takip edilen servisler @ ${width}px yatay taşma`).toBeLessThanOrEqual(0);
 
-      const card = page.locator('.qc-card', { has: page.getByRole('heading', { name: 'Takip edilen servisler' }) });
+      const card = page.locator('.qc-card', { has: page.getByRole('switch', { name: 'Yalnızca seçtiğim servisleri izle' }) });
       const cardBox = await box(card);
       for (const item of await list.getByRole('listitem').all()) {
         const b = await box(item);

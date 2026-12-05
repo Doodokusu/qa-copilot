@@ -187,6 +187,8 @@ export const TeamConfigSchema = z
       ignoredDomains: z.array(z.string()),
       ignoredExtensions: z.array(z.string()),
       trackedEndpoints: z.array(z.string()).default([]),
+      /** Anahtar: kapalıyken liste saklanır ama uygulanmaz (tüm servisler izlenir). */
+      trackedEndpointsEnabled: z.boolean().default(false),
     }),
     redaction: z.object({
       enableBuiltinTckn: z.boolean().default(true),

@@ -10,6 +10,7 @@ import {
   MAX_BUNDLE_SCREENSHOTS,
   RedactionCustomRuleSchema,
   bumpHostCount,
+  effectiveTrackedEndpoints,
   interpretGatewayResponse,
   isNoisyNetworkRequest,
   topHosts,
@@ -668,7 +669,10 @@ chrome.runtime.onMessage.addListener((rawMsg: unknown, sender, sendResponse) => 
         const capture = await getCaptureSettings();
         const payload = msg.payload;
         const baseFilter = { ignoredDomains: capture.ignoredDomains, ignoredExtensions: capture.ignoredExtensions };
-        const noisy = isNoisyNetworkRequest(payload, { ...baseFilter, trackedEndpoints: capture.trackedEndpoints });
+        const noisy = isNoisyNetworkRequest(payload, {
+          ...baseFilter,
+          trackedEndpoints: effectiveTrackedEndpoints(capture),
+        });
         // İzleme listesi dışında kalsa da gerçek hata veren servis, Ayarlar'da "izle" önerisi olarak sayılır
         const notable = !isNoisyNetworkRequest(payload, baseFilter);
         await updateSession((s) => {

@@ -572,6 +572,7 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
         ignoredDomains: DEFAULT_CAPTURE_SETTINGS.ignoredDomains,
         ignoredExtensions: DEFAULT_CAPTURE_SETTINGS.ignoredExtensions,
         trackedEndpoints: DEFAULT_CAPTURE_SETTINGS.trackedEndpoints,
+        trackedEndpointsEnabled: DEFAULT_CAPTURE_SETTINGS.trackedEndpointsEnabled,
       },
       redaction: {
         enableBuiltinTckn: prefs.enableTckn,
@@ -592,10 +593,10 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
     notify('team-config.json indirildi (gizli anahtar içermez)');
   }
 
-  /** İzleme listesi değişir: ekip ayarına yazılır (yoksa tercihlerden kurulur) ve arka plana yansıtılır. */
-  function handleChangeTrackedEndpoints(next: string[]) {
+  /** İzleme listesi/anahtarı değişir: ekip ayarına yazılır (yoksa tercihlerden kurulur) ve arka plana yansıtılır. */
+  function handleChangeTracking(patch: { trackedEndpoints?: string[]; trackedEndpointsEnabled?: boolean }) {
     const base = teamConfig ?? buildTeamConfig();
-    const cfg: TeamConfig = { ...base, capture: { ...base.capture, trackedEndpoints: next } };
+    const cfg: TeamConfig = { ...base, capture: { ...base.capture, ...patch } };
     setTeamConfig(cfg);
     bridge.saveTeamConfig?.(cfg);
   }
@@ -727,7 +728,9 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
             onImportConfig={handleImportConfig}
             onOpenGuide={() => setShowGuide(true)}
             trackedEndpoints={teamConfig?.capture.trackedEndpoints ?? []}
-            onChangeTrackedEndpoints={handleChangeTrackedEndpoints}
+            trackedEnabled={teamConfig?.capture.trackedEndpointsEnabled ?? false}
+            onChangeTrackedEnabled={(trackedEndpointsEnabled) => handleChangeTracking({ trackedEndpointsEnabled })}
+            onChangeTrackedEndpoints={(trackedEndpoints) => handleChangeTracking({ trackedEndpoints })}
             observedHosts={liveSession.errorHosts}
           />
         ) : showJiraExportView && redactionResult && draft ? (

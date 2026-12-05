@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { resolveCaptureSettings } from '../capture-settings.js';
+import { effectiveTrackedEndpoints, resolveCaptureSettings } from '../capture-settings.js';
 import { filterNetworkRequests, isNoisyNetworkRequest, matchesTrackedEndpoint } from '../noise-filter.js';
 import type { NetworkError } from '../schemas.js';
 
@@ -76,5 +76,27 @@ describe('resolveCaptureSettings — trackedEndpoints', () => {
     expect(resolveCaptureSettings({}).trackedEndpoints).toEqual([]);
     const r = resolveCaptureSettings({ trackedEndpoints: [' API.Kurum.com/V1 ', 7, '', 'x'.repeat(300), null] });
     expect(r.trackedEndpoints).toEqual(['api.kurum.com/v1']);
+  });
+});
+
+describe('trackedEndpointsEnabled — aç/kapat anahtarı', () => {
+  it('varsayılan kapalıdır; yalnızca açık true etkinleştirir', () => {
+    expect(resolveCaptureSettings(undefined).trackedEndpointsEnabled).toBe(false);
+    expect(resolveCaptureSettings({ trackedEndpointsEnabled: true }).trackedEndpointsEnabled).toBe(true);
+    for (const bad of ['true', 1, null, {}, []]) {
+      expect(resolveCaptureSettings({ trackedEndpointsEnabled: bad }).trackedEndpointsEnabled).toBe(false);
+    }
+  });
+
+  it('pozitif: açıkken etkin liste kayıtlı listedir', () => {
+    expect(effectiveTrackedEndpoints({ trackedEndpoints: ['a.test'], trackedEndpointsEnabled: true })).toEqual(['a.test']);
+  });
+
+  it('negatif: kapalıyken liste dolu olsa da kısıt uygulanmaz ve liste korunur', () => {
+    const settings = resolveCaptureSettings({ trackedEndpoints: ['api.kurum.com'], trackedEndpointsEnabled: false });
+    expect(settings.trackedEndpoints).toEqual(['api.kurum.com']);
+    const effective = effectiveTrackedEndpoints(settings);
+    expect(effective).toEqual([]);
+    expect(isNoisyNetworkRequest(req('https://baska.test/x'), { trackedEndpoints: effective })).toBe(false);
   });
 });

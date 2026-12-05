@@ -1,5 +1,5 @@
 import { useEffect, type Dispatch, type SetStateAction } from 'react';
-import { MAX_BUNDLE_SCREENSHOTS, resolveCaptureSettings, type EvidenceBundle, type TeamConfig } from '@qa-copilot/core';
+import { MAX_BUNDLE_SCREENSHOTS, effectiveTrackedEndpoints, resolveCaptureSettings, type EvidenceBundle, type TeamConfig } from '@qa-copilot/core';
 import { stripImageMetadataFromDataUrl } from '@qa-copilot/jira-kit';
 import type { EvidenceSelection, FlowStep } from '../flow-types.js';
 import { MAX_TEXT_INGEST_BYTES, ingestEvidenceText, newEvidenceId } from '../ingest.js';
@@ -134,7 +134,7 @@ export function useEvidenceIngest({
       noise: {
         ignoredDomains: resolvedCapture.ignoredDomains,
         ignoredExtensions: resolvedCapture.ignoredExtensions,
-        trackedEndpoints: resolvedCapture.trackedEndpoints,
+        trackedEndpoints: effectiveTrackedEndpoints(resolvedCapture),
       },
     });
     if (result.files.length === 0) {

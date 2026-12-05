@@ -2388,7 +2388,7 @@ select:focus-visible,
 }
 
 /* Takip edilen servisler (Ayarlar): ekleme satırı (düğme giriş yüksekliğine uzar), adres listesi */
-.qc-split-row,
+.qc-row-center,
 .qc-tracked-item {
   display: flex;
   align-items: center;

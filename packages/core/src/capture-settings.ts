@@ -12,6 +12,13 @@ export interface CaptureSettings {
   ignoredExtensions: string[];
   /** İzin listesi (bkz. NoiseFilterOptions.trackedEndpoints). Boş = tüm servisler izlenir. */
   trackedEndpoints: string[];
+  /** İzleme listesinin uygulanıp uygulanmayacağı; kapalıyken liste saklanır ama kısıt yoktur. */
+  trackedEndpointsEnabled: boolean;
+}
+
+/** Filtreye verilecek etkin izleme listesi: anahtar kapalıysa boş (kısıt yok). */
+export function effectiveTrackedEndpoints(settings: Pick<CaptureSettings, 'trackedEndpoints' | 'trackedEndpointsEnabled'>): string[] {
+  return settings.trackedEndpointsEnabled ? settings.trackedEndpoints : [];
 }
 
 export const DEFAULT_CAPTURE_SETTINGS: CaptureSettings = {
@@ -20,6 +27,7 @@ export const DEFAULT_CAPTURE_SETTINGS: CaptureSettings = {
   ignoredDomains: [...DEFAULT_IGNORED_DOMAINS],
   ignoredExtensions: [...DEFAULT_IGNORED_EXTENSIONS],
   trackedEndpoints: [],
+  trackedEndpointsEnabled: false,
 };
 
 const LIMITS = { steps: { max: 500 }, errors: { max: 200 }, listMax: 200, itemMax: 100, endpointMax: 200 } as const;
@@ -74,5 +82,7 @@ export function resolveCaptureSettings(raw: unknown): CaptureSettings {
       (s) => s.toLowerCase(),
       LIMITS.endpointMax,
     ),
+    // Yalnızca açık `true` etkinleştirir; bozuk/eksik değer güvenli tarafta (kapalı) kalır
+    trackedEndpointsEnabled: r.trackedEndpointsEnabled === true,
   };
 }

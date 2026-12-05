@@ -19,6 +19,9 @@ export interface SettingsViewProps {
   /** Takip edilen servis kalıpları (team-config capture.trackedEndpoints); verilmezse bölüm gizlenir. */
   trackedEndpoints?: string[];
   onChangeTrackedEndpoints?: (next: string[]) => void;
+  /** İzleme listesi uygulanıyor mu (anahtar); kapalıyken tüm servisler izlenir. */
+  trackedEnabled?: boolean;
+  onChangeTrackedEnabled?: (next: boolean) => void;
   /** Canlı kayıtta hata veren servisler (izle önerisi). */
   observedHosts?: HostCount[] | undefined;
 }
@@ -44,6 +47,8 @@ export function SettingsView({
   onOpenGuide,
   trackedEndpoints = [],
   onChangeTrackedEndpoints,
+  trackedEnabled = false,
+  onChangeTrackedEnabled,
   observedHosts,
 }: SettingsViewProps) {
   const [patInput, setPatInput] = useState('');
@@ -344,8 +349,10 @@ export function SettingsView({
       </div>
 
       {/* Hangi servislerin hataları izlensin (ağ filtresi izin listesi) */}
-      {onChangeTrackedEndpoints && (
+      {onChangeTrackedEndpoints && onChangeTrackedEnabled && (
         <TrackedServicesCard
+          enabled={trackedEnabled}
+          onToggle={onChangeTrackedEnabled}
           tracked={trackedEndpoints}
           onChange={onChangeTrackedEndpoints}
           observedHosts={observedHosts}

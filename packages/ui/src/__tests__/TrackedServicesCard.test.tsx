@@ -11,8 +11,9 @@ afterEach(cleanup);
 
 function setup(props: Partial<React.ComponentProps<typeof TrackedServicesCard>> = {}) {
   const onChange = vi.fn();
-  render(<TrackedServicesCard tracked={[]} onChange={onChange} isExtension {...props} />);
-  return { onChange };
+  const onToggle = vi.fn();
+  render(<TrackedServicesCard enabled onToggle={onToggle} tracked={[]} onChange={onChange} isExtension {...props} />);
+  return { onChange, onToggle };
 }
 
 describe('normalizeTrackedPattern', () => {
@@ -27,10 +28,34 @@ describe('normalizeTrackedPattern', () => {
   });
 });
 
+describe('TrackedServicesCard — aç/kapat anahtarı', () => {
+  it('anahtar role=switch ve adı var; tıklamada tersine çevirir', async () => {
+    const { onToggle } = setup({ enabled: false });
+    const sw = screen.getByRole('switch', { name: 'Yalnızca seçtiğim servisleri izle' });
+    expect(sw).toHaveAttribute('aria-checked', 'false');
+    await userEvent.click(sw);
+    expect(onToggle).toHaveBeenCalledWith(true);
+    cleanup();
+    const again = setup({ enabled: true });
+    await userEvent.click(screen.getByRole('switch', { name: 'Yalnızca seçtiğim servisleri izle' }));
+    expect(again.onToggle).toHaveBeenCalledWith(false);
+  });
+
+  it('negatif: kapalıyken form, liste ve öneriler görünmez; kayıtlı adres sayısı söylenir', () => {
+    setup({ enabled: false, tracked: ['a.test', 'b.test'], observedHosts: [{ host: 'x.test', count: 3 }] });
+    expect(screen.queryByLabelText('Servis adresi')).toBeNull();
+    expect(screen.queryByRole('list')).toBeNull();
+    expect(screen.getByText('Kapalı: tüm servisler izleniyor (2 adres kayıtlı).')).toBeInTheDocument();
+    cleanup();
+    setup({ enabled: false });
+    expect(screen.getByText('Kapalı: tüm servislerin hataları izleniyor.')).toBeInTheDocument();
+  });
+});
+
 describe('TrackedServicesCard — izleme listesi düzenleme', () => {
-  it('boş liste "tüm servisler izleniyor" der; Ekle boşken kapalıdır', () => {
+  it('açıkken boş liste "tüm servisler izleniyor" der (kısıt yok); Ekle boşken kapalıdır', () => {
     setup();
-    expect(screen.getByText('Şu an tüm servisler izleniyor.')).toBeInTheDocument();
+    expect(screen.getByText(/Liste boş: tüm servisler izleniyor/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Ekle/ })).toBeDisabled();
   });
 
@@ -59,7 +84,8 @@ describe('TrackedServicesCard — izleme listesi düzenleme', () => {
 
   it('kaldır düğmesi adresi listeden çıkarır; ad erişilebilirdir', async () => {
     const { onChange } = setup({ tracked: ['a.test', 'b.test'] });
-    expect(screen.queryByText('Şu an tüm servisler izleniyor.')).toBeNull();
+    expect(screen.queryByText(/Liste boş/)).toBeNull();
+    expect(screen.getByText('Listede olmayan servislerin hataları bulguya girmez.')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'a.test adresini listeden kaldır' }));
     expect(onChange).toHaveBeenCalledWith(['b.test']);
   });
@@ -100,6 +126,33 @@ describe('TrackedServicesCard — hata veren servis önerileri', () => {
 });
 
 describe('AppShell — izleme listesi kalıcılaşır', () => {
+  it('anahtar kapalı başlar; açılınca ayar yazılır, kapatınca liste silinmeden saklanır', async () => {
+    const saveTeamConfig = vi.fn();
+    const bridge: HostBridge = {
+      mode: 'web',
+      copyText: vi.fn().mockResolvedValue(true),
+      downloadBinary: vi.fn(),
+      loadPreferences: () => ({ ...DEFAULT_UI_PREFERENCES }),
+      savePreferences: vi.fn(),
+      saveTeamConfig,
+    };
+    render(<AppShell bridge={bridge} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Ayarlar' }));
+    const sw = screen.getByRole('switch', { name: 'Yalnızca seçtiğim servisleri izle' });
+    expect(sw).toHaveAttribute('aria-checked', 'false');
+    expect(screen.queryByLabelText('Servis adresi')).toBeNull();
+
+    await userEvent.click(sw);
+    expect(saveTeamConfig.mock.calls.at(-1)?.[0].capture.trackedEndpointsEnabled).toBe(true);
+    await userEvent.type(screen.getByLabelText('Servis adresi'), 'api.kurum.com{Enter}');
+    await userEvent.click(screen.getByRole('switch', { name: 'Yalnızca seçtiğim servisleri izle' }));
+
+    const last = saveTeamConfig.mock.calls.at(-1)?.[0].capture;
+    expect(last.trackedEndpointsEnabled).toBe(false);
+    expect(last.trackedEndpoints).toEqual(['api.kurum.com']);
+    expect(screen.getByText('Kapalı: tüm servisler izleniyor (1 adres kayıtlı).')).toBeInTheDocument();
+  });
+
   it('Ayarlar’dan eklenen adres ekip ayarına yazılır ve yeniden açıldığında listede kalır', async () => {
     const saveTeamConfig = vi.fn();
     const bridge: HostBridge = {
@@ -112,10 +165,11 @@ describe('AppShell — izleme listesi kalıcılaşır', () => {
     };
     render(<AppShell bridge={bridge} />);
     await userEvent.click(screen.getByRole('button', { name: 'Ayarlar' }));
+    await userEvent.click(screen.getByRole('switch', { name: 'Yalnızca seçtiğim servisleri izle' }));
     await userEvent.type(screen.getByLabelText('Servis adresi'), 'api.kurum.com{Enter}');
 
-    expect(saveTeamConfig).toHaveBeenCalledTimes(1);
-    expect(saveTeamConfig.mock.calls[0]?.[0].capture.trackedEndpoints).toEqual(['api.kurum.com']);
+    expect(saveTeamConfig).toHaveBeenCalledTimes(2);
+    expect(saveTeamConfig.mock.calls.at(-1)?.[0].capture.trackedEndpoints).toEqual(['api.kurum.com']);
     const list = screen.getByRole('list', { name: 'Takip edilen adresler' });
     expect(within(list).getByText('api.kurum.com')).toBeInTheDocument();
   });

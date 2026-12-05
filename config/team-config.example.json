@@ -214,7 +214,8 @@
       "hotjar.com"
     ],
     "ignoredExtensions": [".png", ".jpg", ".jpeg", ".gif", ".svg", ".woff", ".woff2", ".css", ".ico"],
-    "trackedEndpoints": ["api.kurum.internal", "gateway.kurum.internal/v1/odeme", "/graphql"]
+    "trackedEndpoints": ["api.kurum.internal", "gateway.kurum.internal/v1/odeme", "/graphql"],
+    "trackedEndpointsEnabled": true
   },
   "redaction": {
     "enableBuiltinTckn": true,

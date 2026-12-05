@@ -141,7 +141,7 @@ Jira kullanıyorsan:
 ## 5. Ekip Ayar Dosyası (`team-config.json`)
 
 * `Ayarlar` altından **Örnek Ayar Dosyasını İndir** ile ekip şablonunu alıp proje/maskeleme/gürültü filtresi kurallarınızı düzenleyebilir, ekip arkadaşlarınızla **Ekip Ayarını İçe Aktar (.json)** üzerinden paylaşabilirsin.
-* **Takip edilen servisler:** `Ayarlar → Takip edilen servisler` bölümünden yalnızca belirli servislerin hatalarını izleyebilirsin. Alan adı (`api.kurum.com`), alan adı/yol (`gateway.kurum.com/v1/odeme`) ya da yalnızca yol (`/graphql`) yaz; liste boşken tüm servisler izlenir, doluyken listede olmayan servislerin hataları (4xx/5xx dahil) bulguya girmez. Kayıt sırasında hata veren servisler aynı bölümde listelenir; **İzle** ile tek tıkla eklersin. Liste `team-config.json` içindeki `capture.trackedEndpoints` alanına yazılır, ekibinle paylaşılabilir.
+* **Takip edilen servisler (isteğe bağlı):** Varsayılan olarak tüm servislerin hataları izlenir. Yalnızca belirli servislerle ilgileniyorsan `Ayarlar` altındaki **Yalnızca seçtiğim servisleri izle** anahtarını aç; alan adı (`api.kurum.com`), alan adı/yol (`gateway.kurum.com/v1/odeme`) ya da yalnızca yol (`/graphql`) ekle. Anahtar açık ve liste doluyken listede olmayan servislerin hataları (4xx/5xx dahil) bulguya girmez. Kayıt sırasında hata veren servisler aynı bölümde listelenir; **İzle** ile tek tıkla eklersin. Anahtarı kapatınca liste silinmez, yalnızca uygulanmaz. Ayar `team-config.json` içindeki `capture.trackedEndpoints` ve `capture.trackedEndpointsEnabled` alanlarına yazılır.
 * **Güvenlik kuralı:** PAT veya API anahtarı içeren bir ayar dosyası şema doğrulaması tarafından otomatik reddedilir; gizli anahtarlar asla ekip dosyasına konmaz.
 
 ---

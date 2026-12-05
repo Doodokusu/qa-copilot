@@ -147,6 +147,7 @@ for (const vp of [
       await expect(page.locator('#pref-llm-provider option[value="aws-bedrock"]')).toHaveCount(0);
 
       // Takip edilen servisler: adres ekle → liste görünür, WCAG AA (kontrast, ad, klavye)
+      await page.getByRole('switch', { name: 'Yalnızca seçtiğim servisleri izle' }).click();
       await page.getByLabel('Servis adresi').fill('api.kurum.com');
       await page.getByLabel('Servis adresi').press('Enter');
       await expect(page.getByRole('list', { name: 'Takip edilen adresler' })).toBeVisible();
