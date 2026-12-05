@@ -1,6 +1,6 @@
 ---
 name: qa-copilot-security-redaction
-description: QA Exploratory Co-Pilot için PII/sır maskeleme, ReDoS koruması, Prompt Injection savunması, Zod şema sınırları ve gitleaks uyumu skill'i. packages/redaction, packages/prompts, packages/llm-adapters, packages/jira-kit, apps/extension veya apps/gateway üzerinde güvenlik/veri yolu değişikliği yaparken mutlaka oku.
+description: QA Co-Pilot’ta kişisel veri (PII) ve sır maskelemesini doğrularken veya değiştirirken kullan. TCKN ve sipariş numarası gibi sentetik vakaları, hassas alan blokajını, ReDoS korumasını, prompt izolasyonunu ve eklenti, LLM, Jira, Gateway veri yolu sınırlarını kapsar.
 ---
 
 # QA Exploratory Co-Pilot — Güvenlik, Maskeleme ve Çıktı Koruması Skill'i

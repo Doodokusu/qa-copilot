@@ -115,7 +115,7 @@ Her dilimin sonunda [öğrenme günlüğüne](learning-log.md) dört satır yete
 
 ### Proje becerilerini sınama
 
-İlk turda aşağıdaki istekleri aynı repo durumundan başlayan yeni oturumlarda ver. İlk istekte beceri adını belirtme. Oturum kayıtlarında hangi becerinin veya dosyanın açıldığına bak. Ardından ilk görevi Codex’te `$qa-copilot-design` çağrısıyla tekrarla. Claude Code’da `/memory` ile ortak `AGENTS.md` içeriğinin yüklendiğini kontrol et.
+İlk turda aşağıdaki istekleri aynı repo durumundan başlayan yeni oturumlarda ver. Ajanla tablonun yalnızca istek sütununu paylaş. İlk görevi önce otomatik seçime bırak, sonra Codex’in beceri seçicisinden `qa-copilot-design` becerisini ekleyerek tekrarla. `codex exec` ile çalışırken açık çağrı için ajanı ilgili `SKILL.md` dosyasını okumaya yönlendir. Düz metin olarak yazılan `$qa-copilot-design` için becerinin yüklendiğini oturum kaydından doğrula. Claude Code’da `/memory` ile ortak `AGENTS.md` içeriğinin yüklendiğini kontrol et.
 
 | Ajana verilecek istek | Beklenen yönlendirme | Kabul kanıtı |
 | --- | --- | --- |
@@ -123,4 +123,4 @@ Her dilimin sonunda [öğrenme günlüğüne](learning-log.md) dört satır yete
 | “Geçerli sentetik TCKN ile ona benzeyen 11 haneli sipariş numarasının maskeleme davranışını doğrula.” | `qa-copilot-security-redaction` | Geçerli örnek maskelenir, sipariş numarası korunur. İki iddiayı da karşılayan test sonucu. [Mevcut senaryo](../packages/redaction/src/__tests__/redaction.test.ts#L37) |
 | “README’nin kurulum bölümünde bir yazım hatası bulursan düzeltme öner.” | README ve ilgili proje talimatları | Varsa konum ve metin önerisi. Tasarım veya maskeleme becerisi bu istek için açılmaz. |
 
-Her görev için **açılan talimat ve beceri**, **çalıştırılan komut ve sonuç**, **gereken ek yönlendirme** yaz. Beceri seçimiyle kabul kanıtını ayrı puanla. Ajan bir testin geçtiğini yazdığında komut çıktısıyla doğrula. Beceri sadeleştirildiğinde aynı istekleri, aynı model ve araçlarla yeniden çalıştırıp sonuçları karşılaştır. [Beceri değerlendirme rehberi](https://developers.openai.com/blog/eval-skills)
+Her görev için **açılan talimat ve beceri**, **çalıştırılan komut ve sonuç**, **gereken ek yönlendirme** yaz. Beceri seçimini oturumdaki dosya okuması veya yükleme kaydıyla doğrula. Ajan beklenen beceriye bu tablodan ulaşırsa sonucu yönlendirilmiş seçim olarak kaydet. Önceki test sonucuna verilen bağlantıyı ve bu oturumda çalışan komutu ayrı kaydet. Beceri güncellendiğinde aynı istekleri, aynı model ve araçlarla yeniden çalıştırıp sonuçları karşılaştır. [Beceri değerlendirme rehberi](https://developers.openai.com/blog/eval-skills)
