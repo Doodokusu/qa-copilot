@@ -266,3 +266,10 @@ Commit'ler: `ee245fc` (Aşama 0, ajan zemini) · `29a5968` (Aşama 1) · `a209be
 * **Karar:** AI ve BYO-Chat yeni öneriyi uygular. Testçinin düzenlediği başlık, bulgu türü, Beklenen ve Gerçekleşen korunur. Alanın güncel önerisi **Öneriye dön** ile alınabilir.
 * **Kanıt:** İki regresyon testi eski kodda kırıldı ve düzeltmeden sonra geçti. Gecikmeli sentetik AI yanıtıyla Chromium'da aynı testçi metni ekranda, panoda, indirilen ZIP'in JSON raporunda ve yerel Jira taklidine giden açıklamada doğrulandı.
 * **Ders:** Bir test arayüzde verilen sözle çelişiyorsa yeşil sonuç eski davranışı korur. Kabul ölçütü hem testçinin yazdığı metnin yaşadığını hem yeni önerinin gerçekten uygulandığını sınamalı.
+
+## Giriş 28 — Bağlantı sonucu hangi ayara ait? (5 Aralık 2026)
+
+* **Sorun:** Adres değişince sonuç satırı temizleniyordu. Önceki istek geç döndüğünde aynı satıra yeniden yazabiliyordu. Oturumda aktif bir anahtar yenisiyle değiştirildiğinde de bağlantının durumu temizlenmiyordu.
+* **Karar:** Jira ve AI her denemeyi ayrı izler. İlgili ayar veya oturum anahtarı değiştiğinde sonuç temizlenir ve eski yanıt geçersiz olur. Yalnızca güncel denemenin başarı ya da hatası görünür.
+* **Kanıt:** Dört regresyon testi eski kodda kırıldı. Chromium'da Jira B'nin başarısı, A'nın geç yanıtından sonra ekranda kaldı. AI B'ye gerçekten istek gönderilip yanıt alınana kadar başarı görünmedi.
+* **Ders:** Bir sonuç satırını temizlemek, bekleyen işlemin artık o satıra ait olmadığını belirtmez. Asenkron durumları ters yanıt sırası ve aktif anahtarı değiştirme adımıyla sınamak gerekir.

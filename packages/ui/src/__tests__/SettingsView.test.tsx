@@ -1,10 +1,10 @@
 // @vitest-environment happy-dom
 import '@testing-library/jest-dom/vitest';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SettingsView } from '../components/SettingsView.js';
-import { DEFAULT_UI_PREFERENCES, type HostBridge, type UiPreferences } from '../host-bridge.js';
+import { DEFAULT_UI_PREFERENCES, type HostBridge, type LlmTestConnectionResponse, type UiPreferences } from '../host-bridge.js';
 
 afterEach(cleanup);
 
@@ -19,8 +19,9 @@ function makeBridge(hasPat = false) {
   return { bridge, jira };
 }
 
-function setup(over: Partial<UiPreferences> = {}, hasPat = false) {
+function setup(over: Partial<UiPreferences> = {}, hasPat = false, llm?: HostBridge['llm']) {
   const { bridge, jira } = makeBridge(hasPat);
+  if (llm) bridge.llm = llm;
   const prefs: UiPreferences = { ...DEFAULT_UI_PREFERENCES, ...over };
   const props = {
     bridge,
@@ -427,6 +428,22 @@ describe('SettingsView — bağlantı testi sonucu (Jira ve AI aynı satır)', (
     return { promise, resolve, reject };
   }
 
+  function setupAiConnection(over: Partial<UiPreferences> = {}) {
+    const llm = {
+      hasSessionApiKey: vi.fn(async () => true),
+      setSessionApiKey: vi.fn(),
+      clearSessionApiKey: vi.fn(),
+      generateDraft: vi.fn(),
+      summarizeSession: vi.fn(),
+      testConnection: vi.fn<NonNullable<HostBridge['llm']>['testConnection']>(),
+    };
+    return {
+      ...setup({ llmProvider: 'openai', llmEndpoint: 'https://ai-a.example.test/v1', llmModel: 'test-model', ...over }, false, llm),
+      llm,
+      group: within(screen.getByRole('group', { name: 'AI bağlantı testi' })),
+    };
+  }
+
   it('Jira: test sürerken gösterge; başarı düğmenin yanında kalıcı ve "güvenli" görünümde', async () => {
     const { jira } = setup({ showJiraExport: true, jiraBaseUrl: 'https://jira.example.test' }, true);
     const d = deferred<{ displayName: string }>();
@@ -460,6 +477,67 @@ describe('SettingsView — bağlantı testi sonucu (Jira ve AI aynı satır)', (
     expect(jira.testConnection).not.toHaveBeenCalled();
     const group = screen.getByRole('group', { name: 'Jira bağlantı testi' });
     expect(within(group).getByRole('alert')).toHaveTextContent('e-posta adresi zorunludur');
+  });
+
+  it('Jira: eski adresin geç gelen başarısı yeni adresin sonucunu ezmez', async () => {
+    const { jira, rerender, ...props } = setup({ showJiraExport: true, jiraBaseUrl: 'https://jira-a.example.test' }, true);
+    const d = deferred<{ displayName: string }>();
+    jira.testConnection.mockReturnValueOnce(d.promise).mockResolvedValueOnce({ displayName: 'B hesabı' });
+    const group = within(await screen.findByRole('group', { name: 'Jira bağlantı testi' }));
+    await userEvent.click(group.getByRole('button', { name: 'Bağlantıyı Test Et' }));
+
+    rerender(<SettingsView {...props} prefs={{ ...props.prefs, jiraBaseUrl: 'https://jira-b.example.test' }} />);
+    expect(group.queryByRole('status')).toBeNull();
+    await userEvent.click(group.getByRole('button', { name: 'Bağlantıyı Test Et' }));
+    expect(await group.findByRole('status')).toHaveTextContent('Bağlandı: B hesabı');
+    expect(jira.testConnection).toHaveBeenLastCalledWith(expect.objectContaining({ baseUrl: 'https://jira-b.example.test' }));
+
+    await act(async () => d.resolve({ displayName: 'A hesabı' }));
+    expect(group.getByRole('status')).toHaveTextContent('Bağlandı: B hesabı');
+  });
+
+  it('Jira: aktif PAT değiştirilince önceki başarı temizlenir', async () => {
+    setup({ showJiraExport: true, jiraBaseUrl: 'https://jira.example.test' }, true);
+    const group = within(await screen.findByRole('group', { name: 'Jira bağlantı testi' }));
+    await userEvent.click(group.getByRole('button', { name: 'Bağlantıyı Test Et' }));
+    expect(await group.findByRole('status')).toHaveTextContent('Bağlandı: Test Kullanıcı');
+
+    await userEvent.type(screen.getByLabelText(/Kişisel Erişim Anahtarı/), 'yeni-oturum-degeri');
+    await userEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
+    expect(group.queryByRole('status')).toBeNull();
+  });
+
+  it('AI: eski uç noktanın hatası yeni testin bekleme durumunu bozmaz', async () => {
+    const { llm, rerender, group, ...props } = setupAiConnection();
+    const first = deferred<LlmTestConnectionResponse>();
+    const second = deferred<LlmTestConnectionResponse>();
+    llm.testConnection.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
+    await userEvent.click(group.getByRole('button', { name: 'Bağlantıyı Test Et' }));
+
+    rerender(<SettingsView {...props} prefs={{ ...props.prefs, llmEndpoint: 'https://ai-b.example.test/v1' }} />);
+    expect(group.queryByRole('status')).toBeNull();
+    await userEvent.click(group.getByRole('button', { name: 'Bağlantıyı Test Et' }));
+    await act(async () => first.reject(new Error('A adresi yanıt vermedi')));
+    expect(group.queryByRole('alert')).toBeNull();
+    expect(group.getByRole('status')).toHaveTextContent('Bağlantı test ediliyor');
+
+    await act(async () => second.resolve({ ok: true, message: 'B adresi bağlandı', latencyMs: 10 }));
+    expect(group.getByRole('status')).toHaveTextContent('B adresi bağlandı');
+    expect(llm.testConnection).toHaveBeenLastCalledWith(expect.objectContaining({ endpoint: 'https://ai-b.example.test/v1' }));
+  });
+
+  it('AI: aktif anahtar değiştirilince bekleyen eski yanıt başarı gösteremez', async () => {
+    const { llm, group } = setupAiConnection();
+    const d = deferred<LlmTestConnectionResponse>();
+    llm.testConnection.mockReturnValueOnce(d.promise);
+    await screen.findByRole('button', { name: 'Anahtarı Temizle' });
+    await userEvent.click(group.getByRole('button', { name: 'Bağlantıyı Test Et' }));
+    await userEvent.type(screen.getByLabelText(/AI API Anahtarı/), 'yeni-oturum-degeri');
+    await userEvent.click(screen.getByRole('button', { name: 'Anahtarı Kaydet' }));
+
+    await act(async () => d.resolve({ ok: true, message: 'Eski anahtar bağlandı', latencyMs: 10 }));
+    expect(group.queryByRole('status')).toBeNull();
+    expect(group.getByRole('button', { name: 'Bağlantıyı Test Et' })).toBeEnabled();
   });
 
   it('AI: test sürerken gösterge; başarı "güvenli" görünümde (hata yolu üstteki llm testlerinde)', async () => {

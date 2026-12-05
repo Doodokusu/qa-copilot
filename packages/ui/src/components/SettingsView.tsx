@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ArrowLeft, CircleHelp, Download, Upload } from 'lucide-react';
 import { TeamConfigSchema, type HostCount, type TeamConfig } from '@qa-copilot/core';
 import { PROVIDER_PRESETS, type LlmProviderId } from '@qa-copilot/llm-adapters';
@@ -57,10 +57,12 @@ export function SettingsView({
   const [llmKeyInput, setLlmKeyInput] = useState('');
   const [hasLlmKey, setHasLlmKey] = useState(false);
   const [jiraTest, setJiraTest] = useState<ConnTestState>(CONN_IDLE);
+  const jiraTestRun = useRef(0);
   // Yazarken "9" → "90" gibi ara değerler kıstırılmasın diye ham metin yerelde tutulur; geçerli değer anında,
   // geçersiz değer odak çıkınca (blur) kıstırılarak tercihe yazılır.
   const [timeoutText, setTimeoutText] = useState(prefs.llmTimeoutSec > 0 ? String(prefs.llmTimeoutSec) : '');
   const [llmTest, setLlmTest] = useState<ConnTestState>(CONN_IDLE);
+  const llmTestRun = useRef(0);
   const [settingsError, setSettingsError] = useState<string | null>(null);
   const configFileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -68,13 +70,16 @@ export function SettingsView({
     setTimeoutText((prev) => (parseTimeoutText(prev) === prefs.llmTimeoutSec ? prev : prefs.llmTimeoutSec > 0 ? String(prefs.llmTimeoutSec) : ''));
   }, [prefs.llmTimeoutSec]);
 
-  useEffect(() => {
-    setLlmTest(CONN_IDLE); // ayar değişince eski sonuç yanıltmasın
-  }, [prefs.llmProvider, prefs.llmEndpoint, prefs.llmModel]);
+  // Ayar değişikliği ekrana yansımadan önce eski sonucu ve bekleyen isteği geçersiz kıl.
+  useLayoutEffect(() => {
+    setLlmTest(CONN_IDLE);
+    return () => { llmTestRun.current += 1; };
+  }, [bridge.llm, prefs.llmProvider, prefs.llmEndpoint, prefs.llmModel, prefs.llmTimeoutSec]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     setJiraTest(CONN_IDLE);
-  }, [prefs.jiraTarget, prefs.jiraBaseUrl, prefs.jiraGatewayUrl, prefs.jiraEmail, hasPat]);
+    return () => { jiraTestRun.current += 1; };
+  }, [bridge.jira, prefs.showJiraExport, prefs.jiraTarget, prefs.jiraBaseUrl, prefs.jiraGatewayUrl, prefs.jiraEmail]);
 
   useEffect(() => {
     bridge.jira?.hasSessionPat().then(setHasPat).catch(() => setHasPat(false));
@@ -114,11 +119,22 @@ export function SettingsView({
     reader.readAsText(file);
   }
 
+  function resetJiraTest() {
+    jiraTestRun.current += 1;
+    setJiraTest(CONN_IDLE);
+  }
+
+  function resetLlmTest() {
+    llmTestRun.current += 1;
+    setLlmTest(CONN_IDLE);
+  }
+
   async function handleSavePat() {
     if (!bridge.jira || !patInput.trim()) return;
     setSettingsError(null);
     try {
       await bridge.jira.setSessionPat(patInput.trim());
+      resetJiraTest();
       setHasPat(true);
       setPatInput('');
       onNotify('Erişim anahtarı yalnızca bu oturum için belleğe kaydedildi');
@@ -131,6 +147,7 @@ export function SettingsView({
     if (!bridge.jira) return;
     setSettingsError(null);
     await bridge.jira.clearSessionPat();
+    resetJiraTest();
     setHasPat(false);
     onNotify('Oturum erişim anahtarı temizlendi');
   }
@@ -157,6 +174,7 @@ export function SettingsView({
     setSettingsError(null);
     try {
       await bridge.llm.setSessionApiKey(llmKeyInput.trim());
+      resetLlmTest();
       setHasLlmKey(true);
       setLlmKeyInput('');
       onNotify('AI API anahtarı yalnızca bu oturum için belleğe kaydedildi');
@@ -169,13 +187,16 @@ export function SettingsView({
     if (!bridge.llm) return;
     setSettingsError(null);
     await bridge.llm.clearSessionApiKey();
+    resetLlmTest();
     setHasLlmKey(false);
     onNotify('AI oturum API anahtarı temizlendi');
   }
 
   async function handleTestLlm() {
     if (!bridge.llm) return;
+    const run = ++llmTestRun.current;
     setLlmTest({ kind: 'testing' });
+    let result: ConnTestState;
     try {
       const res = await bridge.llm.testConnection({
         provider: prefs.llmProvider,
@@ -183,20 +204,23 @@ export function SettingsView({
         ...(prefs.llmModel.trim() ? { model: prefs.llmModel.trim() } : {}),
         ...(prefs.llmTimeoutSec > 0 ? { timeoutMs: prefs.llmTimeoutSec * 1000 } : {}),
       });
-      setLlmTest({ kind: res.ok ? 'ok' : 'fail', message: res.message });
+      result = { kind: res.ok ? 'ok' : 'fail', message: res.message };
     } catch (err) {
       // Köprü/izin hatası (ör. eklentide adres izni reddedildi) da kullanıcıya açıkça gösterilir
-      setLlmTest({ kind: 'fail', message: err instanceof Error ? err.message : 'AI bağlantısı test edilemedi.' });
+      result = { kind: 'fail', message: err instanceof Error ? err.message : 'AI bağlantısı test edilemedi.' };
     }
+    if (llmTestRun.current === run) setLlmTest(result);
   }
 
   async function handleTestJira() {
     if (!bridge.jira) return;
+    const run = ++jiraTestRun.current;
     if (prefs.jiraTarget === 'cloud' && !prefs.jiraEmail.trim()) {
       setJiraTest({ kind: 'fail', message: 'Jira Cloud bağlantısı için e-posta adresi zorunludur.' });
       return;
     }
     setJiraTest({ kind: 'testing' });
+    let result: ConnTestState;
     try {
       const user = await bridge.jira.testConnection({
         target: prefs.jiraTarget,
@@ -204,10 +228,11 @@ export function SettingsView({
         ...(prefs.jiraGatewayUrl ? { gatewayUrl: prefs.jiraGatewayUrl } : {}),
         ...(prefs.jiraEmail ? { email: prefs.jiraEmail } : {}),
       });
-      setJiraTest({ kind: 'ok', message: `Bağlandı: ${user.displayName}` });
+      result = { kind: 'ok', message: `Bağlandı: ${user.displayName}` };
     } catch (err) {
-      setJiraTest({ kind: 'fail', message: err instanceof Error ? err.message : 'Jira bağlantısı kurulamadı.' });
+      result = { kind: 'fail', message: err instanceof Error ? err.message : 'Jira bağlantısı kurulamadı.' };
     }
+    if (jiraTestRun.current === run) setJiraTest(result);
   }
 
   return (
