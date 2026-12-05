@@ -810,3 +810,32 @@ for (const scheme of ['light', 'dark'] as const) {
     });
   }
 }
+
+test.describe('Başlık simgesi metne yapışmaz (320px, 1280px)', () => {
+  for (const width of [320, 1280]) {
+    test(`${width}px: Beklenen / Gerçekleşen simgesi ile metin arasında ≥ 4px boşluk, aynı dikey eksen`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto('/');
+      await page.getByRole('button', { name: 'Örnek vakayla dene' }).click();
+      await page.getByRole('button', { name: /Bulgu Kaydı/ }).first().click();
+      await expect(page.locator('#draft-expected')).toBeVisible();
+
+      const gaps = await page.evaluate(() =>
+        ['draft-expected', 'draft-actual'].map((id) => {
+          const label = document.querySelector(`label[for="${id}"]`)!;
+          const heading = label.closest('h2')!;
+          const icon = heading.querySelector('svg')!.getBoundingClientRect();
+          const textNode = [...label.childNodes].find((n) => n.nodeType === Node.TEXT_NODE && n.textContent!.trim())!;
+          const range = document.createRange();
+          range.selectNodeContents(textNode);
+          const text = range.getBoundingClientRect();
+          return { id, gap: text.left - icon.right, centerDelta: Math.abs(text.top + text.height / 2 - (icon.top + icon.height / 2)) };
+        }),
+      );
+      for (const g of gaps) {
+        expect(g.gap, `${g.id}: simge-metin boşluğu`).toBeGreaterThanOrEqual(4);
+        expect(g.centerDelta, `${g.id}: simge ile metin aynı dikey eksende`).toBeLessThanOrEqual(2);
+      }
+    });
+  }
+});

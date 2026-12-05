@@ -62,10 +62,9 @@ export function DraftReportBody({
         <div className="qc-two-col">
           <div className="qc-subbox">
             <h2 className="qc-h3 qc-h3-icon">
-              <label htmlFor="draft-expected">
-                <CheckCircle2 size={14} strokeWidth={1.8} aria-hidden="true" />
-                Beklenen
-              </label>
+              {/* Simge etiketin DIŞINDA: başlığın flex aralığı simge ile metin arasına girsin (e2e ölçer) */}
+              <CheckCircle2 size={14} strokeWidth={1.8} aria-hidden="true" />
+              <label htmlFor="draft-expected">Beklenen</label>
             </h2>
             <textarea
               id="draft-expected"
@@ -86,10 +85,9 @@ export function DraftReportBody({
           </div>
           <div className="qc-subbox">
             <h2 className="qc-h3 qc-h3-icon">
-              <label htmlFor="draft-actual">
-                <AlertCircle size={14} strokeWidth={1.8} aria-hidden="true" />
-                Gerçekleşen
-              </label>
+              {/* Simge etiketin DIŞINDA: başlığın flex aralığı simge ile metin arasına girsin (e2e ölçer) */}
+              <AlertCircle size={14} strokeWidth={1.8} aria-hidden="true" />
+              <label htmlFor="draft-actual">Gerçekleşen</label>
             </h2>
             <textarea
               id="draft-actual"
