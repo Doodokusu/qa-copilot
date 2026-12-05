@@ -53,6 +53,18 @@ QA Co-Pilot bunları senin yerine toplar, hassas verileri bilgisayarında maskel
 * **AI isteğe bağlı.** Taslağı yapay zekâyla iyileştirmek istersen yerel bir model (Ollama), kendi sohbet aboneliğin ya da kurumunun bulut sağlayıcısı kullanılabilir. Ekran görüntüsü yalnızca her istekte sen işaretlersen gider.
 * **Açık kaynak ve ücretsiz.** MIT lisanslı; yalnızca izin verici lisanslı bağımlılıklar kullanılır.
 
+## Jira kullanıyorsan
+
+Bulgu kaydını Jira'ya tek adımda gönderebilirsin. Jira Data Center ve Jira Cloud desteklenir. Aktarım isteğe bağlıdır ve varsayılan olarak kapalıdır; **Ayarlar**'dan açarsın.
+
+* **Kayıt doğrudan açılır.** Proje ve kayıt tipi kendi Jira'ndan gelir. Maskelenmiş ekran görüntüleri ve dosyalar kayda eklenir, ilişkili kayıtlar bağlanır.
+* **Yalnızca gerekeni sorar.** Formda yalnızca Jira'nın zorunlu tuttuğu ve otomatik doldurulamayan alanlar çıkar; çoğu projede hiçbir alan sorulmaz.
+* **Biçim Jira'ya uygun gelir.** Açıklama Data Center için Wiki Markup, Cloud için Jira'nın kendi biçiminde gönderilir. Erişim anahtarın yoksa raporu Jira biçiminde kopyalayıp yapıştırırsın.
+* **Yinelenen kayıt açılmaz.** Bir ek yüklenemezse yeni kayıt açılmaz, yalnızca o ek yeniden denenir.
+* **Anahtarın saklanmaz.** Erişim anahtarı (PAT ya da API token) yalnızca o tarayıcı oturumunun belleğinde durur ve diske yazılmaz.
+
+Eklenti Jira'ya doğrudan bağlanır. Web panelinden göndermek için küçük bir yerel ağ geçidi gerekir. Kurulum adımları: [Kullanım kılavuzu](docs/kullanim-kilavuzu.md#4-opsiyonel-jira-aktarımı-data-center--cloud).
+
 ## Kur (2 dakika, Node gerekmez)
 
 1. [Son sürümden](https://github.com/muhomerucar/qa-copilot/releases/latest) `qa-copilot-extension-v<sürüm>.zip` dosyasını indir ve kalıcı bir klasöre aç.
