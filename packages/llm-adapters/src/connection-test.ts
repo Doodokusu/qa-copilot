@@ -1,17 +1,10 @@
 import { z } from 'zod';
-import { MAX_LLM_TIMEOUT_MS } from './timeouts.js';
 import { explainLlmError, type LlmFailureKind } from './errors.js';
-import { PROVIDER_PRESETS, type LlmProvider, type LlmProviderId, type LlmRequestControlOptions } from './types.js';
+import { llmTargetFields } from './request-schemas.js';
+import type { LlmProvider, LlmRequestControlOptions } from './types.js';
 
 /** Bağlantı testi isteği: eklenti mesaj sınırında (message-guard) Zod ile doğrulanır. */
-export const LlmTestConnectionRequestSchema = z
-  .object({
-    provider: z.enum(Object.keys(PROVIDER_PRESETS) as [LlmProviderId, ...LlmProviderId[]]),
-    endpoint: z.string().max(2048).optional(),
-    model: z.string().max(200).optional(),
-    timeoutMs: z.number().int().min(1).max(MAX_LLM_TIMEOUT_MS).optional(),
-  })
-  .strict();
+export const LlmTestConnectionRequestSchema = z.object(llmTargetFields).strict();
 
 export interface ConnectionTestResult {
   ok: boolean;

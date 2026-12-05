@@ -22,7 +22,15 @@ import type {
  * Web köprüsü ve Chrome/Edge Service Worker bu ortak giriş noktasını kullanarak
  * yerel maskeleme + şema doğrulama + Mock yedekleme zincirini tek yerden çalıştırır.
  */
-export { LlmTestConnectionRequestSchema } from '@qa-copilot/llm-adapters';
+export {
+  LlmGenerateDraftRequestSchema,
+  LlmRequestIdSchema,
+  LlmSummarizeSessionRequestSchema,
+  LlmTestConnectionRequestSchema,
+  type LlmGenerateDraftRequestInput,
+  type LlmSummarizeSessionRequestInput,
+  type RedactionOptionsInput,
+} from '@qa-copilot/llm-adapters';
 
 export async function runLlmDraftGeneration(
   req: LlmGenerateDraftRequest,

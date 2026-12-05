@@ -1,5 +1,10 @@
 import { ConsoleErrorSchema, EvidenceBundleSchema, FindingReviewSchema, NetworkErrorSchema, UserStepSchema } from '@qa-copilot/core';
-import { LlmTestConnectionRequestSchema } from '@qa-copilot/ui/llm-runtime';
+import {
+  LlmGenerateDraftRequestSchema,
+  LlmRequestIdSchema,
+  LlmSummarizeSessionRequestSchema,
+  LlmTestConnectionRequestSchema,
+} from '@qa-copilot/ui/llm-runtime';
 import type { ExtensionRequestMessage } from './messages.js';
 
 /** AGENTS.md §2: gelen her mesaj Zod şemasından geçmeden işlenmez. */
@@ -52,6 +57,26 @@ const PANEL_ONLY_TYPES = new Set([
   'LLM_TEST_CONNECTION',
   'LLM_ABORT',
 ]);
+
+/** Panelin `{ ok, error }` yanıtı beklediği LLM istekleri: reddedilince neden panele iletilir. */
+const LLM_RPC_TYPES = new Set(['LLM_TEST_CONNECTION', 'LLM_GENERATE_DRAFT', 'LLM_SUMMARIZE_SESSION']);
+
+/**
+ * Reddedilen mesaja verilecek yanıt. Yalnızca eklentinin kendi sayfasından gelen LLM isteğine Türkçe neden
+ * döner; yanıtsız kalırsa panel Chrome'un İngilizce "message port closed" hatasını gösterirdi.
+ * Diğer her durumda `undefined`: sayfa bağlamına ve bilinmeyen göndericiye bilgi verilmez.
+ */
+export function rejectionResponse(
+  raw: unknown,
+  sender: SenderLike,
+  runtimeId: string,
+  reason: string,
+): { ok: false; error: string } | undefined {
+  if (sender.id !== runtimeId) return undefined;
+  if (typeof sender.url !== 'string' || !sender.url.startsWith(`chrome-extension://${runtimeId}/`)) return undefined;
+  const type = raw !== null && typeof raw === 'object' ? (raw as { type?: unknown }).type : undefined;
+  return typeof type === 'string' && LLM_RPC_TYPES.has(type) ? { ok: false, error: reason } : undefined;
+}
 
 function tooLarge(value: unknown): boolean {
   try {
@@ -121,6 +146,21 @@ export function validateIncomingMessage(raw: unknown, sender: SenderLike, runtim
       return parsed.success
         ? { ok: true, msg: { type: 'LLM_TEST_CONNECTION', payload: parsed.data } }
         : { ok: false, reason: 'Geçersiz bağlantı testi isteği.' };
+    }
+    case 'LLM_GENERATE_DRAFT': {
+      // Kanıt paketi ve maskeleme kuralları burada doğrulanır: işleyici yükü olduğu gibi LLM hattına verir
+      const requestId = LlmRequestIdSchema.safeParse((raw as { requestId?: unknown }).requestId);
+      const parsed = LlmGenerateDraftRequestSchema.safeParse(msg.payload);
+      return requestId.success && parsed.success
+        ? { ok: true, msg: { type: 'LLM_GENERATE_DRAFT', requestId: requestId.data, payload: parsed.data } }
+        : { ok: false, reason: 'Geçersiz AI taslak isteği.' };
+    }
+    case 'LLM_SUMMARIZE_SESSION': {
+      const requestId = LlmRequestIdSchema.safeParse((raw as { requestId?: unknown }).requestId);
+      const parsed = LlmSummarizeSessionRequestSchema.safeParse(msg.payload);
+      return requestId.success && parsed.success
+        ? { ok: true, msg: { type: 'LLM_SUMMARIZE_SESSION', requestId: requestId.data, payload: parsed.data } }
+        : { ok: false, reason: 'Geçersiz oturum özeti isteği.' };
     }
     default:
       // Panel mesajları: gövde şekli ilgili işleyicide kullanılır; tür beyaz listede olmalı

@@ -2,6 +2,7 @@ export * from './types.js';
 export * from './http-utils.js';
 export * from './errors.js';
 export * from './connection-test.js';
+export * from './request-schemas.js';
 export * from './timeouts.js';
 export * from './json-guard.js';
 export * from './byo-chat.js';

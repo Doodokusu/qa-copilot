@@ -34,15 +34,17 @@ export const RedactionReportSchema = z.object({
 export type RedactionReport = z.infer<typeof RedactionReportSchema>;
 
 export interface RedactionOptions {
-  enableBuiltinTckn?: boolean;
-  enableBuiltinIban?: boolean;
-  enableBuiltinCreditCard?: boolean;
-  enableBuiltinJwt?: boolean;
-  enableBuiltinEmail?: boolean;
-  enableBuiltinPhoneTr?: boolean;
-  customRules?: RedactionCustomRule[];
+  // `undefined` = varsayılan (yerleşik kural AÇIK). Açık `undefined` kabul edilir: eklenti mesajı Zod'dan
+  // geçtiğinde isteğe bağlı alanlar `T | undefined` olarak gelir; motor yalnız `=== false` ile kapatır.
+  enableBuiltinTckn?: boolean | undefined;
+  enableBuiltinIban?: boolean | undefined;
+  enableBuiltinCreditCard?: boolean | undefined;
+  enableBuiltinJwt?: boolean | undefined;
+  enableBuiltinEmail?: boolean | undefined;
+  enableBuiltinPhoneTr?: boolean | undefined;
+  customRules?: RedactionCustomRule[] | undefined;
   /** Önceden maskelenmiş bir paketin inceleme raporunda mevcut etiketleri de say. */
-  reportPreviouslyMasked?: boolean;
+  reportPreviouslyMasked?: boolean | undefined;
 }
 
 export interface RedactionResult<T> {

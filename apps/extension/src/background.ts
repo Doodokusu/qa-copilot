@@ -1,4 +1,4 @@
-import { validateIncomingMessage } from './message-guard.js';
+import { rejectionResponse, validateIncomingMessage } from './message-guard.js';
 import {
   createBundleStore,
   createIndexedDbKv,
@@ -565,7 +565,11 @@ void loadSession().then(applyBadge);
 chrome.runtime.onMessage.addListener((rawMsg: unknown, sender, sendResponse) => {
   // AGENTS.md §2: gönderici ve payload şemadan geçmeden hiçbir mesaj işlenmez
   const verdict = validateIncomingMessage(rawMsg, sender, chrome.runtime.id);
-  if (!verdict.ok) return false;
+  if (!verdict.ok) {
+    const rejection = rejectionResponse(rawMsg, sender, chrome.runtime.id, verdict.reason);
+    if (rejection) sendResponse(rejection);
+    return false;
+  }
   const msg: ExtensionRequestMessage = verdict.msg;
   // PUSH_* ve INCREMENT_NOISE yanıt beklemez: kanalı açık tutmamak için false döneriz
   const fireAndForget = msg.type.startsWith('PUSH_') || msg.type === 'INCREMENT_NOISE';

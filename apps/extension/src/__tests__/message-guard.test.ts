@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { validateIncomingMessage } from '../message-guard.js';
+import { rejectionResponse, validateIncomingMessage } from '../message-guard.js';
 
 const RUNTIME = 'ext-id-123';
 const fromPage = { id: RUNTIME, url: 'https://shop.test.internal/checkout' }; // content script (sayfa bağlamı)
@@ -83,14 +83,117 @@ describe('validateIncomingMessage — gönderici ve payload doğrulaması', () =
       'LLM_HAS_KEY',
       'LLM_SET_KEY',
       'LLM_CLEAR_KEY',
-      'LLM_GENERATE_DRAFT',
-      'LLM_SUMMARIZE_SESSION',
       'LLM_ABORT',
     ];
     for (const type of llmTypes) {
       expect(validateIncomingMessage({ type }, fromPanel, RUNTIME).ok, `panel:${type}`).toBe(true);
       expect(validateIncomingMessage({ type }, fromPage, RUNTIME).ok, `page:${type}`).toBe(false);
     }
+  });
+
+  describe('LLM_GENERATE_DRAFT / LLM_SUMMARIZE_SESSION yükü Zod şemasından geçer', () => {
+    const bundle = {
+      id: 'ext-1',
+      createdAt: '2026-12-05T10:00:00.000Z',
+      channel: 'web',
+      environment: { platform: 'web' },
+      steps: [],
+      networkErrors: [{ id: 'har-1', timestamp: '10:00:00', method: 'POST', url: 'https://shop.test/api/pay', status: 503 }],
+      consoleErrors: [],
+      files: [],
+      noiseFilteredCount: 0,
+    };
+    const draftPayload = {
+      provider: 'openai-compatible',
+      endpoint: 'https://llm.example.test/v1',
+      model: 'm',
+      timeoutMs: 30_000,
+      bundle,
+      redactionOptions: {
+        enableBuiltinTckn: true,
+        enableBuiltinEmail: false,
+        customRules: [{ name: 'Sipariş', pattern: 'SIP-\\d{6}', placeholderPrefix: 'SIPARIS' }],
+      },
+      tone: 'standard',
+      includeScreenshots: false,
+      primaryNetworkErrorId: 'har-1',
+    };
+    const draftMsg = (payload: unknown, extra: Record<string, unknown> = {}) => ({
+      type: 'LLM_GENERATE_DRAFT',
+      requestId: 'llm-1-abc',
+      payload,
+      ...extra,
+    });
+
+    it('geçerli taslak isteği kabul edilir ve doğrulanmış yük işleyiciye gider', () => {
+      const r = validateIncomingMessage(draftMsg(draftPayload), fromPanel, RUNTIME);
+      expect(r.ok).toBe(true);
+      expect(r.ok && r.msg.type === 'LLM_GENERATE_DRAFT' && r.msg.payload.primaryNetworkErrorId).toBe('har-1');
+      // En küçük istek (isteğe bağlı alanlar yok) de geçer
+      const minimal = { provider: 'mock', bundle, tone: 'short' };
+      expect(validateIncomingMessage(draftMsg(minimal), fromPanel, RUNTIME).ok).toBe(true);
+    });
+
+    it('reddedilen LLM isteğinde panel Türkçe nedeni alır; sayfa bağlamı ve diğer türler yanıt almaz', () => {
+      const bad = draftMsg({ ...draftPayload, apiKey: 'x' });
+      const verdict = validateIncomingMessage(bad, fromPanel, RUNTIME);
+      expect(verdict.ok).toBe(false);
+      const reason = verdict.ok ? '' : verdict.reason;
+      expect(rejectionResponse(bad, fromPanel, RUNTIME, reason)).toEqual({ ok: false, error: 'Geçersiz AI taslak isteği.' });
+      expect(rejectionResponse(bad, fromPage, RUNTIME, reason)).toBeUndefined();
+      expect(rejectionResponse(bad, { id: 'baska', url: fromPanel.url }, RUNTIME, reason)).toBeUndefined();
+      expect(rejectionResponse({ type: 'SAVE_PENDING_BUNDLE' }, fromPanel, RUNTIME, 'x')).toBeUndefined();
+      expect(rejectionResponse(null, fromPanel, RUNTIME, 'x')).toBeUndefined();
+    });
+
+    it('negatif: sayfa bağlamı geçerli yükle de gönderemez', () => {
+      expect(validateIncomingMessage(draftMsg(draftPayload), fromPage, RUNTIME).ok).toBe(false);
+    });
+
+    it('negatif: eksik, fazladan (anahtar sızdırma denemesi) veya yanlış türde alan reddedilir', () => {
+      const bad: unknown[] = [
+        undefined,
+        {},
+        { ...draftPayload, apiKey: 'x' },
+        { ...draftPayload, provider: 'evil' },
+        { ...draftPayload, tone: 'kaba' },
+        { ...draftPayload, bundle: { id: '' } },
+        { ...draftPayload, includeScreenshots: 'evet' },
+        { ...draftPayload, primaryNetworkErrorId: 7 },
+        { ...draftPayload, timeoutMs: -1 },
+        { ...draftPayload, endpoint: 'h'.repeat(3000) },
+        { ...draftPayload, redactionOptions: { customRules: [{ name: 'x' }] } },
+        { ...draftPayload, redactionOptions: { enableBuiltinTckn: 'false' } },
+        { ...draftPayload, redactionOptions: { gizliAyar: true } },
+      ];
+      for (const payload of bad) {
+        expect(validateIncomingMessage(draftMsg(payload), fromPanel, RUNTIME).ok, JSON.stringify(payload)?.slice(0, 60)).toBe(false);
+      }
+    });
+
+    it('negatif: istek kimliği yoksa, boşsa veya metin değilse reddedilir (iptal eşleşmesi bozulmasın)', () => {
+      for (const requestId of [undefined, '', 5, 'x'.repeat(500)]) {
+        expect(validateIncomingMessage(draftMsg(draftPayload, { requestId }), fromPanel, RUNTIME).ok, String(requestId).slice(0, 20)).toBe(false);
+      }
+    });
+
+    it('oturum özeti: geçerli istek kabul edilir; eksik/fazladan alan ve bozuk paket reddedilir', () => {
+      const summary = { provider: 'ollama', charterTitle: 'Ödeme akışı', bundles: [bundle], notes: ['3DS yavaş'] };
+      const msg = (payload: unknown) => ({ type: 'LLM_SUMMARIZE_SESSION', requestId: 'llm-2-def', payload });
+      expect(validateIncomingMessage(msg(summary), fromPanel, RUNTIME).ok).toBe(true);
+      // Web yolu başlık uzunluğunu sınırlamıyor; eklenti de reddetmemeli
+      expect(validateIncomingMessage(msg({ ...summary, charterTitle: 'ö'.repeat(800) }), fromPanel, RUNTIME).ok).toBe(true);
+      expect(validateIncomingMessage(msg(summary), fromPage, RUNTIME).ok).toBe(false);
+      for (const payload of [
+        undefined,
+        { ...summary, charterTitle: 5 },
+        { ...summary, bundles: [{ id: '' }] },
+        { ...summary, notes: [1] },
+        { ...summary, apiKey: 'x' },
+      ]) {
+        expect(validateIncomingMessage(msg(payload), fromPanel, RUNTIME).ok, JSON.stringify(payload)?.slice(0, 60)).toBe(false);
+      }
+    });
   });
 
   it('LLM_TEST_CONNECTION: yalnızca panelden ve şemaya uyan yükle kabul edilir', () => {

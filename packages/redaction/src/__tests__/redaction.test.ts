@@ -244,3 +244,23 @@ describe('@qa-copilot/redaction — EvidenceBundle Uçtan Uca Maskeleme', () => 
     expect(report.totalRedactions).toBeGreaterThanOrEqual(5);
   });
 });
+
+describe('RedactionOptions — açık undefined varsayılan (AÇIK) sayılır', () => {
+  // Eklenti mesajı Zod'dan geçince isteğe bağlı alanlar açık `undefined` olarak gelebilir; maskeleme kapanmamalı
+  const text = 'TCKN 10000000146, e-posta ali@kurum.internal, sipariş 10000000147';
+
+  it('pozitif: tüm yerleşik bayraklar undefined iken TCKN ve e-posta maskelenir', () => {
+    const { sanitized } = redactText(text, {
+      enableBuiltinTckn: undefined,
+      enableBuiltinEmail: undefined,
+      customRules: undefined,
+    });
+    expect(sanitized).not.toContain('10000000146');
+    expect(sanitized).not.toContain('ali@kurum.internal');
+  });
+
+  it('negatif: yalnız false kapatır; masum sipariş numarası undefined ile de korunur', () => {
+    expect(redactText(text, { enableBuiltinTckn: false }).sanitized).toContain('10000000146');
+    expect(redactText(text, { enableBuiltinTckn: undefined }).sanitized).toContain('10000000147');
+  });
+});
