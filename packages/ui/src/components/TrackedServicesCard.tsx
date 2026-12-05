@@ -105,7 +105,7 @@ export function TrackedServicesCard({
               <input
                 id="pref-tracked-endpoint"
                 className="qc-input qc-mono"
-                placeholder="api.kurum.com veya /graphql"
+                placeholder="api.kurum.com"
                 autoComplete="off"
                 spellCheck={false}
                 value={draft}
