@@ -75,7 +75,7 @@ describe('aralık disiplini: ham px aralıklar 2px ızgarasında', () => {
 
 describe('satır içi stil (çıta): sayı yalnızca azalabilir', () => {
   /** Yeni stil için önce yardımcı/bileşen sınıfı düşün (ui.css sonundaki .qc-m-0, .qc-text-2…). Düşürürsen bu sayıyı da düşür. */
-  const MAX_INLINE_STYLES = 91;
+  const MAX_INLINE_STYLES = 90;
 
   it('bileşenlerdeki style={{…}} sayısı sınırı aşmaz', () => {
     const count = components.reduce((sum, f) => sum + (read(f).match(/style=\{\{/g)?.length ?? 0), 0);

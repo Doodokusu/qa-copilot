@@ -865,7 +865,7 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
                       )}
                     </h1>
                     <p className="qc-page-sub">
-                      Başlık, biçim ve yazım tonunu düzenle; raporu kopyala veya .zip indir.
+                      Raporu gözden geçir, sonra kopyala veya .zip indir.
                     </p>
                   </div>
 
@@ -885,9 +885,21 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
                   <div className="qc-card is-focus qc-report">
                     <div className="qc-report-fields">
                       <div>
-                        <label className="qc-label" htmlFor="draft-title">
-                          Bulgu Başlığı
-                        </label>
+                        <div className="qc-field-head">
+                          <label className="qc-label" htmlFor="draft-title">
+                            Bulgu Başlığı
+                          </label>
+                          <FieldMeta
+                            id="draft-title-meta"
+                            label="Bulgu Başlığı"
+                            source={fieldSource(customTitle, externalDraft !== null)}
+                            baselineIsAi={externalDraft !== null}
+                            maskedCount={customTitle === null ? 0 : maskedCountOf(customTitle, redactionOptions)}
+                            length={(customTitle ?? draft.title).length}
+                            max={500}
+                            onReset={() => setCustomTitle(null)}
+                          />
+                        </div>
                         <input
                           id="draft-title"
                           className="qc-input"
@@ -895,16 +907,6 @@ export function AppShell({ bridge, initialBundle = null }: AppShellProps) {
                           maxLength={500}
                           aria-describedby="draft-title-meta"
                           onChange={(e) => setCustomTitle(e.target.value)}
-                        />
-                        <FieldMeta
-                          id="draft-title-meta"
-                          label="Bulgu Başlığı"
-                          source={fieldSource(customTitle, externalDraft !== null)}
-                          baselineIsAi={externalDraft !== null}
-                          maskedCount={customTitle === null ? 0 : maskedCountOf(customTitle, redactionOptions)}
-                          length={(customTitle ?? draft.title).length}
-                          max={500}
-                          onReset={() => setCustomTitle(null)}
                         />
                       </div>
                       <div>

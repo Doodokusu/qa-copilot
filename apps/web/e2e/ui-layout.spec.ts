@@ -699,7 +699,8 @@ for (const scheme of ['light', 'dark'] as const) {
         const m = await page.evaluate(() => {
           const metas = [...document.querySelectorAll('.qc-field-meta')].map((el) => {
             const r = el.getBoundingClientRect();
-            const field = el.parentElement!.querySelector('textarea, input')!.getBoundingClientRect();
+            // Rozet alanın baş satırındadır; kutu baş satırın kardeşidir
+            const field = el.closest('.qc-field-head')!.parentElement!.querySelector('textarea, input')!.getBoundingClientRect();
             return { left: r.left, right: r.right, fieldLeft: field.left, fieldRight: field.right, scrollOver: el.scrollWidth - el.clientWidth };
           });
           const ta = getComputedStyle(document.querySelector('textarea')!);
@@ -848,7 +849,9 @@ test.describe('Başlık simgesi metne yapışmaz (320px, 1280px)', () => {
  * Adım 3 odaklı düzen (yön A). Ölçüm 420×900: başlangıç 2654 px ve 21 düğmeydi.
  * Dalga A1 (kanıt + zaman çizgisi + oturum özeti katlanır) sonrası ~1813 px, 14 düğme.
  * Dalga A2 + A3 (biçim/ton katlanır, Paylaşılacaklar çip + tek "Değiştir") sonrası ~1603 px, 5 düğme.
- * Çıta her dalgada düşürülür; yükseklik hedefi ≤ 1350 px (1,5 ekran), düğme hedefi (≤ 10) karşılandı.
+ * Dalga A4 (alan durumu etiket satırında, tekrar eden tür çipi yok, tek satır alt başlık) sonrası ~1482 px
+ * (bu test kontrolü atlıyor; Kontrol Et'ten geçen normal akışta uyarı olmadığından ~1412 px).
+ * Yükseklik hedefi ≤ 1350 px (1,5 ekran) tutmadı: kalan yük raporun kendisi; düğme hedefi (≤ 10) karşılandı.
  */
 test.describe('Adım 3 odaklı düzen: yükseklik ve kontrol sayısı (420×900)', () => {
   test('kanıt bölümü kapalı açılır, sayfa çıtanın altında kalır, gizlilik uyarısı görünür kalır', async ({ page }) => {
@@ -870,7 +873,7 @@ test.describe('Adım 3 odaklı düzen: yükseklik ve kontrol sayısı (420×900)
       );
       return { height: document.scrollingElement!.scrollHeight, buttons: buttons.length };
     });
-    expect(m.height, 'Adım 3 sayfa yüksekliği (px)').toBeLessThanOrEqual(1650);
+    expect(m.height, 'Adım 3 sayfa yüksekliği (px)').toBeLessThanOrEqual(1500);
     expect(m.buttons, 'Adım 3 ana alandaki düğme sayısı').toBeLessThanOrEqual(5);
   });
 });

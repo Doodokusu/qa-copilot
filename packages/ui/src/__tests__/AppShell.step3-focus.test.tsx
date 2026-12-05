@@ -118,3 +118,31 @@ describe('Adım 3 odaklı düzen: Paylaşılacaklar kısa (A3)', () => {
     expect(summary).toHaveTextContent('Sayfa adresi: https://shop.test.internal/checkout');
   });
 });
+
+describe('Adım 3 odaklı düzen: rapor kartı sıkı (A4)', () => {
+  it('alan durumu (otomatik / düzenlendi) ayrı satır değil, etiketle aynı satırdadır ve alanı hâlâ tanımlar', async () => {
+    await openStep3();
+    for (const [metaId, fieldLabel] of [
+      ['draft-title-meta', 'Bulgu Başlığı'],
+      ['draft-expected-meta', 'Beklenen'],
+      ['draft-actual-meta', 'Gerçekleşen'],
+    ] as const) {
+      const meta = document.getElementById(metaId)!;
+      const label = screen.getByText(fieldLabel, { selector: 'label' });
+      expect(meta.parentElement!.contains(label), `${fieldLabel}: durum etiket satırında`).toBe(true);
+      // Baş satır yalnız etiket + durum taşır; giriş kutusu altında kalır (durum için ayrı satır yok)
+      expect(meta.parentElement!.contains(screen.getByLabelText(fieldLabel)), `${fieldLabel}: kutu baş satırda değil`).toBe(false);
+      expect(screen.getByLabelText(fieldLabel)).toHaveAttribute('aria-describedby', metaId);
+      expect(meta).toHaveTextContent('otomatik');
+    }
+  });
+
+  it('önizleme bulgu türünü tekrar etmez (hemen üstteki seçimde var); maskeleme sayısı kalır', async () => {
+    await openStep3();
+    // Yalnız rapor kartı (geniş ekrandaki yan özet ayrı bir sütundur)
+    const report = document.querySelector('.qc-report') as HTMLElement;
+    const repeated = within(report).queryAllByText('Fonksiyonel Bulgu').filter((el) => el.tagName !== 'OPTION');
+    expect(repeated).toHaveLength(0);
+    expect(screen.getByText(/\d+ veri maskelendi/)).toBeInTheDocument();
+  });
+});

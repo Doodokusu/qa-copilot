@@ -2091,7 +2091,7 @@ select:focus-visible,
 }
 
 .qc-report-env {
-  margin: calc(var(--space-2) * -1) 0 0;
+  margin: 0;
   font-size: var(--fs-sm);
   color: var(--text-secondary);
   overflow-wrap: anywhere;
@@ -2626,7 +2626,20 @@ select:focus-visible,
   flex-wrap: wrap;
   align-items: center;
   gap: 4px 8px;
-  margin-top: 6px;
+}
+
+/* Alan baş satırı: etiket solda, durum (otomatik / düzenlendi / sayaç) sağda; durum için ayrı satır yok */
+.qc-field-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 8px;
+  margin-bottom: 6px;
+}
+
+.qc-field-head > * {
+  margin: 0;
 }
 
 .qc-field-meta .is-masked {

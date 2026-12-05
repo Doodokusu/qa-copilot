@@ -1,5 +1,4 @@
 import { AlertCircle, CheckCircle2, Copy } from 'lucide-react';
-import { FINDING_CATEGORY_LABELS } from '@qa-copilot/core';
 import {
   formatFindingJson,
   formatPlainText,
@@ -44,11 +43,10 @@ export function DraftReportBody({
 }: DraftReportBodyProps) {
   return draftView === 'preview' ? (
       <div className="qc-stack qc-gap-14">
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-          <span className="qc-pill">{FINDING_CATEGORY_LABELS[draft.findingCategory]}</span>
-          <span className="qc-pill is-safe">{draft.redactionsApplied} veri maskelendi</span>
-        </div>
-        <p className="qc-report-env">{draft.environmentSummary}</p>
+        {/* Bulgu türü hemen üstteki seçimde yazıyor; önizleme yalnız ortamı ve maskeleme sayısını tekrarlar */}
+        <p className="qc-report-env">
+          <span className="qc-pill is-safe">{draft.redactionsApplied} veri maskelendi</span> {draft.environmentSummary}
+        </p>
 
         <div>
           <h2 className="qc-h3">Yeniden Üretme Adımları</h2>
@@ -61,11 +59,21 @@ export function DraftReportBody({
 
         <div className="qc-two-col">
           <div className="qc-subbox">
-            <h2 className="qc-h3 qc-h3-icon">
-              {/* Simge etiketin DIŞINDA: başlığın flex aralığı simge ile metin arasına girsin (e2e ölçer) */}
-              <CheckCircle2 size={14} strokeWidth={1.8} aria-hidden="true" />
-              <label htmlFor="draft-expected">Beklenen</label>
-            </h2>
+            <div className="qc-field-head">
+              <h2 className="qc-h3 qc-h3-icon">
+                {/* Simge etiketin DIŞINDA: başlığın flex aralığı simge ile metin arasına girsin (e2e ölçer) */}
+                <CheckCircle2 size={14} strokeWidth={1.8} aria-hidden="true" />
+                <label htmlFor="draft-expected">Beklenen</label>
+              </h2>
+              <FieldMeta
+                id="draft-expected-meta"
+                label="Beklenen"
+                baselineIsAi={baselineIsAi}
+                length={expectedInput.length}
+                max={2000}
+                {...expectedMeta}
+              />
+            </div>
             <textarea
               id="draft-expected"
               className="qc-textarea"
@@ -74,21 +82,23 @@ export function DraftReportBody({
               aria-describedby="draft-expected-meta"
               onChange={(e) => onChangeExpected(e.target.value)}
             />
-            <FieldMeta
-              id="draft-expected-meta"
-              label="Beklenen"
-              baselineIsAi={baselineIsAi}
-              length={expectedInput.length}
-              max={2000}
-              {...expectedMeta}
-            />
           </div>
           <div className="qc-subbox">
-            <h2 className="qc-h3 qc-h3-icon">
-              {/* Simge etiketin DIŞINDA: başlığın flex aralığı simge ile metin arasına girsin (e2e ölçer) */}
-              <AlertCircle size={14} strokeWidth={1.8} aria-hidden="true" />
-              <label htmlFor="draft-actual">Gerçekleşen</label>
-            </h2>
+            <div className="qc-field-head">
+              <h2 className="qc-h3 qc-h3-icon">
+                {/* Simge etiketin DIŞINDA: başlığın flex aralığı simge ile metin arasına girsin (e2e ölçer) */}
+                <AlertCircle size={14} strokeWidth={1.8} aria-hidden="true" />
+                <label htmlFor="draft-actual">Gerçekleşen</label>
+              </h2>
+              <FieldMeta
+                id="draft-actual-meta"
+                label="Gerçekleşen"
+                baselineIsAi={baselineIsAi}
+                length={actualInput.length}
+                max={2000}
+                {...actualMeta}
+              />
+            </div>
             <textarea
               id="draft-actual"
               className="qc-textarea"
@@ -96,14 +106,6 @@ export function DraftReportBody({
               maxLength={2000}
               aria-describedby="draft-actual-meta"
               onChange={(e) => onChangeActual(e.target.value)}
-            />
-            <FieldMeta
-              id="draft-actual-meta"
-              label="Gerçekleşen"
-              baselineIsAi={baselineIsAi}
-              length={actualInput.length}
-              max={2000}
-              {...actualMeta}
             />
           </div>
         </div>
