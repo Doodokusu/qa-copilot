@@ -34,9 +34,10 @@ export function ByoChatPanel({
           <button
             type="button"
             className="qc-btn qc-btn-sm qc-btn-ghost"
+            aria-expanded={showImport}
             onClick={onToggleImport}
           >
-            {showImport ? 'Kapat' : 'JSON Yanıt Yapıştır'}
+            {showImport ? 'Kapat' : 'Yanıtı Yapıştır'}
           </button>
         </div>
       </div>
@@ -45,14 +46,16 @@ export function ByoChatPanel({
           <textarea
             className="qc-textarea qc-mono"
             aria-label="AI JSON yanıtı"
-            placeholder='Sohbetten dönen JSON çıktısını buraya yapıştır...'
+            placeholder='Sohbetin yanıtını buraya yapıştır...'
             value={jsonInput}
             onChange={(e) => onJsonChange(e.target.value)}
           />
           <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+            {/* İkincil: ekrandaki tek birincil eylem alt çubuktaki "Raporu Kopyala"dır (tek odak) */}
             <button
               type="button"
-              className="qc-btn qc-btn-sm qc-btn-primary"
+              className="qc-btn qc-btn-sm"
+              disabled={jsonInput.trim().length === 0}
               onClick={onApply}
             >
               Taslağa Uygula

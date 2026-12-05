@@ -48,8 +48,8 @@ describe('Adım modeli: konum ile tamamlanma ayrıdır (T1)', () => {
 
     await user.click(screen.getByRole('button', { name: 'Ağ ve konsol hatalarını incele' }));
     await user.click(screen.getByRole('button', { name: /404\s+GET \/api\/catalog/ }));
-    await user.click(screen.getByRole('button', { name: 'Yerel taslakta ana hata' }));
-    expect(screen.getByRole('button', { name: 'Yerel taslakta ana hata' })).toHaveAttribute('aria-pressed', 'true');
+    await user.click(screen.getByRole('button', { name: 'Ana hata olarak seç' }));
+    expect(screen.getByRole('button', { name: 'Ana hata olarak seç' })).toHaveAttribute('aria-pressed', 'true');
 
     await user.click(stepBtn(/Bulgu Kaydı/));
     expect(screen.getByRole('textbox', { name: 'Bulgu Başlığı' })).toHaveValue('[WEB] GET /api/catalog HTTP 404 hatası');
@@ -65,7 +65,7 @@ describe('Adım modeli: konum ile tamamlanma ayrıdır (T1)', () => {
     await user.click(stepBtn(/Yakala/));
     await user.click(screen.getByRole('button', { name: 'Ağ ve konsol hatalarını incele' }));
     await user.click(screen.getByRole('button', { name: /404\s+GET \/api\/catalog/ }));
-    await user.click(screen.getByRole('button', { name: 'Yerel taslakta ana hata' }));
+    await user.click(screen.getByRole('button', { name: 'Ana hata olarak seç' }));
     await user.click(stepBtn(/Bulgu Kaydı/));
     expect(screen.getByRole('textbox', { name: 'Bulgu Başlığı' })).toHaveValue('[WEB] POST /api/cart/coupon HTTP 500 hatası');
     expect(screen.getByRole('textbox', { name: 'Beklenen' })).toHaveValue('Sipariş onayı gösterilmeli');

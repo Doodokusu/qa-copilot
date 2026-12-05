@@ -207,7 +207,7 @@ export function NetworkErrorInspector({
                       onClick={() => onPrimaryNetworkErrorChange(isPrimary ? undefined : group.primaryIndex)}
                     >
                       {isPrimary && <Check size={13} aria-hidden="true" />}
-                      Yerel taslakta ana hata
+                      Ana hata olarak seç
                     </button>
                   </div>
                 )}

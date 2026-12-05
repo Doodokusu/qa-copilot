@@ -48,7 +48,7 @@ describe('AppShell — 3 adımlı uçtan uca akış ve güvenlik sözleşmesi', 
     render(<AppShell bridge={bridge} />);
     await userEvent.click(screen.getByRole('button', { name: 'Örnek vakayla dene' }));
 
-    const errorsChk = screen.getByRole('checkbox', { name: /Ağ & Console Hataları/ });
+    const errorsChk = screen.getByRole('checkbox', { name: /Ağ & Konsol Hataları/ });
     expect(errorsChk).toBeChecked();
 
     // Satırdaki "İncele" düğmesine basınca detay açılır ama checkbox işareti değişmez

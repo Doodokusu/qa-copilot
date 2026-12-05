@@ -54,7 +54,7 @@ const BYO_RESPONSE = JSON.stringify({
 const stepBtn = (name: RegExp) => screen.getAllByRole('button', { name })[0]!;
 
 async function pasteAndApply(user: ReturnType<typeof userEvent.setup>) {
-  await user.click(screen.getByRole('button', { name: 'JSON Yanıt Yapıştır' }));
+  await user.click(screen.getByRole('button', { name: 'Yanıtı Yapıştır' }));
   await user.click(screen.getByLabelText('AI JSON yanıtı'));
   await user.paste(BYO_RESPONSE);
   await user.click(screen.getByRole('button', { name: 'Taslağa Uygula' }));
@@ -74,7 +74,7 @@ describe('BYO-Chat kopyalanan istemle yapıştırılan yanıtı aynı kanıt kü
 
     await user.click(screen.getByRole('button', { name: 'Ağ ve konsol hatalarını incele' }));
     await user.click(screen.getByRole('button', { name: /404\s+GET \/api\/catalog/ }));
-    await user.click(screen.getByRole('button', { name: 'Yerel taslakta ana hata' }));
+    await user.click(screen.getByRole('button', { name: 'Ana hata olarak seç' }));
     await user.click(stepBtn(/Bulgu Kaydı/));
     await user.click(screen.getByRole('button', { name: 'İstem Kopyala' }));
 

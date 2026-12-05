@@ -75,7 +75,7 @@ describe('AI taslağı testçinin seçtiği ana ağ hatasını alır', () => {
 
     await user.click(screen.getByRole('button', { name: 'Ağ ve konsol hatalarını incele' }));
     await user.click(screen.getByRole('button', { name: /404\s+GET \/api\/catalog/ }));
-    await user.click(screen.getByRole('button', { name: 'Yerel taslakta ana hata' }));
+    await user.click(screen.getByRole('button', { name: 'Ana hata olarak seç' }));
     await user.click(stepBtn(/Bulgu Kaydı/));
     await user.click(screen.getByRole('button', { name: 'AI ile Geliştir' }));
 

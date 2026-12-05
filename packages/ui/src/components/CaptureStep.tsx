@@ -235,7 +235,7 @@ export function CaptureStep({
                 <span className="qc-icon-well" aria-hidden="true">
                   <Activity size={13} strokeWidth={1.8} />
                 </span>
-                Ağ &amp; Console Hataları
+                Ağ &amp; Konsol Hataları
               </label>
               {activeErrorCount > 0 && (
                 <button

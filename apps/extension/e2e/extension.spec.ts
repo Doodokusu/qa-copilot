@@ -459,7 +459,7 @@ test('ana ağ hatası dar panelde klavyeyle seçilir ve rapora geri yüklenir', 
     });
     await panel.getByRole('button', { name: 'Ağ ve konsol hatalarını incele' }).click();
     await panel.getByRole('button', { name: /404\s+GET \/api\/catalog/ }).click();
-    const choose = panel.getByRole('button', { name: 'Yerel taslakta ana hata' });
+    const choose = panel.getByRole('button', { name: 'Ana hata olarak seç' });
     await choose.focus();
     await choose.press('Enter');
     await expect(choose).toHaveAttribute('aria-pressed', 'true');

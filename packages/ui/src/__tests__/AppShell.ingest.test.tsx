@@ -193,7 +193,7 @@ describe('AppShell — BYO-Chat: maskelenmiş istem ve doğrulamalı yanıt', ()
 
   it('geçersiz yanıt taslağa girmez ve neden gösterilir; geçerli yanıt doğrulanıp uygulanır', async () => {
     await openByoStep3();
-    await userEvent.click(screen.getByRole('button', { name: 'JSON Yanıt Yapıştır' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Yanıtı Yapıştır' }));
     const ta = screen.getByLabelText('AI JSON yanıtı');
     await userEvent.click(ta);
     await userEvent.paste('bu bir JSON değil');
