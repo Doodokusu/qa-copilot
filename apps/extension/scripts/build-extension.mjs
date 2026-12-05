@@ -11,6 +11,7 @@
  */
 
 import path from 'node:path';
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { build } from 'vite';
 import react from '@vitejs/plugin-react';
@@ -19,14 +20,29 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, '..');
 const outDir = path.resolve(rootDir, 'dist');
 
+// Ortak derleme ayarları (dört paketin hepsi aynı tarayıcıda çalışır):
+// - Hedef, manifest'teki minimum_chrome_version'dan gelir (tek kaynak). Side Panel API'si zaten Chrome/Edge 114
+//   ister; daha eski tarayıcı için sözdizimi indirgemek (Vite varsayılanı) yalnızca bayt ekliyordu (≈ 4,5 KB).
+// - legalComments 'eof': lisans bildirimleri korunur ama dosya sonunda bir kez yazılır. lucide-react her simge
+//   dosyasına aynı ISC başlığını koyuyordu (41 kopya ≈ 6,9 KB); bildirim kaldırılmaz, tekilleştirilir.
+const manifest = JSON.parse(readFileSync(path.resolve(rootDir, 'public/manifest.json'), 'utf8'));
+const minChrome = Number(manifest.minimum_chrome_version);
+if (!Number.isInteger(minChrome) || minChrome < 114) {
+  throw new Error('manifest.json minimum_chrome_version tam sayı ve ≥ 114 olmalı (Side Panel API).');
+}
+const shared = { esbuild: { legalComments: 'eof' } };
+const target = `chrome${minChrome}`;
+
 // 1. Side Panel React UI + public/manifest.json
 await build({
   configFile: false,
+  ...shared,
   root: rootDir,
   base: './',
   plugins: [react()],
   publicDir: path.resolve(rootDir, 'public'),
   build: {
+    target,
     outDir,
     emptyOutDir: true,
     rollupOptions: {
@@ -40,9 +56,11 @@ await build({
 // 2. MV3 Service Worker (background.js — tek dosya ES module)
 await build({
   configFile: false,
+  ...shared,
   root: rootDir,
   publicDir: false,
   build: {
+    target,
     outDir,
     emptyOutDir: false,
     lib: {
@@ -56,9 +74,11 @@ await build({
 // 3. Isolated Content Script (content.js — tek dosya IIFE)
 await build({
   configFile: false,
+  ...shared,
   root: rootDir,
   publicDir: false,
   build: {
+    target,
     outDir,
     emptyOutDir: false,
     lib: {
@@ -73,9 +93,11 @@ await build({
 // 4. MAIN World Page Interceptor (page-interceptor.js — tek dosya IIFE)
 await build({
   configFile: false,
+  ...shared,
   root: rootDir,
   publicDir: false,
   build: {
+    target,
     outDir,
     emptyOutDir: false,
     lib: {
@@ -112,6 +134,8 @@ for (const file of ['content.js', 'page-interceptor.js']) {
 //    Tasarım Dalga B (iz şeridi + sayaç tıkı, +976 B) payı 769 bayta indirdi; kalan Dalga C–E (mühür, alan durumları,
 //    kart ağırlıkları, stepper çizgisi) tahmini ≈ +1,4 KB. Ölü sınıf yok, yinelenen kural yok (Dalga A ölçümü) → 42 → 44 KB
 //    (gzip ≈ +0,3 KB; yerelden yüklenir). Bu pay bilinçli olarak tasarım dalgaları içindir, başka amaçla tüketilmez.
+//    JS payı 1 KB'ye inince (558.975 B) bütçe yükseltilmedi: derleme hedefi chrome114 + lisans yorumlarının
+//    tekilleştirilmesi (yukarıdaki ortak ayarlar) JS'i 547.625 B'ye, CSS'i 43.789 B'ye indirdi; kod değişmedi.
 const BUDGETS = {
   js: Number(process.env.QA_BUDGET_JS_BYTES ?? 560_000),
   css: Number(process.env.QA_BUDGET_CSS_BYTES ?? 44_000),

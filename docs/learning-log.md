@@ -190,3 +190,11 @@ Commit'ler: `ee245fc` (Aşama 0, ajan zemini) · `29a5968` (Aşama 1) · `a209be
 * **Kanıt:** 2.654 → 1.813 px, 21 → 14 düğme. Yeni e2e çıtası: ≤ 1.900 px ve ≤ 14 düğme (her dalgada düşer; hedef ≤ 1.350 px, ≤ 10 düğme). Mutasyon: bölümü varsayılan açık yapmak iki bileşen testini kırdı.
 * **Gizlilik ayrıntısı:** Katlama, gizlenmemiş kişisel veri içeren ekran görüntüsünü de gözden kaldırıyor. Bu yüzden e2e, bölüm kapalıyken "Paylaşılacaklar"da "alan gizlenmedi" uyarısının görünür kaldığını ayrıca doğrular: sadeleştirme yanlış güvence üretmemeli.
 * **Ders:** "Daha sade" bir hedef değil; "kaç ekran, kaç düğme" bir hedeftir ve teste yazılabilir. Bir şeyi katlarken "katlanan şey bir uyarı taşıyor muydu?" diye sorulur.
+
+## Giriş 19 — Bütçe dolunca önce derleyiciye bakmak (5 Aralık 2026)
+
+* **Sorun:** Dalga A1'den sonra yan panel JS'i 558.975 / 560.000 B'deydi; sonraki tasarım dalgaları için 1 KB pay kalmıştı. Bütçeyi yükseltmek son çare ve kullanıcı kararı.
+* **Yöntem:** Aynı Vite ayarlarıyla, modül başına boyut raporlayan küçük bir eklentiyle repo dışında derlendi. Uygulama kodunda ölü modül çıkmadı (React-DOM ve Zod en büyük kalemler, ikisi de gerekli). Sonra çıktı dosyasının kendisine bakıldı: 41 kez tekrar eden aynı lucide-react lisans başlığı (≈ 6,9 KB) ve Chrome 114'ün zaten anladığı sözdizimini eski tarayıcılar için indirgeyen varsayılan hedef (≈ 4,5 KB).
+* **Karar:** `legalComments: 'eof'` (bildirim korunur, bir kez yazılır) ve hedefin manifest'teki `minimum_chrome_version`'dan okunması (Side Panel API zaten 114 ister; alan manifest'e açıkça eklendi, betik ≥ 114 değilse durur). Kaynak kod değişmedi.
+* **Kanıt:** JS 558.975 → 547.625 B (−11.350), CSS 43.960 → 43.789 B. Paketlenmiş dosyada lucide bildirimi 1, React bildirimleri 5 kez duruyor. Tüm kapılar ve e2e (Playwright'ın Chromium'unda eklenti) yeşil. Ölçüm başka bir yöntemi de eledi: tembel yükleme (lazy) parçaları bütçenin saydığı `sidepanel-*.js` dışına taşırdı; bu, ölçüyü kandırmak olurdu.
+* **Ders:** Bayt bütçesi dolduğunda ilk soru "hangi kodu sileyim?" değil, "derlenmiş çıktıda ne var?" olmalı. Çıktıyı okumak, kaynağı okumanın göstermediği israfı (tekrarlanan yorumlar, gereksiz sözdizimi indirgemesi) gösterir.
