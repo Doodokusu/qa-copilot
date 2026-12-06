@@ -54,6 +54,38 @@ function jpegWithExif(secret: string): Uint8Array<ArrayBuffer> {
 }
 
 describe('AppShell — kanıt alımı (dosya, yapıştırma) güvenlik ve hata sözleşmesi', () => {
+  it('HAR istek seçimi, dosya özellikle seçilene kadar diğer çağrıları isteme taşımaz', async () => {
+    const user = userEvent.setup();
+    const { bridge, copyText } = makeBridge({ llmProvider: 'byo-chat' });
+    const { container } = render(<AppShell bridge={bridge} />);
+    const entries = ['ignore-this-call', 'selected-stock'].map((path) => ({
+      request: { method: 'GET', url: `https://test.example/api/${path}` },
+      response: { status: 200, content: { text: JSON.stringify({ item: path, email: 'testci@example.test' }) } },
+    }));
+    fireEvent.change(fileInputs(container).any, {
+      target: { files: [new File([JSON.stringify({ log: { entries } })], 'stock.har', { type: 'application/json' })] },
+    });
+    const file = await screen.findByRole('checkbox', { name: 'stock.har dosyasını pakete ekle' });
+    expect(file).not.toBeChecked();
+    await user.click(screen.getByRole('button', { name: 'Ağ isteklerini incele' }));
+    await user.click(screen.getByRole('checkbox', { name: /GET.*selected-stock/ }));
+    await user.click(screen.getByRole('button', { name: /^Bulgu Kaydı/ }));
+    await user.click(screen.getByRole('button', { name: 'İstem kopyala' }));
+    const selectedPrompt = copyText.mock.lastCall?.[0];
+    expect(selectedPrompt).toContain('selected-stock');
+    expect(selectedPrompt).toContain('[REDACTED:EMAIL_1]');
+    expect(selectedPrompt).not.toContain('ignore-this-call');
+    expect(selectedPrompt).not.toContain('testci@example.test');
+
+    await user.click(screen.getByRole('button', { name: /^Yakala/ }));
+    await user.click(screen.getByRole('checkbox', { name: 'stock.har dosyasını pakete ekle' }));
+    await user.click(screen.getByRole('button', { name: /^Bulgu Kaydı/ }));
+    await user.click(screen.getByRole('button', { name: /^(İstem kopyala|Kopyalandı)$/ }));
+    const withFile = copyText.mock.lastCall?.[0];
+    expect(withFile).toContain('ignore-this-call');
+    expect(withFile).not.toContain('testci@example.test');
+  });
+
   it('yüklenen görselden EXIF/GPS yüklenir yüklenmez silinir, görselin kendisi korunur', async () => {
     const gpsMarker = 'GPS konum isareti ve cihaz bilgisi';
     const { bridge } = makeBridge();

@@ -121,6 +121,9 @@ export function LiveSessionPanel({
               {session.tabUrl}
             </code>
           )}
+          {Boolean(session.networkRequestsCount) && (
+            <span className="qc-row-meta">{session.networkRequestsCount} ağ isteği kaydedildi</span>
+          )}
           {(trackedCount > 0 || untracked > 0) && (
             <span className="qc-row-meta">
               {trackedCount > 0 ? `${trackedCount} servis izleniyor` : 'Tüm servisler izleniyor'}

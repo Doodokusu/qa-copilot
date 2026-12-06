@@ -1,6 +1,6 @@
 import type { EvidenceBundle, UserStep } from '@qa-copilot/core';
 
-export type TimelineKind = 'step' | 'network' | 'console';
+export type TimelineKind = 'step' | 'network' | 'network-request' | 'console';
 export type TimelineSeverity = 'normal' | 'error' | 'warn';
 
 export interface TimelineItem {
@@ -86,6 +86,14 @@ export function buildTimeline(bundle: EvidenceBundle, options: { max?: number } 
         severity: 'error',
       };
     }),
+    ...(bundle.networkRequests ?? []).map<TimelineItem>((request) => ({
+      id: request.id,
+      kind: 'network-request',
+      time: request.timestamp,
+      text: `${request.method} ${pathOf(request.url)}`,
+      detail: `${request.status} döndü${request.durationMs !== undefined ? `, ${Math.round(request.durationMs)} ms` : ''}`,
+      severity: 'normal',
+    })),
     ...bundle.consoleErrors.map<TimelineItem>((c) => ({
       id: c.id,
       kind: 'console',
@@ -122,6 +130,7 @@ export type TimelineEventKind =
   | 'submit'
   | 'blocked'
   | 'network'
+  | 'network-request'
   | 'console'
   | 'warn';
 
@@ -152,6 +161,7 @@ export const TIMELINE_GROUP_LABELS: Record<TimelineGroup, string> = {
 /** Bir zaman çizgisi satırının olay türü; bilinmeyen/eksik adım türü güvenle "tıklama"ya düşer. */
 export function describeTimelineEvent(item: TimelineItem): TimelineEvent {
   if (item.kind === 'network') return { kind: 'network', group: 'network', label: 'Ağ hatası' };
+  if (item.kind === 'network-request') return { kind: 'network-request', group: 'network', label: 'Ağ isteği' };
   if (item.kind === 'console') {
     return item.severity === 'warn'
       ? { kind: 'warn', group: 'console', label: 'Konsol uyarısı' }

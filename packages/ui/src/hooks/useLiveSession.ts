@@ -259,7 +259,7 @@ export function useLiveSession({
       const snap = await bridge.stopSession();
       setLiveSession(snap);
       const hasCapturedData =
-        snap.stepsCount + snap.errorsCount + (snap.screenshotsCount ?? liveScreenshots.length) > 0;
+        snap.stepsCount + snap.errorsCount + (snap.networkRequestsCount ?? 0) + (snap.screenshotsCount ?? liveScreenshots.length) > 0;
       if (bundleRef.current === null && hasCapturedData && bridge.captureBugNow) {
         setCapturingLive(true);
         try {

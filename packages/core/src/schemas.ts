@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { FindingCategorySchema, JiraTeamConfigSchema } from './jira-schemas.js';
+import { MAX_NETWORK_REQUEST_URL_CHARS, MAX_NETWORK_RESPONSE_PREVIEW_CHARS } from './network-request.js';
 
 export const EvidenceChannelSchema = z.enum(['web', 'mobile', 'api']);
 export type EvidenceChannel = z.infer<typeof EvidenceChannelSchema>;
@@ -38,6 +39,18 @@ export const NetworkErrorSchema = z.object({
 });
 export type NetworkError = z.infer<typeof NetworkErrorSchema>;
 
+/** Başarılı HTTP çağrısının zaman ve durum bilgisi. Yanıt kesiti yalnızca içe aktarılan kanıttan gelir. */
+export const NetworkRequestSchema = z.object({
+  id: z.string().min(1).max(120),
+  timestamp: z.string().max(64).datetime({ offset: true }),
+  method: z.string().regex(/^[A-Z][A-Z0-9!#$%&'*+.^_`|~-]{0,31}$/),
+  url: z.string().min(1).max(MAX_NETWORK_REQUEST_URL_CHARS),
+  status: z.number().int().min(200).max(399),
+  durationMs: z.number().finite().nonnegative().optional(),
+  responsePreview: z.string().max(MAX_NETWORK_RESPONSE_PREVIEW_CHARS).optional(),
+});
+export type NetworkRequest = z.infer<typeof NetworkRequestSchema>;
+
 export const ConsoleErrorSchema = z.object({
   id: z.string().min(1),
   timestamp: z.string().min(1),
@@ -68,6 +81,8 @@ export const EvidenceFileSchema = z.object({
   contentText: z.string().optional(),
   dataUrl: z.string().optional(),
   blurredAreasCount: z.number().int().nonnegative().optional(),
+  /** İstekleri tek tek sunulan HAR eki ayrıca işaretlenerek paylaşılır. */
+  requiresExplicitSelection: z.boolean().optional(),
 });
 export type EvidenceFile = z.infer<typeof EvidenceFileSchema>;
 
@@ -93,6 +108,7 @@ export const EvidenceBundleSchema = z.object({
   userNote: z.string().optional(),
   steps: z.array(UserStepSchema),
   networkErrors: z.array(NetworkErrorSchema),
+  networkRequests: z.array(NetworkRequestSchema).optional(),
   consoleErrors: z.array(ConsoleErrorSchema),
   files: z.array(EvidenceFileSchema),
   noiseFilteredCount: z.number().int().nonnegative().default(0),
@@ -115,6 +131,8 @@ export const FindingReviewSchema = z.object({
     errors: z.boolean(),
     steps: z.boolean(),
     files: z.boolean(),
+    networkRequestIds: z.array(NetworkRequestSchema.shape.id).optional(),
+    explicitFileIds: z.array(EvidenceFileSchema.shape.id).optional(),
   }).strict(),
   title: z.string().nullable(),
   category: FindingCategorySchema.nullable(),

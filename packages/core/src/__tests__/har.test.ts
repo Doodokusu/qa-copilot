@@ -77,6 +77,23 @@ describe('parseHar — gerçek tarayıcı HAR kayıtları', () => {
     expect(res.errors[0]?.errorText).toBe('GraphQL errors');
   });
 
+  it('bağlam istendiğinde uygun 200 çağrılarını güvenli adresle ve hata listesinden bağımsız döndürür', () => {
+    const res = parseHar(har([
+      e({ request: { method: 'GET', url: 'https://a.test/api/order?filter=private#fragment' }, response: { status: 200, content: { text: '{"available":false}' } } }),
+      e({ request: { method: 'GET', url: 'https://a.test/api/logo.png' }, response: { status: 200 } }),
+      e({ request: { method: 'GET', url: 'https://a.test/outside' }, response: { status: 200 } }),
+      e({ response: { status: 200, content: { text: '{"errors":[{"message":"fail"}]}' } } }),
+      e(),
+    ]), { trackedEndpoints: ['/api'] }, { maxSuccessfulRequests: 10 });
+
+    expect(res.networkRequests).toEqual([{
+      id: 'har-1', timestamp: '2026-12-03T10:00:00.000Z', method: 'GET',
+      url: 'https://a.test/api/order', status: 200, durationMs: 12, responsePreview: '{"available":false}',
+    }]);
+    expect(res.errors.map((entry) => entry.id)).toEqual(['har-4', 'har-5']);
+    expect(res.filteredCount).toBe(2);
+  });
+
   it('negatif: JSON "null" girdisi TypeError fırlatmak yerine anlaşılır HAR hatası verir', () => {
     expect(() => parseHar('null')).toThrow('HAR dosyasında istek kaydı yok.');
   });

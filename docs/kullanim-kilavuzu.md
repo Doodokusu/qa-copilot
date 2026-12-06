@@ -64,6 +64,7 @@ Eklenti başlatmadan da doğrudan kanıt toplayabilirsin:
   * Satıra tıklayarak maskelenmiş başlık/gövdeyi inceleyebilir, kopyala simgesiyle tek tıkla **maskelenmiş** metni kopyalayabilirsin.
   * Birden çok ağ hatası varsa ilgili satırın ayrıntısında **Ana hata olarak seç** düğmesini kullan. Yerel taslağın otomatik başlığı, gerçekleşen sonucu ve teknik özeti bu olayı kullanır. **AI ile geliştir** ve BYO-Chat'te **İstem kopyala** da bu olayı kanıt sınırı dolsa bile isteme koyar ve taslağın ona göre kurulmasını ister. Düğmeye yeniden basınca otomatik seçime dönersin.
 * **Kullanıcı adımları → İncele:** Konuyla ilgisiz bir adımı satır sonundaki çöp simgesiyle tek tek çıkarabilirsin.
+* Canlı kayıtta veya HAR dosyasında bulunan başarılı çağrıları **Ağ istekleri → İncele** bölümünden tek tek seç. Maskelenmiş adres, metot, durum kodu, saat ve süre bulguya eklenir. İçe aktarılan HAR’da uygun kısa JSON yanıtı varsa maskelenmiş kesiti çağrıyla birlikte eklenir. HAR dosyasını da paylaşmak için **Ortam & ek dosyalar** altındaki dosya kutusunu işaretle.
 * **Kısa notun:** Gözlemlediğin hatayı tek cümleyle yazman (ör. *"KAMPANYA50 kuponu uygulanınca 500 dönüyor"*) taslak kalitesini ciddi ölçüde artırır.
 
 ---

@@ -50,6 +50,7 @@ export interface LiveSessionSnapshot {
   tabUrl?: string;
   stepsCount: number;
   errorsCount: number;
+  networkRequestsCount?: number;
   noiseFilteredCount: number;
   /** İzleme listesi dışında kalıp kaydedilmeyen gerçek hata sayısı. */
   untrackedCount?: number;

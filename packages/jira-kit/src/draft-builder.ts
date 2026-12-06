@@ -72,7 +72,9 @@ function inferLayerSeverityCategory(bundle: EvidenceBundle, preferredNetworkErro
     layer: 'unknown',
     severity: 'medium',
     category: isRegressionHint ? 'regression' : /taşma|görsel|hiza|tasarım|buton/i.test(note) ? 'ui-ux' : 'functional',
-    reasoning: 'Ağ veya konsol hatası bulunmadı; kanıtlar görsel/not bazlı inceleme gerektirir.',
+    reasoning: bundle.networkRequests?.length
+      ? 'Seçilen ağ istekleri akışın bağlamını gösteriyor. Beklenen davranışı testçi gözlemiyle karşılaştır.'
+      : 'Ağ veya konsol hatası bulunmadı; kanıtlar görsel/not bazlı inceleme gerektirir.',
   };
 }
 
@@ -102,6 +104,7 @@ export function buildDraftFromBundle(
   const firstCon = sanitizedBundle.consoleErrors[0];
   const evidenceRefs: string[] = [
     ...sanitizedBundle.networkErrors.map((n) => n.id),
+    ...(sanitizedBundle.networkRequests ?? []).map((n) => n.id),
     ...sanitizedBundle.consoleErrors.map((c) => c.id),
     ...sanitizedBundle.files.map((f) => f.id),
   ];
@@ -140,8 +143,10 @@ export function buildDraftFromBundle(
     );
   }
 
-  const actualResult =
-    actualParts.length > 0 ? actualParts.join(' ') : 'Ekli kanıtlarda beklenmeyen hata gözlemlendi.';
+  const missingActual = sanitizedBundle.networkRequests?.length
+    ? 'Seçilen ağ istekleri kaydedildi. Gözlemlenen sonucu belirt.'
+    : 'Ekli kanıtlarda beklenmeyen hata gözlemlendi.';
+  const actualResult = actualParts.length > 0 ? actualParts.join(' ') : missingActual;
 
   const expectedResult = primaryNetworkError
     ? 'İstek başarılı (2xx) dönmeli veya kullanıcıya kontrollü doğrulama mesajı gösterilmelidir.'
@@ -199,6 +204,7 @@ export function buildDraftFromBundle(
     missingInformation: missingInformation.slice(0, 30).map((m) => clip(m, 500)),
     evidenceRefs: evidenceRefs.slice(0, 100).map((ref) => clip(ref, 120)),
     redactionsApplied: report.totalRedactions,
+    ...(sanitizedBundle.networkRequests?.length ? { networkRequests: sanitizedBundle.networkRequests } : {}),
   };
 
   if (technicalSummary) candidate.technicalEvidenceJson = clip(technicalSummary, 30000);

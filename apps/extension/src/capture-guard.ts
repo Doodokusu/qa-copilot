@@ -6,6 +6,7 @@ import {
   type EvidenceBundle,
   type HostCount,
   type NetworkError,
+  type NetworkRequest,
   type UserStep,
 } from '@qa-copilot/core';
 import type { CaptureLimitReason, ScreenshotIssue, TabContext } from '@qa-copilot/ui';
@@ -301,6 +302,7 @@ export function planInjection(changeInfo: {
 export function buildBundleFromSession(input: {
   session: Pick<ExtensionSessionData, 'steps' | 'networkErrors' | 'consoleErrors' | 'noiseFilteredCount' | 'untrackedCount'> & {
     tabUrl?: string | undefined;
+    networkRequests?: NetworkRequest[];
   };
   browser: string;
   /** İşletim sistemi ("Windows 11", "macOS 15"); bilinmiyorsa yazılmaz. */
@@ -326,6 +328,7 @@ export function buildBundleFromSession(input: {
     },
     steps: [...input.session.steps],
     networkErrors: [...input.session.networkErrors],
+    ...(input.session.networkRequests?.length ? { networkRequests: [...input.session.networkRequests] } : {}),
     consoleErrors: [...input.session.consoleErrors],
     files: input.files,
     noiseFilteredCount: input.session.noiseFilteredCount,
@@ -341,7 +344,7 @@ export function buildBundleFromSession(input: {
  * `notable`: izleme listesi olmasa da kayda değer bir hata mı (Ayarlar'daki "izle" önerisi için sayılır).
  */
 export function classifyNetworkError(
-  payload: Pick<NetworkError, 'url' | 'method' | 'status'>,
+  payload: Pick<NetworkError, 'url' | 'method' | 'status' | 'responseBody' | 'errorText'>,
   capture: Pick<CaptureSettings, 'ignoredDomains' | 'ignoredExtensions' | 'trackedEndpoints' | 'trackedEndpointsEnabled'>,
 ): { outcome: 'record' | 'untracked' | 'noise'; notable: boolean } {
   const baseFilter = { ignoredDomains: capture.ignoredDomains, ignoredExtensions: capture.ignoredExtensions };
@@ -427,6 +430,7 @@ export interface ExtensionSessionData {
   startedAt?: string;
   steps: UserStep[];
   networkErrors: NetworkError[];
+  networkRequests: NetworkRequest[];
   consoleErrors: ConsoleError[];
   noiseFilteredCount: number;
   /** İzleme listesi dışında kaldığı için kaydedilmeyen gerçek hata sayısı ("normal kayıt" sayılmaz). */
@@ -440,6 +444,7 @@ export const DEFAULT_SESSION_DATA: ExtensionSessionData = {
   recording: false,
   steps: [],
   networkErrors: [],
+  networkRequests: [],
   consoleErrors: [],
   noiseFilteredCount: 0,
   screenshotsCount: 0,

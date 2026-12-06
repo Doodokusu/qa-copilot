@@ -178,13 +178,14 @@ export function estimateDataUrlBytes(dataUrl: string): number {
   return new TextEncoder().encode(body).byteLength;
 }
 
-const HEAVY_STRING_FIELDS = new Set(['requestBody', 'responseBody', 'stack', 'contentText']);
+const HEAVY_STRING_FIELDS = new Set(['requestBody', 'responseBody', 'responsePreview', 'stack', 'contentText']);
 const SECONDARY_STRING_FIELDS = new Set(['message', 'errorText', 'userNote', 'label', 'charterTitle']);
 const STRING_ARRAY_FIELDS = new Set(['notes', 'capturedErrors', 'urlsVisited']);
 const TAIL_PRIORITY_ARRAY_FIELDS = new Set(['steps']);
 const HEAD_PRIORITY_ARRAY_FIELDS = new Set([
   'textAttachments',
   'networkErrors',
+  'networkRequests',
   'consoleErrors',
   'capturedErrors',
   'notes',

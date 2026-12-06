@@ -8,10 +8,14 @@ import {
 import { createSerialUpdater } from './session-updater.js';
 import {
   MAX_BUNDLE_SCREENSHOTS,
+  MAX_LIVE_NETWORK_REQUESTS,
   RedactionCustomRuleSchema,
   bumpHostCount,
   collectBrowserEnvironment,
+  effectiveTrackedEndpoints,
   interpretGatewayResponse,
+  isNoisyNetworkRequest,
+  networkRequestAddress,
   topHosts,
   resolveCaptureSettings,
   type CaptureSettings,
@@ -151,7 +155,7 @@ function browserEnvironment(): Promise<{ browser: string; os?: string }> {
 async function preserveUnsavedSession(prev: ExtensionSessionData): Promise<void> {
   const prevShots = await sessionShotsStore.loadAll().catch(() => []);
   const hasData =
-    prev.steps.length + prev.networkErrors.length + prev.consoleErrors.length + prevShots.length > 0;
+    prev.steps.length + prev.networkErrors.length + prev.consoleErrors.length + prev.networkRequests.length + prevShots.length > 0;
   if (!hasData) return;
   try {
     if ((await bundleStore.loadLatest()) !== null) return; // saklanan bir bulgu var: üzerine yazma
@@ -244,6 +248,7 @@ function toSnapshot(data: ExtensionSessionData): LiveSessionSnapshot {
     noiseFilteredCount: data.noiseFilteredCount,
     screenshotsCount: data.screenshotsCount,
   };
+  if (data.networkRequests.length) snap.networkRequestsCount = data.networkRequests.length;
   if (data.untrackedCount) snap.untrackedCount = data.untrackedCount;
   if (data.errorHosts && data.errorHosts.length > 0) snap.errorHosts = topHosts(data.errorHosts);
   if (data.tabTitle) snap.tabTitle = data.tabTitle;
@@ -466,7 +471,7 @@ async function captureBugNowUnlocked(options: { skipNewScreenshot?: boolean | un
   const session = await updateSession(() => null); // bekleyen yazmalardan sonra güncel durum
   const collected = await sessionShotsStore.loadAll().catch(() => []);
   const hasSessionData =
-    session.steps.length + session.networkErrors.length + session.consoleErrors.length + collected.length > 0;
+    session.steps.length + session.networkErrors.length + session.consoleErrors.length + session.networkRequests.length + collected.length > 0;
   // "Kaydı durdur" yolu: paketlenecek bir şey yoksa (ör. önceki çağrı zaten paketledi) yeni paket kurulmaz
   if (options.skipNewScreenshot && !hasSessionData) {
     await updateSession((s) => (s.recording ? { ...s, recording: false } : null));
@@ -525,7 +530,7 @@ async function captureBugNowUnlocked(options: { skipNewScreenshot?: boolean | un
     recording: false,
     ...(collected.length > 0 ? { screenshotsCount: 0 } : {}),
     ...(saved
-      ? { steps: [], networkErrors: [], consoleErrors: [], noiseFilteredCount: 0, untrackedCount: 0, errorHosts: [] }
+      ? { steps: [], networkErrors: [], consoleErrors: [], networkRequests: [], noiseFilteredCount: 0, untrackedCount: 0, errorHosts: [] }
       : {}),
   }));
 
@@ -638,6 +643,9 @@ chrome.runtime.onMessage.addListener((rawMsg: unknown, sender, sendResponse) => 
     return false;
   }
   const msg: ExtensionRequestMessage = verdict.msg;
+  const senderTabId = sender.tab?.id;
+  const isRecordingSender = (session: ExtensionSessionData): boolean =>
+    session.recording && senderTabId !== undefined && session.tabId === senderTabId;
   // PUSH_* ve INCREMENT_NOISE yanıt beklemez: kanalı açık tutmamak için false döneriz
   const fireAndForget = msg.type.startsWith('PUSH_') || msg.type === 'INCREMENT_NOISE';
 
@@ -728,6 +736,7 @@ chrome.runtime.onMessage.addListener((rawMsg: unknown, sender, sendResponse) => 
           ...s,
           steps: [],
           networkErrors: [],
+          networkRequests: [],
           consoleErrors: [],
           noiseFilteredCount: 0,
           untrackedCount: 0,
@@ -741,7 +750,7 @@ chrome.runtime.onMessage.addListener((rawMsg: unknown, sender, sendResponse) => 
         const capture = await getCaptureSettings();
         const payload = msg.payload;
         await updateSession((s) =>
-          s.recording ? { ...s, steps: pushRingItem(s.steps, payload, capture.ringBufferSteps) } : null,
+          isRecordingSender(s) ? { ...s, steps: pushRingItem(s.steps, payload, capture.ringBufferSteps) } : null,
         );
         return;
       }
@@ -749,7 +758,7 @@ chrome.runtime.onMessage.addListener((rawMsg: unknown, sender, sendResponse) => 
         const capture = await getCaptureSettings();
         const payload = msg.payload;
         await updateSession((s) =>
-          s.recording
+          isRecordingSender(s)
             ? { ...s, consoleErrors: pushRingItem(s.consoleErrors, payload, capture.ringBufferErrors) }
             : null,
         );
@@ -761,7 +770,7 @@ chrome.runtime.onMessage.addListener((rawMsg: unknown, sender, sendResponse) => 
         const { outcome, notable } = classifyNetworkError(payload, capture);
         // İzleme listesi dışında kalsa da gerçek hata veren servis, Ayarlar'da "izle" önerisi olarak sayılır
         await updateSession((s) => {
-          if (!s.recording) return null;
+          if (!isRecordingSender(s)) return null;
           const errorHosts = notable ? bumpHostCount(s.errorHosts ?? [], payload.url) : s.errorHosts;
           const withHosts = errorHosts ? { ...s, errorHosts } : s;
           if (outcome === 'record') {
@@ -774,9 +783,28 @@ chrome.runtime.onMessage.addListener((rawMsg: unknown, sender, sendResponse) => 
         });
         return;
       }
+      case 'PUSH_NETWORK_REQUEST': {
+        const capture = await getCaptureSettings();
+        const url = networkRequestAddress(msg.payload.url);
+        const request = url ? { ...msg.payload, url } : null;
+        const kept = request && !isNoisyNetworkRequest(request, {
+          ignoredDomains: capture.ignoredDomains,
+          ignoredExtensions: capture.ignoredExtensions,
+          trackedEndpoints: effectiveTrackedEndpoints(capture),
+          keepSuccessfulRequests: true,
+        }) ? { ...request, id: `req-${crypto.randomUUID()}` } : null;
+        await updateSession((s) => {
+          if (!isRecordingSender(s)) return null;
+          if (s.startedAt && Date.parse(msg.payload.timestamp) < Date.parse(s.startedAt)) return null;
+          return kept
+            ? { ...s, networkRequests: pushRingItem(s.networkRequests, kept, MAX_LIVE_NETWORK_REQUESTS) }
+            : { ...s, noiseFilteredCount: s.noiseFilteredCount + 1 };
+        });
+        return;
+      }
       case 'INCREMENT_NOISE': {
         const count = msg.count;
-        await updateSession((s) => (s.recording ? { ...s, noiseFilteredCount: s.noiseFilteredCount + count } : null));
+        await updateSession((s) => (isRecordingSender(s) ? { ...s, noiseFilteredCount: s.noiseFilteredCount + count } : null));
         return;
       }
       case 'JIRA_HAS_PAT': {

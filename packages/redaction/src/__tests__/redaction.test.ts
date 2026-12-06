@@ -169,6 +169,24 @@ describe('@qa-copilot/redaction — Yapısal Maskeleme (HTTP Header + Recursive 
 });
 
 describe('@qa-copilot/redaction — EvidenceBundle Uçtan Uca Maskeleme', () => {
+  it('ağ isteğinin kodlanmış kişisel verisini maskeler ve masum yol parçalarını korur', () => {
+    const bundle: EvidenceBundle = {
+      id: 'network-request', createdAt: '2026-12-06T10:00:00.000Z', channel: 'web',
+      environment: { platform: 'web' }, steps: [], files: [], networkErrors: [], consoleErrors: [], noiseFilteredCount: 0,
+      networkRequests: [{
+        id: 'request-1', timestamp: '2026-12-06T10:00:00.000Z', method: 'GET', status: 200,
+        url: 'https://test.example/inbox%3Fpreview/kisi%40example.test/orders%2F42?detail=hidden',
+        responsePreview: '{"email":"kisi@example.test","order":"10000000147"}',
+      }],
+    };
+    const { sanitized } = redactEvidenceBundle(bundle);
+    expect(sanitized.networkRequests?.[0]).toMatchObject({
+      url: 'https://test.example/inbox%3Fpreview/[REDACTED:EMAIL_1]/orders%2F42',
+      responsePreview: '{"email":"[REDACTED:EMAIL_1]","order":"10000000147"}',
+    });
+    expect(redactEvidenceBundle(sanitized).sanitized.networkRequests).toEqual(sanitized.networkRequests);
+  });
+
   it('tüm kanıt paketini (not, adımlar, network headers/bodies, console, dosyalar) sıfır sızıntıyla temizler', () => {
     const syntheticJwt = ['eyJhbGciOiJIUzI1NiJ9', 'eyJ1c2VyIjoiYWxpIn0', 'signatureValue1234567890'].join('.');
     const bundle: EvidenceBundle = {

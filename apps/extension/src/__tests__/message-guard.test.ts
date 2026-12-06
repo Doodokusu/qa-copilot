@@ -16,6 +16,15 @@ describe('validateIncomingMessage — gönderici ve payload doğrulaması', () =
     expect(validateIncomingMessage({ type: 'PUSH_CONSOLE_ERROR', payload: conErr }, fromPage, RUNTIME).ok).toBe(true);
   });
 
+  it('canlı ağ isteği yalnızca sınırlı HTTP çağrı alanlarını taşıyabilir', () => {
+    const payload = { method: 'GET', url: 'https://a.test/stock', status: 200, timestamp: '2026-12-06T13:00:00.000Z' };
+    const valid = { type: 'PUSH_NETWORK_REQUEST', payload };
+    expect(validateIncomingMessage(valid, fromPage, RUNTIME).ok).toBe(true);
+    for (const extra of [{ id: 'sayfadan-gelen-kimlik' }, { responsePreview: '{"example":"body"}' }, { status: 500 }]) {
+      expect(validateIncomingMessage({ ...valid, payload: { ...payload, ...extra } }, fromPage, RUNTIME).ok).toBe(false);
+    }
+  });
+
   it('pozitif: side panel tüm mesaj türlerini gönderebilir', () => {
     const conn = { target: 'data-center', baseUrl: 'https://jira.kurum.test' };
     for (const m of [{ type: 'START_SESSION' }, { type: 'STOP_SESSION' }, { type: 'CAPTURE_BUG_NOW' }, { type: 'GET_PENDING_BUNDLE' }, { type: 'CLEAR_PENDING_BUNDLE' }, { type: 'FOCUS_RECORDED_TAB' }, { type: 'JIRA_HAS_PAT' }, { type: 'JIRA_SET_PAT', pat: 'x' }, { type: 'JIRA_LIST_PROJECTS', conn }, { type: 'JIRA_LIST_ISSUE_TYPES', conn, projectKey: 'QA' }]) {

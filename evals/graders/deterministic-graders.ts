@@ -147,6 +147,7 @@ export function gradeEvidenceGrounding(bundle: EvidenceBundle, draft: BugDraft):
   const validIds = new Set<string>([
     ...bundle.steps.map((s) => s.id),
     ...bundle.networkErrors.map((n) => n.id),
+    ...(bundle.networkRequests ?? []).map((n) => n.id),
     ...bundle.consoleErrors.map((c) => c.id),
     ...bundle.files.map((f) => f.id),
   ]);

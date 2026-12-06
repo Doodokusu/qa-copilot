@@ -7,6 +7,7 @@ import {
   type HarLimits,
   type HarSourceEnvironment,
   type NetworkError,
+  type NetworkRequest,
   type NoiseFilterOptions,
 } from '@qa-copilot/core';
 
@@ -20,6 +21,7 @@ export const MAX_TEXT_INGEST_BYTES = 100 * 1024 * 1024;
 
 /** Pakete giren ham dosya metni üst sınırı; gerçek boyut `sizeBytes`'ta korunur. */
 const MAX_FILE_TEXT_CHARS = 200_000;
+const MAX_HAR_NETWORK_REQUESTS = 50;
 
 export interface IngestOptions {
   /** team-config.capture: ignoredDomains / ignoredExtensions */
@@ -29,6 +31,7 @@ export interface IngestOptions {
 
 export interface IngestResult {
   networkErrors: NetworkError[];
+  networkRequests?: NetworkRequest[];
   consoleErrors: ConsoleError[];
   files: EvidenceFile[];
   noiseFilteredCount: number;
@@ -122,18 +125,27 @@ export function ingestEvidenceText(
 
   if (filename.toLowerCase().endsWith('.har') || trimmed.includes('"entries"')) {
     try {
-      const har = parseHar(trimmed, options.noise ?? {}, options.harLimits ?? {});
+      const har = parseHar(trimmed, options.noise ?? {}, {
+        maxSuccessfulRequests: MAX_HAR_NETWORK_REQUESTS,
+        ...options.harLimits,
+      });
       const extras = [
         har.truncatedErrors > 0 ? `${har.truncatedErrors} hata sınır nedeniyle alınmadı` : '',
         har.skippedEntries > 0 ? `${har.skippedEntries} bozuk girdi atlandı` : '',
       ].filter(Boolean);
+      const counts = [`${har.errors.length} hata`, `${har.filteredCount} normal istek elendi`, ...extras];
+      if (har.networkRequests.length) counts.splice(1, 0, `${har.networkRequests.length} istek`);
       return {
         ...empty,
         networkErrors: har.errors,
+        ...(har.networkRequests.length ? { networkRequests: har.networkRequests } : {}),
         environment: har.sourceEnvironment,
         noiseFilteredCount: har.filteredCount,
-        files: [asFile('har', 'trace.har', 'application/json')],
-        notice: `HAR ayrıştırıldı (${har.errors.length} hata, ${har.filteredCount} normal istek elendi${extras.length ? `; ${extras.join('; ')}` : ''})`,
+        files: [{
+          ...asFile('har', 'trace.har', 'application/json'),
+          ...(har.networkRequests.length ? { requiresExplicitSelection: true } : {}),
+        }],
+        notice: `HAR ayrıştırıldı (${counts.join(', ')})`,
         level: extras.length > 0 ? 'warn' : 'ok',
       };
     } catch (err) {
@@ -192,8 +204,8 @@ function claimUniqueItem<T extends { id: string }>(
   return id === item.id ? item : { ...item, id };
 }
 
-function allBundleIds(bundle: Pick<EvidenceBundle, 'steps' | 'networkErrors' | 'consoleErrors' | 'files'>): string[] {
-  return [bundle.steps, bundle.networkErrors, bundle.consoleErrors, bundle.files].flatMap((list) =>
+function allBundleIds(bundle: Pick<EvidenceBundle, 'steps' | 'networkErrors' | 'networkRequests' | 'consoleErrors' | 'files'>): string[] {
+  return [bundle.steps, bundle.networkErrors, bundle.networkRequests ?? [], bundle.consoleErrors, bundle.files].flatMap((list) =>
     list.map((item) => item.id),
   );
 }
@@ -213,6 +225,7 @@ export function dedupeBundleEvidenceIds(bundle: EvidenceBundle): EvidenceBundle 
     ...bundle,
     steps: bundle.steps.map(claim),
     networkErrors: bundle.networkErrors.map(claim),
+    ...(bundle.networkRequests ? { networkRequests: bundle.networkRequests.map(claim) } : {}),
     consoleErrors: bundle.consoleErrors.map(claim),
     files: bundle.files.map(claim),
   };
@@ -231,12 +244,15 @@ export function mergeIngestResult(base: EvidenceBundle, result: IngestResult): E
   const seen = new Set(allBundleIds(base));
   const reserved = new Set([
     ...seen,
-    ...[result.networkErrors, result.consoleErrors, result.files].flatMap((list) => list.map((item) => item.id)),
+    ...[result.networkErrors, result.networkRequests ?? [], result.consoleErrors, result.files].flatMap((list) => list.map((item) => item.id)),
   ]);
   const claim = <T extends { id: string }>(item: T) => claimUniqueItem(item, seen, reserved);
   return {
     ...base,
     networkErrors: [...base.networkErrors, ...result.networkErrors.map(claim)],
+    ...(result.networkRequests?.length
+      ? { networkRequests: [...(base.networkRequests ?? []), ...result.networkRequests.map(claim)] }
+      : {}),
     consoleErrors: [...base.consoleErrors, ...result.consoleErrors.map(claim)],
     files: [...base.files, ...result.files.map(claim)],
     noiseFilteredCount: base.noiseFilteredCount + result.noiseFilteredCount,

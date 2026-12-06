@@ -9,7 +9,7 @@ import type { EvidenceSelection } from './flow-types.js';
  */
 export type PrivacyReviewState = 'pending' | 'done' | 'stale';
 
-type ScopeBundle = Pick<EvidenceBundle, 'id' | 'files' | 'steps' | 'networkErrors' | 'consoleErrors'>;
+type ScopeBundle = Pick<EvidenceBundle, 'id' | 'files' | 'steps' | 'networkErrors' | 'networkRequests' | 'consoleErrors'>;
 
 /** İki bağımsız 32 bit karma (FNV-1a + djb2): kısa, kararlı ve içerik/kimlik sızdırmayan kapsam parmak izi. */
 function fingerprint(raw: string): string {
@@ -28,6 +28,10 @@ function fingerprint(raw: string): string {
  * adım/ağ/konsol olay sayıları. Bunlardan biri değişirse eski kontrol geçerli sayılmaz.
  */
 export function reviewScopeKey(bundle: ScopeBundle, selected: EvidenceSelection): string {
+  const ids = new Set(selected.networkRequestIds);
+  const requests = bundle.networkRequests?.filter((request) => ids.has(request.id)).map((request) => request.id);
+  const explicitFileIds = new Set(selected.explicitFileIds);
+  const explicitFiles = selected.files ? bundle.files.filter((file) => file.requiresExplicitSelection && explicitFileIds.has(file.id)) : [];
   return fingerprint(
     [
       bundle.id,
@@ -39,6 +43,8 @@ export function reviewScopeKey(bundle: ScopeBundle, selected: EvidenceSelection)
       bundle.steps.length,
       bundle.networkErrors.length,
       bundle.consoleErrors.length,
+      ...(requests?.length ? [JSON.stringify(requests.sort())] : []),
+      ...(explicitFiles.length ? [JSON.stringify(explicitFiles.map((file) => file.id).sort())] : []),
     ].join('|'),
   );
 }

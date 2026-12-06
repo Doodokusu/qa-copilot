@@ -107,6 +107,10 @@ export function matchesTrackedEndpoint(url: string, patterns: readonly string[])
   });
 }
 
+export function isNetworkFailure(req: Pick<NetworkError, 'status' | 'responseBody' | 'errorText'>): boolean {
+  return req.status === 0 || req.status >= 400 || Boolean(req.errorText) || hasGraphQlErrors(req.responseBody);
+}
+
 /**
  * Bir ağ isteğinin gürültü (analytics, statik varlık, başarılı 2xx/3xx) olup olmadığını belirler.
  * 4xx/5xx hataları, network/timeout (status === 0) ve 200 OK içinde errors[] dönen GraphQL
@@ -129,10 +133,7 @@ export function isNoisyNetworkRequest(
     return true;
   }
 
-  const isErrorStatus =
-    req.status === 0 || req.status >= 400 || Boolean(req.errorText) || hasGraphQlErrors(req.responseBody);
-
-  if (isErrorStatus) {
+  if (isNetworkFailure(req)) {
     return false;
   }
 

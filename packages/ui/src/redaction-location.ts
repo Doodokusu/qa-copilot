@@ -8,7 +8,7 @@ import type { EvidenceBundle } from '@qa-copilot/core';
  * Bağlam olarak MASKELENMİŞ paket verilir (yöntem, yol ve dosya adı oradan okunur); ham paket verilmez.
  * Tanınmayan yol uydurulmaz, olduğu gibi döner.
  */
-export type RedactionLocationContext = Pick<EvidenceBundle, 'networkErrors' | 'files'>;
+export type RedactionLocationContext = Pick<EvidenceBundle, 'networkErrors' | 'networkRequests' | 'files'>;
 
 const NETWORK_FIELDS: Record<string, string> = {
   url: 'istek adresi',
@@ -18,6 +18,7 @@ const NETWORK_FIELDS: Record<string, string> = {
   responseBody: 'yanıt gövdesi',
   errorText: 'hata metni',
 };
+const NETWORK_REQUEST_FIELDS: Record<string, string> = { url: 'istek adresi', responsePreview: 'yanıt kesiti' };
 const CONSOLE_FIELDS: Record<string, string> = { message: 'mesaj', source: 'kaynak adresi', stack: 'hata yığını' };
 const STEP_FIELDS: Record<string, string> = { label: 'adım metni', target: 'tıklanan öğe', url: 'adres' };
 const ENV_FIELDS: Record<string, string> = {
@@ -101,7 +102,7 @@ function join(source: string, field: string): string {
 }
 
 export function describeRedactionLocation(location: string, context?: RedactionLocationContext): string {
-  const indexed = /^(networkErrors|consoleErrors|steps|files)\[(\d+)\](.*)$/.exec(location);
+  const indexed = /^(networkErrors|networkRequests|consoleErrors|steps|files)\[(\d+)\](.*)$/.exec(location);
   if (indexed) {
     const [, kind, idxText, tailText] = indexed;
     const idx = Number(idxText);
@@ -111,6 +112,12 @@ export function describeRedactionLocation(location: string, context?: RedactionL
       const ne = context?.networkErrors[idx];
       const source = ne ? `Ağ hatası ${ne.method} ${shortPath(ne.url)}` : `Ağ hatası ${n}`;
       const field = describeField(NETWORK_FIELDS, parseTail(tailText!));
+      return field === null ? location : join(source, field);
+    }
+    if (kind === 'networkRequests') {
+      const request = context?.networkRequests?.[idx];
+      const source = request ? `Ağ isteği ${request.method} ${shortPath(request.url)}` : `Ağ isteği ${n}`;
+      const field = describeField(NETWORK_REQUEST_FIELDS, parseTail(tailText!));
       return field === null ? location : join(source, field);
     }
     if (kind === 'consoleErrors') {

@@ -1,5 +1,5 @@
 import { FindingCategorySchema } from '@qa-copilot/core';
-import { BugSeveritySchema, SuspectedLayerSchema, type FindingReport } from '@qa-copilot/jira-kit';
+import { BugSeveritySchema, SuspectedLayerSchema, type ModelBugDraft } from '@qa-copilot/jira-kit';
 import type { SessionReport } from './schemas.js';
 
 /**
@@ -17,7 +17,7 @@ export const CONTRACT_MARKER = 'YANIT BİÇİMİ (BAĞLAYICI)';
 const options = (values: readonly string[]) => `"${values.join(' | ')}"`;
 
 /** `null` = modelden istenmez (yalnızca yasaklayıcı kural cümlesinde anılır). */
-const BUG_DRAFT_FIELDS: Record<keyof FindingReport, string | null> = {
+const BUG_DRAFT_FIELDS: Record<keyof ModelBugDraft, string | null> = {
   title: '"Kısa ve net bulgu başlığı (en fazla 120 karakter)"',
   findingCategory: options(FindingCategorySchema.options),
   severity: options(BugSeveritySchema.options),
@@ -60,7 +60,7 @@ function render<T extends object>(
   ].join('\n');
 }
 
-export const BUG_DRAFT_JSON_CONTRACT = render<FindingReport>(BUG_DRAFT_FIELDS, [
+export const BUG_DRAFT_JSON_CONTRACT = render<ModelBugDraft>(BUG_DRAFT_FIELDS, [
   'findingCategory, severity ve suspectedLayer yalnızca yukarıda listelenen küçük harfli değerlerden biri olmalı; findingCategory\'yi kanıta göre seç.',
   'stepsToReproduce en az 1 öğe içermeli; her metin en fazla 500 karakter olmalı. Kanıtta olmayan adımı uydurma, eksiği missingInformation\'a yaz.',
   'evidenceRefs yalnızca kanıt yükünde gerçekten geçen id\'leri içermeli.',

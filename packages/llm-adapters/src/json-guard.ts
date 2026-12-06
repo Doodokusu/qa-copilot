@@ -1,5 +1,5 @@
 import type { EvidenceBundle } from '@qa-copilot/core';
-import { BugDraftSchema, buildDraftFromBundle, formatEnvironmentSummary, type BugDraft } from '@qa-copilot/jira-kit';
+import { BugDraftSchema, ModelBugDraftSchema, buildDraftFromBundle, formatEnvironmentSummary, type BugDraft } from '@qa-copilot/jira-kit';
 import { SessionReportSchema, type SessionReport } from '@qa-copilot/prompts';
 import {
   redactHeaders,
@@ -97,7 +97,7 @@ export function extractFirstBalancedJson(raw: string): string {
 export function parseJsonBugDraft(rawText: string): BugDraft {
   const jsonSlice = extractFirstBalancedJson(rawText);
   const parsed: unknown = JSON.parse(jsonSlice);
-  return BugDraftSchema.parse(normalizeBugDraftCandidate(parsed));
+  return ModelBugDraftSchema.parse(normalizeBugDraftCandidate(parsed));
 }
 
 /** Geriye dönük uyumluluk için alias. */
@@ -224,6 +224,7 @@ export function sanitizeBugDraftOutput(
     [
       ...sanitizedBundle.steps.map((s) => s.id),
       ...sanitizedBundle.networkErrors.map((n) => n.id),
+      ...(sanitizedBundle.networkRequests ?? []).map((n) => n.id),
       ...sanitizedBundle.consoleErrors.map((c) => c.id),
       ...sanitizedBundle.files.map((f) => f.id),
     ].filter((id) => allowedIds === undefined || allowedIds.has(id)),
@@ -244,6 +245,9 @@ export function sanitizeBugDraftOutput(
     redactionsApplied: redactionReport.totalRedactions,
     // Yakalanan ortam olgudur: modelin kısalttığı/uydurduğu satır yerine maskelenmiş paketten
     environmentSummary: formatEnvironmentSummary(sanitizedBundle),
+    ...(draft.networkRequests || sanitizedBundle.networkRequests?.length ? {
+      networkRequests: sanitizedBundle.networkRequests?.length ? sanitizedBundle.networkRequests : undefined,
+    } : {}),
   };
   // Sözleşme gereği model teknik kanıtı yazmaz; yerel deterministik (zaten maskelenmiş paketten) özeti ekle
   if (normalized.technicalEvidenceJson === undefined) {

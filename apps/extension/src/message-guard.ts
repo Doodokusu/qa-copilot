@@ -1,4 +1,4 @@
-import { ConsoleErrorSchema, EvidenceBundleSchema, FindingReviewSchema, NetworkErrorSchema, UserStepSchema } from '@qa-copilot/core';
+import { ConsoleErrorSchema, EvidenceBundleSchema, FindingReviewSchema, NetworkErrorSchema, NetworkRequestSchema, UserStepSchema } from '@qa-copilot/core';
 import {
   LlmGenerateDraftRequestSchema,
   LlmRequestIdSchema,
@@ -25,13 +25,15 @@ const MAX_PAYLOAD_CHARS = 100_000;
 const MAX_NOISE_INCREMENT = 1000;
 
 /** Sayfa bağlamının (content script) gönderebileceği tek mesaj türleri. */
-const CONTENT_SCRIPT_TYPES = new Set(['PUSH_USER_STEP', 'PUSH_CONSOLE_ERROR', 'PUSH_NETWORK_ERROR', 'INCREMENT_NOISE']);
+const CONTENT_SCRIPT_TYPES = new Set(['PUSH_USER_STEP', 'PUSH_CONSOLE_ERROR', 'PUSH_NETWORK_ERROR', 'PUSH_NETWORK_REQUEST', 'INCREMENT_NOISE']);
+const CapturedNetworkRequestSchema = NetworkRequestSchema.omit({ id: true, responsePreview: true }).strict();
 
 /** Dedike `case` ile doğrulanan türler; geri kalan panel mesajları `PANEL_MESSAGE_SCHEMAS` ile doğrulanır. */
 type DedicatedType =
   | 'PUSH_USER_STEP'
   | 'PUSH_CONSOLE_ERROR'
   | 'PUSH_NETWORK_ERROR'
+  | 'PUSH_NETWORK_REQUEST'
   | 'INCREMENT_NOISE'
   | 'REMOVE_SESSION_SCREENSHOT'
   | 'SAVE_PENDING_BUNDLE'
@@ -121,6 +123,13 @@ export function validateIncomingMessage(raw: unknown, sender: SenderLike, runtim
       if (tooLarge(msg.payload)) return { ok: false, reason: 'Payload çok büyük.' };
       const parsed = NetworkErrorSchema.safeParse(msg.payload);
       return parsed.success ? { ok: true, msg: { type: msg.type, payload: parsed.data } } : { ok: false, reason: 'Geçersiz ağ hatası.' };
+    }
+    case 'PUSH_NETWORK_REQUEST': {
+      if (tooLarge(msg.payload)) return { ok: false, reason: 'Payload çok büyük.' };
+      const parsed = CapturedNetworkRequestSchema.safeParse(msg.payload);
+      return parsed.success
+        ? { ok: true, msg: { type: msg.type, payload: parsed.data } }
+        : { ok: false, reason: 'Geçersiz ağ isteği.' };
     }
     case 'INCREMENT_NOISE': {
       const n = typeof msg.count === 'number' && Number.isFinite(msg.count) ? Math.trunc(msg.count) : 1;

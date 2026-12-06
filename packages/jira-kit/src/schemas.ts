@@ -3,6 +3,7 @@ import {
   FindingCategorySchema,
   JiraFieldDefinitionSchema,
   JiraTargetSchema,
+  NetworkRequestSchema,
 } from '@qa-copilot/core';
 
 export const BugSeveritySchema = z.enum(['critical', 'high', 'medium', 'low']);
@@ -27,6 +28,8 @@ export const FindingReportSchema = z.object({
   expectedResult: z.string().min(1).max(2000),
   actualResult: z.string().min(1).max(2000),
   technicalEvidenceJson: z.string().max(30000).optional(),
+  /** Testçinin seçimiyle eklenen maskelenmiş çağrılar. Model tarafından üretilmez. */
+  networkRequests: z.array(NetworkRequestSchema).optional(),
   missingInformation: z.array(z.string().max(500)).max(30),
   evidenceRefs: z.array(z.string().max(120)).max(100),
   redactionsApplied: z.number().int().nonnegative(),
@@ -36,6 +39,8 @@ export type FindingReport = z.infer<typeof FindingReportSchema>;
 /** Geriye dönük uyumluluk için alias */
 export const BugDraftSchema = FindingReportSchema;
 export type BugDraft = FindingReport;
+export const ModelBugDraftSchema = BugDraftSchema.omit({ networkRequests: true });
+export type ModelBugDraft = z.infer<typeof ModelBugDraftSchema>;
 
 export const JiraCreateMetaSnapshotSchema = z.object({
   fetchedAt: z.string().min(1),

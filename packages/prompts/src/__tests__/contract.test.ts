@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { EvidenceBundle } from '@qa-copilot/core';
 import { FindingCategorySchema } from '@qa-copilot/core';
-import { BugDraftSchema, BugSeveritySchema, SuspectedLayerSchema } from '@qa-copilot/jira-kit';
+import { BugSeveritySchema, ModelBugDraftSchema, SuspectedLayerSchema } from '@qa-copilot/jira-kit';
 import { redactEvidenceBundle } from '@qa-copilot/redaction';
 import { SessionReportSchema, buildBugDraftPrompt, buildSessionSummaryPrompt } from '../index.js';
 
@@ -27,9 +27,10 @@ describe('Prompt ↔ şema sözleşmesi: modele alan adları ve değerler verili
 
   it('pozitif: bug taslağı sistem isteminde şemanın TÜM alanları geçer', () => {
     const { systemPrompt } = buildBugDraftPrompt(sanitized, report);
-    for (const key of Object.keys(BugDraftSchema.shape)) {
+    for (const key of Object.keys(ModelBugDraftSchema.shape)) {
       expect(systemPrompt, `alan "${key}" sözleşmede yok`).toContain(key);
     }
+    expect(systemPrompt).not.toContain('networkRequests');
   });
 
   it('pozitif: bug taslağı isteminde enum değerleri şemadan türetilmiş olarak geçer', () => {

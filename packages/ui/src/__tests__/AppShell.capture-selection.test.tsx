@@ -70,4 +70,32 @@ describe('Adım 1: işaretli kategori sayısı alt çubukla aynıdır', () => {
     expect(screen.getByRole('checkbox', { name: /Ağ & konsol hataları/ })).toBeChecked();
     expect(footerCount()).toBe(2);
   });
+
+  it('hatasız pakette tekil ağ istekleri seçilir, maskelenir ve seçilenler rapora girer', async () => {
+    const user = userEvent.setup();
+    const host = bridge();
+    const timestamp = '2026-12-03T14:00:00.000Z';
+    render(<AppShell bridge={host} initialBundle={{
+      ...emptyBundle(),
+      networkRequests: [
+        { id: 'req-1', timestamp, method: 'GET', url: 'https://a.test/api/orders/kisi%40example.test', status: 200, durationMs: 22 },
+        { id: 'req-2', timestamp, method: 'POST', url: 'https://a.test/api/stock', status: 201 },
+      ],
+    }} />);
+
+    expect(screen.getByRole('checkbox', { name: 'Ağ & konsol hataları' })).toBeDisabled();
+    await user.click(screen.getByRole('button', { name: 'Ağ isteklerini incele' }));
+    const order = screen.getByRole('checkbox', { name: /GET.*\/api\/orders\// });
+    expect(order).not.toBeChecked();
+    expect(screen.queryByText(/kisi(?:%40|@)example\.test/)).not.toBeInTheDocument();
+    await user.click(order);
+    expect(order).toBeChecked();
+    await user.click(within(screen.getByRole('contentinfo')).getByRole('button', { name: 'Kontrol Et' }));
+    await user.click(screen.getByRole('button', { name: 'Bulgu kaydını hazırla' }));
+    await user.click(screen.getByRole('button', { name: 'Raporu kopyala' }));
+    const copy = vi.mocked(host.copyText).mock.lastCall?.[0];
+    expect(copy).toContain('/api/orders/[REDACTED:EMAIL_1]');
+    expect(copy).not.toContain('/api/stock');
+    expect(copy).not.toContain('HTTP 200 hatası');
+  });
 });

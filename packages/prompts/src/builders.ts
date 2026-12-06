@@ -13,8 +13,9 @@ import { BUG_DRAFT_JSON_CONTRACT, SESSION_REPORT_JSON_CONTRACT } from './contrac
 /**
  * 1.1.0: JSON yanıt sözleşmesi (alan adları, enum'lar) sistem istemine eklendi.
  * 1.2.0: Testçinin seçtiği ana ağ hatası bütçe kırpmasından korunur ve kanıt bloğu dışında odak yönergesi olur.
+ * 1.3.0: Testçinin seçtiği başarılı ağ istekleri, akış bağlamı olarak kanıta eklenir.
  */
-export const PROMPT_VERSION = '1.2.0';
+export const PROMPT_VERSION = '1.3.0';
 
 /** Kanıt bloğu DIŞINA yazılabilecek kimlik biçimi (yönergeye güvenilmez metin taşınmasın). */
 const SAFE_EVIDENCE_ID_RE = /^[A-Za-z0-9._:-]{1,64}$/;
@@ -90,11 +91,11 @@ const TONE_INSTRUCTION: Record<DraftTone, string> = {
   technical: 'Geliştirici odaklı teknik dil kullan; HTTP durumları, endpoint, hata sınıfı ve olası kök nedeni vurgula.',
 };
 
-const SENT_EVIDENCE_LISTS = ['steps', 'networkErrors', 'consoleErrors', 'textAttachments'] as const;
+const SENT_EVIDENCE_LISTS = ['steps', 'networkErrors', 'networkRequests', 'consoleErrors', 'textAttachments'] as const;
 
 /** Bütçeden geçmiş kanıt JSON'unda modele giden kimlikler, listeye göre (geçersiz JSON → boş). */
 function sentIdsByList(evidenceJson: string): Record<(typeof SENT_EVIDENCE_LISTS)[number], string[]> {
-  const out = { steps: [], networkErrors: [], consoleErrors: [], textAttachments: [] } as Record<
+  const out = { steps: [], networkErrors: [], networkRequests: [], consoleErrors: [], textAttachments: [] } as Record<
     (typeof SENT_EVIDENCE_LISTS)[number],
     string[]
   >;
@@ -165,6 +166,7 @@ export function buildBugDraftPrompt(
       responseBody: n.responseBody,
       errorText: n.errorText,
     })),
+    ...(sanitizedBundle.networkRequests?.length ? { networkRequests: sanitizedBundle.networkRequests } : {}),
     consoleErrors: sanitizedBundle.consoleErrors.map((c) => ({
       id: c.id,
       level: c.level,
@@ -190,9 +192,7 @@ export function buildBugDraftPrompt(
     maxChars,
     primaryId ? new Set([primaryId]) : undefined,
   );
-  const sentByList = truncated
-    ? { steps: [], networkErrors: [], consoleErrors: [], textAttachments: [] }
-    : sentIdsByList(trimmedJson);
+  const sentByList = sentIdsByList(truncated ? '' : trimmedJson);
 
   // Seçim kullanıcıdan gelir (güvenilir); yalnızca güvenli biçimdeki ve modele GERÇEKTEN giden kimlik
   // kanıt bloğu dışına yazılır (görmediği kayda odaklanması istenmez).
@@ -216,6 +216,9 @@ export function buildBugDraftPrompt(
     trimmedJson,
     '</UNTRUSTED_EVIDENCE>',
     ...focusInstruction,
+    ...(sentByList.networkRequests.length > 0 ? [
+      '', 'networkRequests öğelerini HTTP akış bağlamı olarak değerlendir. Hata çıkarımını gözlemler ve hata kanıtlarıyla destekle.',
+    ] : []),
   ].join('\n');
 
   const screenshotDataUrls: string[] = [];

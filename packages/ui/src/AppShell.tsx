@@ -319,13 +319,19 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
   // Seçili kanıtlara göre filtrelenmiş paket
   const filteredBundle = useMemo<EvidenceBundle | null>(() => {
     if (!bundle) return null;
+    const selectedRequests = new Set(selected.networkRequestIds);
+    const explicitFileIds = new Set(selected.explicitFileIds);
     return {
       ...bundle,
       steps: selected.steps ? bundle.steps : [],
       networkErrors: selected.errors ? bundle.networkErrors : [],
+      ...(bundle.networkRequests ? {
+        networkRequests: bundle.networkRequests.filter((request) => selectedRequests.has(request.id))
+          .sort((a, b) => Date.parse(a.timestamp) - Date.parse(b.timestamp)),
+      } : {}),
       consoleErrors: selected.errors ? bundle.consoleErrors : [],
       files: bundle.files.filter((f) =>
-        f.kind === 'screenshot' ? selected.screenshot : selected.files,
+        f.kind === 'screenshot' ? selected.screenshot : selected.files && (!f.requiresExplicitSelection || explicitFileIds.has(f.id)),
       ),
     };
   }, [bundle, selected]);
@@ -356,6 +362,14 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
     };
   }, [bundle, selected.errors, redactionResult, expanded, redactionOptions]);
 
+  const step1MaskedRequests = useMemo(() => {
+    if (!bundle?.networkRequests?.length || expanded !== 'networkRequests') return [];
+    const { sanitized } = redactEvidenceBundle({
+      ...bundle, steps: [], networkErrors: [], consoleErrors: [], files: [], userNote: undefined,
+    }, redactionOptions);
+    return (sanitized.networkRequests ?? []).sort((a, b) => Date.parse(a.timestamp) - Date.parse(b.timestamp));
+  }, [bundle, expanded, redactionOptions]);
+
   // Araç-agnostik bulgu kaydı (deterministik veya BYO-Chat doğrulamalı)
   const draft = useMemo(() => {
     const base =
@@ -364,6 +378,7 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
         ? buildDraftFromBundle(redactionResult.sanitized, redactionResult.report, tone, primaryNetworkErrorIndex)
         : null);
     if (!base) return null;
+    const requests = redactionResult?.sanitized.networkRequests;
     // Testçinin yazdığı metin panoya/rapora girmeden maskelenir (kopyalama yolunda .zip'teki gibi son kapı yok);
     // boş bırakılan alan otomatik metne döner (şema boş değer kabul etmez).
     const typed = (value: string | null): string | null => {
@@ -387,6 +402,7 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
             .slice(0, 30);
     return {
       ...base,
+      ...(requests?.length || base.networkRequests ? { networkRequests: requests?.length ? requests : undefined } : {}),
       ...(title !== null ? { title } : {}),
       ...(customCategory !== null ? { findingCategory: customCategory } : {}),
       ...(customSeverity !== null ? { severity: customSeverity } : {}),
@@ -453,6 +469,17 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
     setInlineAlert,
     notify,
   });
+
+  function toggleEvidenceItem(key: 'networkRequestIds' | 'explicitFileIds', id: string, checked: boolean) {
+    resetAiState();
+    setExternalDraft(null);
+    setSelected((current) => {
+      const ids = new Set(current[key]);
+      if (checked) ids.add(id);
+      else ids.delete(id);
+      return { ...current, [key]: [...ids] };
+    });
+  }
   const unblurredAiImages = useMemo(
     () => sanitizedImageFiles.filter((f) => (f.blurredAreasCount ?? 0) === 0),
     [sanitizedImageFiles],
@@ -673,6 +700,7 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
   const selectedCount = [
     selected.screenshot && screenshotFiles.length > 0,
     selected.errors && Boolean(bundle && (bundle.networkErrors.length > 0 || bundle.consoleErrors.length > 0)),
+    Boolean(filteredBundle?.networkRequests?.length),
     selected.steps && Boolean(bundle && bundle.steps.length > 0),
     selected.files && Boolean(bundle),
   ].filter(Boolean).length;
@@ -847,11 +875,21 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
                 <CaptureStep
                   bundle={bundle}
                   selected={selected}
-                  onSelectedChange={setSelected}
+                  onSelectedChange={(update) => {
+                    if (selected.explicitFileIds?.length) {
+                      resetAiState();
+                      setExternalDraft(null);
+                    }
+                    setSelected(update);
+                  }}
                   screenshotFiles={screenshotFiles}
                   otherFiles={otherFiles}
                   activeErrorCount={activeErrorCount}
                   maskedErrors={step1MaskedErrors}
+                  maskedRequests={step1MaskedRequests}
+                  selectedRequestCount={filteredBundle?.networkRequests?.length ?? 0}
+                  onNetworkRequestToggle={(id, checked) => toggleEvidenceItem('networkRequestIds', id, checked)}
+                  onExplicitFileToggle={(id, checked) => toggleEvidenceItem('explicitFileIds', id, checked)}
                   splitNetworkDetails={splitNetworkDetails}
                   primaryNetworkErrorIndex={primaryNetworkErrorIndex}
                   onPrimaryNetworkErrorChange={(index) => {
@@ -1158,6 +1196,7 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
                     screenshotCount={sanitizedScreenshots.length}
                     blurredAreas={sanitizedScreenshots.reduce((n, f) => n + (f.blurredAreasCount ?? 0), 0)}
                     networkCount={redactionResult.sanitized.networkErrors.length}
+                    networkRequestCount={redactionResult.sanitized.networkRequests?.length ?? 0}
                     consoleCount={redactionResult.sanitized.consoleErrors.length}
                     stepCount={redactionResult.sanitized.steps.length}
                     otherFileCount={redactionResult.sanitized.files.filter((f) => f.kind !== 'screenshot').length}

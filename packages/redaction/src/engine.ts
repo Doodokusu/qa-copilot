@@ -1,4 +1,9 @@
-import type { EvidenceBundle } from '@qa-copilot/core';
+import {
+  MAX_NETWORK_REQUEST_URL_CHARS,
+  MAX_NETWORK_RESPONSE_PREVIEW_CHARS,
+  networkRequestAddress,
+  type EvidenceBundle,
+} from '@qa-copilot/core';
 import { isValidLuhn, isValidTckn, isValidTrIban } from './checksums.js';
 import { RedactionCategorySchema } from './types.js';
 import type {
@@ -289,6 +294,14 @@ function safeDecode(value: string): string {
   } catch {
     return value;
   }
+}
+
+/** Kodlanmış yolu maskelerken ayraçları yolun parçası olarak tut. */
+function decodeNetworkRequestAddress(address: string): string {
+  return address.replace(/(?:%[0-9a-f]{2})+/gi, (encoded) => {
+    const decoded = safeDecode(encoded);
+    return decoded === encoded ? encoded : decoded.replace(/[/?#%\\\s\x00-\x1f]/g, encodeURIComponent);
+  });
 }
 
 /**
@@ -745,6 +758,22 @@ export function redactEvidenceBundle(
       }
       return next;
     }),
+    ...(bundle.networkRequests ? {
+      networkRequests: bundle.networkRequests.map((request, index) => {
+        const location = `networkRequests[${index}]`;
+        const address = networkRequestAddress(request.url) ?? redactUrlQueryInternal(request.url, vault, `${location}.url`);
+        const decoded = decodeNetworkRequestAddress(address);
+        const masked = redactTextInternal(decoded, vault, options, `${location}.url`);
+        return {
+          ...request,
+          url: (masked === decoded ? address : masked).slice(0, MAX_NETWORK_REQUEST_URL_CHARS),
+          ...(request.responsePreview ? {
+            responsePreview: redactBodyString(request.responsePreview, vault, options, `${location}.responsePreview`)
+              .slice(0, MAX_NETWORK_RESPONSE_PREVIEW_CHARS),
+          } : {}),
+        };
+      }),
+    } : {}),
     consoleErrors: bundle.consoleErrors.map((ce, idx) => {
       const loc = `consoleErrors[${idx}]`;
       const next = {

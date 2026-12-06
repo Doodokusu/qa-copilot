@@ -8,6 +8,7 @@ export interface ShareSummaryProps {
   screenshotCount: number;
   blurredAreas: number;
   networkCount: number;
+  networkRequestCount?: number;
   consoleCount: number;
   stepCount: number;
   /** Ekran görüntüsü dışındaki ek dosyalar (log, HAR…). */
@@ -29,6 +30,7 @@ export function ShareSummary({
   screenshotCount,
   blurredAreas,
   networkCount,
+  networkRequestCount = 0,
   consoleCount,
   stepCount,
   otherFileCount,
@@ -39,6 +41,7 @@ export function ShareSummary({
   const chips = [
     !selected.screenshot ? 'Ekran görüntüsü dahil değil' : screenshotCount === 0 ? 'Görsel yok' : `${screenshotCount} görsel`,
     selected.errors ? `${networkCount} ağ, ${consoleCount} konsol hatası` : 'Hatalar dahil değil',
+    networkRequestCount > 0 ? `${networkRequestCount} ağ isteği` : null,
     selected.steps ? `${stepCount} adım` : 'Adımlar dahil değil',
     !selected.files ? 'Ek dosyalar dahil değil' : otherFileCount > 0 ? `${otherFileCount} ek dosya` : null,
   ].filter((c): c is string => c !== null);

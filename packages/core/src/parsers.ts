@@ -1,6 +1,7 @@
-import { filterNetworkRequests, hasGraphQlErrors, type NoiseFilterOptions } from './noise-filter.js';
+import { filterNetworkRequests, hasGraphQlErrors, isNetworkFailure, isNoisyNetworkRequest, type NoiseFilterOptions } from './noise-filter.js';
 import { describeBrowserEnvironment } from './browser-env.js';
-import type { ConsoleError, NetworkError } from './schemas.js';
+import { MAX_NETWORK_RESPONSE_PREVIEW_CHARS, networkRequestAddress } from './network-request.js';
+import { NetworkRequestSchema, type ConsoleError, type NetworkError, type NetworkRequest } from './schemas.js';
 
 /** ANSI-C ($'...') kaçış dizisini çözer; i, ters eğik çizginin indeksidir. Çözülen metin ve yeni indeksi döner. */
 function decodeAnsiCEscape(src: string, i: number): { text: string; next: number } {
@@ -363,6 +364,8 @@ export interface HarLimits {
   maxErrors?: number;
   /** İstek/yanıt gövdesi başına en fazla karakter. Varsayılan 50.000. */
   maxBodyChars?: number;
+  /** Seçilebilir başarılı HTTP çağrılarının sayısı. Varsayılan 0. */
+  maxSuccessfulRequests?: number;
 }
 
 /** HAR'ı kaydeden tarayıcı ve sayfa: panelin değil, kaydın kaynağının ortamı. Bulunamayan alan yoktur. */
@@ -374,6 +377,7 @@ export interface HarSourceEnvironment {
 
 export interface HarParseResult {
   errors: NetworkError[];
+  networkRequests: NetworkRequest[];
   /** HAR'ın kendisinden okunan kaynak ortam (User-Agent, istemci ipuçları, log.browser, sayfa adresi). */
   sourceEnvironment: HarSourceEnvironment;
   filteredCount: number;
@@ -395,6 +399,7 @@ export function parseHar(
 ): HarParseResult {
   const maxErrors = limits.maxErrors ?? 100;
   const maxBodyChars = limits.maxBodyChars ?? 50_000;
+  const maxSuccessfulRequests = limits.maxSuccessfulRequests ?? 0;
 
   let parsed: { log?: HarLog };
   try {
@@ -461,11 +466,49 @@ export function parseHar(
     return item;
   });
 
-  const { kept, filteredCount } = filterNetworkRequests(normalized, options);
+  const errorOptions = maxSuccessfulRequests > 0 ? { ...options, keepSuccessfulRequests: false } : options;
+  const { kept, filteredCount } = filterNetworkRequests(normalized, errorOptions);
+  const networkRequests = collectHarNetworkRequests(normalized, options, maxSuccessfulRequests);
   const truncatedErrors = Math.max(0, kept.length - maxErrors);
   const errors = truncatedErrors > 0 ? kept.slice(kept.length - maxErrors) : kept;
-  const sourceEnvironment = harSourceEnvironment(parsed.log ?? {}, valid.map(({ entry }) => entry));
-  return { errors, sourceEnvironment, filteredCount, truncatedErrors, skippedEntries };
+  const sourceEnvironment = harSourceEnvironment(parsed.log ?? {}, valid.map(({ entry }) => entry), networkRequests.length === 0);
+  return { errors, networkRequests, sourceEnvironment, filteredCount: filteredCount - networkRequests.length, truncatedErrors, skippedEntries };
+}
+
+function collectHarNetworkRequests(
+  entries: NetworkError[],
+  options: NoiseFilterOptions,
+  limit: number,
+): NetworkRequest[] {
+  const requests: NetworkRequest[] = [];
+  const filter = { ...options, keepSuccessfulRequests: true };
+  for (let index = entries.length - 1; index >= 0 && requests.length < limit; index--) {
+    const entry = entries[index]!;
+    if (entry.status < 200 || entry.status >= 400 || isNetworkFailure(entry)) continue;
+    if (isNoisyNetworkRequest({ url: entry.url, status: entry.status }, filter)) continue;
+    const parsed = NetworkRequestSchema.safeParse({
+      id: entry.id,
+      timestamp: entry.timestamp,
+      method: entry.method,
+      url: networkRequestAddress(entry.url),
+      status: entry.status,
+      durationMs: entry.durationMs,
+      responsePreview: harResponsePreview(entry.responseBody),
+    });
+    if (parsed.success) requests.push(parsed.data);
+  }
+  return requests.reverse();
+}
+
+function harResponsePreview(body?: string): string | undefined {
+  if (!body || body.length > MAX_NETWORK_RESPONSE_PREVIEW_CHARS) return undefined;
+  try {
+    const parsed: unknown = JSON.parse(body);
+    // Yapısal maskeleme için bütünüyle okunabilen JSON nesneleri ve dizileri tutulur.
+    return parsed && typeof parsed === 'object' ? body : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 interface HarLog {
@@ -487,7 +530,7 @@ const cleanShort = (v: unknown, max = 60): string | undefined => {
  * istemci ipuçlarından (Chromium), yoksa `log.browser`dan (Firefox); adres sayfa başlığından (Chrome başlığa
  * adresi yazar), yoksa ilk isteğin adresinden. Uydurma yok: bulunamayan alan boş kalır.
  */
-function harSourceEnvironment(log: HarLog, entries: HarEntry[]): HarSourceEnvironment {
+function harSourceEnvironment(log: HarLog, entries: HarEntry[], allowRequestUrlFallback: boolean): HarSourceEnvironment {
   const header = (name: string): string | undefined => {
     for (const entry of entries) {
       const hit = entry.request?.headers?.find(
@@ -517,7 +560,8 @@ function harSourceEnvironment(log: HarLog, entries: HarEntry[]): HarSourceEnviro
   if (env.os) out.os = env.os;
 
   const pageTitle = cleanShort(log.pages?.[0]?.title, 2000);
-  const firstUrl = entries[0]?.request?.url;
+  // Tek tek seçilebilen bir isteğin adresi, seçimden bağımsız paylaşılan ortam satırına taşınmaz.
+  const firstUrl = allowRequestUrlFallback ? entries[0]?.request?.url : undefined;
   const url = pageTitle && HTTP_URL_RE.test(pageTitle) ? pageTitle : firstUrl && HTTP_URL_RE.test(firstUrl) ? firstUrl : undefined;
   if (url) out.url = url;
   return out;

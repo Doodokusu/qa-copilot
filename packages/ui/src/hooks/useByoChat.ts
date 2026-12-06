@@ -69,7 +69,7 @@ export function useByoChat({
   function currentGrounding(): ByoChatGrounding {
     if (!filteredBundle) return { sentEvidenceIds: [], redactionsCount: 0, environmentSummary: '' };
     const present = new Set(
-      [filteredBundle.steps, filteredBundle.networkErrors, filteredBundle.consoleErrors, filteredBundle.files].flatMap(
+      [filteredBundle.steps, filteredBundle.networkErrors, filteredBundle.networkRequests ?? [], filteredBundle.consoleErrors, filteredBundle.files].flatMap(
         (list) => list.map((item) => item.id),
       ),
     );

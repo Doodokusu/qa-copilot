@@ -1,13 +1,15 @@
 import type { Dispatch, MouseEvent, SetStateAction } from 'react';
-import { Activity, FilePlus, Image, MousePointerClick, Paperclip } from 'lucide-react';
+import { Activity, ArrowLeftRight, FilePlus, Image, MousePointerClick, Paperclip } from 'lucide-react';
 import {
   MAX_BUNDLE_SCREENSHOTS,
   type ConsoleError,
   type EvidenceBundle,
   type EvidenceFile,
   type NetworkError,
+  type NetworkRequest,
 } from '@qa-copilot/core';
 import type { BundleSetter, EvidenceSelection } from '../flow-types.js';
+import { formatEvidenceTime } from '../timeline.js';
 import { NetworkErrorInspector, StepTimelineList } from './EvidenceInspectors.js';
 
 /**
@@ -29,10 +31,14 @@ export interface CaptureStepProps {
   activeErrorCount: number;
   /** Adım 1 inceleyicisinde gösterilen maskelenmiş (ham olmayan) hata kayıtları. */
   maskedErrors: { networkErrors: NetworkError[]; consoleErrors: ConsoleError[] };
+  maskedRequests: NetworkRequest[];
+  selectedRequestCount: number;
+  onNetworkRequestToggle: (id: string, checked: boolean) => void;
+  onExplicitFileToggle: (id: string, checked: boolean) => void;
   splitNetworkDetails: boolean;
   primaryNetworkErrorIndex: number | undefined;
   onPrimaryNetworkErrorChange: (index: number | undefined) => void;
-  /** Açık satır ayrıntısı ('errors' | 'steps' | null). */
+  /** Açık satır ayrıntısı. */
   expanded: string | null;
   onExpandedChange: (value: string | null) => void;
   /** Eklenti kipinde sekmeden ekran görüntüsü çekilebilir mi ("+ Görüntü çek" yerine "+ Görsel ekle"). */
@@ -65,6 +71,10 @@ export function CaptureStep({
   otherFiles,
   activeErrorCount,
   maskedErrors,
+  maskedRequests,
+  selectedRequestCount,
+  onNetworkRequestToggle,
+  onExplicitFileToggle,
   splitNetworkDetails,
   primaryNetworkErrorIndex,
   onPrimaryNetworkErrorChange,
@@ -90,6 +100,9 @@ export function CaptureStep({
   // Boş kategori seçilemez: işaret yalnızca pakete gerçekten bir şey giriyorsa görünür (alt çubuğun sayımıyla aynı).
   // Seçim tercihi korunur; kanıt gelince işaret kendiliğinden görünür.
   const has = { screenshot: screenshotFiles.length > 0, errors: activeErrorCount > 0, steps: bundle.steps.length > 0 };
+  const requestCount = bundle.networkRequests?.length ?? 0;
+  const requestsOpen = expanded === 'networkRequests';
+  const selectedRequests = new Set(selected.networkRequestIds);
   return (
     <>
       <div>
@@ -289,6 +302,58 @@ export function CaptureStep({
           </div>
         </div>
 
+        {requestCount > 0 && (
+          <div className="qc-list-row">
+            <div className="qc-row-main">
+              <div className="qc-row-head">
+                <span className="qc-row-title">
+                  <span className="qc-icon-well" aria-hidden="true"><ArrowLeftRight size={13} /></span>
+                  Ağ istekleri
+                </span>
+                <button
+                  type="button"
+                  className="qc-link-btn"
+                  aria-expanded={requestsOpen}
+                  aria-label={requestsOpen ? 'Ağ isteklerini gizle' : 'Ağ isteklerini incele'}
+                  onClick={() => onExpandedChange(requestsOpen ? null : 'networkRequests')}
+                >
+                  {requestsOpen ? 'Gizle' : 'İncele'}
+                </button>
+              </div>
+              <div className="qc-row-meta">{requestCount} istek, {selectedRequestCount} seçili</div>
+              {requestsOpen && (
+                <ul className="qc-request-list" aria-label="Ağ istekleri">
+                  {maskedRequests.map((request) => (
+                    <li key={request.id}>
+                      <label className="qc-request-option">
+                        <input
+                          type="checkbox"
+                          className="qc-checkbox"
+                          checked={selectedRequests.has(request.id)}
+                          onChange={(event) => onNetworkRequestToggle(request.id, event.target.checked)}
+                        />
+                        <span className="qc-minw-0">
+                          <code>{request.method} {request.url}</code>
+                          <span className="qc-row-meta">
+                            {request.status}, {formatEvidenceTime(request.timestamp)}
+                            {request.durationMs !== undefined ? `, ${request.durationMs} ms` : ''}
+                          </span>
+                        </span>
+                      </label>
+                      {request.responsePreview && (
+                        <details>
+                          <summary>Maskelenmiş yanıt kesiti</summary>
+                          <pre className="qc-code">{request.responsePreview}</pre>
+                        </details>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          </div>
+        )}
+
         {/* Kullanıcı adımları */}
         <div
           className={`qc-list-row is-selectable ${!has.steps ? 'is-empty' : !selected.steps ? 'is-unchecked' : ''}`}
@@ -396,15 +461,26 @@ export function CaptureStep({
               <div className="qc-detail-panel">
                 {otherFiles.map((f) => (
                   <div className="qc-detail-line" key={f.id}>
-                    <span className="qc-mono">{f.name}</span>
+                    {f.requiresExplicitSelection ? (
+                      <label className="qc-request-option">
+                        <input
+                          type="checkbox"
+                          className="qc-checkbox"
+                          aria-label={f.name + ' dosyasını pakete ekle'}
+                          disabled={!selected.files}
+                          checked={selected.files && Boolean(selected.explicitFileIds?.includes(f.id))}
+                          onChange={(event) => onExplicitFileToggle(f.id, event.target.checked)}
+                        />
+                        <span className="qc-mono">{f.name}</span>
+                      </label>
+                    ) : <span className="qc-mono">{f.name}</span>}
                     <button
                       type="button"
                       className="qc-link-btn"
-                      onClick={() =>
-                        setBundle((prev) =>
-                          prev ? { ...prev, files: prev.files.filter((x) => x.id !== f.id) } : prev,
-                        )
-                      }
+                      onClick={() => {
+                        if (f.requiresExplicitSelection) onExplicitFileToggle(f.id, false);
+                        setBundle((prev) => prev ? { ...prev, files: prev.files.filter((x) => x.id !== f.id) } : prev);
+                      }}
                     >
                       Çıkar
                     </button>

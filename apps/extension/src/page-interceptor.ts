@@ -3,9 +3,8 @@
  *
  * Neden MAIN world?
  * - Chrome'un sayfa üstünde çıkardığı rahatsız edici "started debugging this browser"
- *   uyarı bandını (chrome.debugger) tetiklemeden console.error, window.onerror ve
- *   yalnızca başarısız (status >= 400 / timeout / GraphQL error) fetch/XHR isteklerini yakalar.
- * - Başarılı 200 OK ve statik isteklerin body'si asla okunmaz (yalnızca gürültü sayacı artar).
+ *   uyarı bandını (chrome.debugger) tetiklemeden konsol hatalarını ve fetch/XHR isteklerini yakalar.
+ * - Başarılı çağrılardan yalnızca adres, metot, durum ve süre aktarılır.
  */
 
 import {
@@ -19,6 +18,8 @@ import {
   shouldInspectForGraphQl,
   stackFromArgs,
 } from './interceptor-utils.js';
+import { networkRequestAddress, type NetworkRequest } from '@qa-copilot/core';
+import type { PageBridgeEvent } from './messages.js';
 
 (() => {
   const win = window as unknown as Record<string, unknown>;
@@ -32,12 +33,24 @@ import {
     return new Date().toISOString();
   }
 
-  function postToContent(kind: 'CONSOLE_ERROR' | 'NETWORK_ERROR' | 'NOISE_FILTERED' | 'NAVIGATE', payload: unknown) {
+  function postToContent(kind: PageBridgeEvent['kind'], payload: unknown) {
     try {
       window.postMessage({ source: 'qa-copilot-page', kind, payload }, '*');
     } catch {
       // Kısıtlı iframe/sayfa ortamında sessizce yoksay
     }
+  }
+
+  function postCompletedRequest(request: Pick<NetworkRequest, 'url' | 'method' | 'status' | 'durationMs' | 'timestamp'>) {
+    const url = networkRequestAddress(request.url);
+    if (!url || request.status < 200 || request.status >= 400) {
+      postToContent('NOISE_FILTERED', 1);
+      return;
+    }
+    postToContent('NETWORK_REQUEST', {
+      ...request,
+      url,
+    });
   }
 
   function sanitizeHeaders(input?: HeadersInit): Record<string, string> | undefined {
@@ -116,10 +129,11 @@ import {
     });
   });
 
-  // 3. fetch sarmalayıcı (yalnızca hata alan veya GraphQL error dönen istekler)
+  // 3. fetch sarmalayıcı
   const origFetch = window.fetch.bind(window);
   window.fetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     const started = performance.now();
+    const timestamp = nowTime();
     const url = absoluteUrl(
       typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url,
       window.location.href,
@@ -167,6 +181,7 @@ import {
               url,
               status: response.status,
               durationMs,
+              ...(isHttpError ? {} : { errorText: 'GraphQL errors' }),
               requestHeaders,
               requestBody,
               responseBody,
@@ -174,11 +189,11 @@ import {
               responseHeaders: pickCorrelationHeaders((name) => response.headers.get(name)),
             });
           } else {
-            postToContent('NOISE_FILTERED', 1);
+            postCompletedRequest({ method, url, status: response.status, durationMs, timestamp });
           }
         })();
       } else {
-        postToContent('NOISE_FILTERED', 1);
+        postCompletedRequest({ method, url, status: response.status, durationMs, timestamp });
       }
 
       return response;
@@ -204,6 +219,8 @@ import {
   // 4. XMLHttpRequest sarmalayıcı
   const origOpen = XMLHttpRequest.prototype.open;
   const origSend = XMLHttpRequest.prototype.send;
+  const xhrRequests = new WeakMap<XMLHttpRequest, { method: string; url: string; cleanup?: () => void }>();
+  const completionEvents = ['load', 'error', 'timeout', 'abort'] as const;
 
   XMLHttpRequest.prototype.open = function (
     method: string,
@@ -212,49 +229,69 @@ import {
     username?: string | null,
     password?: string | null,
   ) {
-    (this as unknown as Record<string, unknown>).__qcMeta = {
+    const previous = xhrRequests.get(this);
+    const request = {
       method: method.toUpperCase(),
       url: absoluteUrl(String(url), window.location.href),
     };
-    return origOpen.call(this, method, url, async ?? true, username, password);
+    xhrRequests.set(this, request);
+    try {
+      const opened = origOpen.call(this, method, url, async ?? true, username, password);
+      previous?.cleanup?.();
+      return opened;
+    } catch (error) {
+      if (xhrRequests.get(this) === request) {
+        if (previous) xhrRequests.set(this, previous);
+        else xhrRequests.delete(this);
+      }
+      throw error;
+    }
   };
 
   XMLHttpRequest.prototype.send = function (body?: Document | XMLHttpRequestBodyInit | null) {
-    const meta = (this as unknown as Record<string, unknown>).__qcMeta as
-      | { method: string; url: string }
-      | undefined;
+    const meta = xhrRequests.get(this);
+    if (!meta || meta.cleanup) return origSend.call(this, body);
     const started = performance.now();
+    const timestamp = nowTime();
 
-    let aborted = false;
-    this.addEventListener('abort', () => {
-      aborted = true; // kullanıcı/uygulama iptali hata değildir
-    });
-
-    this.addEventListener('loadend', () => {
-      // Dinleyici içindeki istisna window 'error' olayına sızıp sahte console hatası üretmesin
+    const cleanup = () => {
+      for (const type of completionEvents) this.removeEventListener(type, onCompletion, true);
+      delete meta.cleanup;
+    };
+    const onCompletion = (event: Event) => {
+      cleanup();
+      if (event.type === 'abort' || xhrRequests.get(this) !== meta) return;
       try {
-        if (!meta || aborted) return;
+        const status = this.status;
         const durationMs = Math.round(performance.now() - started);
-        if (this.status === 0 || this.status >= 400) {
+        if (status === 0 || status >= 400) {
           postToContent('NETWORK_ERROR', {
             id: `xhr-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
             timestamp: nowTime(),
             method: meta.method,
             url: meta.url,
-            status: this.status,
+            status,
             durationMs,
             requestBody: serializeRequestBody(body, MAX_BODY_CHARS),
             responseBody: readXhrBody(this, MAX_BODY_CHARS),
             responseHeaders: pickCorrelationHeaders((name) => this.getResponseHeader(name)),
           });
         } else {
-          postToContent('NOISE_FILTERED', 1);
+          postCompletedRequest({ method: meta.method, url: meta.url, status, durationMs, timestamp });
         }
       } catch {
         // yakalama hatası sayfayı etkilemez
       }
-    });
+    };
+    // Sayfanın tamamlanma dinleyicileri XHR'ı yeniden açmadan önce sonucu oku.
+    for (const type of completionEvents) this.addEventListener(type, onCompletion, true);
+    meta.cleanup = cleanup;
 
-    return origSend.call(this, body);
+    try {
+      return origSend.call(this, body);
+    } catch (error) {
+      cleanup();
+      throw error;
+    }
   };
 })();

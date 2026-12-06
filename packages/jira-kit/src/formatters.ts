@@ -57,6 +57,14 @@ function markdownFence(content: string): string {
   return '`'.repeat(Math.max(3, longest + 1));
 }
 
+function networkRequestLines(draft: FindingReport): string[] {
+  return (draft.networkRequests ?? []).map((request) => {
+    const timing = request.durationMs === undefined ? '' : `, ${request.durationMs} ms`;
+    const preview = request.responsePreview ? `, yanıt kesiti ${flattenLines(request.responsePreview)}` : '';
+    return `${request.timestamp}, ${request.method} ${request.url}, HTTP ${request.status}${timing}${preview}`;
+  });
+}
+
 /**
  * Araç-agnostik standart Markdown bulgu raporu (GitHub Issues, Linear, Azure DevOps,
  * Notion, Slack/Teams veya genel raporlama için).
@@ -98,6 +106,11 @@ export function formatStandardMarkdown(draft: BugDraft): string {
     for (const m of draft.missingInformation) {
       lines.push(`> - ${escapeMarkdownInline(m)}`);
     }
+  }
+
+  const requests = networkRequestLines(draft);
+  if (requests.length > 0) {
+    lines.push('', '### Ağ istekleri', ...requests.map((request) => `- ${escapeMarkdownInline(request)}`));
   }
 
   if (draft.technicalEvidenceJson) {
@@ -145,6 +158,11 @@ export function formatPlainText(draft: BugDraft): string {
     lines.push('');
     lines.push('DOĞRULANMASI ÖNERİLEN NOKTALAR');
     for (const m of draft.missingInformation) lines.push(`- ${m}`);
+  }
+
+  const requests = networkRequestLines(draft);
+  if (requests.length > 0) {
+    lines.push('', 'AĞ İSTEKLERİ', ...requests.map((request) => `- ${flattenLines(request)}`));
   }
 
   if (draft.technicalEvidenceJson) {
@@ -227,6 +245,7 @@ interface JiraDescriptionModel {
   expected: string;
   actual: string;
   checks: string[];
+  networkRequests: string[];
   technicalJson?: string;
   environment: Array<[string, string]>;
   triage: Array<[string, string]>;
@@ -260,6 +279,7 @@ function buildJiraDescriptionModel(draft: BugDraft): JiraDescriptionModel {
     expected: draft.expectedResult.trim(),
     actual: draft.actualResult.trim(),
     checks: nonEmpty(draft.missingInformation),
+    networkRequests: networkRequestLines(draft),
     ...(technical ? { technicalJson: technical } : {}),
     environment,
     triage,
@@ -274,6 +294,7 @@ export const JIRA_SECTION_TITLES = {
   expected: 'Beklenen sonuç',
   actual: 'Gerçekleşen sonuç',
   checks: 'Doğrulanması önerilen noktalar',
+  networkRequests: 'Ağ istekleri',
   technical: 'Teknik kanıt (kişisel veriler gizlendi)',
   environment: 'Ortam',
   triage: 'Ön değerlendirme',
@@ -308,6 +329,10 @@ export function formatJiraWikiMarkup(draft: BugDraft): string {
     lines.push(`h3. ${t.checks}`);
     for (const c of m.checks) lines.push(`* ${escapeWikiInline(c)}`);
     lines.push('');
+  }
+
+  if (m.networkRequests.length > 0) {
+    lines.push(`h3. ${t.networkRequests}`, ...m.networkRequests.map((request) => `* ${escapeWikiInline(request)}`), '');
   }
 
   if (m.technicalJson) {
@@ -355,6 +380,10 @@ export function formatJiraCloudMarkdown(draft: BugDraft): string {
     lines.push(`### ${t.checks}`);
     for (const c of m.checks) lines.push(`- ${escapeMarkdownInline(c)}`);
     lines.push('');
+  }
+
+  if (m.networkRequests.length > 0) {
+    lines.push(`### ${t.networkRequests}`, ...m.networkRequests.map((request) => `- ${escapeMarkdownInline(request)}`), '');
   }
 
   if (m.technicalJson) {
@@ -522,6 +551,12 @@ export function formatJiraCloudAdf(draft: FindingReport): AdfDocument {
   if (checkItems.length > 0) {
     content.push(adfHeading(3, t.checks));
     content.push({ type: 'bulletList', content: checkItems });
+  }
+
+  const requestItems = adfListItems(m.networkRequests);
+  if (requestItems.length > 0) {
+    content.push(adfHeading(3, t.networkRequests));
+    content.push({ type: 'bulletList', content: requestItems });
   }
 
   if (m.technicalJson) {

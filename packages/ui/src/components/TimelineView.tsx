@@ -5,6 +5,7 @@ import {
   MousePointerClick,
   Navigation,
   Send,
+  Server,
   ServerCrash,
   Terminal,
   TriangleAlert,
@@ -28,6 +29,7 @@ const EVENT_ICONS: Record<TimelineEventKind, LucideIcon> = {
   submit: Send,
   blocked: Lock,
   network: ServerCrash,
+  'network-request': Server,
   console: Terminal,
   warn: TriangleAlert,
 };
@@ -94,7 +96,7 @@ export function TimelineView({ items, hiddenCount, expanded = false, onToggleExp
           {shown.map(({ item, event }) => {
             const Icon = EVENT_ICONS[event.kind];
             const key = `${item.kind}:${item.id}`;
-            const canOpen = renderEvidence && item.kind !== 'step';
+            const canOpen = renderEvidence && (item.kind === 'network' || item.kind === 'console');
             const isOpen = canOpen && openEvidence === key;
             const evidenceLabel = isOpen ? 'Kanıtı kapat' : 'Kanıtı aç';
             const displayedTime = formatEvidenceTime(item.time);
