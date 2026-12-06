@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import '@testing-library/jest-dom/vitest';
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AppShell } from '../AppShell.js';
@@ -11,7 +11,10 @@ import {
 } from '../host-bridge.js';
 import { createSampleEvidenceBundle } from '../sample-data.js';
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
 
 const AI_RESPONSE: LlmGenerateDraftResponse = {
   draft: {
@@ -92,6 +95,7 @@ describe('AI ile geliştir: ne yapacağı ve beklerken ne olduğu belli', () => 
   it('istek sürerken: dönen gösterge, "AI yanıtı bekleniyor", geçen süre ve İptal; rapor meşgul işaretlidir', async () => {
     const { bridge, finish } = setup();
     const user = await openStep3(bridge);
+    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] });
     await user.click(screen.getByRole('button', { name: 'AI ile geliştir' }));
 
     const status = screen.getByRole('status', { name: 'AI yanıtı bekleniyor' });
@@ -101,10 +105,17 @@ describe('AI ile geliştir: ne yapacağı ve beklerken ne olduğu belli', () => 
     expect(document.querySelector('.qc-report')).toHaveAttribute('aria-busy', 'true');
     // Geçen süre ilerler (yavaş sağlayıcıda "takıldı mı?" sorusunu yanıtlar)
     // İki tık: tek seferlik zamanlayıcı (setTimeout) 1'de takılı kalırdı
-    expect(await within(status).findByText(/^2 sn$/, {}, { timeout: 3500 })).toBeInTheDocument();
+    act(() => {
+      vi.advanceTimersByTime(1000);
+    });
+    expect(within(status).getByText(/^1 sn$/)).toBeInTheDocument();
+    act(() => {
+      vi.advanceTimersByTime(1000);
+    });
+    expect(within(status).getByText(/^2 sn$/)).toBeInTheDocument();
 
-    finish();
-    await waitFor(() => expect(screen.queryByRole('status', { name: 'AI yanıtı bekleniyor' })).toBeNull());
+    await act(async () => finish());
+    expect(screen.queryByRole('status', { name: 'AI yanıtı bekleniyor' })).toBeNull();
     expect(document.querySelector('.qc-report')).not.toHaveAttribute('aria-busy', 'true');
   });
 
