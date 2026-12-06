@@ -125,7 +125,7 @@ export function CaptureStep({
                   disabled={capturingLive || screenshotFiles.length >= MAX_BUNDLE_SCREENSHOTS}
                   onClick={() => onCaptureScreenshot()}
                 >
-                  {capturingLive ? 'Çekiliyor...' : '+ Görüntü çek'}
+                  {capturingLive ? 'Çekiliyor…' : '+ Görüntü çek'}
                 </button>
               ) : (
                 <button
@@ -411,7 +411,7 @@ export function CaptureStep({
           className="qc-btn qc-btn-sm"
           onClick={() => onShowPasteBoxChange((v) => !v)}
         >
-          <FilePlus size={14} /> {showPasteBox ? 'Yapıştırma alanını kapat' : 'cURL veya Log metni yapıştır'}
+          <FilePlus size={14} /> {showPasteBox ? 'Yapıştırma alanını kapat' : 'cURL veya log metni yapıştır'}
         </button>
 
         {showPasteBox && (
@@ -422,7 +422,7 @@ export function CaptureStep({
             <textarea
               id="paste-evidence"
               className="qc-textarea qc-mono"
-              placeholder="curl -X POST 'https://...' veya Logcat satırlarını yapıştır"
+              placeholder="curl -X POST 'https://…' veya Logcat satırlarını yapıştır"
               value={pasteInput}
               onChange={(e) => onPasteInputChange(e.target.value)}
             />

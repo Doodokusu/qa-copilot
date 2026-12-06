@@ -138,7 +138,7 @@ export function SessionSummaryCard({
         <div className="qc-stack" style={{ gap: 10 }}>
           <div>
             <label className="qc-label" htmlFor="session-charter-title">
-              Oturum hedefi (charter)
+              Oturum hedefi
             </label>
             <input
               id="session-charter-title"

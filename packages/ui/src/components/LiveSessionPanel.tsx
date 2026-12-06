@@ -160,7 +160,7 @@ export function LiveSessionPanel({
           <Camera size={17} aria-hidden="true" />
           <span>
             {capturing
-              ? 'Yakalanıyor...'
+              ? 'Yakalanıyor…'
               : limitReached
                 ? `En fazla ${maxScreenshots} görsel eklendi`
                 : 'Ekran görüntüsü ekle'}
@@ -184,7 +184,7 @@ export function LiveSessionPanel({
           onClick={onCapture}
         >
           {!multiMode && <Camera size={17} aria-hidden="true" />}
-          <span>{capturing && !multiMode ? 'Yakalanıyor...' : 'Bulguyu incele'}</span>
+          <span>{capturing && !multiMode ? 'Yakalanıyor…' : 'Bulguyu incele'}</span>
           {multiMode && <ArrowRight size={15} aria-hidden="true" />}
           {!multiMode && !capturing && (
             <kbd className="qc-kbd" {...(shortcutAria ? { 'aria-label': shortcutAria } : {})}>

@@ -46,7 +46,7 @@ export function ByoChatPanel({
           <textarea
             className="qc-textarea qc-mono"
             aria-label="AI JSON yanıtı"
-            placeholder='Sohbetin yanıtını buraya yapıştır...'
+            placeholder='Sohbetin yanıtını buraya yapıştır…'
             value={jsonInput}
             onChange={(e) => onJsonChange(e.target.value)}
           />

@@ -840,7 +840,7 @@ export function JiraExportView({
           {hasPat && projectReady && (loadingMeta || resolved.visibleRequiredFields.length > 0 || resolved.visibleOptionalFields.length > 0) && (
             <div className="qc-card qc-card-pad qc-stack qc-gap-3">
               {loadingMeta && !createMeta ? (
-                <StateView variant="loading" title="Jira alanları okunuyor" description="Proje şeması okunuyor..." lines={3} />
+                <StateView variant="loading" title="Jira alanları okunuyor" description="Proje şeması okunuyor…" lines={3} />
               ) : (
                 resolved.visibleRequiredFields.length > 0 && (
                   <>
@@ -1062,7 +1062,7 @@ export function JiraExportView({
                   disabled={submitting}
                   onClick={handleSubmitToJira}
                 >
-                  <Send size={14} aria-hidden="true" /> {submitting ? 'Gönderiliyor...' : 'Jira Kaydı Oluştur'}
+                  <Send size={14} aria-hidden="true" /> {submitting ? 'Gönderiliyor…' : 'Jira Kaydı Oluştur'}
                 </button>
               </>
             ) : (

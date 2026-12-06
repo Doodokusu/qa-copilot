@@ -36,7 +36,7 @@ describe('SessionSummaryCard — Keşif Oturumu Özeti (Aşama 3)', () => {
     const toggle = screen.getByRole('button', { name: 'Oturum Özeti' });
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
     await userEvent.click(toggle);
-    expect(screen.getByLabelText('Oturum hedefi (charter)')).toHaveValue('Sepet kupon akışı');
+    expect(screen.getByLabelText('Oturum hedefi')).toHaveValue('Sepet kupon akışı');
 
     await userEvent.click(screen.getByRole('button', { name: 'Özet Oluştur' }));
     expect(onGenerate).toHaveBeenCalledTimes(1);

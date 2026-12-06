@@ -436,7 +436,7 @@ export function SettingsView({
               <input
                 id="pref-llm-endpoint"
                 className="qc-input qc-mono"
-                placeholder={PROVIDER_PRESETS[prefs.llmProvider].defaultEndpoint ?? 'https://...'}
+                placeholder={PROVIDER_PRESETS[prefs.llmProvider].defaultEndpoint ?? 'https://…'}
                 value={prefs.llmEndpoint}
                 onChange={(e) => onChangePrefs({ ...prefs, llmEndpoint: e.target.value })}
               />

@@ -77,7 +77,7 @@ export function DynamicFieldInput({ field, value, error, onChange }: DynamicFiel
               value={typeof value === 'string' ? value : ''}
               onChange={(e) => onChange(e.target.value)}
             >
-              <option value="">Seçiniz...</option>
+              <option value="">Seçiniz…</option>
               {field.options.map((opt) => (
                 <option key={opt.id ?? opt.value} value={opt.value}>
                   {opt.label ?? opt.value}
@@ -172,7 +172,7 @@ export function DynamicFieldInput({ field, value, error, onChange }: DynamicFiel
               value={currentObj.parent}
               onChange={(e) => onChange({ parent: e.target.value })}
             >
-              <option value="">Ana kategori seçiniz...</option>
+              <option value="">Ana kategori seçiniz…</option>
               {(field.options ?? []).map((opt) => (
                 <option key={opt.id ?? opt.value} value={opt.value}>
                   {opt.label ?? opt.value}
@@ -194,7 +194,7 @@ export function DynamicFieldInput({ field, value, error, onChange }: DynamicFiel
                 )
               }
             >
-              <option value="">{children.length > 0 ? 'Alt seçenek...' : 'Alt seçenek yok'}</option>
+              <option value="">{children.length > 0 ? 'Alt seçenek…' : 'Alt seçenek yok'}</option>
               {children.map((ch) => (
                 <option key={ch.id ?? ch.value} value={ch.value}>
                   {ch.label ?? ch.value}

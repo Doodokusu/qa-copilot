@@ -52,7 +52,7 @@ Eklenti başlatmadan da doğrudan kanıt toplayabilirsin:
 * **Sürükle-bırak** veya herhangi bir yerdeyken **`⌘V` / `Ctrl+V` ile yapıştır:**
   * Ekran görüntüsü (`.png`, `.jpg`, `.webp`) — EXIF / GPS / cihaz üst verileri yüklenirken otomatik temizlenir.
   * Chrome DevTools'tan alınan **`.har`** dosyası.
-  * Chrome DevTools → Network → **"Copy as cURL"** metni (veya `cURL veya Log metni yapıştır` alanı).
+  * Chrome DevTools → Network → **"Copy as cURL"** metni (veya `cURL veya log metni yapıştır` alanı).
   * **Android Logcat** (`adb logcat`) veya **iOS crash** metin dosyası.
 * **İlk deneme:** Kendi dosyan yoksa açılış ekranındaki **Örnek vakayla dene** düğmesiyle tüm akışı sentetik bir vakada 30 saniyede deneyimleyebilirsin.
 
