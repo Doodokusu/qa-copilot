@@ -47,3 +47,22 @@ Değişikliğin kapsamına göre aşağıdaki kapıları sırayla çalıştır v
 * **Kullanıcı push istediğinde:** `git push origin main` sonrası `gh run list --limit 1` + `gh run watch <id> --exit-status` ile canlı GitHub Actions CI koşusunun (Docker konteyner smoke dahil) `success` olduğunu doğrula.
 * **Sürüm yayını:** Etiket atmadan önce `apps/extension/package.json` + `public/manifest.json` sürümünü yükselt (`release.yml` eşleşmeyi doğrular) ve indirme talimatlarındaki sabit sürümü güncelle: `docs/kullanim-kilavuzu.md` (`qa-copilot-extension-v<sürüm>.zip`). `README.md` ve `docs/pilot-rehberi.md` sürüm yazmaz (`v<sürüm>`). Kullanıcıya dönük sürüm notunu `docs/surum-notlari/v<sürüm>.md` olarak yaz: `release.yml` dosya varsa onu Release gövdesine koyar (otomatik değişiklik listesi altına eklenir). Önce son **yayınlanmış** etiketi doğrula (`gh release list --limit 3`); atlanan sürümün içeriği notta yer alır.
 * **README kısa bir tanıtımdır:** yeni yetenek, kapı, ortam değişkeni ve sınır ayrıntısı `docs/gelistirici-rehberi.md`'ye yazılır; README yalnızca kullanıcının fark edeceği bir değişiklikte (akış, kurulum, gizlilik vaadi) ve ekran görüntüleri eskidiğinde güncellenir.
+
+---
+
+## 4. Gerçek Çıktı Doğrulama ("var mı?" değil, "görünüyor mu?")
+
+Testler yeşil olsa da bir iş, **gerçek çıktısına bakılmadan** bitti sayılmaz. Birim testi bir durumun DOM'da *olduğunu* kanıtlar; kullanıcının onu *gördüğünü* kanıtlamaz (ör. iskelet çizgisi DOM'daydı ama yüzeye karşı ≈ 1,1:1 kontrastla görünmüyordu).
+
+Değişikliğin dokunduğu çıktıya göre en az birini yap ve sonucunu devir notuna yaz:
+
+| Değişiklik | Bakılacak gerçek çıktı |
+| :--- | :--- |
+| Arayüz | Derlenmiş uygulamada (`pnpm build` sonrası e2e ya da `web-dev` önizlemesi) 320, 420 ve 1280 px'te, açık ve koyu temada ekranın kendisi. Yeni durum (yükleniyor, hata, boş) gerçekten tetiklenip görülür. |
+| Jira aktarımı | Üretilen Wiki Markup / Markdown gövdesinin tamamı okunur; mümkünse test projesinde açılan kayıt görüntülenir. |
+| Yakalama / içe aktarma | Örnek vaka dışında **gerçek** bir HAR, cURL ya da canlı yakalama ile denenir; maskelenmiş paket açılıp okunur. |
+| AI taslağı | Gerçek (ya da yerel) sağlayıcının döndürdüğü taslak okunur; `evidenceRefs` kanıta gerçekten bağlanıyor mu bakılır. |
+| Kopyalama / indirme | Panodaki metin ya da indirilen `.zip` açılır; beklenen biçim (Markdown, düz metin, JSON) gerçekten odur. |
+
+* Ölçüt: kullanıcı bu çıktıyı ilk kez görseydi durumu fark eder miydi? Fark etmiyorsa (kontrast, konum, metin) iş bitmemiştir.
+* Bakılamayan çıktı (ör. kullanıcının Jira ortamı gerekir) **"doğrulanmadı"** diye açıkça yazılır; "çalışıyor olmalı" denmez.
