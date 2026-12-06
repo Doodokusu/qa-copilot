@@ -1,5 +1,5 @@
 import type { EvidenceBundle } from '@qa-copilot/core';
-import type { BugDraft, DraftTone } from '@qa-copilot/jira-kit';
+import { formatEnvironmentSummary, type BugDraft, type DraftTone } from '@qa-copilot/jira-kit';
 import { buildBugDraftPrompt } from '@qa-copilot/prompts';
 import { redactEvidenceBundle, type RedactionOptions } from '@qa-copilot/redaction';
 import { finalizePromptForModel } from './final-prompt.js';
@@ -21,6 +21,11 @@ export interface ByoChatGrounding {
   sentEvidenceIds: readonly string[];
   /** Kopyalama anındaki yerel maskeleme sayısı; sohbetin yazdığı `redactionsApplied` yerine geçer. */
   redactionsCount: number;
+  /**
+   * Kopyalama anındaki maskelenmiş paketin ortam satırı; sohbetin yazdığı `environmentSummary` yerine geçer
+   * (sohbet sürümü/işletim sistemini kısaltabilir ya da uydurabilir). Boşsa yanıttaki değer kalır.
+   */
+  environmentSummary: string;
 }
 
 export interface CopyableByoChatPrompt extends ByoChatGrounding {
@@ -51,7 +56,12 @@ export function buildCopyableByoChatPrompt(
   // Yanıt sözleşmesi sistem isteminin içindedir (tek kaynak: @qa-copilot/prompts contract)
   const fullPrompt = [prompt.systemPrompt, '', prompt.userPrompt].join('\n');
 
-  return { fullPrompt, redactionsCount: report.totalRedactions, sentEvidenceIds };
+  return {
+    fullPrompt,
+    redactionsCount: report.totalRedactions,
+    sentEvidenceIds,
+    environmentSummary: formatEnvironmentSummary(sanitized),
+  };
 }
 
 /**
@@ -61,7 +71,8 @@ export function buildCopyableByoChatPrompt(
  *
  * `grounding` zorunludur: `evidenceRefs` yalnızca kopyalanan istemde duran kimliklerle kesiştirilir
  * (uydurma, bütçede elenmiş veya ekran görüntüsü kimliği kalmaz) ve `redactionsApplied` yerel sayıyla
- * ezilir. Kopyalama bilgisi yoksa boş küme ver: hiçbir referans kabul edilmez.
+ * ezilir; ortam satırı da kopyalama anındaki yakalanan ortamla ezilir. Kopyalama bilgisi yoksa boş küme
+ * ver: hiçbir referans kabul edilmez.
  */
 export function parseByoChatResponse(
   rawResponse: string,
@@ -72,7 +83,12 @@ export function parseByoChatResponse(
   const allowed = new Set(grounding.sentEvidenceIds);
   const evidenceRefs = [...new Set(parsed.evidenceRefs)].filter((ref) => allowed.has(ref)).slice(0, 100);
   return redactBugDraftTextFields(
-    { ...parsed, evidenceRefs, redactionsApplied: grounding.redactionsCount },
+    {
+      ...parsed,
+      evidenceRefs,
+      redactionsApplied: grounding.redactionsCount,
+      ...(grounding.environmentSummary.trim() ? { environmentSummary: grounding.environmentSummary } : {}),
+    },
     redactionOptions,
   );
 }

@@ -141,7 +141,7 @@ describe('json-guard — extractFirstBalancedJson & BYO-Chat Sertleştirmesi (Ma
     };
 
     const wrapped = `İşte yanıtınız {not json}:\n\`\`\`json\n${JSON.stringify(leakyDraft)}\n\`\`\`\n{trailing}`;
-    const safe = parseByoChatResponse(wrapped, { sentEvidenceIds: ['n1'], redactionsCount: 0 });
+    const safe = parseByoChatResponse(wrapped, { sentEvidenceIds: ['n1'], redactionsCount: 0, environmentSummary: '' });
     const serialized = JSON.stringify(safe);
 
     expect(serialized).not.toContain('ahmet@kurum.internal');
@@ -729,13 +729,13 @@ describe('BYO-Chat — kopyalanan istem ve yapıştırılan yanıt aynı kanıt 
       evidenceRefs: ['n1', 'n30', 'f-shot', 'uydurma', 'n1', 'c1'],
       redactionsApplied: 99,
     });
-    const draft = parseByoChatResponse(response, { sentEvidenceIds: ['s1', 'n1', 'c1'], redactionsCount: 3 });
+    const draft = parseByoChatResponse(response, { sentEvidenceIds: ['s1', 'n1', 'c1'], redactionsCount: 3, environmentSummary: '' });
     expect(draft.evidenceRefs).toEqual(['n1', 'c1']);
     expect(draft.redactionsApplied).toBe(3);
   });
 
   it('kopyalama bilgisi yoksa (boş küme) hiçbir referans kabul edilmez', () => {
-    const draft = parseByoChatResponse(JSON.stringify(VALID_DRAFT), { sentEvidenceIds: [], redactionsCount: 0 });
+    const draft = parseByoChatResponse(JSON.stringify(VALID_DRAFT), { sentEvidenceIds: [], redactionsCount: 0, environmentSummary: '' });
     expect(draft.evidenceRefs).toEqual([]);
   });
 
@@ -743,7 +743,7 @@ describe('BYO-Chat — kopyalanan istem ve yapıştırılan yanıt aynı kanıt 
     const response = JSON.stringify({ ...VALID_DRAFT, actualResult: 'Sipariş SIP-778899 düştü' });
     const draft = parseByoChatResponse(
       response,
-      { sentEvidenceIds: ['n1'], redactionsCount: 0 },
+      { sentEvidenceIds: ['n1'], redactionsCount: 0, environmentSummary: '' },
       { customRules: [{ name: 'Sipariş', pattern: 'SIP-\\d{6}', placeholderPrefix: 'SIPARIS' }] },
     );
     expect(draft.actualResult).not.toContain('SIP-778899');

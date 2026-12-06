@@ -13,6 +13,14 @@ function clip(text: string, max: number): string {
   return text.length > max ? `${text.slice(0, max - 1)}…` : text;
 }
 
+/**
+ * Ortam satırı: yakalanan olgudur (tarayıcı, sürüm, işletim sistemi, görünüm, adres). Yerel taslak, AI ve
+ * BYO-Chat taslağı aynı satırı kullanır; model bunu yeniden yazmaz. Maskelenmiş paketle çağrılmalıdır.
+ */
+export function formatEnvironmentSummary(bundle: EvidenceBundle): string {
+  return clip(formatEnvironment(bundle), 1000);
+}
+
 function formatEnvironment(bundle: EvidenceBundle): string {
   const env = bundle.environment;
   const parts = [
@@ -181,7 +189,7 @@ export function buildDraftFromBundle(
     severity,
     suspectedLayer: layer,
     triageReasoning: clip(reasoning, 4000),
-    environmentSummary: clip(formatEnvironment(sanitizedBundle), 1000),
+    environmentSummary: formatEnvironmentSummary(sanitizedBundle),
     preconditions: sanitizedBundle.environment.url
       ? [clip(`Kullanıcı ${sanitizedBundle.environment.url} sayfasındadır.`, 500)]
       : [],

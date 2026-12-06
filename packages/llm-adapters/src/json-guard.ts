@@ -1,5 +1,5 @@
 import type { EvidenceBundle } from '@qa-copilot/core';
-import { BugDraftSchema, buildDraftFromBundle, type BugDraft } from '@qa-copilot/jira-kit';
+import { BugDraftSchema, buildDraftFromBundle, formatEnvironmentSummary, type BugDraft } from '@qa-copilot/jira-kit';
 import { SessionReportSchema, type SessionReport } from '@qa-copilot/prompts';
 import {
   redactHeaders,
@@ -208,7 +208,8 @@ export function redactBugDraftTextFields(
  *    ayıklanır, yinelenenler tekilleştirilir). `allowedIds` verilirse (uzak model çıktısı) yalnızca
  *    modele GERÇEKTEN gönderilen kimlikler kalır: bütçede elenen kayda verilen referans, model o kaydı
  *    görmediği için kabul edilmez.
- * 2. `redactionsApplied` değerini yerel `redactionReport.totalRedactions` ile zorunlu olarak ezer.
+ * 2. `redactionsApplied` değerini yerel `redactionReport.totalRedactions` ile, `environmentSummary`
+ *    değerini maskelenmiş paketteki yakalanan ortamla zorunlu olarak ezer.
  * 3. Tüm metin alanlarında (`technicalEvidenceJson` dahil) PII maskelemesi uygular.
  * 4. Sonucu `BugDraftSchema.parse` ile doğrular.
  */
@@ -241,6 +242,8 @@ export function sanitizeBugDraftOutput(
     ...draft,
     evidenceRefs: groundedRefs.slice(0, 100),
     redactionsApplied: redactionReport.totalRedactions,
+    // Yakalanan ortam olgudur: modelin kısalttığı/uydurduğu satır yerine maskelenmiş paketten
+    environmentSummary: formatEnvironmentSummary(sanitizedBundle),
   };
   // Sözleşme gereği model teknik kanıtı yazmaz; yerel deterministik (zaten maskelenmiş paketten) özeti ekle
   if (normalized.technicalEvidenceJson === undefined) {

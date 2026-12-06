@@ -23,7 +23,7 @@ const BUG_DRAFT_FIELDS: Record<keyof FindingReport, string | null> = {
   severity: options(BugSeveritySchema.options),
   suspectedLayer: options(SuspectedLayerSchema.options),
   triageReasoning: '"Kanıta dayalı 1-2 cümle kök neden değerlendirmesi"',
-  environmentSummary: '"Ortam özeti (tarayıcı, işletim sistemi, adres)"',
+  environmentSummary: null,
   preconditions: '["Ön koşul"]',
   stepsToReproduce: '["Adım 1", "Adım 2"]',
   expectedResult: '"Beklenen davranış"',
@@ -66,6 +66,7 @@ export const BUG_DRAFT_JSON_CONTRACT = render<FindingReport>(BUG_DRAFT_FIELDS, [
   'evidenceRefs yalnızca kanıt yükünde gerçekten geçen id\'leri içermeli.',
   'redactionsApplied için kanıt yükündeki aynı adlı değeri aynen yaz (sistem yine de kendi sayısını kullanır).',
   'technicalEvidenceJson alanını yazma; sistem ekler.',
+  'environmentSummary alanını yazma; sistem yakalanan ortamı (tarayıcı, sürüm, işletim sistemi, adres) aynen ekler.',
 ]);
 
 export const SESSION_REPORT_JSON_CONTRACT = render<SessionReport>(SESSION_REPORT_FIELDS, [

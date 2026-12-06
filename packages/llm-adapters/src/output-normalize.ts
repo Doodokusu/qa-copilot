@@ -73,6 +73,9 @@ function toList(value: unknown, whenMissing: 'empty' | 'keep'): unknown {
 
 const isNonNegativeInt = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 0;
 
+/** Model ortam yazmadığında şemayı geçmek için; yerel ortam bilinmiyorsa görünen metin budur. */
+export const ENVIRONMENT_PLACEHOLDER = 'Ortam bilgisi yakalanmadı';
+
 /** Bug taslağı adayını Zod'dan önce normalize eder. Nesne değilse olduğu gibi döner (Zod reddeder). */
 export function normalizeBugDraftCandidate(raw: unknown): unknown {
   if (!isRec(raw)) return raw;
@@ -90,6 +93,11 @@ export function normalizeBugDraftCandidate(raw: unknown): unknown {
   out['missingInformation'] = toList(out['missingInformation'], 'empty');
   out['evidenceRefs'] = toList(out['evidenceRefs'], 'empty');
   if ('stepsToReproduce' in out) out['stepsToReproduce'] = toList(out['stepsToReproduce'], 'keep');
+
+  // Yerelde ezilen ortam satırı: model artık yazmaz (sözleşme); boşsa yer tutucu, gerçek değeri
+  // sanitizeBugDraftOutput / parseByoChatResponse yakalanan ortamdan yazar
+  const env = out['environmentSummary'];
+  if (typeof env !== 'string' || env.trim().length === 0) out['environmentSummary'] = ENVIRONMENT_PLACEHOLDER;
 
   // Yerelde zaten ezilen sayaç: model atladıysa/bozduysa 0 (sanitizeBugDraftOutput gerçek değeri yazar)
   if (!isNonNegativeInt(out['redactionsApplied'])) out['redactionsApplied'] = 0;

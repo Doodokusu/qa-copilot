@@ -1,7 +1,7 @@
 import { useState, type Dispatch, type SetStateAction } from 'react';
 import type { EvidenceBundle } from '@qa-copilot/core';
 import { redactEvidenceBundle, type RedactionOptions } from '@qa-copilot/redaction';
-import type { BugDraft, DraftTone } from '@qa-copilot/jira-kit';
+import { formatEnvironmentSummary, type BugDraft, type DraftTone } from '@qa-copilot/jira-kit';
 import { buildCopyableByoChatPrompt, parseByoChatResponse, type ByoChatGrounding } from '@qa-copilot/llm-adapters';
 import type { HostBridge } from '../host-bridge.js';
 
@@ -44,14 +44,14 @@ export function useByoChat({
   async function handleCopyByoPrompt() {
     if (!filteredBundle) return;
     setInlineAlert(null);
-    const { fullPrompt, redactionsCount, sentEvidenceIds } = buildCopyableByoChatPrompt(filteredBundle, {
+    const { fullPrompt, redactionsCount, sentEvidenceIds, environmentSummary } = buildCopyableByoChatPrompt(filteredBundle, {
       tone,
       redactionOptions,
       ...(primaryNetworkErrorId === undefined ? {} : { primaryNetworkErrorId }),
     });
     const ok = await bridge.copyText(fullPrompt);
     if (ok) {
-      setCopiedGrounding({ sentEvidenceIds, redactionsCount, bundleId: filteredBundle.id });
+      setCopiedGrounding({ sentEvidenceIds, redactionsCount, environmentSummary, bundleId: filteredBundle.id });
       setCopiedByo(true);
       window.setTimeout(() => setCopiedByo(false), 2000);
       notify(`Maskelenmiş istem kopyalandı (${redactionsCount} hassas veri temiz)`);
@@ -67,7 +67,7 @@ export function useByoChat({
    * çıkarıldıysa o kimlik de düşer. Kopyalama yoksa ya da başka bir pakete aitse küme boştur (fail-closed).
    */
   function currentGrounding(): ByoChatGrounding {
-    if (!filteredBundle) return { sentEvidenceIds: [], redactionsCount: 0 };
+    if (!filteredBundle) return { sentEvidenceIds: [], redactionsCount: 0, environmentSummary: '' };
     const present = new Set(
       [filteredBundle.steps, filteredBundle.networkErrors, filteredBundle.consoleErrors, filteredBundle.files].flatMap(
         (list) => list.map((item) => item.id),
@@ -77,11 +77,15 @@ export function useByoChat({
       return {
         sentEvidenceIds: copiedGrounding.sentEvidenceIds.filter((id) => present.has(id)),
         redactionsCount: copiedGrounding.redactionsCount,
+        environmentSummary: copiedGrounding.environmentSummary,
       };
     }
+    // Kopyalama yoksa ortam yine yakalanan (maskelenmiş) paketten gelir; sohbetin yazdığına güvenilmez
+    const { sanitized, report } = redactEvidenceBundle(filteredBundle, redactionOptions);
     return {
       sentEvidenceIds: [],
-      redactionsCount: redactEvidenceBundle(filteredBundle, redactionOptions).report.totalRedactions,
+      redactionsCount: report.totalRedactions,
+      environmentSummary: formatEnvironmentSummary(sanitized),
     };
   }
 

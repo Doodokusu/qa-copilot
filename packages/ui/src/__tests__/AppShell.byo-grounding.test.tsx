@@ -58,6 +58,9 @@ const BYO_RESPONSE = JSON.stringify({
   redactionsApplied: 99,
 });
 
+/** Örnek vakada yakalanan ortam; sohbet yanıtı bunu yalnızca "Chrome 131" diye kısaltıyor. */
+const CAPTURED_ENV = 'Chrome 131 · macOS 15 · 1440×900 · https://shop.test.internal/checkout';
+
 const stepBtn = (name: RegExp) => screen.getAllByRole('button', { name })[0]!;
 
 async function pasteAndApply(user: ReturnType<typeof userEvent.setup>) {
@@ -98,6 +101,8 @@ describe('BYO-Chat kopyalanan istemle yapıştırılan yanıtı aynı kanıt kü
 
     expect(json.evidenceRefs).toEqual(['n1']);
     expect(json.redactionsApplied).not.toBe(99);
+    // Sohbet yalnızca "Chrome 131" yazdı; yakalanan işletim sistemi ve adres kaybolmaz
+    expect(json.environmentSummary).toBe(CAPTURED_ENV);
   });
 
   it('kopyalama yapılmadan yapıştırılan yanıtın hiçbir referansı kabul edilmez', async () => {
@@ -110,6 +115,7 @@ describe('BYO-Chat kopyalanan istemle yapıştırılan yanıtı aynı kanıt kü
 
     expect(json.evidenceRefs).toEqual([]);
     expect(json.redactionsApplied).not.toBe(99);
+    expect(json.environmentSummary).toBe(CAPTURED_ENV);
   });
 
   it('sohbetten gelen taslak düzenlenen başlığı ve testçi metnini dışa aktarımda korur', async () => {
