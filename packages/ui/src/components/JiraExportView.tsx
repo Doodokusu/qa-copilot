@@ -550,13 +550,13 @@ export function JiraExportView({
               className="qc-btn qc-btn-primary"
               onClick={() => setResult(null)}
             >
-              Kontrol Ettim, Forma Dön
+              Kontrol ettim, forma dön
             </button>
             <button type="button" className="qc-btn" onClick={onBack}>
-              <ArrowLeft size={14} /> Bulguya Dön
+              <ArrowLeft size={14} /> Bulguya dön
             </button>
             <button type="button" className="qc-btn qc-btn-ghost" onClick={onStartNew}>
-              Yeni Kayıt
+              Yeni kayıt
             </button>
           </div>
         </div>
@@ -631,7 +631,7 @@ export function JiraExportView({
                 className="qc-btn qc-btn-primary"
                 style={{ textDecoration: 'none' }}
               >
-                Jira&apos;da Aç <ExternalLink size={14} />
+                Jira&apos;da aç <ExternalLink size={14} />
               </a>
             )}
             {result.status === 'partial' && (
@@ -641,11 +641,11 @@ export function JiraExportView({
                 disabled={submitting}
                 onClick={handleRetryFailedArtifacts}
               >
-                Eksik Ekleri Tekrar Dene
+                Eksik ekleri tekrar dene
               </button>
             )}
             <button type="button" className="qc-btn qc-btn-ghost" onClick={onStartNew}>
-              Yeni Kayıt
+              Yeni kayıt
             </button>
           </div>
         </div>
@@ -934,7 +934,7 @@ export function JiraExportView({
               {hasPat && (
                 <div className="qc-stack" style={{ gap: 8 }}>
                   <h2 className="qc-section-kicker qc-m-0">
-                    Eklenecek Maskelenmiş Dosyalar
+                    Eklenecek maskelenmiş dosyalar
                   </h2>
                   {screenshotFiles.length > 0 && (
                     <label className="qc-check-chip" htmlFor="chk-att-shot">
@@ -987,9 +987,9 @@ export function JiraExportView({
         </div>
 
         {/* Sağ Ön Kontrol Özeti (1280px) */}
-        <aside className="qc-aside" aria-label="Jira Ön Kontrol Özeti">
+        <aside className="qc-aside" aria-label="Jira ön kontrol özeti">
           <div className="qc-card qc-card-pad">
-            <h2 className="qc-section-kicker">Aktarım Özeti</h2>
+            <h2 className="qc-section-kicker">Aktarım özeti</h2>
             <div className="qc-kv-row">
               <span className="qc-text-2">Proje</span>
               <span className="qc-fw-600">{projectReady ? projectKey : 'Seçilmedi'}</span>
@@ -1028,10 +1028,10 @@ export function JiraExportView({
           <button
             type="button"
             className="qc-btn qc-btn-ghost qc-btn-collapse-sm"
-            aria-label="Bulguya Dön"
+            aria-label="Bulguya dön"
             onClick={onBack}
           >
-            <ArrowLeft size={14} aria-hidden="true" /> <span className="qc-btn-label">Bulguya Dön</span>
+            <ArrowLeft size={14} aria-hidden="true" /> <span className="qc-btn-label">Bulguya dön</span>
           </button>
 
           <div className="qc-footer-right">
@@ -1041,8 +1041,8 @@ export function JiraExportView({
                   const copyLabel = copiedJira
                     ? 'Kopyalandı'
                     : prefs.jiraTarget === 'cloud'
-                      ? 'Markdown Kopyala'
-                      : 'Wiki Kopyala';
+                      ? 'Markdown kopyala'
+                      : 'Wiki kopyala';
                   return (
                     <button
                       type="button"
@@ -1062,7 +1062,7 @@ export function JiraExportView({
                   disabled={submitting}
                   onClick={handleSubmitToJira}
                 >
-                  <Send size={14} aria-hidden="true" /> {submitting ? 'Gönderiliyor…' : 'Jira Kaydı Oluştur'}
+                  <Send size={14} aria-hidden="true" /> {submitting ? 'Gönderiliyor…' : 'Jira kaydı oluştur'}
                 </button>
               </>
             ) : (
@@ -1073,8 +1073,8 @@ export function JiraExportView({
                   {copiedJira
                     ? 'Kopyalandı'
                     : prefs.jiraTarget === 'cloud'
-                      ? 'Jira Markdown Kopyala'
-                      : 'Jira Wiki Kopyala'}
+                      ? 'Jira Markdown kopyala'
+                      : 'Jira Wiki kopyala'}
                 </button>
               </>
             )}

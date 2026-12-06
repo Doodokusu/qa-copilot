@@ -24,7 +24,12 @@ const FLOW_BANNED = /\b(charter|mock|endpoint|payload|blur|preview|draft|offline
 export function visibleTexts(src: string): string[] {
   const code = src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`])\/\/.*$/gm, '$1');
   const out: string[] = [];
-  const noClass = code.replace(/className=(\{`[^`]*`\}|"[^"]*"|\{'[^']*'\})/g, '');
+  const noClass = code
+    .replace(/className=(\{`[^`]*`\}|"[^"]*"|\{'[^']*'\})/g, '')
+    // JSX varlıkları metindir; `;` içerdikleri için kod sanılıp atlanmasınlar
+    .replace(/&amp;/g, '&')
+    .replace(/&apos;/g, "'")
+    .replace(/&quot;/g, '"');
   for (const m of noClass.matchAll(/'([^'\n]*)'|"([^"\n]*)"|`([^`]*)`/g)) out.push(m[1] ?? m[2] ?? m[3] ?? '');
   for (const m of noClass.matchAll(/>([^<>{}]*[A-Za-zÇĞİÖŞÜçğıöşü][^<>{}]*)</g)) {
     const t = m[1]!.replace(/\s+/g, ' ').trim();
@@ -32,6 +37,38 @@ export function visibleTexts(src: string): string[] {
     if (!/[;=]|&&|\|\||\?\s*\(/.test(t)) out.push(t);
   }
   return out.filter((t) => /\s/.test(t) || /\.\.\.|…/.test(t)).filter((t) => !/^(qc-|\.{0,2}\/|@)/.test(t));
+}
+
+/**
+ * Cümle düzeni: ilk kelimeden sonra büyük harf yalnızca özel ad / kısaltma, cümle başı (`. : ? ! →` sonrası) ve
+ * akışın adım adlarında olur (AGENTS.md §4.5: Yakala → Kontrol Et → Bulgu Kaydı; ürünün kendi adlarıdır).
+ * Tamamı büyük harfli kısaltmalar (HAR, TCKN, POST) zaten yakalanmaz. Kopyalanan rapor başlıkları (`#`) çıktıdır.
+ */
+const PROPER = new Set([
+  'AI', 'Jira', 'Markdown', 'Logcat', 'GitHub', 'ChatGPT', 'Claude', 'Copilot', 'Cloud', 'Data', 'Center', 'Wiki',
+  'Markup', 'Co-Pilot', 'Chrome', 'Firefox', 'Enter', 'Tab', 'Shift', 'Escape', 'Ayarlar', 'Ayarlar’dan', "Ayarlar'dan",
+  'Jira’dan', 'Jira’ya', 'Jira’yı', "Jira'ya", "Jira'dan", "Jira'da", 'Ollama', 'BYO-Chat', 'Studio',
+]);
+const STEP_NAMES = /Kontrol Et|Bulgu Kaydı/g;
+
+export function titleCaseWords(t: string): string[] {
+  if (/^#/.test(t.trim())) return [];
+  // Şablon değişkeninin içeriği bilinmez (bir cümle olabilir): ardından gelen kelime yeni cümle sayılır
+  const tokens = t.replace(/\$\{[^}]*\}/g, ' X. ').replace(STEP_NAMES, 'adım').split(/\s+/).filter(Boolean);
+  const bad: string[] = [];
+  let seenWord = false;
+  for (let i = 0; i < tokens.length; i++) {
+    // Harf içermeyen parçalar (`+`, `&`, `/`) kelime sayılmaz: `+ Görüntü çek` cümle düzenindedir
+    if (!/[A-Za-zÇĞİÖŞÜçğıöşü]/.test(tokens[i]!)) continue;
+    const first = !seenWord;
+    seenWord = true;
+    if (first) continue;
+    const w = tokens[i]!.replace(/^[(“"'+[]+|[)\]”"',;.:?!]+$/g, '');
+    if (!/^[A-ZÇĞİÖŞÜ][a-zçğıöşü]/.test(w) || PROPER.has(w)) continue;
+    if (/[.:?!→]$/.test(tokens[i - 1]!)) continue; // yeni cümle
+    bad.push(w);
+  }
+  return bad;
 }
 
 /** Üç nokta yerine tek karakter "…" (yer tutucu, yükleniyor metni). JS yayılımı (`...x`) metin değildir. */
@@ -63,9 +100,39 @@ describe('kuralın kendisi', () => {
   });
 });
 
+describe('kuralın kendisi: cümle düzeni', () => {
+  it('ilk kelimeden sonraki büyük harf yakalanır', () => {
+    expect(titleCaseWords('Raporu Kopyala')).toEqual(['Kopyala']);
+    expect(titleCaseWords('Jira Bağlantısı (Opsiyonel)')).toEqual(['Bağlantısı', 'Opsiyonel']);
+  });
+  it('özel ad, kısaltma, cümle başı ve adım adı yakalanmaz', () => {
+    expect(titleCaseWords('AI ile geliştir')).toEqual([]);
+    expect(titleCaseWords('Jira Cloud Markdown kopyalandı')).toEqual([]);
+    expect(titleCaseWords('cURL, HAR JSON veya Logcat metni')).toEqual([]);
+    expect(titleCaseWords('Sıradaki: Gizlilik kontrolü')).toEqual([]);
+    expect(titleCaseWords('Yakala → Kontrol Et → Bulgu Kaydı')).toEqual([]);
+    expect(titleCaseWords('## Kapsanan Alanlar')).toEqual([]);
+    expect(titleCaseWords('+ Görüntü çek')).toEqual([]);
+    expect(titleCaseWords('Liste alınamadı: ${e}. Yalnızca başlık gönderilir.')).toEqual([]);
+    expect(titleCaseWords('Ekran Görüntüleri (${n})')).toEqual(['Görüntüleri']);
+  });
+  it('çıkarıcı JSX varlığı içeren metni de okur', () => {
+    expect(visibleTexts('<label>Ağ &amp; Konsol Hataları</label>')).toContain('Ağ & Konsol Hataları');
+  });
+});
+
 describe('arayüz metni taraması (tüm bileşenler)', () => {
   it('"..." yerine "…" kullanılır', () => {
     const bad = files.flatMap((f) => visibleTexts(readFileSync(f, 'utf-8')).filter(asciiEllipsis).map((t) => `${f.split('/').pop()}: ${t}`));
+    expect(bad).toEqual([]);
+  });
+
+  it('düğme, başlık ve etiketler cümle düzenindedir (Ayarlar dahil)', () => {
+    const bad = files.flatMap((f) =>
+      visibleTexts(readFileSync(f, 'utf-8'))
+        .filter((t) => titleCaseWords(t).length > 0)
+        .map((t) => `${f.split('/').pop()}: ${t}`),
+    );
     expect(bad).toEqual([]);
   });
 

@@ -7,7 +7,7 @@ import AxeBuilder from '@axe-core/playwright';
  *
  * Doğrulanan senaryolar:
  * 1) Varsayılan araç-agnostik (Jira kapalı) akış + işaretsiz (unchecked) durum + BlurModal klavye (Escape)
- * 2) Ayarlar klavye erişilebilirliği, maskeleme kapatma uyarısı, Koyu Tema & Jira açma Switch'i
+ * 2) Ayarlar klavye erişilebilirliği, maskeleme kapatma uyarısı, Koyu tema & Jira açma Switch'i
  * 3) Opsiyonel Jira aktarımı (bağlantısız: örnek proje yok, yalnızca kopyala; bağlı akış jira-export.spec.ts'te)
  * 4) İlk açılışta sistem prefers-color-scheme: dark uyumu
  */
@@ -118,9 +118,9 @@ for (const vp of [
       await assertWcagAA(page, `${vp.name} / Adım 2 Kontrol Et (Light)`);
 
       // 4. Adım 3 (Bulgu Kaydı — Araç-Agnostik Varsayılan Bitiş): Jira başlangıçta kapalı olmalı!
-      await page.getByRole('button', { name: /Bulgu Kaydını Hazırla/i }).click();
+      await page.getByRole('button', { name: /Bulgu kaydını hazırla/i }).click();
       await expect(page.getByRole('heading', { name: 'Bulgu kaydı' })).toBeVisible();
-      await expect(page.getByRole('button', { name: /Jira'ya Aktar/i })).toHaveCount(0);
+      await expect(page.getByRole('button', { name: /Jira'ya aktar/i })).toHaveCount(0);
       await assertNoHorizontalOverflow(page);
       await assertWcagAA(page, `${vp.name} / Adım 3 Araç-Agnostik (Light)`);
 
@@ -146,7 +146,7 @@ for (const vp of [
       // 5. Ayarlar: Gerçek <button> içe aktarma, Vertex/Bedrock gizli (Karar #1), maskeleme kapatma uyarısı, Jira aktarımını açma
       await page.getByRole('button', { name: 'Ayarlar' }).click();
       await expect(page.getByRole('heading', { name: 'Ayarlar' })).toBeVisible();
-      await expect(page.getByRole('button', { name: /Ekip Ayarını İçe Aktar/i })).toBeVisible();
+      await expect(page.getByRole('button', { name: /Ekip ayarını içe aktar/i })).toBeVisible();
       await expect(page.locator('#pref-llm-provider option[value="vertex-ai"]')).toHaveCount(0);
       await expect(page.locator('#pref-llm-provider option[value="aws-bedrock"]')).toHaveCount(0);
 
@@ -158,7 +158,7 @@ for (const vp of [
       await assertWcagAA(page, `${vp.name} / Ayarlar Takip Edilen Servisler (Light)`);
 
       // Maskeleme Switch'ini kapatınca satır içi uyarı çıkmalı (Dalga 4.9)
-      const tcknSwitch = page.getByRole('switch', { name: 'TCKN Maskeleme' });
+      const tcknSwitch = page.getByRole('switch', { name: 'TCKN maskeleme' });
       await tcknSwitch.click();
       await expect(page.getByText(/maskelenmeden kalabilir/i)).toBeVisible();
       await assertWcagAA(page, `${vp.name} / Ayarlar Maske Uyarısı (Light)`);
@@ -169,13 +169,13 @@ for (const vp of [
       await assertNoHorizontalOverflow(page);
       await assertWcagAA(page, `${vp.name} / Ayarlar Jira Açık (Light)`);
 
-      await page.getByRole('button', { name: /Teste Dön/i }).click();
+      await page.getByRole('button', { name: /Teste dön/i }).click();
       await expect(page.getByRole('heading', { name: 'Bulgu kaydı' })).toBeVisible();
 
       // 6. Opsiyonel Jira aktarımı, bağlantısız: örnek/sabit proje gösterilmez, yalnızca kopyalama yolu vardır
-      await page.getByRole('button', { name: /Jira'ya Aktar/i }).click();
+      await page.getByRole('button', { name: /Jira'ya aktar/i }).click();
       await expect(page.getByRole('heading', { name: "Jira'ya aktar" })).toBeVisible();
-      await expect(page.getByRole('button', { name: /Bulguya Dön/i })).toHaveCount(1);
+      await expect(page.getByRole('button', { name: /Bulguya dön/i })).toHaveCount(1);
       await expect(page.getByLabel('Jira projesi')).toHaveCount(0);
       await expect(page.getByText(/PAY|Ödeme Sistemleri|MOB/)).toHaveCount(0);
       await assertNoHorizontalOverflow(page);
@@ -188,14 +188,14 @@ for (const vp of [
       expect(wikiText).not.toContain('10000000146');
       expect(wikiText).not.toContain('ahmet.ornek@test.internal');
 
-      // Bulguya geri dön -> Ayarlar'dan Koyu Tema aç -> Dark Mode WCAG AA doğrula
-      await page.getByRole('button', { name: /Bulguya Dön/i }).click();
+      // Bulguya geri dön -> Ayarlar'dan Koyu tema aç -> Dark Mode WCAG AA doğrula
+      await page.getByRole('button', { name: /Bulguya dön/i }).click();
       await page.getByRole('button', { name: 'Ayarlar' }).click();
-      await page.getByRole('switch', { name: 'Koyu Tema' }).click();
+      await page.getByRole('switch', { name: 'Koyu tema' }).click();
       await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
       await assertWcagAA(page, `${vp.name} / Ayarlar (Dark)`);
 
-      await page.getByRole('button', { name: /Teste Dön/i }).click();
+      await page.getByRole('button', { name: /Teste dön/i }).click();
       await assertNoHorizontalOverflow(page);
       await assertWcagAA(page, `${vp.name} / Adım 3 (Dark)`);
     });
@@ -337,7 +337,7 @@ test.describe('Canlı LLM ekran görüntüsü rızası: 320px Reflow & Light/Dar
       // OpenAI seç, anahtar girmeden Adım 3'e git -> onay kutusu gizli olmalı
       await page.getByRole('button', { name: 'Ayarlar' }).click();
       await page.locator('#pref-llm-provider').selectOption('openai');
-      await page.getByRole('button', { name: /Teste Dön/i }).click();
+      await page.getByRole('button', { name: /Teste dön/i }).click();
       await page.getByRole('button', { name: /Bulgu Kaydı/ }).first().click();
       await expect(page.getByRole('button', { name: /Ayarlar'dan API anahtarı gir/i })).toBeVisible();
       await expect(page.getByRole('checkbox', { name: 'Ekran görüntüsünü de gönder' })).toHaveCount(0);
@@ -346,8 +346,8 @@ test.describe('Canlı LLM ekran görüntüsü rızası: 320px Reflow & Light/Dar
       await page.getByRole('button', { name: /Ayarlar'dan API anahtarı gir/i }).click();
       const syntheticKey = ['test', 'session', 'llm', 'value'].join('-');
       await page.locator('#pref-llm-api-key').fill(syntheticKey);
-      await page.getByRole('button', { name: 'Anahtarı Kaydet' }).click();
-      await page.getByRole('button', { name: /Teste Dön/i }).click();
+      await page.getByRole('button', { name: 'Anahtarı kaydet' }).click();
+      await page.getByRole('button', { name: /Teste dön/i }).click();
 
       // Varsayılan işaretsiz; işaretlenince uyarı + Alan gizle görünür (Light)
       const consent = page.getByRole('checkbox', { name: 'Ekran görüntüsünü de gönder' });
@@ -362,8 +362,8 @@ test.describe('Canlı LLM ekran görüntüsü rızası: 320px Reflow & Light/Dar
 
       // Koyu temada da 0 WCAG AA ihlali ve 0 taşma
       await page.getByRole('button', { name: 'Ayarlar' }).click();
-      await page.getByRole('switch', { name: 'Koyu Tema' }).click();
-      await page.getByRole('button', { name: /Teste Dön/i }).click();
+      await page.getByRole('switch', { name: 'Koyu tema' }).click();
+      await page.getByRole('button', { name: /Teste dön/i }).click();
       await expect(consent).toBeChecked();
       await assertNoHorizontalOverflow(page);
       await assertWcagAA(page, `${width}px / Canlı LLM Görsel Rızası (Dark)`);
@@ -371,7 +371,7 @@ test.describe('Canlı LLM ekran görüntüsü rızası: 320px Reflow & Light/Dar
   }
 });
 
-test.describe('Uygulama içi Kullanım Kılavuzu (GuideModal): 320px/420px Light & Dark WCAG AA', () => {
+test.describe('Uygulama içi Kullanım kılavuzu (GuideModal): 320px/420px Light & Dark WCAG AA', () => {
   for (const width of [320, 420]) {
     test(`${width}px: Kılavuz modalı açılır, 0 taşma ve Light/Dark 0 WCAG AA ihlali verir, Escape odağı geri verir`, async ({
       page,
@@ -379,13 +379,13 @@ test.describe('Uygulama içi Kullanım Kılavuzu (GuideModal): 320px/420px Light
       await page.setViewportSize({ width, height: 840 });
       await page.goto('/');
 
-      const guideBtn = page.getByRole('button', { name: 'Kullanım Kılavuzu' });
+      const guideBtn = page.getByRole('button', { name: 'Kullanım kılavuzu' });
       await guideBtn.click();
       const dialog = page.getByRole('dialog');
       await expect(dialog).toBeVisible();
       await expect(page.getByRole('heading', { name: 'Kullanım kılavuzu' })).toBeVisible();
       await assertNoHorizontalOverflow(page);
-      await assertWcagAA(page, `${width}px / Kullanım Kılavuzu (Light)`);
+      await assertWcagAA(page, `${width}px / Kullanım kılavuzu (Light)`);
 
       await page.keyboard.press('Escape');
       await expect(dialog).toHaveCount(0);
@@ -393,11 +393,11 @@ test.describe('Uygulama içi Kullanım Kılavuzu (GuideModal): 320px/420px Light
 
       // Koyu temada Ayarlar içinden de açılıp WCAG AA doğrulanır
       await page.getByRole('button', { name: 'Ayarlar' }).click();
-      await page.getByRole('switch', { name: 'Koyu Tema' }).click();
-      await page.locator('main').getByRole('button', { name: 'Kullanım Kılavuzu' }).click();
+      await page.getByRole('switch', { name: 'Koyu tema' }).click();
+      await page.locator('main').getByRole('button', { name: 'Kullanım kılavuzu' }).click();
       await expect(dialog).toBeVisible();
       await assertNoHorizontalOverflow(page);
-      await assertWcagAA(page, `${width}px / Kullanım Kılavuzu (Dark)`);
+      await assertWcagAA(page, `${width}px / Kullanım kılavuzu (Dark)`);
 
       await page.getByRole('button', { name: 'Anladım' }).click();
       await expect(dialog).toHaveCount(0);

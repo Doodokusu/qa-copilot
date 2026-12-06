@@ -96,7 +96,7 @@ for (const theme of ['light', 'dark'] as const) {
         await page.route('http://localhost:11434/**', () => new Promise<void>(() => {}));
         await open(page, width, theme, { llmProvider: 'ollama' });
         await toStep3(page);
-        await page.getByRole('button', { name: 'AI ile Geliştir' }).click();
+        await page.getByRole('button', { name: 'AI ile geliştir' }).click();
         const waiting = page.getByRole('status', { name: 'AI yanıtı bekleniyor' });
         await expectSeen(waiting.locator('.qc-spin'), 'dönen gösterge');
         await expectSeen(waiting.getByText('AI yanıtı bekleniyor'), 'bekleme metni');

@@ -44,7 +44,7 @@ export function DraftReportBody({
         </p>
 
         <div>
-          <h2 className="qc-h3">Yeniden Üretme Adımları</h2>
+          <h2 className="qc-h3">Yeniden üretme adımları</h2>
           <ol className="qc-steps-ol">
             {draft.stepsToReproduce.map((s, idx) => (
               <li key={idx}>{s}</li>
@@ -106,13 +106,13 @@ export function DraftReportBody({
         </div>
 
         <div>
-          <h2 className="qc-h3">Ön Değerlendirme</h2>
+          <h2 className="qc-h3">Ön değerlendirme</h2>
           <div style={{ fontSize: 'var(--fs-sm)', color: 'var(--text-secondary)' }}>{draft.triageReasoning}</div>
         </div>
 
         {draft.missingInformation.length > 0 && (
           <div className="qc-subbox">
-            <h2 className="qc-h3">Doğrulanması Önerilen Noktalar</h2>
+            <h2 className="qc-h3">Doğrulanması önerilen noktalar</h2>
             <ul style={{ margin: 0, paddingLeft: 16, fontSize: 'var(--fs-sm)', color: 'var(--text-secondary)' }}>
               {draft.missingInformation.map((m, i) => (
                 <li key={i}>{m}</li>

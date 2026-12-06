@@ -52,7 +52,7 @@ describe('Adım modeli: konum ile tamamlanma ayrıdır (T1)', () => {
     expect(screen.getByRole('button', { name: 'Ana hata olarak seç' })).toHaveAttribute('aria-pressed', 'true');
 
     await user.click(stepBtn(/Bulgu Kaydı/));
-    expect(screen.getByRole('textbox', { name: 'Bulgu Başlığı' })).toHaveValue('[WEB] GET /api/catalog HTTP 404 hatası');
+    expect(screen.getByRole('textbox', { name: 'Bulgu başlığı' })).toHaveValue('[WEB] GET /api/catalog HTTP 404 hatası');
     const expected = screen.getByRole('textbox', { name: 'Beklenen' });
     await user.clear(expected);
     await user.type(expected, 'Sipariş onayı gösterilmeli');
@@ -61,13 +61,13 @@ describe('Adım modeli: konum ile tamamlanma ayrıdır (T1)', () => {
     unmount();
 
     render(<AppShell bridge={makeBridge({ loadPendingBundle: async () => ({ bundle, review }) })} />);
-    expect(await screen.findByRole('textbox', { name: 'Bulgu Başlığı' })).toHaveValue('[WEB] GET /api/catalog HTTP 404 hatası');
+    expect(await screen.findByRole('textbox', { name: 'Bulgu başlığı' })).toHaveValue('[WEB] GET /api/catalog HTTP 404 hatası');
     await user.click(stepBtn(/Yakala/));
     await user.click(screen.getByRole('button', { name: 'Ağ ve konsol hatalarını incele' }));
     await user.click(screen.getByRole('button', { name: /404\s+GET \/api\/catalog/ }));
     await user.click(screen.getByRole('button', { name: 'Ana hata olarak seç' }));
     await user.click(stepBtn(/Bulgu Kaydı/));
-    expect(screen.getByRole('textbox', { name: 'Bulgu Başlığı' })).toHaveValue('[WEB] POST /api/cart/coupon HTTP 500 hatası');
+    expect(screen.getByRole('textbox', { name: 'Bulgu başlığı' })).toHaveValue('[WEB] POST /api/cart/coupon HTTP 500 hatası');
     expect(screen.getByRole('textbox', { name: 'Beklenen' })).toHaveValue('Sipariş onayı gösterilmeli');
   });
 
@@ -82,28 +82,28 @@ describe('Adım modeli: konum ile tamamlanma ayrıdır (T1)', () => {
     // Dar ekranda da görünen satır içi uyarı + kontrole dönüş
     expect(notice(/Gizlilik kontrolü yapılmadı/)).toBeInTheDocument();
     // Özet paneli hazır iddiası kurmaz; uyarıyı yinelemek yerine sıradaki adımı söyler
-    expect(screen.getByLabelText('Paket Özeti')).toHaveTextContent('Sıradaki: Gizlilik kontrolü');
-    expect(screen.getByLabelText('Paket Özeti')).not.toHaveTextContent('Kopyalamaya veya .zip indirmeye hazır');
+    expect(screen.getByLabelText('Paket özeti')).toHaveTextContent('Sıradaki: Gizlilik kontrolü');
+    expect(screen.getByLabelText('Paket özeti')).not.toHaveTextContent('Kopyalamaya veya .zip indirmeye hazır');
   });
 
   it('Adım 2\'ye girip ilerleyince tamamlanır; rapor uyarısı kalkar, özet hazır der', async () => {
     render(<AppShell bridge={makeBridge()} initialBundle={createSampleEvidenceBundle()} />);
     await userEvent.click(stepBtn(/Kontrol Et/));
-    await userEvent.click(screen.getByRole('button', { name: /Bulgu Kaydını Hazırla/ }));
+    await userEvent.click(screen.getByRole('button', { name: /Bulgu kaydını hazırla/ }));
 
     expect(stepBtn(/Kontrol Et/)).toHaveAccessibleName(/tamamlandı/);
     expect(screen.queryByText('Gizlilik kontrolü yapılmadı')).toBeNull();
-    expect(screen.getByLabelText('Paket Özeti')).toHaveTextContent('Kopyalamaya veya .zip indirmeye hazır');
+    expect(screen.getByLabelText('Paket özeti')).toHaveTextContent('Kopyalamaya veya .zip indirmeye hazır');
   });
 
   it('kontrolden sonra kapsam değişirse (kategori çıkarıldı) yeniden kontrol gerekir', async () => {
     render(<AppShell bridge={makeBridge()} initialBundle={createSampleEvidenceBundle()} />);
     await userEvent.click(stepBtn(/Kontrol Et/));
-    await userEvent.click(screen.getByRole('button', { name: /Bulgu Kaydını Hazırla/ }));
+    await userEvent.click(screen.getByRole('button', { name: /Bulgu kaydını hazırla/ }));
     expect(stepBtn(/Kontrol Et/)).toHaveAccessibleName(/tamamlandı/);
 
     await userEvent.click(stepBtn(/Yakala/));
-    await userEvent.click(screen.getByRole('checkbox', { name: /Kullanıcı Adımları/ }));
+    await userEvent.click(screen.getByRole('checkbox', { name: /Kullanıcı adımları/ }));
     await userEvent.click(stepBtn(/Bulgu Kaydı/));
 
     expect(stepBtn(/Kontrol Et/)).not.toHaveAccessibleName(/tamamlandı/);
@@ -118,14 +118,14 @@ describe('Adım modeli: konum ile tamamlanma ayrıdır (T1)', () => {
     expect(stepBtn(/Kontrol Et/)).toHaveAttribute('aria-current', 'step');
   });
 
-  it('Yeni Kayıt ve örnek vakayı yeniden yüklemek önceki kontrolü taşımaz', async () => {
+  it('Yeni kayıt ve örnek vakayı yeniden yüklemek önceki kontrolü taşımaz', async () => {
     render(<AppShell bridge={makeBridge()} />);
     await userEvent.click(screen.getByRole('button', { name: 'Örnek vakayla dene' }));
     await userEvent.click(stepBtn(/Kontrol Et/));
-    await userEvent.click(screen.getByRole('button', { name: /Bulgu Kaydını Hazırla/ }));
+    await userEvent.click(screen.getByRole('button', { name: /Bulgu kaydını hazırla/ }));
     expect(stepBtn(/Kontrol Et/)).toHaveAccessibleName(/tamamlandı/);
 
-    await userEvent.click(screen.getByRole('button', { name: 'Yeni Kayıt' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Yeni kayıt' }));
     await userEvent.click(screen.getByRole('button', { name: /Sil ve yeni kayıt/ }));
     await userEvent.click(screen.getByRole('button', { name: 'Örnek vakayla dene' }));
     await userEvent.click(stepBtn(/Bulgu Kaydı/));
@@ -142,7 +142,7 @@ describe('Adım modeli: konum ile tamamlanma ayrıdır (T1)', () => {
     });
     const { unmount } = render(<AppShell bridge={bridge} initialBundle={bundle} />);
     await userEvent.click(stepBtn(/Kontrol Et/));
-    await userEvent.click(screen.getByRole('button', { name: /Bulgu Kaydını Hazırla/ }));
+    await userEvent.click(screen.getByRole('button', { name: /Bulgu kaydını hazırla/ }));
     const last = saved.at(-1)!;
     expect(last.reviewedKey).toBe(reviewScopeKey(bundle, ALL));
     unmount();
@@ -185,15 +185,15 @@ describe('Tek mesaj, tek yer (SKILL §1 Temel 2)', () => {
     await userEvent.click(stepBtn(/Bulgu Kaydı/));
     expect(screen.getAllByText(/Gizlilik kontrolü yapılmadı/, { ignore: 'script, style, .qc-sr-only' })).toHaveLength(1);
     expect(within(notice(/Gizlilik kontrolü yapılmadı/)).getByRole('button', { name: /Kontrol Et/ })).toBeInTheDocument();
-    expect(screen.getByLabelText('Paket Özeti')).toHaveTextContent('Sıradaki: Gizlilik kontrolü');
+    expect(screen.getByLabelText('Paket özeti')).toHaveTextContent('Sıradaki: Gizlilik kontrolü');
   });
 
   it('kapsam değiştiyse de tek uyarı: "kapsam değişti" bir kez geçer', async () => {
     render(<AppShell bridge={makeBridge()} initialBundle={createSampleEvidenceBundle()} />);
     await userEvent.click(stepBtn(/Kontrol Et/));
-    await userEvent.click(screen.getByRole('button', { name: /Bulgu Kaydını Hazırla/ }));
+    await userEvent.click(screen.getByRole('button', { name: /Bulgu kaydını hazırla/ }));
     await userEvent.click(stepBtn(/Yakala/));
-    await userEvent.click(screen.getByRole('checkbox', { name: /Kullanıcı Adımları/ }));
+    await userEvent.click(screen.getByRole('checkbox', { name: /Kullanıcı adımları/ }));
     await userEvent.click(stepBtn(/Bulgu Kaydı/));
     // Adım çubuğunun ekran okuyucu notu adımın durumudur (görünür metin değil); görünür uyarı bir kez geçer
     expect(screen.getAllByText(/[Kk]apsam değişti/, { ignore: 'script, style, .qc-sr-only' })).toHaveLength(1);

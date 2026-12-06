@@ -13,9 +13,13 @@ Tasarım becerisinin iki temeline hizmet eder (`qa-copilot-design` §1): ilk kez
 | :--- | :--- | :--- |
 | Üç nokta tek karakterdir | `Yakalanıyor…`, `Seçiniz…`, `https://…` | `Yakalanıyor...` |
 | Akış ekranlarında teknik/İngilizce terim yok (Ayarlar hariç) | `Oturum hedefi`, `Alan gizle`, `Kopyalama biçimi` | `Oturum hedefi (charter)`, `Blur`, `Preview`, `Mock`, `endpoint`, `Offline` |
+| Düğme, başlık ve etiket cümle düzenindedir (Ayarlar dahil) | `Raporu kopyala`, `Bulgu başlığı`, `Jira bağlantısı (isteğe bağlı)` | `Raporu Kopyala`, `Bulgu Başlığı`, `Jira Bağlantısı (Opsiyonel)` |
 
 * Yasak listesi testtedir (`FLOW_BANNED`). Yeni bir sızıntı bulunca listeye ekle ve **olumlu + olumsuz** örneğini "kuralın kendisi" bloğuna yaz.
 * Biçim ve ürün adları terim sayılmaz, olduğu gibi yazılır: **HAR, cURL, JSON, Markdown, Jira, AI, API, URL**, ayrıca yerleşik kullanım olan **log**.
+* Cümle düzeninin istisnaları testteki `PROPER` listesindedir: özel adlar (Jira, Markdown, Logcat, ChatGPT, Jira Cloud / Data Center / Wiki…), tuş adları (Enter, Tab, Shift) ve ekran adı **Ayarlar**. Tamamı büyük harfli kısaltmalar (HAR, TCKN, PAT) kendiliğinden geçer. Noktadan veya iki noktadan sonra yeni cümle başlar.
+* **Akışın üç adım adı özel addır** ve her yerde büyük harfle yazılır: **Yakala → Kontrol Et → Bulgu Kaydı** (AGENTS.md §4.5). Adım adı bir eylem cümlesinin parçası olunca cümle düzenine döner: `Bulgu kaydını hazırla`.
+* Kopyalanan raporun başlıkları (Markdown `#`) arayüz metni değil, çıktı biçimidir; bu kurala girmez.
 * Teknik yapılandırma (sağlayıcı adı, uç nokta, model) yalnızca Ayarlar'da görünür (`SettingsView`, `TrackedServicesCard`).
 
 ## 2. Yazım ilkeleri (gözden geçirmede uygulanır)
@@ -41,4 +45,4 @@ Tasarım becerisinin iki temeline hizmet eder (`qa-copilot-design` §1): ilk kez
 
 ## 4. Bilinen açık iş
 
-* Düğme etiketlerinde büyük harf kullanımı karışık: bir kısmı başlık düzeninde (`Raporu Kopyala`, `Bulgu Kaydını Hazırla`, `Kontrol Et`), bir kısmı cümle düzeninde (`Örnek vakayla dene`, `Alan gizle`). Kural cümle düzenidir; toplu düzeltme testleri ve kılavuzu birlikte değiştireceği için ayrı bir iş olarak bekliyor.
+* Yok. Düğme ve başlıklardaki karışık büyük harf kullanımı 6 Aralık 2026'da cümle düzenine çekildi ve `ui-copy.test.ts` ile ölçülüyor.

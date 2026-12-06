@@ -22,10 +22,10 @@ function makeBridge(extra: Partial<HostBridge> = {}): HostBridge {
 
 const nav = () => screen.getByRole('navigation', { name: 'Bulgu kaydı adımları' });
 const stepBtn = (name: RegExp) => within(nav()).getByRole('button', { name });
-const newRecordBtn = () => screen.getByRole('button', { name: 'Yeni Kayıt' });
+const newRecordBtn = () => screen.getByRole('button', { name: 'Yeni kayıt' });
 const confirmDialog = () => screen.getByRole('alertdialog', { name: /Yeni kayıt başlatılsın mı/ });
 
-describe('Yeni Kayıt: geri alınamaz silme onay ister (T2)', () => {
+describe('Yeni kayıt: geri alınamaz silme onay ister (T2)', () => {
   it('düğme tek başına hiçbir şey silmez: onay açılır, paket ve saklanan bulgu yerinde kalır', async () => {
     const clearPendingBundle = vi.fn(async () => undefined);
     render(<AppShell bridge={makeBridge({ clearPendingBundle })} initialBundle={createSampleEvidenceBundle()} />);
@@ -39,7 +39,7 @@ describe('Yeni Kayıt: geri alınamaz silme onay ister (T2)', () => {
     expect(within(dialog).getByRole('button', { name: 'Vazgeç' })).toHaveFocus();
   });
 
-  it('Vazgeç: kayıt korunur, odak Yeni Kayıt düğmesine döner', async () => {
+  it('Vazgeç: kayıt korunur, odak Yeni kayıt düğmesine döner', async () => {
     const clearPendingBundle = vi.fn(async () => undefined);
     render(<AppShell bridge={makeBridge({ clearPendingBundle })} initialBundle={createSampleEvidenceBundle()} />);
     await userEvent.click(newRecordBtn());
@@ -94,7 +94,7 @@ describe('Adım değişiminde odak yeni adımın başlığına taşınır (T2)',
     await userEvent.click(stepBtn(/Kontrol Et/));
     expect(screen.getByRole('heading', { level: 1, name: /Temizlenen hassas verileri kontrol et/ })).toHaveFocus();
 
-    await userEvent.click(screen.getByRole('button', { name: /Bulgu Kaydını Hazırla/ }));
+    await userEvent.click(screen.getByRole('button', { name: /Bulgu kaydını hazırla/ }));
     expect(screen.getByRole('heading', { level: 1, name: 'Bulgu kaydı' })).toHaveFocus();
 
     await userEvent.click(stepBtn(/Yakala/));

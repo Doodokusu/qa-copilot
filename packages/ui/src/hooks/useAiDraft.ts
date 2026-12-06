@@ -23,7 +23,7 @@ export interface UseAiDraftArgs {
 }
 
 /**
- * "AI ile Geliştir" akışı: istek yaşam döngüsü (iptal edilebilir), ekran görüntüsü rızası ve kullanıcıya gösterilen not.
+ * "AI ile geliştir" akışı: istek yaşam döngüsü (iptal edilebilir), ekran görüntüsü rızası ve kullanıcıya gösterilen not.
  *
  * Davranış AppShell'den birebir taşındı (DOM eşitliği kanıtlı). Güvenlik değişmezleri (AGENTS.md §3):
  * - Ekran görüntüsü AI'ya YALNIZCA kullanıcı işaretlerse gider (`sendScreenshotToAi` varsayılan false).

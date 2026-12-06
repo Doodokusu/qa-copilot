@@ -465,7 +465,7 @@ export function BlurModal({ imageDataUrl, onClose, onSave }: BlurModalProps) {
               onClick={handleUndo}
               title={`Son çizimi geri al (${undoShortcutLabel})`}
             >
-              <Undo2 size={14} aria-hidden="true" /> Geri Al
+              <Undo2 size={14} aria-hidden="true" /> Geri al
             </button>
             <button type="button" className="qc-btn qc-btn-sm qc-btn-primary" onClick={handleSave}>
               Kaydet

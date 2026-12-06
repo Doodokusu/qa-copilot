@@ -35,7 +35,7 @@ export interface CaptureStepProps {
   /** Açık satır ayrıntısı ('errors' | 'steps' | null). */
   expanded: string | null;
   onExpandedChange: (value: string | null) => void;
-  /** Eklenti kipinde sekmeden ekran görüntüsü çekilebilir mi ("+ Görüntü çek" yerine "+ Görsel Ekle"). */
+  /** Eklenti kipinde sekmeden ekran görüntüsü çekilebilir mi ("+ Görüntü çek" yerine "+ Görsel ekle"). */
   canCaptureViaExtension: boolean;
   capturingLive: boolean;
   onCaptureScreenshot: () => void;
@@ -120,8 +120,8 @@ export function CaptureStep({
                   <Image size={13} strokeWidth={1.8} />
                 </span>
                 {screenshotFiles.length > 1
-                  ? `Ekran Görüntüleri (${screenshotFiles.length})`
-                  : 'Ekran Görüntüsü'}
+                  ? `Ekran görüntüleri (${screenshotFiles.length})`
+                  : 'Ekran görüntüsü'}
               </label>
               {canCaptureViaExtension ? (
                 <button
@@ -139,7 +139,7 @@ export function CaptureStep({
                   disabled={screenshotFiles.length >= MAX_BUNDLE_SCREENSHOTS}
                   onClick={() => onAddImage()}
                 >
-                  + Görsel Ekle
+                  + Görsel ekle
                 </button>
               )}
             </div>
@@ -244,7 +244,7 @@ export function CaptureStep({
                 <span className="qc-icon-well" aria-hidden="true">
                   <Activity size={13} strokeWidth={1.8} />
                 </span>
-                Ağ &amp; Konsol Hataları
+                Ağ &amp; konsol hataları
               </label>
               {activeErrorCount > 0 && (
                 <button
@@ -310,7 +310,7 @@ export function CaptureStep({
                 <span className="qc-icon-well" aria-hidden="true">
                   <MousePointerClick size={13} strokeWidth={1.8} />
                 </span>
-                Kullanıcı Adımları
+                Kullanıcı adımları
               </label>
               {bundle.steps.length > 0 && (
                 <button
@@ -349,7 +349,7 @@ export function CaptureStep({
           </div>
         </div>
 
-        {/* Ortam & Ek Dosyalar */}
+        {/* Ortam & ek dosyalar */}
         <div
           className={`qc-list-row is-selectable ${!selected.files ? 'is-unchecked' : ''}`}
           onClick={(e) =>
@@ -371,14 +371,14 @@ export function CaptureStep({
                 <span className="qc-icon-well" aria-hidden="true">
                   <Paperclip size={13} strokeWidth={1.8} />
                 </span>
-                Ortam &amp; Ek Dosyalar
+                Ortam &amp; ek dosyalar
               </label>
               <button
                 type="button"
                 className="qc-link-btn"
                 onClick={() => onAddFile()}
               >
-                + Dosya Ekle
+                + Dosya ekle
               </button>
             </div>
             <div className="qc-row-meta qc-meta-pair">
@@ -445,7 +445,7 @@ export function CaptureStep({
                   onShowPasteBoxChange(false);
                 }}
               >
-                Kanıta Ekle
+                Kanıta ekle
               </button>
             </div>
           </div>

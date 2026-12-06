@@ -69,7 +69,7 @@ async function openStep3(bridge: HostBridge) {
   return user;
 }
 
-describe('AI ile Geliştir: ne yapacağı ve beklerken ne olduğu belli', () => {
+describe('AI ile geliştir: ne yapacağı ve beklerken ne olduğu belli', () => {
   it('boştayken tek cümleyle ne yapacağını ve neyin korunacağını söyler', async () => {
     const { bridge } = setup();
     await openStep3(bridge);
@@ -80,19 +80,19 @@ describe('AI ile Geliştir: ne yapacağı ve beklerken ne olduğu belli', () => 
     const { bridge } = setup();
     const user = await openStep3(bridge);
     const main = screen.getByRole('main');
-    expect(within(main).getByRole('button', { name: /AI ile Geliştir/ })).toBeInTheDocument();
+    expect(within(main).getByRole('button', { name: /AI ile geliştir/ })).toBeInTheDocument();
     expect(within(main).queryByText(/Ollama|LM Studio|Offline/)).toBeNull();
     // Kanıt bölümündeki keşif oturumu özeti de sağlayıcıyı yazmaz
     await user.click(screen.getByRole('button', { name: 'Kanıtı göster' }));
-    await user.click(screen.getByRole('button', { name: 'Oturum Özeti' }));
-    expect(within(main).getByRole('button', { name: /Özet Oluştur/ })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Oturum özeti' }));
+    expect(within(main).getByRole('button', { name: /Özet oluştur/ })).toBeInTheDocument();
     expect(within(main).queryByText(/Sağlayıcı:|Ollama|LM Studio/)).toBeNull();
   });
 
   it('istek sürerken: dönen gösterge, "AI yanıtı bekleniyor", geçen süre ve İptal; rapor meşgul işaretlidir', async () => {
     const { bridge, finish } = setup();
     const user = await openStep3(bridge);
-    await user.click(screen.getByRole('button', { name: 'AI ile Geliştir' }));
+    await user.click(screen.getByRole('button', { name: 'AI ile geliştir' }));
 
     const status = screen.getByRole('status', { name: 'AI yanıtı bekleniyor' });
     expect(status.querySelector('.qc-spin')).not.toBeNull();
@@ -108,10 +108,10 @@ describe('AI ile Geliştir: ne yapacağı ve beklerken ne olduğu belli', () => 
     expect(document.querySelector('.qc-report')).not.toHaveAttribute('aria-busy', 'true');
   });
 
-  it('İptal durum satırının sonunda durur; odak İptal\'e geçer ve yanıt gelince "AI ile Geliştir"e döner', async () => {
+  it('İptal durum satırının sonunda durur; odak İptal\'e geçer ve yanıt gelince "AI ile geliştir"e döner', async () => {
     const { bridge, finish } = setup();
     const user = await openStep3(bridge);
-    await user.click(screen.getByRole('button', { name: 'AI ile Geliştir' }));
+    await user.click(screen.getByRole('button', { name: 'AI ile geliştir' }));
 
     const status = screen.getByRole('status', { name: 'AI yanıtı bekleniyor' });
     const cancel = screen.getByRole('button', { name: 'İptal' });
@@ -123,20 +123,20 @@ describe('AI ile Geliştir: ne yapacağı ve beklerken ne olduğu belli', () => 
 
     finish();
     await waitFor(() => expect(screen.queryByRole('status', { name: 'AI yanıtı bekleniyor' })).toBeNull());
-    expect(screen.getByRole('button', { name: 'AI ile Geliştir' })).toHaveFocus();
+    expect(screen.getByRole('button', { name: 'AI ile geliştir' })).toHaveFocus();
   });
 
   it('elle düzenlenen başlık AI yanıtıyla silinmez; "Öneriye dön" AI başlığını getirir', async () => {
     const { bridge, finish } = setup();
     const user = await openStep3(bridge);
-    const title = screen.getByLabelText('Bulgu Başlığı') as HTMLInputElement;
+    const title = screen.getByLabelText('Bulgu başlığı') as HTMLInputElement;
     await user.clear(title);
     await user.type(title, 'Benim başlığım');
-    await user.click(screen.getByRole('button', { name: 'AI ile Geliştir' }));
+    await user.click(screen.getByRole('button', { name: 'AI ile geliştir' }));
     finish();
     await waitFor(() => expect(screen.queryByRole('status', { name: 'AI yanıtı bekleniyor' })).toBeNull());
     expect(title.value).toBe('Benim başlığım');
-    await user.click(screen.getByRole('button', { name: 'Bulgu Başlığı: öneriye dön' }));
+    await user.click(screen.getByRole('button', { name: 'Bulgu başlığı: öneriye dön' }));
     expect(title.value).toBe('[WEB] AI önerdiği başlık');
   });
 });

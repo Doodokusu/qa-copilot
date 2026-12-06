@@ -43,7 +43,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toContain('[REDACTED:EMAIL_');
     expect(await page.evaluate(() => navigator.clipboard.readText())).not.toContain('fixture-person@example.test');
 
-    const errors = page.getByRole('checkbox', { name: 'Ağ & Konsol Hataları' });
+    const errors = page.getByRole('checkbox', { name: 'Ağ & konsol hataları' });
     await panel.getByText('Adres', { exact: true }).click();
     await expect(errors).toBeChecked();
     await errors.uncheck();
@@ -59,8 +59,8 @@ for (const colorScheme of ['light', 'dark'] as const) {
     expect((await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze()).violations).toEqual([]);
 
     await page.getByRole('contentinfo').getByRole('button', { name: 'Kontrol Et' }).click();
-    await page.getByRole('button', { name: 'Bulgu Kaydını Hazırla' }).click();
-    await expect(page.getByLabel('Bulgu Başlığı', { exact: true })).toHaveValue(/GET \/api\/catalog HTTP 404/);
+    await page.getByRole('button', { name: 'Bulgu kaydını hazırla' }).click();
+    await expect(page.getByLabel('Bulgu başlığı', { exact: true })).toHaveValue(/GET \/api\/catalog HTTP 404/);
   });
 }
 

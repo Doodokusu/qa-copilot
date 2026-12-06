@@ -8,7 +8,7 @@ export interface ConfirmNewRecordDialogProps {
 const FOCUSABLE_SELECTOR = 'button:not([disabled])';
 
 /**
- * "Yeni Kayıt" onayı: paket, saklanan görseller ve taslak geri alınamaz silinir.
+ * "Yeni kayıt" onayı: paket, saklanan görseller ve taslak geri alınamaz silinir.
  * - `alertdialog`: yıkıcı eylem için; odak açılışta güvenli seçeneğe (Vazgeç) gider.
  * - Escape ve boş alana tıklama vazgeçmektir; Tab/Shift+Tab pencerede kalır.
  * - Kapanışta odak, pencereyi açan düğmeye geri verilir (silme sonrası o düğme yoksa sessizce atlanır).

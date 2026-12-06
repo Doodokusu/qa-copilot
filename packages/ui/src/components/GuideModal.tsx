@@ -11,7 +11,7 @@ const FOCUSABLE_SELECTOR =
   'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 /**
- * Uygulama içi erişilebilir Hızlı Kullanım Kılavuzu (WCAG 2.1 AA).
+ * Uygulama içi erişilebilir Hızlı Kullanım kılavuzu (WCAG 2.1 AA).
  * - Sıfır ek CSS: mevcut modal, workbench adım listesi ve subbox sınıflarını yeniden kullanır.
  * - Açılışta odağı Kapat düğmesine alır, Escape ile kapatır, Tab/Shift+Tab odak hapsi kurar
  *   ve kapanışta odağı açan öğeye geri verir.
@@ -138,7 +138,7 @@ export function GuideModal({ mode, onClose }: GuideModalProps) {
                 <div>
                   <strong style={{ display: 'block', fontSize: 'var(--fs-sm)' }}>Bulgu Kaydı</strong>
                   <span style={{ fontSize: 'var(--fs-xs)', color: 'var(--text-secondary)' }}>
-                    Raporu Markdown, Düz Metin ya da JSON olarak kopyala veya maskelenmiş .zip paketini indir.
+                    Raporu Markdown, düz metin ya da JSON olarak kopyala veya maskelenmiş .zip paketini indir.
                   </span>
                 </div>
               </li>
@@ -155,7 +155,7 @@ export function GuideModal({ mode, onClose }: GuideModalProps) {
             <div style={{ display: 'flex', flexDirection: 'column', gap: 6, color: 'var(--text-secondary)', fontSize: 'var(--fs-xs)' }}>
               {mode === 'extension' && (
                 <p className="qc-m-0">
-                  <strong className="qc-text-1">Canlı Web Kaydı:</strong> Aktif Sekmede Kaydı
+                  <strong className="qc-text-1">Canlı web kaydı:</strong> Aktif sekmede Kaydı
                   Başlat ile adımlar, ağ ve konsol hataları kaydedilir.{' '}
                   <kbd className="qc-kbd qc-kbd-quiet" aria-label={captureShortcutAria || undefined}>
                     {captureShortcut}
@@ -165,7 +165,7 @@ export function GuideModal({ mode, onClose }: GuideModalProps) {
                 </p>
               )}
               <p className="qc-m-0">
-                <strong className="qc-text-1">Dosya ve Pano:</strong> Ekran görüntüsü
+                <strong className="qc-text-1">Dosya ve pano:</strong> Ekran görüntüsü
                 (PNG/JPEG/WebP), ağ kaydı (.har), cURL, Android Logcat veya iOS çökme kaydını sürükleyip bırak ya da{' '}
                 <kbd className="qc-kbd qc-kbd-quiet">{pasteShortcut}</kbd> ile yapıştır.
               </p>

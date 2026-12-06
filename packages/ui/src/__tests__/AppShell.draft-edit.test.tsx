@@ -44,7 +44,7 @@ async function openStep3(bridge: HostBridge) {
 async function copiedMarkdown(copyText: ReturnType<typeof vi.fn>): Promise<string> {
   await openFormatPanel();
   await userEvent.click(screen.getByRole('button', { name: 'Markdown' }));
-  await userEvent.click(screen.getByRole('button', { name: /Raporu Kopyala/ }));
+  await userEvent.click(screen.getByRole('button', { name: /Raporu kopyala/ }));
   return copyText.mock.calls.at(-1)![0] as string;
 }
 
@@ -162,8 +162,8 @@ describe('AppShell — Beklenen / Gerçekleşen düzenlenebilir', () => {
       testConnection: vi.fn(),
     };
     const { expected, actual } = await openStep3(bridge);
-    const title = screen.getByLabelText('Bulgu Başlığı');
-    const category = screen.getByLabelText('Bulgu Türü');
+    const title = screen.getByLabelText('Bulgu başlığı');
+    const category = screen.getByLabelText('Bulgu türü');
     await userEvent.clear(title);
     await userEvent.type(title, 'Ödeme ekranı tepkisiz');
     await userEvent.selectOptions(category, 'ui-ux');
@@ -171,7 +171,7 @@ describe('AppShell — Beklenen / Gerçekleşen düzenlenebilir', () => {
     await userEvent.type(expected, 'Sipariş onay ekranı açılır.');
     await userEvent.clear(actual);
     await userEvent.type(actual, 'Yükleme göstergesi dönmeye devam ediyor.');
-    await userEvent.click(screen.getByRole('button', { name: 'AI ile Geliştir' }));
+    await userEvent.click(screen.getByRole('button', { name: 'AI ile geliştir' }));
     await screen.findByText('Bulgu taslağı AI ile güncellendi');
 
     expect(title).toHaveValue('Ödeme ekranı tepkisiz');
@@ -191,7 +191,7 @@ describe('AppShell — Beklenen / Gerçekleşen düzenlenebilir', () => {
   it('başlık da kopyalamadan önce maskelenir (ham değer yalnızca alanda kalır)', async () => {
     const { bridge, copyText } = makeBridge();
     await openStep3(bridge);
-    const title = screen.getByLabelText('Bulgu Başlığı') as HTMLInputElement;
+    const title = screen.getByLabelText('Bulgu başlığı') as HTMLInputElement;
     await userEvent.clear(title);
     await userEvent.type(title, 'Hata mehmet.kaya@kurum.example.test hesabinda');
     expect(title.value).toContain('mehmet.kaya@kurum.example.test');

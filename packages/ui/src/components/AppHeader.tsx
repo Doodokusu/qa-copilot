@@ -10,7 +10,7 @@ export interface AppHeaderProps {
   extensionRecording: boolean;
   liveStartedAt: LiveSessionSnapshot['startedAt'];
   onStopLive: () => void;
-  /** "Yeni Kayıt": paketi, saklanan görselleri ve taslak özelleştirmelerini sıfırlar (üst bileşen yapar). */
+  /** "Yeni kayıt": paketi, saklanan görselleri ve taslak özelleştirmelerini sıfırlar (üst bileşen yapar). */
   onNewRecord: () => void;
   onOpenGuide: () => void;
   onToggleSettings: () => void;
@@ -70,20 +70,20 @@ export function AppHeader({
             <button
               type="button"
               className="qc-btn qc-btn-sm qc-btn-ghost qc-btn-collapse"
-              aria-label="Yeni Kayıt"
-              title="Yeni Kayıt"
+              aria-label="Yeni kayıt"
+              title="Yeni kayıt"
               onClick={onNewRecord}
             >
               <FilePlus2 size={20} aria-hidden="true" />
-              <span className="qc-btn-label">Yeni Kayıt</span>
+              <span className="qc-btn-label">Yeni kayıt</span>
             </button>
           )}
           {!liveGroupVisible && (
             <button
               type="button"
               className="qc-btn qc-btn-sm qc-btn-ghost qc-btn-collapse"
-              aria-label="Kullanım Kılavuzu"
-              title="Kullanım Kılavuzu"
+              aria-label="Kullanım kılavuzu"
+              title="Kullanım kılavuzu"
               aria-haspopup="dialog"
               onClick={onOpenGuide}
             >

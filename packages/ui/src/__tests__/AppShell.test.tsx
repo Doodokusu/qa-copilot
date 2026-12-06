@@ -57,7 +57,7 @@ describe('AppShell — 3 adımlı uçtan uca akış ve güvenlik sözleşmesi', 
     render(<AppShell bridge={bridge} />);
     await userEvent.click(screen.getByRole('button', { name: 'Örnek vakayla dene' }));
 
-    const errorsChk = screen.getByRole('checkbox', { name: /Ağ & Konsol Hataları/ });
+    const errorsChk = screen.getByRole('checkbox', { name: /Ağ & konsol hataları/ });
     expect(errorsChk).toBeChecked();
 
     // Satırdaki "İncele" düğmesine basınca detay açılır ama checkbox işareti değişmez
@@ -95,18 +95,18 @@ describe('AppShell — 3 adımlı uçtan uca akış ve güvenlik sözleşmesi', 
     expect(screen.queryByRole('tooltip')).toBeNull();
 
     // Adım 3: Bulgu Kaydı (Jira varsayılan kapalı)
-    await userEvent.click(screen.getByRole('button', { name: /Bulgu Kaydını Hazırla/ }));
+    await userEvent.click(screen.getByRole('button', { name: /Bulgu kaydını hazırla/ }));
     expect(screen.getByRole('heading', { name: 'Bulgu kaydı' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Jira'ya Aktar/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Jira'ya aktar/ })).toBeNull();
 
     // Markdown kopyalama biçimi + kopyalama + .zip indirme
     await openFormatPanel();
     await userEvent.click(screen.getByRole('button', { name: 'Markdown' }));
-    await userEvent.click(screen.getByRole('button', { name: /Raporu Kopyala/ }));
+    await userEvent.click(screen.getByRole('button', { name: /Raporu kopyala/ }));
     expect(copyText).toHaveBeenCalledTimes(1);
     expect(copyText.mock.calls[0]![0]).not.toContain('10000000146');
 
-    await userEvent.click(screen.getByRole('button', { name: /\.zip İndir/ }));
+    await userEvent.click(screen.getByRole('button', { name: /\.zip indir/ }));
     expect(downloadBinary).toHaveBeenCalledWith(
       expect.stringMatching(/^qa-evidence-.*\.zip$/),
       expect.any(Uint8Array),
@@ -120,7 +120,7 @@ describe('AppShell — 3 adımlı uçtan uca akış ve güvenlik sözleşmesi', 
     await userEvent.click(screen.getByRole('button', { name: 'Örnek vakayla dene' }));
     await userEvent.click(screen.getByRole('button', { name: /Bulgu Kaydı/ }));
 
-    await userEvent.click(screen.getByRole('button', { name: /Raporu Kopyala/ }));
+    await userEvent.click(screen.getByRole('button', { name: /Raporu kopyala/ }));
     expect(screen.getByRole('alert')).toHaveTextContent('Panoya kopyalanamadı');
     expect(screen.queryByRole('button', { name: 'Kopyalandı' })).toBeNull();
   });
@@ -131,13 +131,13 @@ describe('AppShell — 3 adımlı uçtan uca akış ve güvenlik sözleşmesi', 
     await userEvent.click(screen.getByRole('button', { name: 'Örnek vakayla dene' }));
     await userEvent.click(screen.getByRole('button', { name: /Bulgu Kaydı/ }));
 
-    expect(screen.queryByRole('button', { name: /Jira'ya Aktar/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Jira'ya aktar/ })).toBeNull();
 
     await userEvent.click(screen.getByRole('button', { name: 'Ayarlar' }));
     await userEvent.click(screen.getByRole('switch', { name: 'Bulgu ekranında Jira aktarımını göster' }));
-    await userEvent.click(screen.getByRole('button', { name: /Teste Dön/ }));
+    await userEvent.click(screen.getByRole('button', { name: /Teste dön/ }));
 
-    expect(screen.getByRole('button', { name: /Jira'ya Aktar/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Jira'ya aktar/ })).toBeInTheDocument();
 
     // Stepper tamamlanan adımlarda ekran okuyucu metni taşır
     const nav = screen.getByRole('navigation', { name: 'Bulgu kaydı adımları' });
@@ -295,7 +295,7 @@ describe('AppShell — eklenti: canlı kayıt, sekme bağlamı ve yakalama sonra
     expect(await screen.findByRole('navigation', { name: 'Bulgu kaydı adımları' })).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole('button', { name: '+ Görüntü çek' }));
-    expect(await screen.findByText(/Ekran Görüntüleri \(2\)|Ekran Görüntüleri \(3\)/)).toBeInTheDocument();
+    expect(await screen.findByText(/Ekran görüntüleri \(2\)|Ekran görüntüleri \(3\)/)).toBeInTheDocument();
   });
 
   it('yakalama sonrası ekran görüntüsü alınamadıysa neden Adım 1’de satır içi görünür kalır', async () => {
@@ -442,7 +442,7 @@ describe('AppShell — Dalga 8.3 maskelenmiş kanıt inceleyici, kategori filtre
     await userEvent.click(screen.getByRole('button', { name: /Tümü \(/ }));
     expect(screen.getByText('[REDACTED:HEADER_SECRET_1]')).toBeInTheDocument();
 
-    await userEvent.click(screen.getByRole('button', { name: /Bulgu Kaydını Hazırla/ }));
+    await userEvent.click(screen.getByRole('button', { name: /Bulgu kaydını hazırla/ }));
     const techToggle = screen.getByRole('button', { name: 'Teknik kanıt özeti (JSON)' });
     expect(techToggle).toHaveAttribute('aria-expanded', 'false');
     await userEvent.click(techToggle);
@@ -458,11 +458,11 @@ describe('AppShell — Dalga 8.3 maskelenmiş kanıt inceleyici, kategori filtre
   });
 });
 
-describe('AppShell — Aşama 3 canlı LLM geliştirme, iptal, yedekleme ve Oturum Özeti', () => {
+describe('AppShell — Aşama 3 canlı LLM geliştirme, iptal, yedekleme ve Oturum özeti', () => {
   const SAMPLE_IMG =
     'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
 
-  it('canlı sağlayıcı (ollama) ile AI ile Geliştir taslağı günceller ve Yerel taslağa dön eski hâli getirir', async () => {
+  it('canlı sağlayıcı (ollama) ile AI ile geliştir taslağı günceller ve Yerel taslağa dön eski hâli getirir', async () => {
     const { bridge } = makeWebBridge({ prefs: { llmProvider: 'ollama' } });
     const generateDraft = vi.fn(async () => ({
       draft: {
@@ -495,10 +495,10 @@ describe('AppShell — Aşama 3 canlı LLM geliştirme, iptal, yedekleme ve Otur
 
     render(<AppShell bridge={bridge} initialBundle={createSampleEvidenceBundle(SAMPLE_IMG)} />);
     await userEvent.click(screen.getAllByRole('button', { name: /Bulgu Kaydı/ })[0]!);
-    await userEvent.click(screen.getByRole('button', { name: 'AI ile Geliştir' }));
+    await userEvent.click(screen.getByRole('button', { name: 'AI ile geliştir' }));
 
     expect(generateDraft).toHaveBeenCalledTimes(1);
-    const titleInput = screen.getByLabelText('Bulgu Başlığı') as HTMLInputElement;
+    const titleInput = screen.getByLabelText('Bulgu başlığı') as HTMLInputElement;
     expect(titleInput.value).toBe('[WEB] AI geliştirilmiş kupon 500 başlığı');
 
     await userEvent.click(screen.getByRole('button', { name: 'Yerel taslağa dön' }));
@@ -575,13 +575,13 @@ describe('AppShell — Aşama 3 canlı LLM geliştirme, iptal, yedekleme ve Otur
     await userEvent.click(screen.getAllByRole('button', { name: /Bulgu Kaydı/ })[0]!);
 
     // 1. İptal akışı
-    await userEvent.click(screen.getByRole('button', { name: 'AI ile Geliştir' }));
+    await userEvent.click(screen.getByRole('button', { name: 'AI ile geliştir' }));
     const cancelBtn = await screen.findByRole('button', { name: 'İptal' });
     await userEvent.click(cancelBtn);
     expect(capturedSignal?.aborted).toBe(true);
 
     // 2. Fallback akışı
-    await userEvent.click(await screen.findByRole('button', { name: 'AI ile Geliştir' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'AI ile geliştir' }));
     expect(await screen.findByText('AI yanıt vermedi; yerel taslak kullanıldı.')).toBeInTheDocument();
   });
 
@@ -606,16 +606,16 @@ describe('AppShell — Aşama 3 canlı LLM geliştirme, iptal, yedekleme ve Otur
     return { bridge, signals };
   }
 
-  it('bekleyen AI isteği varken "Yeni Kayıt" istek sinyalini iptal eder (eski yanıt yeni kaydı ezmez)', async () => {
+  it('bekleyen AI isteği varken "Yeni kayıt" istek sinyalini iptal eder (eski yanıt yeni kaydı ezmez)', async () => {
     const { bridge, signals } = makePendingLlmBridge();
     render(<AppShell bridge={bridge} initialBundle={createSampleEvidenceBundle(SAMPLE_IMG)} />);
     await userEvent.click(screen.getAllByRole('button', { name: /Bulgu Kaydı/ })[0]!);
-    await userEvent.click(screen.getByRole('button', { name: 'AI ile Geliştir' }));
+    await userEvent.click(screen.getByRole('button', { name: 'AI ile geliştir' }));
     await screen.findByRole('button', { name: 'İptal' });
     expect(signals).toHaveLength(1);
     expect(signals[0]!.aborted).toBe(false);
 
-    await userEvent.click(screen.getByRole('button', { name: 'Yeni Kayıt' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Yeni kayıt' }));
     await userEvent.click(screen.getByRole('button', { name: /Sil ve yeni kayıt/ }));
     expect(signals[0]!.aborted).toBe(true);
   });
@@ -626,7 +626,7 @@ describe('AppShell — Aşama 3 canlı LLM geliştirme, iptal, yedekleme ve Otur
       <AppShell bridge={bridge} initialBundle={createSampleEvidenceBundle(SAMPLE_IMG)} />,
     );
     await userEvent.click(screen.getAllByRole('button', { name: /Bulgu Kaydı/ })[0]!);
-    await userEvent.click(screen.getByRole('button', { name: 'AI ile Geliştir' }));
+    await userEvent.click(screen.getByRole('button', { name: 'AI ile geliştir' }));
     await screen.findByRole('button', { name: 'İptal' });
     expect(signals[0]!.aborted).toBe(false);
 
@@ -668,22 +668,22 @@ describe('AppShell — Aşama 3 canlı LLM geliştirme, iptal, yedekleme ve Otur
     };
     render(<AppShell bridge={bridge} initialBundle={createSampleEvidenceBundle(SAMPLE_IMG)} />);
     await userEvent.click(screen.getAllByRole('button', { name: /Bulgu Kaydı/ })[0]!);
-    await userEvent.click(await screen.findByRole('button', { name: 'AI ile Geliştir' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'AI ile geliştir' }));
     expect(
       await screen.findByText('Sağlayıcı şu an yanıt vermiyor (503); biraz sonra tekrar dene. Yerel taslak kullanıldı.'),
     ).toBeInTheDocument();
   });
 
-  it('Adım 3 Oturum Özeti çevrimdışı modda bile maskelenmiş SessionReport üretir ve kopyalar', async () => {
+  it('Adım 3 Oturum özeti çevrimdışı modda bile maskelenmiş SessionReport üretir ve kopyalar', async () => {
     const { bridge, copyText } = makeWebBridge();
     render(<AppShell bridge={bridge} initialBundle={createSampleEvidenceBundle(SAMPLE_IMG)} />);
     await userEvent.click(screen.getAllByRole('button', { name: /Bulgu Kaydı/ })[0]!);
 
     await userEvent.click(screen.getByRole('button', { name: 'Kanıtı göster' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Oturum Özeti' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Özet Oluştur' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Oturum özeti' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Özet oluştur' }));
 
-    const copySummaryBtn = await screen.findByRole('button', { name: 'Özeti Kopyala' });
+    const copySummaryBtn = await screen.findByRole('button', { name: 'Özeti kopyala' });
     await userEvent.click(copySummaryBtn);
     expect(copyText).toHaveBeenCalledTimes(1);
     const md = copyText.mock.calls[0]?.[0] as string;
@@ -726,7 +726,7 @@ describe('AppShell — ekran görüntüsü AI’ya yalnızca kullanıcı onayıy
     const box = await screen.findByRole('checkbox', { name: 'Ekran görüntüsünü de gönder' });
     expect(box).not.toBeChecked();
     expect(screen.queryByText(/okunur veriler gönderilebilir/)).toBeNull();
-    await userEvent.click(await screen.findByRole('button', { name: 'AI ile Geliştir' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'AI ile geliştir' }));
     expect(generateDraft).toHaveBeenCalledTimes(1);
     expect(generateDraft.mock.calls[0]?.[0]).toMatchObject({ includeScreenshots: false });
   });
@@ -736,7 +736,7 @@ describe('AppShell — ekran görüntüsü AI’ya yalnızca kullanıcı onayıy
     await openStep3();
     await userEvent.click(await screen.findByRole('checkbox', { name: 'Ekran görüntüsünü de gönder' }));
     expect(screen.getByText('Görselde gizlenen alan yok; okunur veriler gönderilebilir.')).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: 'AI ile Geliştir' }));
+    await userEvent.click(screen.getByRole('button', { name: 'AI ile geliştir' }));
     expect(generateDraft.mock.calls[0]?.[0]).toMatchObject({ includeScreenshots: true });
   });
 
@@ -751,14 +751,14 @@ describe('AppShell — ekran görüntüsü AI’ya yalnızca kullanıcı onayıy
   it('ekran görüntüsü yoksa kutu hiç görünmez', async () => {
     setup('openai', false);
     await openStep3();
-    await screen.findByRole('button', { name: 'AI ile Geliştir' });
+    await screen.findByRole('button', { name: 'AI ile geliştir' });
     expect(screen.queryByRole('checkbox', { name: 'Ekran görüntüsünü de gönder' })).toBeNull();
   });
 
   it('yerel Ollama için kutu görünmez (görsel zaten gönderilmez)', async () => {
     setup('ollama');
     await openStep3();
-    await screen.findByRole('button', { name: 'AI ile Geliştir' });
+    await screen.findByRole('button', { name: 'AI ile geliştir' });
     expect(screen.queryByRole('checkbox', { name: 'Ekran görüntüsünü de gönder' })).toBeNull();
   });
 
@@ -817,11 +817,11 @@ describe('AppShell — ekran görüntüsü AI’ya yalnızca kullanıcı onayıy
     await userEvent.click(checkbox);
     expect(checkbox).toBeChecked();
 
-    await userEvent.click(screen.getByRole('button', { name: 'AI ile Geliştir' }));
+    await userEvent.click(screen.getByRole('button', { name: 'AI ile geliştir' }));
     expect(generateDraft.mock.calls[0]?.[0]).toMatchObject({ includeScreenshots: true });
     expect(checkbox).not.toBeChecked();
 
-    await userEvent.click(screen.getByRole('button', { name: 'AI ile Geliştir' }));
+    await userEvent.click(screen.getByRole('button', { name: 'AI ile geliştir' }));
     expect(generateDraft.mock.calls[1]?.[0]).toMatchObject({ includeScreenshots: false });
   });
 
@@ -835,7 +835,7 @@ describe('AppShell — ekran görüntüsü AI’ya yalnızca kullanıcı onayıy
     await userEvent.click(screen.getByRole('button', { name: 'Ayarlar' }));
     const providerSelect = document.getElementById('pref-llm-provider') as HTMLSelectElement;
     await userEvent.selectOptions(providerSelect, 'gemini-api');
-    await userEvent.click(screen.getByRole('button', { name: /Teste Dön/i }));
+    await userEvent.click(screen.getByRole('button', { name: /Teste dön/i }));
 
     expect(await screen.findByRole('checkbox', { name: 'Ekran görüntüsünü de gönder' })).not.toBeChecked();
   });
@@ -855,7 +855,7 @@ describe('AppShell — ekran görüntüsü AI’ya yalnızca kullanıcı onayıy
     await screen.findByText('yeni-ekran.png eklendi');
 
     // Eski ekran görüntüsü korunur; Adım 1'de 2 görsel listelenir
-    expect(screen.getByText('Ekran Görüntüleri (2)')).toBeInTheDocument();
+    expect(screen.getByText('Ekran görüntüleri (2)')).toBeInTheDocument();
 
     // Adım 2'de çoklu görsel gizlilik özeti ve her kare için ayrı Alan gizle bulunur
     await userEvent.click(screen.getAllByRole('button', { name: /Kontrol Et/ })[0]!);
@@ -869,12 +869,12 @@ describe('AppShell — ekran görüntüsü AI’ya yalnızca kullanıcı onayıy
   });
 });
 
-describe('AppShell — Kullanım Kılavuzu (GuideModal) erişimi ve dar ekran uyumu', () => {
+describe('AppShell — Kullanım kılavuzu (GuideModal) erişimi ve dar ekran uyumu', () => {
   it('üst çubuktaki Kılavuz düğmesi modalı açar, açıkken global pano yapıştırmasını engeller ve Escape ile kapatır', async () => {
     const { bridge } = makeWebBridge();
     render(<AppShell bridge={bridge} />);
 
-    const guideBtn = screen.getByRole('button', { name: 'Kullanım Kılavuzu' });
+    const guideBtn = screen.getByRole('button', { name: 'Kullanım kılavuzu' });
     await userEvent.click(guideBtn);
     expect(screen.getByRole('dialog')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Kullanım kılavuzu' })).toBeInTheDocument();
@@ -917,14 +917,14 @@ describe('AppShell — Kullanım Kılavuzu (GuideModal) erişimi ve dar ekran uy
     // Canlı kayıt kapsülü üst çubukta görünürken Kılavuz düğmesi üst çubukta yer kaplamaz
     await screen.findByRole('button', { name: 'Canlı kaydı durdur' });
     const header = screen.getByRole('banner');
-    expect(within(header).queryByRole('button', { name: 'Kullanım Kılavuzu' })).toBeNull();
+    expect(within(header).queryByRole('button', { name: 'Kullanım kılavuzu' })).toBeNull();
 
     // Ayarlar üzerinden her zaman açılabilir
     await userEvent.click(within(header).getByRole('button', { name: 'Ayarlar' }));
-    const settingsGuideBtn = within(screen.getByRole('main')).getByRole('button', { name: 'Kullanım Kılavuzu' });
+    const settingsGuideBtn = within(screen.getByRole('main')).getByRole('button', { name: 'Kullanım kılavuzu' });
     await userEvent.click(settingsGuideBtn);
     expect(screen.getByRole('dialog')).toBeInTheDocument();
-    expect(screen.getByText(/Canlı Web Kaydı:/)).toBeInTheDocument();
+    expect(screen.getByText(/Canlı web kaydı:/)).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole('button', { name: 'Anladım' }));
     expect(screen.queryByRole('dialog')).toBeNull();

@@ -15,7 +15,7 @@ import { createSampleEvidenceBundle } from '../sample-data.js';
 afterEach(cleanup);
 
 /**
- * Testçinin Adım 1'de seçtiği ana ağ hatası "AI ile Geliştir" isteğine de gider.
+ * Testçinin Adım 1'de seçtiği ana ağ hatası "AI ile geliştir" isteğine de gider.
  * Dizin değil kimlik taşınır: dizin, kanıt filtreleme ve bütçe kırpmasıyla kayar.
  */
 function setup() {
@@ -77,7 +77,7 @@ describe('AI taslağı testçinin seçtiği ana ağ hatasını alır', () => {
     await user.click(screen.getByRole('button', { name: /404\s+GET \/api\/catalog/ }));
     await user.click(screen.getByRole('button', { name: 'Ana hata olarak seç' }));
     await user.click(stepBtn(/Bulgu Kaydı/));
-    await user.click(screen.getByRole('button', { name: 'AI ile Geliştir' }));
+    await user.click(screen.getByRole('button', { name: 'AI ile geliştir' }));
 
     await waitFor(() => expect(generateDraft).toHaveBeenCalledTimes(1));
     expect(generateDraft.mock.calls[0]![0].primaryNetworkErrorId).toBe('catalog-error');
@@ -89,7 +89,7 @@ describe('AI taslağı testçinin seçtiği ana ağ hatasını alır', () => {
     render(<AppShell bridge={bridge} initialBundle={bundle} />);
 
     await user.click(stepBtn(/Bulgu Kaydı/));
-    await user.click(screen.getByRole('button', { name: 'AI ile Geliştir' }));
+    await user.click(screen.getByRole('button', { name: 'AI ile geliştir' }));
 
     await waitFor(() => expect(generateDraft).toHaveBeenCalledTimes(1));
     expect(generateDraft.mock.calls[0]![0]).not.toHaveProperty('primaryNetworkErrorId');

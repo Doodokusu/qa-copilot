@@ -130,7 +130,7 @@ describe('JiraExportView — bağlantısız (PAT yok) akış', () => {
     expect(buttons).toHaveLength(2);
     const primaries = buttons.filter((b) => b.className.includes('qc-btn-primary'));
     expect(primaries).toHaveLength(1);
-    expect(primaries[0]).toHaveTextContent('Jira Wiki Kopyala');
+    expect(primaries[0]).toHaveTextContent('Jira Wiki kopyala');
 
     await userEvent.click(screen.getByRole('button', { name: /Ayarlar’dan bağlan/ }));
     expect(onOpenSettings).toHaveBeenCalledTimes(1);
@@ -138,12 +138,12 @@ describe('JiraExportView — bağlantısız (PAT yok) akış', () => {
 
   it('Cloud hedefinde kopyalama etiketi Markdown olur', () => {
     setup({}, { jiraTarget: 'cloud', outputFormat: 'markdown' });
-    expect(within(footer()).getByRole('button', { name: /Jira Markdown Kopyala/ })).toBeInTheDocument();
+    expect(within(footer()).getByRole('button', { name: /Jira Markdown kopyala/ })).toBeInTheDocument();
   });
 
   it('kopyalama başarısızsa hata gösterir ve metni elle kopyalamak için önizlemeyi açar', async () => {
     const { onNotify } = setup({ copy: false });
-    await userEvent.click(within(footer()).getByRole('button', { name: /Jira Wiki Kopyala/ }));
+    await userEvent.click(within(footer()).getByRole('button', { name: /Jira Wiki kopyala/ }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Panoya kopyalanamadı');
     expect(onNotify).toHaveBeenCalledWith(expect.stringContaining('Panoya kopyalanamadı'));
   });
@@ -152,7 +152,7 @@ describe('JiraExportView — bağlantısız (PAT yok) akış', () => {
 describe('JiraExportView — bağlı (PAT var) gönderim', () => {
   it('footer: Geri + ikincil kopyala + TEK birincil gönder', async () => {
     setup({ hasPat: true });
-    const send = await within(footer()).findByRole('button', { name: /Jira Kaydı Oluştur/ });
+    const send = await within(footer()).findByRole('button', { name: /Jira kaydı oluştur/ });
     const primaries = within(footer())
       .getAllByRole('button')
       .filter((b) => b.className.includes('qc-btn-primary'));
@@ -163,21 +163,21 @@ describe('JiraExportView — bağlı (PAT var) gönderim', () => {
     const { jira } = setup({ hasPat: true });
     expect(await screen.findByLabelText('Jira projesi')).toHaveValue('');
     expect(screen.queryByText(/PAY|Ödeme Sistemleri/)).toBeNull();
-    await userEvent.click(await within(footer()).findByRole('button', { name: /Jira Kaydı Oluştur/ }));
+    await userEvent.click(await within(footer()).findByRole('button', { name: /Jira kaydı oluştur/ }));
     expect(jira.submitIssue).not.toHaveBeenCalled();
     expect(await screen.findByRole('alert')).toHaveTextContent('Önce kaydın açılacağı Jira projesini seç');
   });
 
   it('Cloud ve e-posta boşken gönderim engellenir', async () => {
     const { jira } = setup({ hasPat: true }, { jiraTarget: 'cloud', jiraEmail: '' }, [SIMPLE_PROJECT]);
-    await userEvent.click(await within(footer()).findByRole('button', { name: /Jira Kaydı Oluştur/ }));
+    await userEvent.click(await within(footer()).findByRole('button', { name: /Jira kaydı oluştur/ }));
     expect(jira.submitIssue).not.toHaveBeenCalled();
     expect(await screen.findByRole('alert')).toHaveTextContent('e-posta adresi girilmelidir');
   });
 
   it('gönderimde idempotencyKey olarak paket kimliği gider (çift tıklama mükerrer kayıt açmaz)', async () => {
     const { jira } = setup({ hasPat: true }, {}, [SIMPLE_PROJECT]);
-    await userEvent.click(await within(footer()).findByRole('button', { name: /Jira Kaydı Oluştur/ }));
+    await userEvent.click(await within(footer()).findByRole('button', { name: /Jira kaydı oluştur/ }));
     await waitFor(() => expect(jira.submitIssue).toHaveBeenCalledTimes(1));
     const payload = jira.submitIssue.mock.calls[0]![1];
     expect(JSON.stringify(payload)).toContain('bundle-ui-1');
@@ -185,9 +185,9 @@ describe('JiraExportView — bağlı (PAT var) gönderim', () => {
 
   it('başarılı sonuç: kayıt anahtarı ve Jira bağlantısı gösterilir', async () => {
     setup({ hasPat: true }, {}, [SIMPLE_PROJECT]);
-    await userEvent.click(await within(footer()).findByRole('button', { name: /Jira Kaydı Oluştur/ }));
+    await userEvent.click(await within(footer()).findByRole('button', { name: /Jira kaydı oluştur/ }));
     expect(await screen.findByText('SIM-1 Jira kaydı oluşturuldu.')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /Jira’da Aç|Jira'da Aç/ })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: /Jira'da aç/ })).toHaveAttribute(
       'href',
       'https://jira.test/browse/SIM-1',
     );
@@ -208,7 +208,7 @@ describe('JiraExportView — bağlı (PAT var) gönderim', () => {
       {},
       [SIMPLE_PROJECT],
     );
-    await userEvent.click(await within(footer()).findByRole('button', { name: /Jira Kaydı Oluştur/ }));
+    await userEvent.click(await within(footer()).findByRole('button', { name: /Jira kaydı oluştur/ }));
     await screen.findByText('SIM-2 Jira kaydı oluşturuldu.');
     expect(screen.queryByRole('link')).toBeNull();
   });
@@ -222,11 +222,11 @@ describe('JiraExportView — bağlı (PAT var) gönderim', () => {
       {},
       [SIMPLE_PROJECT],
     );
-    await userEvent.click(await within(footer()).findByRole('button', { name: /Jira Kaydı Oluştur/ }));
+    await userEvent.click(await within(footer()).findByRole('button', { name: /Jira kaydı oluştur/ }));
     expect(await screen.findByRole('alert')).toHaveTextContent('kayıt oluşmuş olabilir');
     expect(screen.queryByText(/Jira kaydı oluşturuldu/)).toBeNull();
-    await userEvent.click(screen.getByRole('button', { name: /Forma Dön/ }));
-    expect(await screen.findByRole('button', { name: /Jira Kaydı Oluştur/ })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: /forma dön/ }));
+    expect(await screen.findByRole('button', { name: /Jira kaydı oluştur/ })).toBeInTheDocument();
   });
 
   it('kısmi sonuç: başarısız ek görünür ve tekrar deneme düğmesi sunulur', async () => {
@@ -243,17 +243,17 @@ describe('JiraExportView — bağlı (PAT var) gönderim', () => {
       {},
       [SIMPLE_PROJECT],
     );
-    await userEvent.click(await within(footer()).findByRole('button', { name: /Jira Kaydı Oluştur/ }));
+    await userEvent.click(await within(footer()).findByRole('button', { name: /Jira kaydı oluştur/ }));
     expect(await screen.findByText(/SIM-3 oluşturuldu; bazı ek/)).toBeInTheDocument();
     expect(screen.getByText('Çok büyük')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Eksik Ekleri Tekrar Dene' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Eksik ekleri tekrar dene' })).toBeInTheDocument();
   });
 
   it('köprü hata fırlatırsa hata gösterilir ve form kullanılabilir kalır', async () => {
     setup({ hasPat: true, submit: new Error('Ağ koptu') }, {}, [SIMPLE_PROJECT]);
-    await userEvent.click(await within(footer()).findByRole('button', { name: /Jira Kaydı Oluştur/ }));
+    await userEvent.click(await within(footer()).findByRole('button', { name: /Jira kaydı oluştur/ }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Ağ koptu');
-    expect(within(footer()).getByRole('button', { name: /Jira Kaydı Oluştur/ })).toBeEnabled();
+    expect(within(footer()).getByRole('button', { name: /Jira kaydı oluştur/ })).toBeEnabled();
   });
 });
 
@@ -286,7 +286,7 @@ describe('JiraExportView — proje ve kayıt tipi Jira’dan gelir', () => {
     const { jira } = setup({ hasPat: true, projects: [{ key: 'QA', name: 'Kalite' }] });
     await userEvent.type(await screen.findByLabelText('Jira projesi'), 'XYZ');
     expect(await screen.findByText('"XYZ" bu hesabın projeleri arasında yok.')).toBeInTheDocument();
-    await userEvent.click(within(footer()).getByRole('button', { name: /Jira Kaydı Oluştur/ }));
+    await userEvent.click(within(footer()).getByRole('button', { name: /Jira kaydı oluştur/ }));
     expect(jira.submitIssue).not.toHaveBeenCalled();
   });
 
@@ -302,7 +302,7 @@ describe('JiraExportView — proje ve kayıt tipi Jira’dan gelir', () => {
     );
     expect(await screen.findByLabelText('Jira projesi')).toHaveValue('QA');
     expect(await screen.findByText('Jira ek alan istemiyor; başlık ve açıklama hazır.')).toBeInTheDocument();
-    await userEvent.click(within(footer()).getByRole('button', { name: /Jira Kaydı Oluştur/ }));
+    await userEvent.click(within(footer()).getByRole('button', { name: /Jira kaydı oluştur/ }));
     await waitFor(() => expect(jira.submitIssue).toHaveBeenCalledTimes(1));
     const payload = jira.submitIssue.mock.calls[0]![1];
     expect(payload.projectKey).toBe('QA');
@@ -327,7 +327,7 @@ describe('JiraExportView — zorunluluğu yalnızca Jira belirler', () => {
       [PROFILE],
     );
     await screen.findByText('Jira ek alan istemiyor; başlık ve açıklama hazır.');
-    await userEvent.click(within(footer()).getByRole('button', { name: /Jira Kaydı Oluştur/ }));
+    await userEvent.click(within(footer()).getByRole('button', { name: /Jira kaydı oluştur/ }));
     await waitFor(() => expect(jira.submitIssue).toHaveBeenCalledTimes(1));
     expect(jira.submitIssue.mock.calls[0]![1].issueBody.fields).not.toHaveProperty('customfield_9');
   });
@@ -343,7 +343,7 @@ describe('JiraExportView — zorunluluğu yalnızca Jira belirler', () => {
       { jiraProjectKey: 'QA' },
     );
     expect(await screen.findByRole('heading', { name: 'Jira’nın istediği alanlar' })).toBeInTheDocument();
-    await userEvent.click(within(footer()).getByRole('button', { name: /Jira Kaydı Oluştur/ }));
+    await userEvent.click(within(footer()).getByRole('button', { name: /Jira kaydı oluştur/ }));
     expect(jira.submitIssue).not.toHaveBeenCalled();
     expect(onNotify).toHaveBeenCalledWith('Jira 1 alanın doldurulmasını istiyor');
     expect(await screen.findByText('Jira bu alanı zorunlu tutuyor.')).toBeInTheDocument();
@@ -367,7 +367,7 @@ describe('JiraExportView — zorunluluğu yalnızca Jira belirler', () => {
       { jiraProjectKey: 'QA' },
     );
     await screen.findByText(/Jira ek alan istemiyor/);
-    await userEvent.click(within(footer()).getByRole('button', { name: /Jira Kaydı Oluştur/ }));
+    await userEvent.click(within(footer()).getByRole('button', { name: /Jira kaydı oluştur/ }));
     expect(await screen.findByText(/Öncelik \(priority\): Öncelik geçersiz\./, { selector: 'span' })).toBeInTheDocument();
     expect(screen.queryByText(/HTTP 400/)).toBeNull();
   });
@@ -404,7 +404,7 @@ describe('JiraExportView — zorunluluğu yalnızca Jira belirler', () => {
       />,
     );
     expect(await screen.findByLabelText('Tüm ekran görüntüleri (2 adet)')).toBeChecked();
-    await userEvent.click(within(footer()).getByRole('button', { name: /Jira Kaydı Oluştur/ }));
+    await userEvent.click(within(footer()).getByRole('button', { name: /Jira kaydı oluştur/ }));
     await waitFor(() => expect(jira.submitIssue).toHaveBeenCalledTimes(1));
     const attachments = jira.submitIssue.mock.calls[0]![1].attachments as Array<{ filename: string }>;
     expect(attachments.map((a) => a.filename)).toContain('ekran.png');
@@ -465,7 +465,7 @@ describe('JiraExportView — kayıt başlığı Jira ekranında düzenlenir', ()
 
     await userEvent.clear(input);
     await userEvent.type(input, 'Kupon uygulanınca sepet toplamı güncellenmiyor');
-    await userEvent.click(within(footer()).getByRole('button', { name: /Jira Kaydı Oluştur/ }));
+    await userEvent.click(within(footer()).getByRole('button', { name: /Jira kaydı oluştur/ }));
     await waitFor(() => expect(jira.submitIssue).toHaveBeenCalledTimes(1));
     expect(jira.submitIssue.mock.calls[0]![1].issueBody.fields.summary).toBe('Kupon uygulanınca sepet toplamı güncellenmiyor');
   });
@@ -476,7 +476,7 @@ describe('JiraExportView — kayıt başlığı Jira ekranında düzenlenir', ()
     const input = await screen.findByLabelText('Kayıt başlığı');
     await userEvent.clear(input);
     await userEvent.type(input, 'Elle yazılan başlık');
-    await userEvent.click(within(footer()).getByRole('button', { name: /Jira Wiki Kopyala/ }));
+    await userEvent.click(within(footer()).getByRole('button', { name: /Jira Wiki kopyala/ }));
     await waitFor(() => expect(bridge.copyText).toHaveBeenCalled());
     expect(vi.mocked(bridge.copyText).mock.calls[0]![0]).toContain('Elle yazılan başlık');
   });

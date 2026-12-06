@@ -94,9 +94,9 @@ async function connectAndOpenExport(page: Page) {
   await page.locator('#pref-jira-url').fill(JIRA);
   await page.locator('#pref-jira-pat').fill(['e2e', 'session', 'pat'].join('-'));
   await page.getByRole('button', { name: 'Kaydet', exact: true }).click();
-  await page.getByRole('button', { name: /Teste Dön/i }).click();
+  await page.getByRole('button', { name: /Teste dön/i }).click();
   await page.getByRole('button', { name: /Bulgu Kaydı/ }).first().click();
-  await page.getByRole('button', { name: /Jira'ya Aktar/i }).click();
+  await page.getByRole('button', { name: /Jira'ya aktar/i }).click();
   await expect(page.getByRole('heading', { name: "Jira'ya aktar" })).toBeVisible();
 }
 
@@ -144,7 +144,7 @@ for (const vp of [
       expect(axe.violations, JSON.stringify(axe.violations, null, 2)).toEqual([]);
 
       // Jira'nın zorunlu alanı boşken gönderim durur
-      const send = page.locator('.qc-footer').getByRole('button', { name: /Jira Kaydı Oluştur/ });
+      const send = page.locator('.qc-footer').getByRole('button', { name: /Jira kaydı oluştur/ });
       await send.click();
       await expect(page.getByText('Jira bu alanı zorunlu tutuyor.')).toBeVisible();
       expect(jira.created).toHaveLength(0);

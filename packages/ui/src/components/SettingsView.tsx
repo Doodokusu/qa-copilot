@@ -243,7 +243,7 @@ export function SettingsView({
           <p className="qc-page-sub">Görünüm, gizlilik, AI sağlayıcı ve opsiyonel Jira bağlantısı.</p>
         </div>
         <button type="button" className="qc-btn qc-btn-sm" onClick={onBack}>
-          <ArrowLeft size={14} /> Teste Dön
+          <ArrowLeft size={14} /> Teste dön
         </button>
       </div>
 
@@ -265,13 +265,13 @@ export function SettingsView({
       <div className="qc-card">
         <div className="qc-list-row" style={{ alignItems: 'center' }}>
           <div className="qc-row-main">
-            <div className="qc-row-title">Koyu Tema</div>
+            <div className="qc-row-title">Koyu tema</div>
             <div className="qc-row-meta">Düşük ışıklı ortamlarda göz yorgunluğunu azaltır.</div>
           </div>
           <button
             type="button"
             role="switch"
-            aria-label="Koyu Tema"
+            aria-label="Koyu tema"
             aria-checked={prefs.theme === 'dark'}
             className="qc-switch"
             onClick={() => onChangePrefs({ ...prefs, theme: prefs.theme === 'dark' ? 'light' : 'dark' })}
@@ -317,14 +317,14 @@ export function SettingsView({
         </div>
       )}
 
-      {/* Yerel Hassas Veri Maskeleme Kuralları */}
+      {/* Yerel hassas veri maskeleme Kuralları */}
       <div className="qc-card has-popover">
         <div
           className="qc-list-row"
           style={{ background: 'var(--bg-subtle)', alignItems: 'center', justifyContent: 'space-between' }}
         >
           <span className="qc-section-kicker qc-m-0">
-            Yerel Hassas Veri Maskeleme
+            Yerel hassas veri maskeleme
           </span>
           <HelpTip
             label="Yerel maskeleme hakkında"
@@ -335,12 +335,12 @@ export function SettingsView({
 
         {(
           [
-            ['enableTckn', 'TCKN Maskeleme', '11 haneli doğrulamalı kimlik numaralarını temizler.'],
-            ['enableIban', 'TR IBAN Maskeleme', 'Doğrulamalı banka hesap numaralarını temizler.'],
-            ['enableCreditCard', 'Kredi Kartı Maskeleme', 'Doğrulamalı kart numaralarını temizler.'],
+            ['enableTckn', 'TCKN maskeleme', '11 haneli doğrulamalı kimlik numaralarını temizler.'],
+            ['enableIban', 'TR IBAN maskeleme', 'Doğrulamalı banka hesap numaralarını temizler.'],
+            ['enableCreditCard', 'Kredi kartı maskeleme', 'Doğrulamalı kart numaralarını temizler.'],
             [
               'enableJwt',
-              'Oturum & Erişim Anahtarı Maskeleme',
+              'Oturum & erişim anahtarı maskeleme',
               'Yetkilendirme başlıkları ve oturum belirteçlerini temizler.',
             ],
           ] as const
@@ -379,11 +379,11 @@ export function SettingsView({
         />
       )}
 
-      {/* AI Sağlayıcı Profili */}
+      {/* AI sağlayıcı profili */}
       <div className="qc-card qc-card-pad qc-stack qc-gap-14">
         <div>
           <label className="qc-label" htmlFor="pref-llm-provider">
-            AI Sağlayıcı Profili
+            AI sağlayıcı profili
           </label>
           <select
             id="pref-llm-provider"
@@ -400,15 +400,15 @@ export function SettingsView({
               });
             }}
           >
-            <optgroup label="Çevrimdışı &amp; Kişisel AI Üyeliği">
+            <optgroup label="Çevrimdışı &amp; kişisel AI üyeliği">
               <option value="mock">{PROVIDER_PRESETS.mock.label}</option>
               <option value="byo-chat">{PROVIDER_PRESETS['byo-chat'].label}</option>
             </optgroup>
-            <optgroup label="Kurumsal Bulutlar">
+            <optgroup label="Kurumsal bulutlar">
               <option value="azure-openai">{PROVIDER_PRESETS['azure-openai'].label}</option>
               <option value="azure-claude">{PROVIDER_PRESETS['azure-claude'].label}</option>
             </optgroup>
-            <optgroup label="GitHub, Kişisel API &amp; Yerel LLM">
+            <optgroup label="GitHub, kişisel API &amp; yerel LLM">
               <option value="github-models">{PROVIDER_PRESETS['github-models'].label}</option>
               <option value="anthropic">{PROVIDER_PRESETS.anthropic.label}</option>
               <option value="openai">{PROVIDER_PRESETS.openai.label}</option>
@@ -431,7 +431,7 @@ export function SettingsView({
           <div className="qc-two-col">
             <div>
               <label className="qc-label" htmlFor="pref-llm-endpoint">
-                Sunucu / Gateway Adresi
+                Sunucu / gateway adresi
               </label>
               <input
                 id="pref-llm-endpoint"
@@ -443,7 +443,7 @@ export function SettingsView({
             </div>
             <div>
               <label className="qc-label" htmlFor="pref-llm-model">
-                Model / Dağıtım Adı
+                Model / dağıtım adı
               </label>
               <input
                 id="pref-llm-model"
@@ -507,7 +507,7 @@ export function SettingsView({
                 disabled={!llmKeyInput.trim()}
                 onClick={handleSaveLlmKey}
               >
-                Anahtarı Kaydet
+                Anahtarı kaydet
               </button>
             </div>
             <div className="qc-row-meta" style={{ marginTop: 4 }}>
@@ -520,7 +520,7 @@ export function SettingsView({
                   className="qc-btn qc-btn-sm qc-btn-ghost"
                   onClick={handleClearLlmKey}
                 >
-                  Anahtarı Temizle
+                  Anahtarı temizle
                 </button>
               </div>
             )}
@@ -536,7 +536,7 @@ export function SettingsView({
                 disabled={llmTest.kind === 'testing'}
                 onClick={handleTestLlm}
               >
-                {llmTest.kind === 'testing' ? 'Test ediliyor…' : 'Bağlantıyı Test Et'}
+                {llmTest.kind === 'testing' ? 'Test ediliyor…' : 'Bağlantıyı test et'}
               </button>
             </div>
             <ConnTestResult state={llmTest} />
@@ -548,13 +548,13 @@ export function SettingsView({
       {prefs.showJiraExport && (
         <div className="qc-card qc-card-pad qc-stack" style={{ gap: 12 }}>
           <h2 className="qc-section-kicker qc-m-0">
-            Jira Bağlantısı (Opsiyonel)
+            Jira bağlantısı (isteğe bağlı)
           </h2>
 
           <div className="qc-two-col">
             <div>
               <label className="qc-label" htmlFor="pref-jira-target">
-                Jira Ortamı
+                Jira ortamı
               </label>
               <select
                 id="pref-jira-target"
@@ -570,13 +570,13 @@ export function SettingsView({
                 }}
               >
                 <option value="data-center">Jira Data Center (PAT + Wiki)</option>
-                <option value="cloud">Jira Cloud (E-posta + API Token)</option>
+                <option value="cloud">Jira Cloud (e-posta + API token)</option>
               </select>
             </div>
 
             <div>
               <label className="qc-label" htmlFor="pref-jira-url">
-                Jira Adresi
+                Jira adresi
               </label>
               <input
                 id="pref-jira-url"
@@ -591,7 +591,7 @@ export function SettingsView({
           <div className="qc-two-col">
             <div>
               <label className="qc-label" htmlFor="pref-jira-gw">
-                Kurumsal Gateway Adresi (isteğe bağlı)
+                Kurumsal gateway adresi (isteğe bağlı)
               </label>
               <input
                 id="pref-jira-gw"
@@ -660,10 +660,10 @@ export function SettingsView({
                       disabled={jiraTest.kind === 'testing'}
                       onClick={handleTestJira}
                     >
-                      {jiraTest.kind === 'testing' ? 'Test ediliyor…' : 'Bağlantıyı Test Et'}
+                      {jiraTest.kind === 'testing' ? 'Test ediliyor…' : 'Bağlantıyı test et'}
                     </button>
                     <button type="button" className="qc-btn qc-btn-sm qc-btn-ghost" onClick={handleClearPat}>
-                      PAT Temizle
+                      PAT temizle
                     </button>
                   </div>
                   <ConnTestResult state={jiraTest} />
@@ -688,14 +688,14 @@ export function SettingsView({
           className="qc-btn qc-btn-sm"
           onClick={() => configFileInputRef.current?.click()}
         >
-          <Upload size={14} /> Ekip Ayarını İçe Aktar (.json)
+          <Upload size={14} /> Ekip ayarını içe aktar (.json)
         </button>
         <button type="button" className="qc-btn qc-btn-sm" onClick={onDownloadConfig}>
-          <Download size={14} aria-hidden="true" /> Örnek Ayar Dosyasını İndir
+          <Download size={14} aria-hidden="true" /> Örnek ayar dosyasını indir
         </button>
         {onOpenGuide && (
           <button type="button" className="qc-btn qc-btn-sm" onClick={onOpenGuide}>
-            <CircleHelp size={14} aria-hidden="true" /> Kullanım Kılavuzu
+            <CircleHelp size={14} aria-hidden="true" /> Kullanım kılavuzu
           </button>
         )}
       </div>

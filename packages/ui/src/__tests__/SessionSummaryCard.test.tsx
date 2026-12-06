@@ -33,18 +33,18 @@ describe('SessionSummaryCard — Keşif Oturumu Özeti (Aşama 3)', () => {
       />,
     );
 
-    const toggle = screen.getByRole('button', { name: 'Oturum Özeti' });
+    const toggle = screen.getByRole('button', { name: 'Oturum özeti' });
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
     await userEvent.click(toggle);
     expect(screen.getByLabelText('Oturum hedefi')).toHaveValue('Sepet kupon akışı');
 
-    await userEvent.click(screen.getByRole('button', { name: 'Özet Oluştur' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Özet oluştur' }));
     expect(onGenerate).toHaveBeenCalledTimes(1);
     expect(await screen.findByText('Kupon uygulamasında HTTP 500 hatası gözlemlendi.')).toBeInTheDocument();
     expect(screen.getByText('Kupon doğrulama API')).toBeInTheDocument();
     expect(screen.getByText('Süresi dolmuş kupon kodu')).toBeInTheDocument();
 
-    await userEvent.click(screen.getByRole('button', { name: 'Özeti Kopyala' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Özeti kopyala' }));
     expect(onCopy).toHaveBeenCalledTimes(1);
     expect(onCopy.mock.calls[0]?.[0]).toContain('# Keşif Oturumu Özeti — Sepet kupon akışı');
     expect(onCopy.mock.calls[0]?.[0]).toContain('## Önerilen Kenar Durumları');
@@ -59,8 +59,8 @@ describe('SessionSummaryCard — Keşif Oturumu Özeti (Aşama 3)', () => {
         onCopyMarkdown={async () => true}
       />,
     );
-    await userEvent.click(screen.getByRole('button', { name: 'Oturum Özeti' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Özet Oluştur' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Oturum özeti' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Özet oluştur' }));
     expect(await screen.findByRole('status')).toHaveTextContent(/yerel oturum özeti kullanıldı/i);
   });
 
@@ -77,8 +77,8 @@ describe('SessionSummaryCard — Keşif Oturumu Özeti (Aşama 3)', () => {
         onCopyMarkdown={async () => true}
       />,
     );
-    await userEvent.click(screen.getByRole('button', { name: 'Oturum Özeti' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Özet Oluştur' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Oturum özeti' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Özet oluştur' }));
     const status = await screen.findByRole('status');
     expect(status).toHaveTextContent(/Kota ya da hız sınırı aşıldı/);
     expect(status).toHaveTextContent(/yerel oturum özeti kullanıldı/i);
@@ -101,8 +101,8 @@ describe('SessionSummaryCard — Keşif Oturumu Özeti (Aşama 3)', () => {
         onCopyMarkdown={async () => true}
       />,
     );
-    await userEvent.click(screen.getByRole('button', { name: 'Oturum Özeti' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Özet Oluştur' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Oturum özeti' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Özet oluştur' }));
 
     const cancelBtn = await screen.findByRole('button', { name: 'İptal' });
     await userEvent.click(cancelBtn);
@@ -110,7 +110,7 @@ describe('SessionSummaryCard — Keşif Oturumu Özeti (Aşama 3)', () => {
     expect(await screen.findByRole('status')).toHaveTextContent(/iptal edildi/i);
   });
 
-  it('beklerken İptal durum satırının sonunda durur; odak İptal\'e geçer, iptal edilince "Özet Oluştur"a döner', async () => {
+  it('beklerken İptal durum satırının sonunda durur; odak İptal\'e geçer, iptal edilince "Özet oluştur"a döner', async () => {
     const onGenerate = vi.fn(
       (_title: string, signal: AbortSignal) =>
         new Promise<{ report: SessionReport; usedFallback: boolean }>((_resolve, reject) => {
@@ -118,8 +118,8 @@ describe('SessionSummaryCard — Keşif Oturumu Özeti (Aşama 3)', () => {
         }),
     );
     render(<SessionSummaryCard defaultCharter="Sepet kupon akışı" onGenerate={onGenerate} onCopyMarkdown={async () => true} />);
-    await userEvent.click(screen.getByRole('button', { name: 'Oturum Özeti' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Özet Oluştur' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Oturum özeti' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Özet oluştur' }));
 
     const status = await screen.findByRole('status');
     const cancel = screen.getByRole('button', { name: 'İptal' });
@@ -130,7 +130,7 @@ describe('SessionSummaryCard — Keşif Oturumu Özeti (Aşama 3)', () => {
     expect(cancel).toHaveFocus();
 
     await userEvent.click(cancel);
-    expect(await screen.findByRole('button', { name: 'Özet Oluştur' })).toHaveFocus();
+    expect(await screen.findByRole('button', { name: 'Özet oluştur' })).toHaveFocus();
   });
 
   it('formatSessionReportMarkdown yapısal başlık ve listeleri üretir', () => {

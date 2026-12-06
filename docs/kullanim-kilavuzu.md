@@ -1,4 +1,4 @@
-# QA Exploratory Co-Pilot — Kullanım Kılavuzu
+# QA Exploratory Co-Pilot — Kullanım kılavuzu
 
 Bu rehber, **QA Exploratory Co-Pilot** aracını günlük manuel ve keşifsel testlerde (Web, Mobil, API) kullanacak QA mühendisleri ve test uzmanları için adım adım hazırlanmıştır.
 
@@ -14,7 +14,7 @@ Bu rehber, **QA Exploratory Co-Pilot** aracını günlük manuel ve keşifsel te
 | **Web uygulaması testi — Kaynaktan derleme** | **Chrome / Edge Side Panel Eklentisi** | `pnpm build:ext` → `chrome://extensions` → **Paketlenmemiş öğe yükle** → `apps/extension/dist` klasörünü seç |
 | **Mobil / API testi veya kurulumsuz kullanım** (ekran görüntüsü, HAR, cURL, Logcat, iOS crash) | **Standalone Web Paneli** | `pnpm dev:web` → Tarayıcıda `http://localhost:4173` aç |
 
-> **İpucu:** Uygulama içindeyken üst çubuktaki **`? Kılavuz`** düğmesine (veya `Ayarlar → Kullanım Kılavuzu`) tıklayarak kısa özet penceresini her an açabilirsin.
+> **İpucu:** Uygulama içindeyken üst çubuktaki **`? Kılavuz`** düğmesine (veya `Ayarlar → Kullanım kılavuzu`) tıklayarak kısa özet penceresini her an açabilirsin.
 
 ---
 
@@ -30,12 +30,12 @@ Her bulgu aynı 3 sakin adımdan geçer: **`1. Yakala → 2. Kontrol Et → 3. B
 
 > **Yüksek kontrast:** İşletim sistemi ayarlarında "kontrastı artır" açıksa (örneğin macOS: Erişilebilirlik → Ekran → Kontrastı artır) arayüz ikincil metinleri ve kenarlıkları koyulaştırır; ayrıca bir ayar gerekmez.
 
-> **Yeni Kayıt:** Üst çubuktaki (veya Jira ekranındaki) **Yeni Kayıt** düğmesi önce onay ister; onaylarsan mevcut paket, ekran görüntüleri ve taslak bu cihazdan **geri alınamaz** biçimde silinir. **Vazgeç** (veya `Esc`) kaydı olduğu gibi korur. Adım değiştirdiğinde klavye odağı yeni adımın başlığına taşınır.
+> **Yeni kayıt:** Üst çubuktaki (veya Jira ekranındaki) **Yeni kayıt** düğmesi önce onay ister; onaylarsan mevcut paket, ekran görüntüleri ve taslak bu cihazdan **geri alınamaz** biçimde silinir. **Vazgeç** (veya `Esc`) kaydı olduğu gibi korur. Adım değiştirdiğinde klavye odağı yeni adımın başlığına taşınır.
 
 ### Adım 1 — Kanıtları Yakala veya Ekle
 
 #### A) Chrome / Edge Eklentisi ile Canlı Web Kaydı
-1. Test edeceğin web sayfasına geç ve yan panelde **Aktif Sekmede Kaydı Başlat** düğmesine tıkla.
+1. Test edeceğin web sayfasına geç ve yan panelde **Aktif sekmede kaydı başlat** düğmesine tıkla.
 2. İlk kez başlatıyorsan tarayıcı isteğe bağlı site izni sorabilir; onayladığında eklenti sayfa içi tıklama, form gönderimi, gezinme, konsol hataları ve `4xx/5xx` ağ isteklerini sessizce kaydetmeye başlar (Chrome'da sarı debugger uyarı bandı çıkmaz).
 3. **Şifre ve hassas alan koruması:** Şifre (`type="password"`), kredi kartı (`cc-*`), tek kullanımlık kod (`OTP/SMS`), `CVV`, `PIN`, `TCKN`, `IBAN` alanlarının değerleri **kayıt anında asla okunmaz**; yalnızca *"hassas alan engellendi"* bilgisi kaydedilir.
 4. Normal testini yap:
@@ -57,13 +57,13 @@ Eklenti başlatmadan da doğrudan kanıt toplayabilirsin:
 * **İlk deneme:** Kendi dosyan yoksa açılış ekranındaki **Örnek vakayla dene** düğmesiyle tüm akışı sentetik bir vakada 30 saniyede deneyimleyebilirsin.
 
 #### C) Adım 1'de Paketi İnceleme ve Ayıklama
-* Her kanıt kategorisi (**Ekran Görüntüsü**, **Ağ & Konsol Hataları**, **Kullanıcı Adımları**, **Ortam & Ek Dosyalar**) onay kutusuyla pakete dahil edilir veya çıkarılır.
-* **Ağ & Konsol Hataları → İncele:**
+* Her kanıt kategorisi (**Ekran görüntüsü**, **Ağ & konsol hataları**, **Kullanıcı adımları**, **Ortam & ek dosyalar**) onay kutusuyla pakete dahil edilir veya çıkarılır.
+* **Ağ & konsol hataları → İncele:**
   * Tüm başlık ve gövdeler burada da **maskelenmiş** görünür (ham PII gösterilmez).
   * Aynı `METHOD + yol + durum kodu` hataları `×N` olarak gruplanır.
   * Satıra tıklayarak maskelenmiş başlık/gövdeyi inceleyebilir, kopyala simgesiyle tek tıkla **maskelenmiş** metni kopyalayabilirsin.
-  * Birden çok ağ hatası varsa ilgili satırın ayrıntısında **Ana hata olarak seç** düğmesini kullan. Yerel taslağın otomatik başlığı, gerçekleşen sonucu ve teknik özeti bu olayı kullanır. **AI ile Geliştir** ve BYO-Chat'te **İstem Kopyala** da bu olayı kanıt sınırı dolsa bile isteme koyar ve taslağın ona göre kurulmasını ister. Düğmeye yeniden basınca otomatik seçime dönersin.
-* **Kullanıcı Adımları → İncele:** Konuyla ilgisiz bir adımı satır sonundaki çöp simgesiyle tek tek çıkarabilirsin.
+  * Birden çok ağ hatası varsa ilgili satırın ayrıntısında **Ana hata olarak seç** düğmesini kullan. Yerel taslağın otomatik başlığı, gerçekleşen sonucu ve teknik özeti bu olayı kullanır. **AI ile geliştir** ve BYO-Chat'te **İstem kopyala** da bu olayı kanıt sınırı dolsa bile isteme koyar ve taslağın ona göre kurulmasını ister. Düğmeye yeniden basınca otomatik seçime dönersin.
+* **Kullanıcı adımları → İncele:** Konuyla ilgisiz bir adımı satır sonundaki çöp simgesiyle tek tek çıkarabilirsin.
 * **Kısa notun:** Gözlemlediğin hatayı tek cümleyle yazman (ör. *"KAMPANYA50 kuponu uygulanınca 500 dönüyor"*) taslak kalitesini ciddi ölçüde artırır.
 
 ---
@@ -75,7 +75,7 @@ Ekran görüntüsündeki piksel yazıları (müşteri adı, TCKN, kart no, e-pos
 2. Üstteki araç seçiciden aracını seç:
    * **Gizle (varsayılan):** Seçtiğin bölgeyi pikseller. Kaydettiğin gizlemeyi düzenleyicide geri alamazsın.
    * **Vurgula:** Geliştiricinin dikkatini çekmek istediğin hata bölgesini yüksek kontrastlı çerçeveyle işaretler (*Vurgula* çerçeveleri gizlenen alan sayacını artırmaz).
-3. Yanlış çizdiysen **Geri Al** düğmesini veya **`Ctrl+Z` / `⌘Z`** kısayolunu kullan.
+3. Yanlış çizdiysen **Geri al** düğmesini veya **`Ctrl+Z` / `⌘Z`** kısayolunu kullan.
 4. **Kaydet** dediğinde yeni temiz PNG hem önizlemeye hem `.zip` / Jira ekine yansır.
 
 Klavyeyle **Tab** ile görsel alanına git ve **Enter** ile seçime başla. Ok tuşları seçimi taşır. **Shift + ok tuşları** boyutunu değiştirir. **Enter** alanı ekler, **Escape** devam eden seçimi iptal eder. Düzenlemeyi bitirince **Kaydet** düğmesine git.
@@ -91,15 +91,15 @@ Klavyeyle **Tab** ile görsel alanına git ve **Enter** ile seçime başla. Ok t
 
 ---
 
-### Adım 3 — Bulgu Kaydını Hazırla ve Paylaş
+### Adım 3 — Bulgu kaydını hazırla ve Paylaş
 
 Bu ekran **araç-bağımsızdır**; Jira kullanmıyorsan sürecin burada biter:
 1. **Kanıt Kartı & Zaman Çizgisi (*"Neler yaşandı"*):** Ekran görüntünü, hata sayaçlarını ve kronolojik olay izini gözden geçir; çok olay varsa **Tümünü göster** ile genişletebilirsin. Her olayın simgesi türünü gösterir: 🖱 tıklama, ⌨ giriş, gezinme oku, gönderim oku, kilit (gizli alan değeri okunmadı), sunucu simgesi (ağ hatası, kırmızı), terminal (konsol hatası) ve uyarı üçgeni (konsol uyarısı, sarı). Hem adım hem ağ/konsol olayı varsa üstteki **Tümü / Adımlar / Ağ / Konsol** düğmeleriyle yalnızca istediğin türü görebilirsin.
    * Tıklama adımları artık yalnızca "div öğesine tıklandı" demez: butonlar adıyla, öneri/liste/tablo öğeleri ise konumuyla ve ait olduğu alan/bölüm adıyla yazılır (ör. *"Şehir" alanının öneri listesinde 2. seçeneğe tıklandı*). Güvenlik gereği sayfadaki metin ve alana yazılan/otomatik dolan **değer okunmaz**; bu yüzden hangi eski kaydın seçildiği adımda görünmez.
-2. **Başlık, Bulgu Türü, Beklenen / Gerçekleşen ve Yazım Tonu:** Başlığı ve türü düzenle. **Beklenen** ve **Gerçekleşen** kutularına kendi gözlemini yaz; boş bırakırsan otomatik üretilen genel metin kullanılır. Yazdıkların rapora girmeden maskelenir (ör. e-posta `[REDACTED:EMAIL_1]` olur; kutuda yazdığın hâliyle kalır). Yeni bir AI/BYO taslağı geldiğinde bu kutular sıfırlanır. Yazım tonu ve biçim, rapor kartındaki **Biçim ve yazım tonu** satırının arkasındadır (satır seçili olanı söyler, ör. *Markdown olarak kopyalanır, standart ton*); **Değiştir** ile açıp **Standart / Kısa / Teknik** tonlarından birini seç. Elle yazdıkların ton değişince korunur.
+2. **Başlık, Bulgu türü, Beklenen / Gerçekleşen ve Yazım Tonu:** Başlığı ve türü düzenle. **Beklenen** ve **Gerçekleşen** kutularına kendi gözlemini yaz; boş bırakırsan otomatik üretilen genel metin kullanılır. Yazdıkların rapora girmeden maskelenir (ör. e-posta `[REDACTED:EMAIL_1]` olur; kutuda yazdığın hâliyle kalır). Yeni bir AI/BYO taslağı geldiğinde bu kutular sıfırlanır. Yazım tonu ve biçim, rapor kartındaki **Biçim ve yazım tonu** satırının arkasındadır (satır seçili olanı söyler, ör. *Markdown olarak kopyalanır, standart ton*); **Değiştir** ile açıp **Standart / Kısa / Teknik** tonlarından birini seç. Elle yazdıkların ton değişince korunur.
 3. **Kopyalama Biçimi:** **Biçim ve yazım tonu → Değiştir** ile açılan **Kopyalama biçimi** seçeneklerinden **Markdown**, **Düz metin** veya **JSON**'u seç. Seçim yalnızca panoya gideni değiştirir; rapor ekranda düzenlenebilir kalır. Kopyalanacak metni görmek için **Kopyalanacak metni göster**'e bas. Raporun altında **Teknik kanıt özeti (JSON)** açılır bloğu bulunur.
 4. **Paylaşım:**
-   * **Raporu Kopyala:** Seçili kopyalama biçimini panoya kopyalar (GitHub Issues, Linear, GitLab, Azure Boards, Slack, e-posta için hazır).
+   * **Raporu kopyala:** Seçili kopyalama biçimini panoya kopyalar (GitHub Issues, Linear, GitLab, Azure Boards, Slack, e-posta için hazır).
    * **`.zip` İndir:** Maskelenmiş ekran görüntüsü, rapor ve tüm temizlenmiş log/JSON kanıtlarını tek arşivde indirir.
 
 ---
@@ -111,14 +111,14 @@ Varsayılan mod **Yerel Taslak (Mock / Çevrimdışı)** olup sıfır ağ çağr
 | Mod | API Anahtarı? | Nasıl Kullanılır? |
 | :--- | :---: | :--- |
 | **Yerel Taslak (Mock)** | Gerekmez | Varsayılan. %100 çevrimdışı, kanıtlardan deterministik taslak üretir. |
-| **Kendi AI Sohbetim (`BYO-Chat`)** | Gerekmez | Adım 3'te **İstem Kopyala** → kendi ChatGPT / Claude / Copilot sohbetine yapıştır → dönen yanıtı **Yanıtı Yapıştır → Taslağa Uygula** ile geri al. Yanıttaki kanıt referansları yalnızca kopyaladığın istemdeki kayıtlardan kabul edilir; yapıştırmadan önce istemi bu panelden kopyala. |
+| **Kendi AI Sohbetim (`BYO-Chat`)** | Gerekmez | Adım 3'te **İstem kopyala** → kendi ChatGPT / Claude / Copilot sohbetine yapıştır → dönen yanıtı **Yanıtı yapıştır → Taslağa uygula** ile geri al. Yanıttaki kanıt referansları yalnızca kopyaladığın istemdeki kayıtlardan kabul edilir; yapıştırmadan önce istemi bu panelden kopyala. |
 | **Ollama / LM Studio (Yerel)** | Gerekmez | Bilgisayarındaki yerel modele (`http://localhost:11434/v1` veya `http://127.0.0.1:1234/v1`) bağlanır; sıfır veri çıkışı. |
-| **Bulut & Kurumsal API'ler** (`OpenAI`, `GitHub Models`, `Anthropic`, `Google Gemini`, `Azure OpenAI`, `Azure Claude`, `OpenAI-Uyumlu`) | Oturumluk | `Ayarlar`da **AI API Anahtarı** alanına yapıştır ve **Anahtarı Kaydet** de. Anahtar yalnızca bu oturum belleğinde tutulur, asla dosyaya/diske yazılmaz. |
+| **Bulut & Kurumsal API'ler** (`OpenAI`, `GitHub Models`, `Anthropic`, `Google Gemini`, `Azure OpenAI`, `Azure Claude`, `OpenAI-Uyumlu`) | Oturumluk | `Ayarlar`da **AI API Anahtarı** alanına yapıştır ve **Anahtarı kaydet** de. Anahtar yalnızca bu oturum belleğinde tutulur, asla dosyaya/diske yazılmaz. |
 
 ### Canlı AI Kullanırken Bilmen Gerekenler
-* **AI ile Geliştir:** Adım 3'te seçili sağlayıcıya yalnızca yerelde maskelenmiş kanıtları gönderir. Uzun sürerse **İptal** düğmesiyle isteği anında kesebilirsin; sağlayıcı yanıt vermezse uygulama çökmez, sakin bir bildirimle yerel taslağa döner.
+* **AI ile geliştir:** Adım 3'te seçili sağlayıcıya yalnızca yerelde maskelenmiş kanıtları gönderir. Uzun sürerse **İptal** düğmesiyle isteği anında kesebilirsin; sağlayıcı yanıt vermezse uygulama çökmez, sakin bir bildirimle yerel taslağa döner.
 * **Ekran görüntüsü rızası (önemli):** Ekran görüntüsü LLM'e **varsayılan olarak gönderilmez**. Görseli de göndermek istiyorsan **Ekran görüntüsünü de gönder** kutusunu işaretle. Görselde gizlenen alan yoksa uyarı çıkar; her tamamlanan istek, yeni görsel yükleme veya sağlayıcı değişiminde onay kutusu güvenlik için otomatik sıfırlanır.
-* **Keşif Oturumu Özeti (`SessionReport`):** Adım 3 altındaki **Kanıt ve zaman çizgisi → Kanıtı göster** bölümünü, ardından **Keşif oturumu özeti → Oturum Özeti** bölümünü açıp oturum hedefini (*charter*) girerek kapsanan alanlar, riskler ve önerilen kenar durumlarını üretip **Özeti Kopyala** ile Markdown olarak paylaşabilirsin.
+* **Keşif Oturumu Özeti (`SessionReport`):** Adım 3 altındaki **Kanıt ve zaman çizgisi → Kanıtı göster** bölümünü, ardından **Keşif oturumu özeti → Oturum özeti** bölümünü açıp oturum hedefini (*charter*) girerek kapsanan alanlar, riskler ve önerilen kenar durumlarını üretip **Özeti kopyala** ile Markdown olarak paylaşabilirsin.
 
 ---
 
@@ -126,24 +126,24 @@ Varsayılan mod **Yerel Taslak (Mock / Çevrimdışı)** olup sıfır ağ çağr
 
 Jira kullanıyorsan:
 1. **`Ayarlar`** → **Bulgu ekranında Jira aktarımını göster** anahtarını aç.
-2. **Jira Ortamı** seç:
+2. **Jira ortamı** seç:
    * **Jira Data Center:** Jira adresi + oturumluk **Kişisel Erişim Anahtarı (PAT)**.
    * **Jira Cloud:** Jira adresi + **Jira Cloud E-posta (zorunlu)** + oturumluk **API Token**.
 3. Tarayıcı Web Panelinde CORS engeliyle karşılaşırsan yerel Gateway adresini (`http://localhost:8787`) gir veya doğrudan **Chrome / Edge Eklentisi** üzerinden gönder (eklenti CORS olmadan bağlanır).
-4. **Bağlantıyı Test Et** ile bağlantıyı doğrula.
-5. Adım 3 altındaki **Jira'ya Aktar →** düğmesine geç:
+4. **Bağlantıyı test et** ile bağlantıyı doğrula.
+5. Adım 3 altındaki **Jira'ya aktar →** düğmesine geç:
    * **Jira projesi:** Kutuya yazdıkça kendi Jira'ndaki projeler süzülür (örnek/sabit proje yoktur). Seçtiğin proje bir sonraki aktarımda hazır gelir. Liste alınamazsa proje anahtarını elle yazabilirsin.
    * **Kayıt tipi:** Projenin gerçek tiplerinden gelir; varsayılan *Bug*, yoksa *Hata*.
    * **Alanlar:** Yalnızca **Jira'nın kendisinin zorunlu tuttuğu** ve otomatik doldurulamayan alanlar istenir ("Jira 1 alanın doldurulmasını istiyor"). Çoğu projede hiç alan çıkmaz; doğrudan gönderirsin. Diğer alanlar **İsteğe bağlı alanlar** altında kapalı durur. Jira'nın o ekranda tanımadığı hiçbir alan gönderilmez.
    * Ekip ayar dosyasındaki proje profili yalnızca alanları otomatik doldurur ve öne çıkarır; hiçbir alanı zorunlu yapmaz.
-   * PAT bağlı değilse doğrudan **Jira Wiki / Cloud Markdown Kopyala** ile manuel yapıştırabilir; PAT bağlıysa **Jira Kaydı Oluştur** ile kaydı, ekleri ve ilişkili kayıt bağlarını otomatik açabilirsin.
+   * PAT bağlı değilse doğrudan **Jira Wiki / Cloud Markdown kopyala** ile manuel yapıştırabilir; PAT bağlıysa **Jira kaydı oluştur** ile kaydı, ekleri ve ilişkili kayıt bağlarını otomatik açabilirsin.
    * Kısmi hata olursa yeni mükerrer kayıt açmadan yalnızca başarısız ek/bağlar tekrar denenir.
 
 ---
 
 ## 5. Ekip Ayar Dosyası (`team-config.json`)
 
-* `Ayarlar` altından **Örnek Ayar Dosyasını İndir** ile ekip şablonunu alıp proje/maskeleme/gürültü filtresi kurallarınızı düzenleyebilir, ekip arkadaşlarınızla **Ekip Ayarını İçe Aktar (.json)** üzerinden paylaşabilirsin.
+* `Ayarlar` altından **Örnek ayar dosyasını indir** ile ekip şablonunu alıp proje/maskeleme/gürültü filtresi kurallarınızı düzenleyebilir, ekip arkadaşlarınızla **Ekip ayarını içe aktar (.json)** üzerinden paylaşabilirsin.
 * **Hatalı isteği cURL olarak kopyala ve izleme kimliği:** Adım 1'de bir ağ hatasını açınca **cURL olarak kopyala** ile isteği terminalde yeniden üretilebilir (bash) komuta çevirebilirsin. Komut yalnızca maskelenmiş veriden kurulur: `[REDACTED:…]` yer tutucularını gerçek değerle değiştirmen gerekir, komutun üstündeki `# Not` satırı bunu hatırlatır. Yanıtta `x-request-id`, `x-correlation-id`, `traceparent` gibi izleme başlıkları varsa **İzleme kimliği** olarak gösterilir, kopyalanan metne ve raporun teknik kanıtına girer; geliştirici bu kimlikle backend logunda tek aramayla isteği bulur. **Sınır:** farklı bir alan adındaki (çapraz kaynaklı) servisin yanıt başlığını tarayıcı, sunucu `Access-Control-Expose-Headers` ile açıkça izin vermedikçe sayfaya göstermez; bu durumda kimlik yakalanamaz (aynı kaynaktaki isteklerde sorun yoktur). Yalnızca bu sekiz izleme başlığı okunur; çerez ve diğer yanıt başlıkları hiç okunmaz.
 * **Takip edilen servisler (isteğe bağlı):** Varsayılan olarak tüm servislerin hataları izlenir. Yalnızca belirli servislerle ilgileniyorsan `Ayarlar` altındaki **Yalnızca seçtiğim servisleri izle** anahtarını aç; alan adı (`api.kurum.com`), alan adı/yol (`gateway.kurum.com/v1/odeme`) ya da yalnızca yol (`/graphql`) ekle. Anahtar açık ve liste doluyken listede olmayan servislerin hataları (4xx/5xx dahil) bulguya girmez; bunlar sessizce kaybolmaz: canlı kayıtta **N servis izleniyor · M hata izleme dışında kaldı** satırı, Adım 1'de de **M hata izleme listesi dışında kaldı** notu görünür (başarılı statik dosya gibi gerçekten gürültü olanlar ayrıca "normal kayıt elendi" diye sayılır). Kayıt sırasında hata veren servisler aynı bölümde listelenir; **İzle** ile tek tıkla eklersin. Anahtarı kapatınca liste silinmez, yalnızca uygulanmaz. Ayar `team-config.json` içindeki `capture.trackedEndpoints` ve `capture.trackedEndpointsEnabled` alanlarına yazılır.
 * **Güvenlik kuralı:** PAT veya API anahtarı içeren bir ayar dosyası şema doğrulaması tarafından otomatik reddedilir; gizli anahtarlar asla ekip dosyasına konmaz.

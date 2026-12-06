@@ -20,7 +20,7 @@ function renderAside(over: Partial<BundleSummaryAsideProps> = {}) {
     ...over,
   };
   render(<BundleSummaryAside {...props} />);
-  return within(screen.getByRole('complementary', { name: 'Paket Özeti' }));
+  return within(screen.getByRole('complementary', { name: 'Paket özeti' }));
 }
 
 describe('BundleSummaryAside — ürün vaadi vitrini ve başarı anı', () => {

@@ -21,27 +21,27 @@ const props = (over: Partial<ByoChatPanelProps> = {}): ByoChatPanelProps => ({
 describe('ByoChatPanel: tek odak ve anlaşılır etiketler', () => {
   it('yanıt alanı aç/kapa düğmesi teknik terim taşımaz ve açık/kapalı durumunu bildirir', () => {
     const { rerender } = render(<ByoChatPanel {...props()} />);
-    const toggle = screen.getByRole('button', { name: 'Yanıtı Yapıştır' });
+    const toggle = screen.getByRole('button', { name: 'Yanıtı yapıştır' });
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
     rerender(<ByoChatPanel {...props({ showImport: true })} />);
     expect(screen.getByRole('button', { name: 'Kapat' })).toHaveAttribute('aria-expanded', 'true');
   });
 
-  it('"Taslağa Uygula" birincil düğmeyle yarışmaz (alt çubukta "Raporu Kopyala" birincildir)', () => {
+  it('"Taslağa uygula" birincil düğmeyle yarışmaz (alt çubukta "Raporu kopyala" birincildir)', () => {
     render(<ByoChatPanel {...props({ showImport: true, jsonInput: '{"title":"x"}' })} />);
-    expect(screen.getByRole('button', { name: 'Taslağa Uygula' })).not.toHaveClass('qc-btn-primary');
+    expect(screen.getByRole('button', { name: 'Taslağa uygula' })).not.toHaveClass('qc-btn-primary');
   });
 
-  it('yanıt alanı boşken "Taslağa Uygula" devre dışıdır; metin gelince çalışır', async () => {
+  it('yanıt alanı boşken "Taslağa uygula" devre dışıdır; metin gelince çalışır', async () => {
     const onApply = vi.fn();
     const { rerender } = render(<ByoChatPanel {...props({ showImport: true, jsonInput: '   ', onApply })} />);
-    const apply = screen.getByRole('button', { name: 'Taslağa Uygula' });
+    const apply = screen.getByRole('button', { name: 'Taslağa uygula' });
     expect(apply).toBeDisabled();
     await userEvent.click(apply);
     expect(onApply).not.toHaveBeenCalled();
 
     rerender(<ByoChatPanel {...props({ showImport: true, jsonInput: '{"title":"x"}', onApply })} />);
-    await userEvent.click(screen.getByRole('button', { name: 'Taslağa Uygula' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Taslağa uygula' }));
     expect(onApply).toHaveBeenCalledTimes(1);
   });
 });

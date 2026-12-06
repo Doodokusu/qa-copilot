@@ -33,9 +33,9 @@ export function BundleSummaryAside({
   reportCopied = false,
 }: BundleSummaryAsideProps) {
   return (
-    <aside className="qc-aside" aria-label="Paket Özeti">
+    <aside className="qc-aside" aria-label="Paket özeti">
       <div className="qc-card qc-card-pad">
-        <h2 className="qc-section-kicker">Paket Özeti</h2>
+        <h2 className="qc-section-kicker">Paket özeti</h2>
         {/* Ürünün asıl vaadi öne çıkar: kaç hassas veri yerelde maskelendi */}
         <div className="qc-summary-hero">
           <span

@@ -26,7 +26,7 @@ export interface AiAssistPanelProps {
 }
 
 /**
- * Canlı AI sağlayıcısıyla "AI ile Geliştir" paneli. Sağlayıcı adı akışta yazmaz: teknik yapılandırma Ayarlar'dadır. Ekran görüntüsü yalnızca açık rıza (onay kutusu) ile gider;
+ * Canlı AI sağlayıcısıyla "AI ile geliştir" paneli. Sağlayıcı adı akışta yazmaz: teknik yapılandırma Ayarlar'dadır. Ekran görüntüsü yalnızca açık rıza (onay kutusu) ile gider;
  * gizlenen alan yoksa uyarı gösterilir (AGENTS.md §3).
  */
 export function AiAssistPanel({
@@ -91,7 +91,7 @@ export function AiAssistPanel({
                 onGenerate();
               }}
             >
-              <Sparkles size={13} aria-hidden="true" /> AI ile Geliştir
+              <Sparkles size={13} aria-hidden="true" /> AI ile geliştir
             </button>
           )}
           {hasExternalDraft && (

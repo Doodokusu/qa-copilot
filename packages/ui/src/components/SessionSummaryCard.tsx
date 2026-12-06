@@ -132,7 +132,7 @@ export function SessionSummaryCard({
           aria-expanded={open}
           onClick={() => setOpen((v) => !v)}
         >
-          {open ? 'Gizle' : 'Oturum Özeti'}
+          {open ? 'Gizle' : 'Oturum özeti'}
         </button>
       </div>
 
@@ -164,12 +164,12 @@ export function SessionSummaryCard({
                   void handleRun();
                 }}
               >
-                <Sparkles size={13} aria-hidden="true" /> Özet Oluştur
+                <Sparkles size={13} aria-hidden="true" /> Özet oluştur
               </button>
               {report && (
                 <button type="button" className="qc-btn qc-btn-sm" onClick={() => void handleCopy()}>
                   {copied ? <Check size={13} aria-hidden="true" /> : <Copy size={13} aria-hidden="true" />}{' '}
-                  {copied ? 'Kopyalandı' : 'Özeti Kopyala'}
+                  {copied ? 'Kopyalandı' : 'Özeti kopyala'}
                 </button>
               )}
             </div>

@@ -58,13 +58,13 @@ test('yardımcı sınıflar ekranlarda gerçekten uygulanır (bileşen kuralı e
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Ayarlar' }).click();
   await collect();
-  await page.getByRole('button', { name: /Teste Dön|Geri|Yeni Kayıt/ }).first().click().catch(() => undefined);
+  await page.getByRole('button', { name: /Teste dön|Geri|Yeni kayıt/ }).first().click().catch(() => undefined);
   await page.goto('/');
   await page.getByRole('button', { name: 'Örnek vakayla dene' }).click();
   await collect();
   await page.getByRole('button', { name: /Kontrol Et/ }).first().click();
   await collect();
-  await page.getByRole('button', { name: /Bulgu Kaydını Hazırla/ }).click();
+  await page.getByRole('button', { name: /Bulgu kaydını hazırla/ }).click();
   await collect();
 
   expect(problems).toEqual([]);

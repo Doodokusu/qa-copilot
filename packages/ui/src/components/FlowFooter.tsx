@@ -49,7 +49,7 @@ export function FlowFooter({
             </button>
             <div className="qc-footer-right">
               <button type="button" className="qc-btn qc-btn-primary" onClick={() => onStepChange(3)}>
-                Bulgu Kaydını Hazırla <ArrowRight size={14} />
+                Bulgu kaydını hazırla <ArrowRight size={14} />
               </button>
             </div>
           </>
@@ -67,17 +67,17 @@ export function FlowFooter({
             </button>
             <div className="qc-footer-right">
               <button type="button" className="qc-btn" onClick={onDownloadZip}>
-                <Download size={14} /> .zip İndir
+                <Download size={14} /> .zip indir
               </button>
               <button type="button" className="qc-btn qc-btn-primary" onClick={onCopyDraft}>
                 {copiedDraft ? <Check size={14} className="qc-pop" /> : <Copy size={14} />}{' '}
                 {copiedDraft
                   ? 'Kopyalandı'
                   : copyFormat === 'plain'
-                    ? 'Metin Kopyala'
+                    ? 'Metin kopyala'
                     : copyFormat === 'json'
-                      ? 'JSON Kopyala'
-                      : 'Raporu Kopyala'}
+                      ? 'JSON kopyala'
+                      : 'Raporu kopyala'}
               </button>
             </div>
           </>

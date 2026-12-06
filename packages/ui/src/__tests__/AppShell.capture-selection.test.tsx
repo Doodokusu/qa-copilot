@@ -33,12 +33,12 @@ const footerCount = () => Number(/(\d+) kategori seçili/.exec(screen.getByRole(
 describe('Adım 1: işaretli kategori sayısı alt çubukla aynıdır', () => {
   it('boş kategoriler işaretsiz ve seçilemez görünür; nedenini satırın kendisi söyler', () => {
     render(<AppShell bridge={bridge()} initialBundle={emptyBundle()} />);
-    for (const name of [/Ekran Görüntüsü/, /Ağ & Konsol Hataları/, /Kullanıcı Adımları/]) {
+    for (const name of [/Ekran görüntüsü/, /Ağ & konsol hataları/, /Kullanıcı adımları/]) {
       const box = screen.getByRole('checkbox', { name });
       expect(box, String(name)).not.toBeChecked();
       expect(box, String(name)).toBeDisabled();
     }
-    expect(screen.getByRole('checkbox', { name: /Ortam & Ek Dosyalar/ })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: /Ortam & ek dosyalar/ })).toBeChecked();
     expect(screen.getByText('Henüz ekran görüntüsü eklenmedi.')).toBeInTheDocument();
   });
 
@@ -55,19 +55,19 @@ describe('Adım 1: işaretli kategori sayısı alt çubukla aynıdır', () => {
     const row = screen.getByText('Henüz ekran görüntüsü eklenmedi.').closest('.qc-list-row') as HTMLElement;
     await userEvent.click(row);
     await userEvent.click(row); // iki tık: seçim gizlice değişseydi işaret geri gelirdi
-    expect(screen.getByRole('checkbox', { name: /Ekran Görüntüsü/ })).not.toBeChecked();
+    expect(screen.getByRole('checkbox', { name: /Ekran görüntüsü/ })).not.toBeChecked();
     expect(footerCount()).toBe(1);
   });
 
   it('boş satıra tıklamak seçimi gizlice değiştirmez: sonradan gelen hatalar işaretli görünür', async () => {
     const user = userEvent.setup();
     render(<AppShell bridge={bridge()} initialBundle={emptyBundle()} />);
-    const row = screen.getByRole('checkbox', { name: /Ağ & Konsol Hataları/ }).closest('.qc-list-row') as HTMLElement;
+    const row = screen.getByRole('checkbox', { name: /Ağ & konsol hataları/ }).closest('.qc-list-row') as HTMLElement;
     await user.click(row);
     await user.click(screen.getByRole('button', { name: 'cURL veya log metni yapıştır' }));
     await user.type(screen.getByLabelText('cURL, HAR JSON veya Logcat metni'), '12-03 14:00:00.000  1  1 E Net: timeout');
-    await user.click(screen.getByRole('button', { name: 'Kanıta Ekle' }));
-    expect(screen.getByRole('checkbox', { name: /Ağ & Konsol Hataları/ })).toBeChecked();
+    await user.click(screen.getByRole('button', { name: 'Kanıta ekle' }));
+    expect(screen.getByRole('checkbox', { name: /Ağ & konsol hataları/ })).toBeChecked();
     expect(footerCount()).toBe(2);
   });
 });

@@ -49,7 +49,7 @@ const redactionOptions = {
 };
 
 describe('Panel köprüsü → mesaj sınırı: gerçek LLM istekleri şemadan geçer', () => {
-  it('AI ile Geliştir isteği (ekran görüntüsü, seçili hata, boş adres) kabul edilir', async () => {
+  it('AI ile geliştir isteği (ekran görüntüsü, seçili hata, boş adres) kabul edilir', async () => {
     const sent = stubChrome();
     const bridge = createExtensionHostBridge();
     await bridge.llm!.generateDraft({

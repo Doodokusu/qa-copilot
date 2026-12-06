@@ -82,7 +82,7 @@ export function OnboardingView({
           ) : (
             <div className="qc-card is-focus qc-card-pad qc-stack qc-gap-3">
               <button type="button" className="qc-btn qc-btn-primary qc-btn-lg" onClick={onStartLive}>
-                <Circle size={14} aria-hidden="true" /> Aktif Sekmede Kaydı Başlat
+                <Circle size={14} aria-hidden="true" /> Aktif sekmede kaydı başlat
               </button>
               <p className="qc-page-sub qc-m-0">Adımlar, ağ ve konsol hataları kayda alınır.</p>
             </div>

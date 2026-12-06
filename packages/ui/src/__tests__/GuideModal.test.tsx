@@ -82,13 +82,13 @@ describe('GuideModal — klavye, odak yönetimi ve erişilebilirlik (WCAG 2.1 AA
 
   it('eklenti modunda canlı web kaydı ve kısayol bilgisi gösterilir; web modunda gizlenir', () => {
     const { unmount } = render(<GuideModal mode="extension" onClose={() => {}} />);
-    expect(screen.getByText(/Canlı Web Kaydı:/)).toBeInTheDocument();
+    expect(screen.getByText(/Canlı web kaydı:/)).toBeInTheDocument();
     expect(screen.getByText(/Sekmeye dön/)).toBeInTheDocument();
     unmount();
 
     render(<GuideModal mode="web" onClose={() => {}} />);
-    expect(screen.queryByText(/Canlı Web Kaydı:/)).toBeNull();
-    expect(screen.getByText(/Dosya ve Pano:/)).toBeInTheDocument();
+    expect(screen.queryByText(/Canlı web kaydı:/)).toBeNull();
+    expect(screen.getByText(/Dosya ve pano:/)).toBeInTheDocument();
     expect(screen.getByText(/Ekran görüntüsü AI'ya varsayılan olarak gönderilmez/)).toBeInTheDocument();
   });
 });

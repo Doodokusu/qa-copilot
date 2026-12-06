@@ -64,10 +64,10 @@ const CAPTURED_ENV = 'Chrome 131 · macOS 15 · 1440×900 · https://shop.test.i
 const stepBtn = (name: RegExp) => screen.getAllByRole('button', { name })[0]!;
 
 async function pasteAndApply(user: ReturnType<typeof userEvent.setup>) {
-  await user.click(screen.getByRole('button', { name: 'Yanıtı Yapıştır' }));
+  await user.click(screen.getByRole('button', { name: 'Yanıtı yapıştır' }));
   await user.click(screen.getByLabelText('AI JSON yanıtı'));
   await user.paste(BYO_RESPONSE);
-  await user.click(screen.getByRole('button', { name: 'Taslağa Uygula' }));
+  await user.click(screen.getByRole('button', { name: 'Taslağa uygula' }));
   await screen.findByText('Sohbetten gelen bulgu taslağı doğrulandı');
   await openFormatPanel();
   await user.click(screen.getByRole('button', { name: 'JSON' }));
@@ -85,7 +85,7 @@ describe('BYO-Chat kopyalanan istemle yapıştırılan yanıtı aynı kanıt kü
     await user.click(screen.getByRole('button', { name: /404\s+GET \/api\/catalog/ }));
     await user.click(screen.getByRole('button', { name: 'Ana hata olarak seç' }));
     await user.click(stepBtn(/Bulgu Kaydı/));
-    await user.click(screen.getByRole('button', { name: 'İstem Kopyala' }));
+    await user.click(screen.getByRole('button', { name: 'İstem kopyala' }));
 
     expect(copyText).toHaveBeenCalledTimes(1);
     expect(copyText.mock.calls[0]![0]).toContain('ana hata olarak seçtiği ağ kaydı: "catalog-error"');
@@ -97,7 +97,7 @@ describe('BYO-Chat kopyalanan istemle yapıştırılan yanıtı aynı kanıt kü
     render(<AppShell bridge={bridge} initialBundle={bundle} />);
 
     await user.click(stepBtn(/Bulgu Kaydı/));
-    await user.click(screen.getByRole('button', { name: 'İstem Kopyala' }));
+    await user.click(screen.getByRole('button', { name: 'İstem kopyala' }));
     const json = await pasteAndApply(user);
 
     expect(json.evidenceRefs).toEqual(['n1']);
@@ -125,9 +125,9 @@ describe('BYO-Chat kopyalanan istemle yapıştırılan yanıtı aynı kanıt kü
     render(<AppShell bridge={bridge} initialBundle={bundle} />);
 
     await user.click(stepBtn(/Bulgu Kaydı/));
-    await user.selectOptions(screen.getByLabelText('Bulgu Türü'), 'ui-ux');
+    await user.selectOptions(screen.getByLabelText('Bulgu türü'), 'ui-ux');
     const edits = {
-      'Bulgu Başlığı': 'Kupon onay ekranı açılmıyor',
+      'Bulgu başlığı': 'Kupon onay ekranı açılmıyor',
       Beklenen: 'İndirimli toplam gösterilir.',
       Gerçekleşen: 'İşlem yükleniyor durumunda kalır.',
     };
@@ -139,7 +139,7 @@ describe('BYO-Chat kopyalanan istemle yapıştırılan yanıtı aynı kanıt kü
 
     const draft = await pasteAndApply(user);
     const expected = {
-      title: edits['Bulgu Başlığı'],
+      title: edits['Bulgu başlığı'],
       findingCategory: 'ui-ux',
       expectedResult: edits.Beklenen,
       actualResult: edits.Gerçekleşen,
@@ -147,7 +147,7 @@ describe('BYO-Chat kopyalanan istemle yapıştırılan yanıtı aynı kanıt kü
     };
     expect(draft).toMatchObject(expected);
 
-    await user.click(screen.getByRole('button', { name: 'JSON Kopyala' }));
+    await user.click(screen.getByRole('button', { name: 'JSON kopyala' }));
     expect(JSON.parse(copyText.mock.lastCall![0])).toMatchObject(expected);
   });
 });

@@ -1,6 +1,6 @@
 ---
 name: qa-copilot-ai-cost-quality
-description: QA Co-Pilot'ta AI istemine giren kanıtı, kanıt bütçesini (maxEvidenceChars, liste kırpma), testçi seçiminin modele taşınmasını, evidenceRefs doğruluğunu, sağlayıcı token kullanımını veya AI taslak kalitesini değiştirirken ya da doğrularken kullan. "AI ile Geliştir", BYO-Chat istemi, buildBugDraftPrompt, budget.ts, json-guard ve eval fikstürü işlerini kapsar.
+description: QA Co-Pilot'ta AI istemine giren kanıtı, kanıt bütçesini (maxEvidenceChars, liste kırpma), testçi seçiminin modele taşınmasını, evidenceRefs doğruluğunu, sağlayıcı token kullanımını veya AI taslak kalitesini değiştirirken ya da doğrularken kullan. "AI ile geliştir", BYO-Chat istemi, buildBugDraftPrompt, budget.ts, json-guard ve eval fikstürü işlerini kapsar.
 ---
 
 # QA Co-Pilot — AI kanıtı, maliyeti ve çıktı kalitesi

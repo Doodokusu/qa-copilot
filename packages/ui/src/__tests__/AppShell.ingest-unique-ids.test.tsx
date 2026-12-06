@@ -74,7 +74,7 @@ describe('İki HAR eklenince ikinci dosyadan seçilen ana hata AI istemine ulaş
     await user.click(await screen.findByRole('button', { name: /503\s+POST \/api\/payment/ }));
     await user.click(screen.getByRole('button', { name: 'Ana hata olarak seç' }));
     await user.click(screen.getAllByRole('button', { name: /Bulgu Kaydı/ })[0]!);
-    await user.click(screen.getByRole('button', { name: 'AI ile Geliştir' }));
+    await user.click(screen.getByRole('button', { name: 'AI ile geliştir' }));
 
     await waitFor(() => expect(generateDraft).toHaveBeenCalledTimes(1));
     const req = generateDraft.mock.calls[0]![0];

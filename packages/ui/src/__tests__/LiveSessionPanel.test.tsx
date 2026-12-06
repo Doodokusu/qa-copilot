@@ -115,13 +115,13 @@ describe('LiveSessionPanel — aktif kayıt', () => {
     expect(items).toEqual(['3adım', '1hata', '2görsel']);
   });
 
-  it('sekme başlığı yoksa "Aktif Sekme" der', () => {
+  it('sekme başlığı yoksa "Aktif sekme" der', () => {
     const { tabTitle: _omit, ...noTitle } = base;
     void _omit;
     render(
       <LiveSessionPanel session={noTitle} capturing={false} onCapture={() => {}} onStop={() => {}} />,
     );
-    expect(screen.getByText('Aktif Sekme')).toBeInTheDocument();
+    expect(screen.getByText('Aktif sekme')).toBeInTheDocument();
   });
 
   it('görsel yokken tek birincil eylem "Ekran görüntüsü ekle"dir (kısayolu yazar); en az 1 görsel olunca birincil eylem "Bulguyu incele"ye geçer', async () => {
@@ -164,10 +164,10 @@ describe('LiveSessionPanel — aktif kayıt', () => {
     expect(btn).toBeDisabled();
   });
 
-  it('Kaydı Durdur onStop çağırır', async () => {
+  it('Kaydı durdur onStop çağırır', async () => {
     vi.useRealTimers();
     const { onStop } = setup();
-    await userEvent.click(screen.getByRole('button', { name: 'Kaydı Durdur' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Kaydı durdur' }));
     expect(onStop).toHaveBeenCalledTimes(1);
   });
 

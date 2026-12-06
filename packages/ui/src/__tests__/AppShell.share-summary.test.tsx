@@ -38,7 +38,7 @@ const chips = () => within(summary()).getAllByRole('listitem').map((li) => li.te
 
 async function reviewThenReport() {
   await userEvent.click(stepBtn(/Kontrol Et/));
-  await userEvent.click(screen.getByRole('button', { name: /Bulgu Kaydını Hazırla/ }));
+  await userEvent.click(screen.getByRole('button', { name: /Bulgu kaydını hazırla/ }));
 }
 
 function withShot(blurred: number): EvidenceBundle {
@@ -69,14 +69,14 @@ describe('Paylaşılacaklar özeti (T4): gerçekten gidecek olanı gösterir', (
   it('seçimi kaldırılan kategori "dahil değil" der ve çıktıda gerçekten yoktur', async () => {
     const copyText = vi.fn().mockResolvedValue(true);
     render(<AppShell bridge={makeBridge({ copyText })} initialBundle={createSampleEvidenceBundle()} />);
-    await userEvent.click(screen.getByRole('checkbox', { name: /Kullanıcı Adımları/ }));
+    await userEvent.click(screen.getByRole('checkbox', { name: /Kullanıcı adımları/ }));
     await reviewThenReport();
 
     expect(chips()).toContain('Adımlar dahil değil');
     expect(chips()).not.toContain('Hatalar dahil değil');
     await openFormatPanel();
     await userEvent.click(screen.getByRole('button', { name: 'Markdown' }));
-    await userEvent.click(screen.getByRole('button', { name: /Raporu Kopyala/ }));
+    await userEvent.click(screen.getByRole('button', { name: /Raporu kopyala/ }));
     const md = copyText.mock.calls.at(-1)![0] as string;
     expect(md).not.toContain('Kupon alanına');
     expect(md).not.toContain('"Kuponu Uygula" butonuna');
@@ -116,11 +116,11 @@ describe('Paylaşılacaklar özeti (T4): gerçekten gidecek olanı gösterir', (
     expect(summary()).not.toHaveTextContent('Gizlilik kontrolü');
 
     await userEvent.click(stepBtn(/Kontrol Et/));
-    await userEvent.click(screen.getByRole('button', { name: /Bulgu Kaydını Hazırla/ }));
+    await userEvent.click(screen.getByRole('button', { name: /Bulgu kaydını hazırla/ }));
     expect(summary()).toHaveTextContent('Gizlilik kontrolü yapıldı.');
 
     await userEvent.click(stepBtn(/Yakala/));
-    await userEvent.click(screen.getByRole('checkbox', { name: /Kullanıcı Adımları/ }));
+    await userEvent.click(screen.getByRole('checkbox', { name: /Kullanıcı adımları/ }));
     await userEvent.click(stepBtn(/Bulgu Kaydı/));
     expect(summary()).not.toHaveTextContent('Gizlilik kontrolü');
   });
@@ -149,7 +149,7 @@ describe('Mühür anı (T4): rapor kontrol edilmiş kapsamla hazır olunca bir k
     const node = sealEnd(container)!;
     await openFormatPanel();
     await userEvent.click(screen.getByRole('button', { name: 'Markdown' }));
-    await userEvent.click(screen.getByRole('button', { name: /Raporu Kopyala/ }));
+    await userEvent.click(screen.getByRole('button', { name: /Raporu kopyala/ }));
     expect(sealEnd(container)).toBe(node);
     expect(sealEnd(container)).toHaveClass('is-new');
   });
@@ -158,7 +158,7 @@ describe('Mühür anı (T4): rapor kontrol edilmiş kapsamla hazır olunca bir k
     const { container } = render(<AppShell bridge={makeBridge()} initialBundle={createSampleEvidenceBundle()} />);
     await reviewThenReport();
     await userEvent.click(stepBtn(/Kontrol Et/));
-    await userEvent.click(screen.getByRole('button', { name: /Bulgu Kaydını Hazırla/ }));
+    await userEvent.click(screen.getByRole('button', { name: /Bulgu kaydını hazırla/ }));
     expect(seal(container)).not.toBeNull();
     expect(sealEnd(container)).not.toHaveClass('is-new');
     await userEvent.click(stepBtn(/Yakala/));
@@ -170,11 +170,11 @@ describe('Mühür anı (T4): rapor kontrol edilmiş kapsamla hazır olunca bir k
     const { container } = render(<AppShell bridge={makeBridge()} initialBundle={createSampleEvidenceBundle()} />);
     await reviewThenReport();
     await userEvent.click(stepBtn(/Yakala/));
-    await userEvent.click(screen.getByRole('checkbox', { name: /Kullanıcı Adımları/ }));
+    await userEvent.click(screen.getByRole('checkbox', { name: /Kullanıcı adımları/ }));
     await userEvent.click(stepBtn(/Bulgu Kaydı/));
     expect(seal(container)).toBeNull(); // stale
     await userEvent.click(stepBtn(/Kontrol Et/));
-    await userEvent.click(screen.getByRole('button', { name: /Bulgu Kaydını Hazırla/ }));
+    await userEvent.click(screen.getByRole('button', { name: /Bulgu kaydını hazırla/ }));
     expect(sealEnd(container)).toHaveClass('is-new');
   });
 

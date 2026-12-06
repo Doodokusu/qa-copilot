@@ -102,7 +102,7 @@ export function LiveSessionPanel({
         </ul>
 
         <div className="qc-live-page">
-          <strong>{session.tabTitle || 'Aktif Sekme'}</strong>
+          <strong>{session.tabTitle || 'Aktif sekme'}</strong>
           {session.tabUrl && (
             <code className="qc-live-url" title={session.tabUrl}>
               {session.tabUrl}
@@ -195,7 +195,7 @@ export function LiveSessionPanel({
         <button
           type="button"
           className="qc-btn qc-btn-lg qc-btn-stop"
-          aria-label="Kaydı Durdur"
+          aria-label="Kaydı durdur"
           onClick={onStop}
         >
           <Square size={13} fill="currentColor" aria-hidden="true" />

@@ -29,7 +29,7 @@ export function ByoChatPanel({
         <div className="qc-wrap-row">
           <button type="button" className="qc-btn qc-btn-sm" onClick={onCopyPrompt}>
             {copied ? <Check size={13} /> : <Copy size={13} />}{' '}
-            {copied ? 'Kopyalandı' : 'İstem Kopyala'}
+            {copied ? 'Kopyalandı' : 'İstem kopyala'}
           </button>
           <button
             type="button"
@@ -37,7 +37,7 @@ export function ByoChatPanel({
             aria-expanded={showImport}
             onClick={onToggleImport}
           >
-            {showImport ? 'Kapat' : 'Yanıtı Yapıştır'}
+            {showImport ? 'Kapat' : 'Yanıtı yapıştır'}
           </button>
         </div>
       </div>
@@ -51,14 +51,14 @@ export function ByoChatPanel({
             onChange={(e) => onJsonChange(e.target.value)}
           />
           <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-            {/* İkincil: ekrandaki tek birincil eylem alt çubuktaki "Raporu Kopyala"dır (tek odak) */}
+            {/* İkincil: ekrandaki tek birincil eylem alt çubuktaki "Raporu kopyala"dır (tek odak) */}
             <button
               type="button"
               className="qc-btn qc-btn-sm"
               disabled={jsonInput.trim().length === 0}
               onClick={onApply}
             >
-              Taslağa Uygula
+              Taslağa uygula
             </button>
           </div>
         </div>

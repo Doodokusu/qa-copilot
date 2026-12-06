@@ -11,9 +11,9 @@ async function openJiraExport(page: Page) {
   await page.getByRole('button', { name: 'Örnek vakayla dene' }).click();
   await page.getByRole('button', { name: 'Ayarlar' }).click();
   await page.getByRole('switch', { name: 'Bulgu ekranında Jira aktarımını göster' }).click();
-  await page.getByRole('button', { name: /Teste Dön/i }).click();
+  await page.getByRole('button', { name: /Teste dön/i }).click();
   await page.getByRole('button', { name: /Bulgu Kaydı/ }).first().click(); // Jira geçişi Adım 3'tedir
-  await page.getByRole('button', { name: /Jira'ya Aktar/i }).click();
+  await page.getByRole('button', { name: /Jira'ya aktar/i }).click();
   await expect(page.getByRole('heading', { name: "Jira'ya aktar" })).toBeVisible();
 }
 
@@ -82,7 +82,7 @@ test.describe('420px Side Panel düzeni', () => {
     await expect(page.getByRole('button', { name: /Kontrol Et.*henüz kontrol edilmedi/ })).toBeVisible();
     // Adım 2'yi gör ve ilerle: artık tamamlandı
     await page.getByRole('button', { name: /Kontrol Et/ }).first().click();
-    await page.getByRole('button', { name: /Bulgu Kaydını Hazırla/ }).click();
+    await page.getByRole('button', { name: /Bulgu kaydını hazırla/ }).click();
     await expect(page.getByRole('button', { name: /Kontrol Et.*tamamlandı/ })).toBeVisible();
   });
 });
@@ -155,7 +155,7 @@ test.describe('1280px Masaüstü düzeni ve hiza rayı', () => {
     await expect(page.locator('.qc-steps-hint')).toBeHidden();
   });
 
-  test('aktif akışta üst bar, stepper ve sayfa başlığı aynı sol raydadır; Paket Özeti görünürdür', async ({ page }) => {
+  test('aktif akışta üst bar, stepper ve sayfa başlığı aynı sol raydadır; Paket özeti görünürdür', async ({ page }) => {
     await page.goto('/');
     await page.getByRole('button', { name: 'Örnek vakayla dene' }).click();
 
@@ -164,7 +164,7 @@ test.describe('1280px Masaüstü düzeni ve hiza rayı', () => {
     const heading = await box(page.getByRole('heading', { name: 'Pakete dahil edilecek kanıtları seç' }));
     expect(Math.abs(brand.x - stepper.x), 'marka ve stepper aynı sol rayda olmalı').toBeLessThanOrEqual(2);
     expect(Math.abs(brand.x - heading.x), 'marka ve adım başlığı aynı sol rayda olmalı').toBeLessThanOrEqual(2);
-    await expect(page.getByRole('complementary', { name: 'Paket Özeti' })).toBeVisible();
+    await expect(page.getByRole('complementary', { name: 'Paket özeti' })).toBeVisible();
   });
 });
 
@@ -206,8 +206,8 @@ test.describe('Bulgu kaydı ekranı: hizalama ve ölçek (320–1280px)', () => 
       await page.setViewportSize({ width, height: 900 });
       await page.goto('/');
       await page.getByRole('button', { name: 'Örnek vakayla dene' }).click();
-      await page.getByRole('button', { name: /Bulgu Kaydını Hazırla|Kontrol Et/ }).first().click();
-      await page.getByRole('button', { name: /Bulgu Kaydını Hazırla/ }).click();
+      await page.getByRole('button', { name: /Bulgu kaydını hazırla|Kontrol Et/ }).first().click();
+      await page.getByRole('button', { name: /Bulgu kaydını hazırla/ }).click();
       await expect(page.getByRole('heading', { name: 'Bulgu kaydı' })).toBeVisible();
       await page.getByRole('button', { name: 'Kanıtı göster' }).click();
       await expect(page.getByRole('img', { name: 'Yakalanan ekran görüntüsü' })).toBeVisible();
@@ -278,7 +278,7 @@ test.describe('Bulgu kaydı ekranı: hizalama ve ölçek (320–1280px)', () => 
 
 test.describe('Üst çubuk eylemleri: anlamlı hedef boyutu (320–1280px)', () => {
   for (const width of [320, 360, 420, 768, 1280]) {
-    test(`${width}px: Yeni Kayıt / Kılavuz / Ayarlar rahat hedef ve okunur ikon, taşma yok`, async ({ page }) => {
+    test(`${width}px: Yeni kayıt / Kılavuz / Ayarlar rahat hedef ve okunur ikon, taşma yok`, async ({ page }) => {
       await page.setViewportSize({ width, height: 900 });
       const minTarget = width < 360 ? 32 : 40; // 320px'te yatay sığma için 32px (WCAG 2.5.8 ≥ 24px)
       const minIcon = width < 360 ? 18 : 20;
@@ -301,7 +301,7 @@ test.describe('Üst çubuk eylemleri: anlamlı hedef boyutu (320–1280px)', () 
       await page.goto('/');
       await check('ilk açılış');
       await page.getByRole('button', { name: 'Örnek vakayla dene' }).click();
-      await check('bulgu kaydı (Yeni Kayıt görünür)');
+      await check('bulgu kaydı (Yeni kayıt görünür)');
     });
   }
 });
@@ -343,14 +343,14 @@ test.describe('Tüm ekranlar: taşma ve düğme etiketi taraması (320–1280px)
       await sweep('adım 1');
       await page.getByRole('button', { name: /Kontrol Et/ }).first().click();
       await sweep('adım 2');
-      await page.getByRole('button', { name: /Bulgu Kaydını Hazırla/ }).click();
+      await page.getByRole('button', { name: /Bulgu kaydını hazırla/ }).click();
       await sweep('adım 3');
       await page.getByRole('button', { name: 'Ayarlar' }).click();
       await sweep('ayarlar');
       await page.getByRole('switch', { name: 'Bulgu ekranında Jira aktarımını göster' }).click();
       await sweep('ayarlar (Jira açık)');
-      await page.getByRole('button', { name: /Teste Dön/i }).click();
-      await page.getByRole('button', { name: /Jira'ya Aktar/i }).click();
+      await page.getByRole('button', { name: /Teste dön/i }).click();
+      await page.getByRole('button', { name: /Jira'ya aktar/i }).click();
       await sweep('Jira aktarımı');
     });
   }
@@ -407,9 +407,9 @@ test.describe('Tüm ekranlar: taşma ve düğme etiketi taraması (320–1280px)
       const syntheticPat = ['test', 'session', 'jira', 'token'].join('-');
       await page.locator('#pref-jira-pat').fill(syntheticPat);
       await page.getByRole('button', { name: 'Kaydet', exact: true }).click();
-      await page.getByRole('button', { name: /Teste Dön/i }).click();
+      await page.getByRole('button', { name: /Teste dön/i }).click();
       await page.getByRole('button', { name: /Bulgu Kaydı/ }).first().click();
-      await page.getByRole('button', { name: /Jira'ya Aktar/i }).click();
+      await page.getByRole('button', { name: /Jira'ya aktar/i }).click();
       await expect(page.getByRole('heading', { name: "Jira'ya aktar" })).toBeVisible();
 
       const overflow = await page.evaluate(
@@ -418,7 +418,7 @@ test.describe('Tüm ekranlar: taşma ve düğme etiketi taraması (320–1280px)
       expect(overflow, `PAT bağlı Jira @ ${width}px yatay taşma`).toBeLessThanOrEqual(0);
 
       const footer = page.locator('.qc-footer');
-      const primary = footer.getByRole('button', { name: /Jira Kaydı Oluştur/i });
+      const primary = footer.getByRole('button', { name: /Jira kaydı oluştur/i });
       await expect(primary).toBeVisible();
       for (const el of await footer.locator('button, a').all()) {
         const b = await box(el);
@@ -503,7 +503,7 @@ test.describe('Tasarım hizalama ve sunum bekçisi (Dalga 10: 320px, 420px, 1280
       expect(step2Check, `Adım 2 rozet hizası @ ${width}px`).toEqual([]);
 
       // 4. Adım 3: rapor kartı (başlık + sekmeler) kanıt kartından önce gelir ve ilk ekranda görünür
-      await page.getByRole('button', { name: /Bulgu Kaydını Hazırla/i }).click();
+      await page.getByRole('button', { name: /Bulgu kaydını hazırla/i }).click();
       const step3Check = await page.evaluate(() => {
         const out: string[] = [];
         const report = document.querySelector('.qc-report')!.getBoundingClientRect();
@@ -542,7 +542,7 @@ test.describe('Çoklu ekran görüntüsü düzeni (320px, 420px, 1280px)', () =>
         input.dispatchEvent(new Event('change', { bubbles: true }));
       }, TINY_PNG_B64);
 
-      await expect(page.getByText('Ekran Görüntüleri (3)')).toBeVisible();
+      await expect(page.getByText('Ekran görüntüleri (3)')).toBeVisible();
       await expect(page.locator('.qc-thumb-row')).toHaveCount(3);
       expect(
         await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth),
@@ -556,7 +556,7 @@ test.describe('Çoklu ekran görüntüsü düzeni (320px, 420px, 1280px)', () =>
         `Adım 2 çoklu görsel @ ${width}px`,
       ).toBeLessThanOrEqual(0);
 
-      await page.getByRole('button', { name: /Bulgu Kaydını Hazırla/i }).click();
+      await page.getByRole('button', { name: /Bulgu kaydını hazırla/i }).click();
       await page.getByRole('button', { name: 'Kanıtı göster' }).click();
       await expect(page.getByText('1 / 3')).toBeVisible();
       await page.getByRole('button', { name: 'Ekran görüntüsü 3 / 3' }).click();
@@ -569,13 +569,13 @@ test.describe('Çoklu ekran görüntüsü düzeni (320px, 420px, 1280px)', () =>
   }
 });
 
-test.describe('Yeni Kayıt onayı: her genişlikte sığar, hedefler rahat (320–1280px)', () => {
+test.describe('Yeni kayıt onayı: her genişlikte sığar, hedefler rahat (320–1280px)', () => {
   for (const width of [320, 420, 1280]) {
     test(`${width}px: onay penceresi ekrana sığar, düğmeler ≥ 32px, Vazgeç odakta`, async ({ page }) => {
       await page.setViewportSize({ width, height: 700 });
       await page.goto('/');
       await page.getByRole('button', { name: 'Örnek vakayla dene' }).click();
-      await page.getByRole('button', { name: 'Yeni Kayıt' }).click();
+      await page.getByRole('button', { name: 'Yeni kayıt' }).click();
       const dialog = page.getByRole('alertdialog', { name: /Yeni kayıt başlatılsın mı/ });
       await expect(dialog).toBeVisible();
       await expect(dialog.getByRole('button', { name: 'Vazgeç' })).toBeFocused();
@@ -589,7 +589,7 @@ test.describe('Yeni Kayıt onayı: her genişlikte sığar, hedefler rahat (320�
       expect(overflow, 'yatay taşma').toBeLessThanOrEqual(0);
       await page.keyboard.press('Escape');
       await expect(dialog).toHaveCount(0);
-      await expect(page.getByRole('button', { name: 'Yeni Kayıt' })).toBeFocused();
+      await expect(page.getByRole('button', { name: 'Yeni kayıt' })).toBeFocused();
     });
   }
 });
@@ -599,7 +599,7 @@ test.describe('Paylaşılacaklar özeti ve mühür (320–1280px)', () => {
     await page.goto('/');
     await page.getByRole('button', { name: 'Örnek vakayla dene' }).click();
     await page.getByRole('button', { name: /Kontrol Et/ }).first().click();
-    await page.getByRole('button', { name: /Bulgu Kaydını Hazırla/ }).click();
+    await page.getByRole('button', { name: /Bulgu kaydını hazırla/ }).click();
   }
 
   for (const width of [320, 420, 1280]) {
@@ -647,7 +647,7 @@ test.describe('Paylaşılacaklar özeti ve mühür (320–1280px)', () => {
     await page.goto('/');
     await page.getByRole('button', { name: 'Örnek vakayla dene' }).click();
     await page.getByRole('button', { name: /Kontrol Et/ }).first().click();
-    await page.getByRole('button', { name: /Bulgu Kaydını Hazırla/ }).click();
+    await page.getByRole('button', { name: /Bulgu kaydını hazırla/ }).click();
     const reduced = await read();
     expect(reduced?.cls).toContain('is-new');
     expect(reduced!.dur, 'reduced-motion').toBeLessThan(1);
@@ -662,7 +662,7 @@ for (const scheme of ['light', 'dark'] as const) {
       await page.goto('/');
       await page.getByRole('button', { name: 'Örnek vakayla dene' }).click();
       await page.getByRole('button', { name: /Kontrol Et/ }).first().click();
-      await page.getByRole('button', { name: /Bulgu Kaydını Hazırla/ }).click();
+      await page.getByRole('button', { name: /Bulgu kaydını hazırla/ }).click();
       const m = await page.evaluate(() => {
         const cs = (sel: string) => {
           const el = document.querySelector(sel);
@@ -716,7 +716,7 @@ for (const scheme of ['light', 'dark'] as const) {
       expect(m.overflow).toBeLessThanOrEqual(0);
       // Adım 2'yi gör ve ilerle: uyarı kalkar
       await page.getByRole('button', { name: /Kontrol Et/ }).first().click();
-      await page.getByRole('button', { name: /Bulgu Kaydını Hazırla/ }).click();
+      await page.getByRole('button', { name: /Bulgu kaydını hazırla/ }).click();
       expect(await page.evaluate(() => document.querySelectorAll('.qc-stepper-li.is-attention').length)).toBe(0);
     });
   });
@@ -841,7 +841,7 @@ for (const scheme of ['light', 'dark'] as const) {
         await page.getByRole('button', { name: /Kontrol Et/ }).first().click();
         expect(await enhanced(page), 'Adım 2').toEqual([]);
         // Adım 3 (alan durumları, sınır dolu ve maske rozetiyle)
-        await page.getByRole('button', { name: /Bulgu Kaydını Hazırla/ }).click();
+        await page.getByRole('button', { name: /Bulgu kaydını hazırla/ }).click();
         await page.locator('#draft-expected').fill('a'.repeat(2000));
         await page.locator('#draft-actual').fill('Musteri ayse.demir@kurum.example.test ile denedim');
         await expect(page.locator('.qc-field-meta .is-masked')).toBeVisible();
@@ -850,7 +850,7 @@ for (const scheme of ['light', 'dark'] as const) {
         const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
         expect(overflow, 'yatay taşma').toBeLessThanOrEqual(0);
         // Odak halkası hâlâ görünür (çift halka korunur)
-        await page.getByRole('button', { name: /Raporu Kopyala/ }).focus();
+        await page.getByRole('button', { name: /Raporu kopyala/ }).focus();
         const ring = await page.evaluate(() => getComputedStyle(document.activeElement!).boxShadow);
         expect(ring, 'odak halkası').not.toBe('none');
       });
@@ -944,7 +944,7 @@ test.describe('Bekleme göstergesi: yuvarlak ve satırla ortalı (320px, 420px, 
   for (const width of [320, 420, 1280]) {
     test(`${width}px: AI yanıtı beklenirken .qc-spin kare kalır, metinle aynı dikey eksende durur`, async ({ page }) => {
       await openStep3WithOllama(page, width, { hang: true });
-      await page.getByRole('button', { name: 'AI ile Geliştir' }).click();
+      await page.getByRole('button', { name: 'AI ile geliştir' }).click();
       const waiting = page.getByRole('status', { name: 'AI yanıtı bekleniyor' });
       await expect(waiting).toBeVisible();
       const m = await waiting.evaluate((el) => {
@@ -967,11 +967,11 @@ test.describe('Bekleme göstergesi: yuvarlak ve satırla ortalı (320px, 420px, 
       expect(Math.abs(cancel!.y + cancel!.height / 2 - (label!.y + label!.height / 2)), 'İptal durum metniyle aynı satırda').toBeLessThanOrEqual(8);
     });
 
-    test(`${width}px: Oturum Özeti beklerken İptal durum başlığının sağında, aynı satırda`, async ({ page }) => {
+    test(`${width}px: Oturum özeti beklerken İptal durum başlığının sağında, aynı satırda`, async ({ page }) => {
       await openStep3WithOllama(page, width, { hang: true });
       await page.getByRole('button', { name: 'Kanıtı göster' }).click();
-      await page.getByRole('button', { name: 'Oturum Özeti' }).click();
-      await page.getByRole('button', { name: 'Özet Oluştur' }).click();
+      await page.getByRole('button', { name: 'Oturum özeti' }).click();
+      await page.getByRole('button', { name: 'Özet oluştur' }).click();
       const title = page.getByText('Oturum özeti hazırlanıyor');
       await expect(title).toBeVisible();
       const cancel = await page.getByRole('button', { name: 'İptal' }).boundingBox();
@@ -997,7 +997,7 @@ test.describe('Adım 3: kopyalama biçimi görünümü değiştirmez (320px, 420
       await page.getByRole('button', { name: 'Biçim ve tonu değiştir' }).click();
       await expect(page.getByRole('tab')).toHaveCount(0);
       const format = page.getByRole('group', { name: 'Kopyalama biçimi' });
-      for (const [name, copy] of [['Düz metin', 'Metin Kopyala'], ['JSON', 'JSON Kopyala'], ['Markdown', 'Raporu Kopyala']] as const) {
+      for (const [name, copy] of [['Düz metin', 'Metin kopyala'], ['JSON', 'JSON kopyala'], ['Markdown', 'Raporu kopyala']] as const) {
         await format.getByRole('button', { name }).click();
         await expect(page.getByLabel('Beklenen'), `${name}: Beklenen`).toBeVisible();
         await expect(page.getByLabel('Gerçekleşen'), `${name}: Gerçekleşen`).toBeVisible();
@@ -1010,14 +1010,14 @@ test.describe('Adım 3: kopyalama biçimi görünümü değiştirmez (320px, 420
 
 /**
  * Temel 1: teknik yapılandırma (sağlayıcı adı) günlük akışta görünmez, Ayarlar'da yaşar. Eskiden
- * "Ollama / LM Studio (Yerel %100 Offline)" yazısı 320 px'te "AI ile Geliştir" düğmesini ikinci satıra itiyordu.
+ * "Ollama / LM Studio (Yerel %100 Offline)" yazısı 320 px'te "AI ile geliştir" düğmesini ikinci satıra itiyordu.
  */
 test.describe('AI paneli: sağlayıcı adı akışta yok (320px, 420px, 1280px)', () => {
   for (const width of [320, 420, 1280]) {
     test(`${width}px: akışta sağlayıcı adı görünmez, AI düğmesi satırını tek başına taşır; Ayarlar sağlayıcıyı gösterir`, async ({ page }) => {
       await openStep3WithOllama(page, width);
       const main = page.getByRole('main');
-      const ai = main.getByRole('button', { name: 'AI ile Geliştir' });
+      const ai = main.getByRole('button', { name: 'AI ile geliştir' });
       await expect(ai).toBeVisible();
       await expect(main.getByText(/Ollama|LM Studio|Offline/)).toHaveCount(0);
       const row = await ai.evaluate((btn) => {
@@ -1026,7 +1026,7 @@ test.describe('AI paneli: sağlayıcı adı akışta yok (320px, 420px, 1280px)'
       });
       expect(row.rowH, 'AI satırı kırılmaz').toBeLessThanOrEqual(row.btnH + 1);
       await page.getByRole('button', { name: 'Ayarlar' }).click();
-      await expect(page.getByLabel('AI Sağlayıcı Profili')).toHaveValue('ollama');
+      await expect(page.getByLabel('AI sağlayıcı profili')).toHaveValue('ollama');
     });
   }
 });
@@ -1091,7 +1091,7 @@ test.describe('İlk kullanım: boş ekrandan kopyalanmış rapora tıklama büt�
         const label = (await primary.innerText()).trim();
         await primary.click();
         clicks++;
-        if (/Kopyala/.test(label)) break;
+        if (/kopyala/i.test(label)) break;
       }
       await expect(primary).toContainText('Kopyalandı');
       expect(clicks, 'boş ekrandan kopyalanmış rapora tıklama').toBeLessThanOrEqual(CLICK_BUDGET);

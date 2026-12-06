@@ -34,7 +34,7 @@ const meta = (label: string) => {
 };
 const setValue = (label: string, value: string) => fireEvent.change(field(label), { target: { value } });
 
-const FIELDS = ['Bulgu Başlığı', 'Beklenen', 'Gerçekleşen'] as const;
+const FIELDS = ['Bulgu başlığı', 'Beklenen', 'Gerçekleşen'] as const;
 
 describe('Alan durumları (Dalga D): kaynak rozeti', () => {
   it('dokunulmamış her alan "otomatik" der', async () => {
@@ -48,7 +48,7 @@ describe('Alan durumları (Dalga D): kaynak rozeti', () => {
     expect(meta('Beklenen')).toHaveTextContent('düzenlendi');
     expect(meta('Beklenen')).not.toHaveTextContent('otomatik');
     expect(meta('Gerçekleşen')).toHaveTextContent('otomatik');
-    expect(meta('Bulgu Başlığı')).toHaveTextContent('otomatik');
+    expect(meta('Bulgu başlığı')).toHaveTextContent('otomatik');
   });
 
   it('"Otomatik metne dön" ham değeri ve rozeti geri getirir', async () => {
@@ -91,7 +91,7 @@ describe('Alan durumları (Dalga D): kaynak rozeti', () => {
       testConnection: vi.fn(),
     };
     await openStep3(bridge);
-    await userEvent.click(screen.getByRole('button', { name: 'AI ile Geliştir' }));
+    await userEvent.click(screen.getByRole('button', { name: 'AI ile geliştir' }));
     await waitFor(() => expect(field('Beklenen').value).toBe('AI beklenen metin'));
     for (const f of FIELDS) expect(meta(f), f).toHaveTextContent('AI önerisi');
 
@@ -148,7 +148,7 @@ describe('Alan durumları (Dalga D): karakter sınırı', () => {
 
   it('başlık sınırı 500\'dür', async () => {
     await openStep3(makeBridge());
-    setValue('Bulgu Başlığı', 'b'.repeat(450));
-    expect(meta('Bulgu Başlığı').querySelector('.is-limit')).toHaveTextContent('450/500');
+    setValue('Bulgu başlığı', 'b'.repeat(450));
+    expect(meta('Bulgu başlığı').querySelector('.is-limit')).toHaveTextContent('450/500');
   });
 });

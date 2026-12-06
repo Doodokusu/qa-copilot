@@ -56,7 +56,7 @@ test('Chrome MV3 eklentisi yüklenir, Service Worker canlı kayıt başlatır/du
     }
     await panel.getByRole('button', { name: 'Ayarlar' }).click();
     await expect(panel.getByText(`Sürüm ${manifest.version}`)).toBeVisible();
-    await panel.getByRole('button', { name: /Teste Dön/i }).click();
+    await panel.getByRole('button', { name: /Teste dön/i }).click();
 
     // 2b. Self-host font MV3 CSP altında da yüklenir (uzak font yok; eklenti kaynağından servis edilir)
     const loadedFonts = await panel.evaluate(async () => {
@@ -66,7 +66,7 @@ test('Chrome MV3 eklentisi yüklenir, Service Worker canlı kayıt başlatır/du
     expect(loadedFonts).toContain('IBM Plex Sans Variable');
 
     // 3. İlk açılışta Canlı Kayıt düğmesi görünür ve 0 taşma / 0 WCAG AA ihlali
-    const startBtn = panel.getByRole('button', { name: /Aktif Sekmede Kaydı Başlat/i });
+    const startBtn = panel.getByRole('button', { name: /Aktif sekmede kaydı başlat/i });
     await expect(startBtn).toBeVisible();
     await panel.setViewportSize({ width: 320, height: 600 });
     const filePicker = panel.getByRole('button', { name: 'Dosya seç', exact: true });
@@ -179,7 +179,7 @@ test('Chrome MV3 eklentisi yüklenir, Service Worker canlı kayıt başlatır/du
     const axeRecording = await analyzeSettled(panel);
     expect(axeRecording.violations).toEqual([]);
 
-    // 4b. Kalıcılık (Dalga 3.3): yakalanan bulgu IndexedDB'ye yazılır, panel yenilenince geri gelir, "Yeni Kayıt" atar
+    // 4b. Kalıcılık (Dalga 3.3): yakalanan bulgu IndexedDB'ye yazılır, panel yenilenince geri gelir, "Yeni kayıt" atar
     await panel.getByRole('button', { name: /Bulguyu incele/i }).click();
     const stepper = panel.getByRole('navigation', { name: 'Bulgu kaydı adımları' });
     await expect(stepper).toBeVisible();
@@ -219,13 +219,13 @@ test('Chrome MV3 eklentisi yüklenir, Service Worker canlı kayıt başlatır/du
     await panel.reload();
     await expect(stepper).toBeVisible();
     await expect(panel.getByText('Son yakalanan bulgu geri yüklendi')).toBeVisible();
-    await panel.getByRole('button', { name: 'Yeni Kayıt' }).click();
+    await panel.getByRole('button', { name: 'Yeni kayıt' }).click();
     await panel.getByRole('button', { name: /Sil ve yeni kayıt/ }).click();
     await panel.reload();
     await expect(stepper).toHaveCount(0); // atılan bulgu yenilemede geri gelmez
 
     // 5. Üst çubuktan kaydı durdur -> başlangıç durumuna dön
-    await panel.getByRole('button', { name: 'Kaydı Durdur' }).click();
+    await panel.getByRole('button', { name: 'Kaydı durdur' }).click();
     await expect(startBtn).toBeVisible();
   } finally {
     await context.close();
@@ -248,7 +248,7 @@ test('kayıtlı sekme kapanınca panel bilgilendirilir ve yakalama başka sekmen
     // Sekme A: kaydın başladığı (kayıtlı) sekme
     const recorded = await context.newPage();
     await recorded.goto(`chrome-extension://${extId}/sidepanel.html`);
-    await recorded.getByRole('button', { name: /Aktif Sekmede Kaydı Başlat/i }).click();
+    await recorded.getByRole('button', { name: /Aktif sekmede kaydı başlat/i }).click();
     await expect(recorded.getByRole('button', { name: /Bulguyu incele/i })).toBeVisible();
 
     // Sekme B: kullanıcının panelini/aktif sekmesini temsil eder (başka bir sayfa)
@@ -268,7 +268,7 @@ test('kayıtlı sekme kapanınca panel bilgilendirilir ve yakalama başka sekmen
 
     // Pakete B'nin adresi değil, kayıtlı (kapanan) sekmenin son adresi yazılır
     await other.getByRole('button', { name: /Kontrol Et/ }).first().click();
-    await other.getByRole('button', { name: /Bulgu Kaydını Hazırla/ }).click();
+    await other.getByRole('button', { name: /Bulgu kaydını hazırla/ }).click();
     const env = other.locator('.qc-report-env');
     await expect(env).toBeVisible();
     await expect(env).not.toContainText('diger-sekme');
@@ -296,7 +296,7 @@ test('başka sekmeye geçince kayıtlı sekme "arka planda" görünür, "Sekmeye
 
     const recorded = await context.newPage();
     await recorded.goto(`chrome-extension://${extId}/sidepanel.html`);
-    await recorded.getByRole('button', { name: /Aktif Sekmede Kaydı Başlat/i }).click();
+    await recorded.getByRole('button', { name: /Aktif sekmede kaydı başlat/i }).click();
     await expect(recorded.getByRole('button', { name: /Bulguyu incele/i })).toBeVisible();
     await expect.poll(badge).toBe('●'); // kayıt açık: canlı işaret
 
@@ -314,7 +314,7 @@ test('başka sekmeye geçince kayıtlı sekme "arka planda" görünür, "Sekmeye
       .toBe('visible');
 
     // Kayıt durunca rozet temizlenir
-    await recorded.getByRole('button', { name: 'Kaydı Durdur' }).click();
+    await recorded.getByRole('button', { name: 'Kaydı durdur' }).click();
     await expect.poll(badge).toBe('');
   } finally {
     await context.close();
@@ -347,7 +347,7 @@ test('canlı kayıtta birden fazla ekran görüntüsü kayıt ekranından çıkm
     await panel.goto(`chrome-extension://${extId}/sidepanel.html`);
 
     // 1. Kaydı başlat ve 2 ekran görüntüsü ekle — kayıt ekranından ÇIKMAMALI
-    await panel.getByRole('button', { name: /Aktif Sekmede Kaydı Başlat/i }).click();
+    await panel.getByRole('button', { name: /Aktif sekmede kaydı başlat/i }).click();
     const addShotBtn = panel.getByRole('button', { name: /Ekran görüntüsü ekle/i });
     await expect(addShotBtn).toBeVisible();
 
@@ -365,21 +365,21 @@ test('canlı kayıtta birden fazla ekran görüntüsü kayıt ekranından çıkm
 
     // 3. "Bulguyu incele" -> Adım 1'de 2 görsel görünür; "+ Görüntü çek" 3. kareyi ekler ve yenilemede korunur
     await panel.getByRole('button', { name: /Bulguyu incele/i }).click();
-    await expect(panel.getByText('Ekran Görüntüleri (2)')).toBeVisible();
+    await expect(panel.getByText('Ekran görüntüleri (2)')).toBeVisible();
     await expect(panel.locator('.qc-thumb-row')).toHaveCount(2);
 
     await panel.getByRole('button', { name: '+ Görüntü çek' }).click();
-    await expect(panel.getByText('Ekran Görüntüleri (3)')).toBeVisible();
+    await expect(panel.getByText('Ekran görüntüleri (3)')).toBeVisible();
     await expect(panel.locator('.qc-thumb-row')).toHaveCount(3);
 
     await panel.reload();
-    await expect(panel.getByText('Ekran Görüntüleri (3)')).toBeVisible();
+    await expect(panel.getByText('Ekran görüntüleri (3)')).toBeVisible();
 
     // 4. Adım 2 ve Adım 3 galeri doğrulaması + 0 WCAG ihlali
     await panel.getByRole('contentinfo').getByRole('button', { name: /Kontrol Et/i }).click();
     await expect(panel.getByText('Görsel gizliliği (3 görsel)')).toBeVisible();
 
-    await panel.getByRole('button', { name: /Bulgu Kaydını Hazırla/i }).click();
+    await panel.getByRole('button', { name: /Bulgu kaydını hazırla/i }).click();
     await panel.getByRole('button', { name: 'Kanıtı göster' }).click();
     await expect(panel.getByText('1 / 3')).toBeVisible();
     await panel.getByRole('button', { name: 'Ekran görüntüsü 2 / 3' }).click();
@@ -410,11 +410,11 @@ test('panel yeniden açıldığında maskelenmiş taslak, adım ve kanıt seçim
     await panel.setViewportSize({ width: 320, height: 780 });
     await panel.goto(url);
     await panel.getByRole('button', { name: 'Örnek vakayla dene' }).click();
-    await panel.getByRole('checkbox', { name: 'Ekran Görüntüsü' }).uncheck();
+    await panel.getByRole('checkbox', { name: 'Ekran görüntüsü' }).uncheck();
     await panel.getByRole('contentinfo').getByRole('button', { name: 'Kontrol Et' }).click();
-    await panel.getByRole('button', { name: 'Bulgu Kaydını Hazırla' }).click();
-    await panel.getByLabel('Bulgu Başlığı', { exact: true }).fill('Ödeme tamamlanamıyor');
-    await panel.getByLabel('Bulgu Türü').selectOption('performance');
+    await panel.getByRole('button', { name: 'Bulgu kaydını hazırla' }).click();
+    await panel.getByLabel('Bulgu başlığı', { exact: true }).fill('Ödeme tamamlanamıyor');
+    await panel.getByLabel('Bulgu türü').selectOption('performance');
     await panel.getByLabel('Beklenen', { exact: true }).fill('Sipariş onayı gösterilmeli');
     await panel.getByLabel('Gerçekleşen', { exact: true }).fill('Hata tester@example.test için oluştu');
     await panel.close();
@@ -423,8 +423,8 @@ test('panel yeniden açıldığında maskelenmiş taslak, adım ve kanıt seçim
     await reopened.setViewportSize({ width: 320, height: 780 });
     await reopened.goto(url);
     await expect(reopened.getByRole('heading', { name: 'Bulgu kaydı', exact: true })).toBeVisible();
-    await expect(reopened.getByLabel('Bulgu Başlığı', { exact: true })).toHaveValue('Ödeme tamamlanamıyor');
-    await expect(reopened.getByLabel('Bulgu Türü')).toHaveValue('performance');
+    await expect(reopened.getByLabel('Bulgu başlığı', { exact: true })).toHaveValue('Ödeme tamamlanamıyor');
+    await expect(reopened.getByLabel('Bulgu türü')).toHaveValue('performance');
     await expect(reopened.getByLabel('Beklenen', { exact: true })).toHaveValue('Sipariş onayı gösterilmeli');
     await expect(reopened.getByLabel('Gerçekleşen', { exact: true })).toHaveValue('Hata [REDACTED:EMAIL_1] için oluştu');
     await reopened.getByRole('button', { name: 'Kanıtı göster' }).click();
@@ -436,8 +436,8 @@ test('panel yeniden açıldığında maskelenmiş taslak, adım ve kanıt seçim
     expect(await reopened.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
     expect((await analyzeSettled(reopened)).violations).toEqual([]);
     await reopened.getByRole('button', { name: /^Yakala/ }).click();
-    await expect(reopened.getByRole('checkbox', { name: 'Ekran Görüntüsü' })).not.toBeChecked();
-    await reopened.getByRole('button', { name: 'Yeni Kayıt' }).click();
+    await expect(reopened.getByRole('checkbox', { name: 'Ekran görüntüsü' })).not.toBeChecked();
+    await reopened.getByRole('button', { name: 'Yeni kayıt' }).click();
     await reopened.getByRole('button', { name: /Sil ve yeni kayıt/ }).click();
     await reopened.reload();
     await expect(reopened.getByRole('button', { name: 'Örnek vakayla dene' })).toBeVisible();
@@ -478,10 +478,10 @@ test('ana ağ hatası dar panelde klavyeyle seçilir ve rapora geri yüklenir', 
     expect((await analyzeSettled(panel)).violations).toEqual([]);
 
     await panel.getByRole('contentinfo').getByRole('button', { name: 'Kontrol Et' }).click();
-    await panel.getByRole('button', { name: 'Bulgu Kaydını Hazırla' }).click();
-    await expect(panel.getByLabel('Bulgu Başlığı', { exact: true })).toHaveValue(/GET \/api\/catalog HTTP 404/);
+    await panel.getByRole('button', { name: 'Bulgu kaydını hazırla' }).click();
+    await expect(panel.getByLabel('Bulgu başlığı', { exact: true })).toHaveValue(/GET \/api\/catalog HTTP 404/);
     await panel.reload();
-    await expect(panel.getByLabel('Bulgu Başlığı', { exact: true })).toHaveValue(/GET \/api\/catalog HTTP 404/);
+    await expect(panel.getByLabel('Bulgu başlığı', { exact: true })).toHaveValue(/GET \/api\/catalog HTTP 404/);
     await panel.getByRole('button', { name: 'Biçim ve tonu değiştir' }).click();
     await panel.getByRole('group', { name: 'Kopyalama biçimi' }).getByRole('button', { name: 'JSON', exact: true }).click();
     await panel.getByRole('button', { name: 'Kopyalanacak metni göster' }).click();
@@ -669,9 +669,9 @@ test('gerçek eklenti: izleme listesi açıkken liste dışı hata "normal kayı
     await panel.getByRole('switch', { name: /Yalnızca seçtiğim servisleri izle/ }).click();
     await panel.getByLabel('Servis adresi').fill('api.kurum.test');
     await panel.getByRole('button', { name: 'Ekle' }).click();
-    await panel.getByRole('button', { name: /Teste Dön/i }).click();
+    await panel.getByRole('button', { name: /Teste dön/i }).click();
 
-    await panel.getByRole('button', { name: /Aktif Sekmede Kaydı Başlat/i }).click();
+    await panel.getByRole('button', { name: /Aktif sekmede kaydı başlat/i }).click();
     await expect(panel.getByText('Kayıt açık')).toBeVisible();
 
     const send = (url: string) =>

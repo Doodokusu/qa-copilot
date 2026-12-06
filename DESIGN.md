@@ -21,7 +21,7 @@ Bu belge, **QA Exploratory Co-Pilot** arayüzünün görsel dilini, yüzey katma
 
 Nötr yüzeyler petrol yeşili vurguyla uyumlu çok hafif serin alt-tonlu 3 katman halinde kurulur (Radix Colors Slate/Teal + OKLCH algısal merdiven disiplini; kontrast testleri için 6 haneli `#rrggbb` değerleri korunur):
 
-| Katman | Token | Açık Tema | Koyu Tema | Kullanım |
+| Katman | Token | Açık Tema | Koyu tema | Kullanım |
 | :--- | :--- | :--- | :--- | :--- |
 | 0 — Zemin | `--bg-canvas` | `#f4f7f9` | `#0a1218` | Uygulama arka planı |
 | 1 — Yüzey | `--bg-surface` | `#ffffff` | `#111b24` | Kart, üst/alt bar, modal gövdesi |
@@ -31,7 +31,7 @@ Nötr yüzeyler petrol yeşili vurguyla uyumlu çok hafif serin alt-tonlu 3 katm
 
 ### Derinlik ve Işık Kuralları
 * **Açık Tema:** Çift katmanlı yumuşak gölge (`--shadow-sm`, `--shadow-modal`): kısa temas gölgesi + geniş ortam gölgesi.
-* **Koyu Tema:** Derinlik gölgeyle değil **yüzey aydınlanması ve üst kenar ışığı** (`inset 0 1px 0`) ile verilir.
+* **Koyu tema:** Derinlik gölgeyle değil **yüzey aydınlanması ve üst kenar ışığı** (`inset 0 1px 0`) ile verilir.
 * **Birincil CTA Malzemesi:** `--shadow-btn` ile ince üst iç ışık + tıklamada `translateY(0.5px)` geri bildirimi.
 * **Kontrast Garantileri (otomatik testli):** Metin `≥ 4.5:1` (`--text-muted` koyu temada `--text-secondary`'den ayrı ve `≥ 4.5:1`), kontrol kenarlıkları `≥ 3:1`, çift halkalı klavye odağı (`--focus-ring` / `--focus-ring-gap`) `≥ 7:1`.
 
@@ -60,7 +60,7 @@ Nötr yüzeyler petrol yeşili vurguyla uyumlu çok hafif serin alt-tonlu 3 katm
 
 ## 5. Hareket, Bütçe ve Otomatik Geometri Bekçileri
 
-* **Hareket:** Yalnızca CSS `transition`/`animation`: anlık geri bildirim `≤ 160ms` (`--dur-fast`, `--dur-base`, `--dur-ease`); **tek seferlik "an" `≤ 400ms`** (`--dur-moment`, yay eğrisi `--ease-spring`, yalnızca `transform`/`opacity`, olay başına bir kez, izinli seçici listesi `design-tokens.test.ts`'te; bugün yalnızca mühür); harici animasyon kütüphanesi yasaktır. `prefers-reduced-motion: reduce` tüm geçiş ve animasyonları bastırır. Adım içeriği yalnızca opaklıkla belirir (`qc-fade`; konum kaydırılmaz, ölçüm testleri kararlı kalır); toast ayrıca 4px yükselir (`qc-enter`). Başarı anı (rapor kopyalandı) ikonu `qc-pop` ile .6→1 ölçeklenir; Paket Özeti'nde maskelenen veri sayısı `.qc-summary-hero` ile ilk okunan rakamdır (sıfırken yeşil vurgu yok).
+* **Hareket:** Yalnızca CSS `transition`/`animation`: anlık geri bildirim `≤ 160ms` (`--dur-fast`, `--dur-base`, `--dur-ease`); **tek seferlik "an" `≤ 400ms`** (`--dur-moment`, yay eğrisi `--ease-spring`, yalnızca `transform`/`opacity`, olay başına bir kez, izinli seçici listesi `design-tokens.test.ts`'te; bugün yalnızca mühür); harici animasyon kütüphanesi yasaktır. `prefers-reduced-motion: reduce` tüm geçiş ve animasyonları bastırır. Adım içeriği yalnızca opaklıkla belirir (`qc-fade`; konum kaydırılmaz, ölçüm testleri kararlı kalır); toast ayrıca 4px yükselir (`qc-enter`). Başarı anı (rapor kopyalandı) ikonu `qc-pop` ile .6→1 ölçeklenir; Paket özeti'nde maskelenen veri sayısı `.qc-summary-hero` ile ilk okunan rakamdır (sıfırken yeşil vurgu yok).
 * **Bildirim (Toast):** Yükseltilmiş nötr yüzey (`--bg-surface` + `--border-strong`) ve 6px vurgu noktası. Dolu `--accent` yalnızca birincil eylemindir; bildirim onunla yarışmaz.
 * **Sistem Ayrıntıları:** `::selection`, `accent-color`, `caret-color` ve ince kaydırma çubuğu vurgu rengine bağlıdır; başlıklarda `text-wrap: balance`, açıklamalarda `pretty`.
 * **Giriş Animasyonu ve Testler:** axe, geçiş bitmeden ölçerse ara opaklığı kontrast ihlali sanır. e2e'de `settleAnimations` (sonsuz olmayan tüm animasyonların bitmesini bekler) axe'ten önce çağrılır; yeni giriş animasyonu eklerken bu yardımcıyı kullan.

@@ -38,7 +38,7 @@ describe('Adım 3 odaklı düzen: kanıt ve zaman çizgisi katlanır', () => {
     const toggle = screen.getByRole('button', { name: 'Kanıtı göster' });
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
     expect(screen.queryByRole('heading', { name: 'Neler yaşandı' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Oturum Özeti' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Oturum özeti' })).toBeNull();
   });
 
   it('kapalıyken ne olduğunu söyler: olay sayısı satırda görünür', async () => {
@@ -55,7 +55,7 @@ describe('Adım 3 odaklı düzen: kanıt ve zaman çizgisi katlanır', () => {
     const panel = document.getElementById(hide.getAttribute('aria-controls')!);
     expect(panel).not.toBeNull();
     expect(screen.getByRole('heading', { name: 'Neler yaşandı' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Oturum Özeti' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Oturum özeti' })).toBeInTheDocument();
 
     await user.click(hide);
     expect(screen.queryByRole('heading', { name: 'Neler yaşandı' })).toBeNull();
@@ -111,7 +111,7 @@ describe('Adım 3: görünüm ile kopyalama biçimi ayrıdır (Temel 1: seçim y
       expect(screen.getByLabelText('Gerçekleşen'), `${name}: Gerçekleşen`).toBeInTheDocument();
     }
     await user.click(within(screen.getByRole('group', { name: 'Kopyalama biçimi' })).getByRole('button', { name: 'JSON' }));
-    expect(screen.getByRole('button', { name: /JSON Kopyala/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /JSON kopyala/ })).toBeInTheDocument();
   });
 
   it('ham metin istenince ayrı açılır: seçili biçimin kopyalanacak metnini salt okunur gösterir', async () => {
@@ -155,7 +155,7 @@ describe('Adım 3 odaklı düzen: rapor kartı sıkı (A4)', () => {
   it('alan durumu (otomatik / düzenlendi) ayrı satır değil, etiketle aynı satırdadır ve alanı hâlâ tanımlar', async () => {
     await openStep3();
     for (const [metaId, fieldLabel] of [
-      ['draft-title-meta', 'Bulgu Başlığı'],
+      ['draft-title-meta', 'Bulgu başlığı'],
       ['draft-expected-meta', 'Beklenen'],
       ['draft-actual-meta', 'Gerçekleşen'],
     ] as const) {

@@ -78,12 +78,12 @@ describe('AppShell — kanıt alımı (dosya, yapıştırma) güvenlik ve hata s
       fireEvent.change(image, { target: { files: [new File([pngBytes()], `s${i}.png`, { type: 'image/png' })] } });
       await flush();
     }
-    expect(screen.getByText(/Ekran Görüntüleri \(8\)/)).toBeInTheDocument();
+    expect(screen.getByText(/Ekran görüntüleri \(8\)/)).toBeInTheDocument();
     fireEvent.change(image, { target: { files: [new File([pngBytes()], 's9.png', { type: 'image/png' })] } });
     await flush();
     expect(screen.getByRole('alert')).toHaveTextContent('En fazla 8 ekran görüntüsü eklenebilir');
-    expect(screen.getByText(/Ekran Görüntüleri \(8\)/)).toBeInTheDocument();
-    expect(screen.queryByText(/Ekran Görüntüleri \(9\)/)).toBeNull();
+    expect(screen.getByText(/Ekran görüntüleri \(8\)/)).toBeInTheDocument();
+    expect(screen.queryByText(/Ekran görüntüleri \(9\)/)).toBeNull();
   });
 
   it('boş dosya sessizce yutulmaz: adıyla birlikte uyarı verilir', async () => {
@@ -150,7 +150,7 @@ describe('AppShell — kanıt alımı (dosya, yapıştırma) güvenlik ve hata s
     await userEvent.click(screen.getByRole('button', { name: 'Ayarlar' }));
     pasteOn(window, `curl 'https://api.shop.test/v1/y' -d 'z=1'`);
     await flush();
-    await userEvent.click(screen.getByRole('button', { name: /Teste Dön/ }));
+    await userEvent.click(screen.getByRole('button', { name: /Teste dön/ }));
     expect(screen.getByRole('heading', { name: 'Yeni bulgu kaydı oluştur' })).toBeInTheDocument();
   });
 });
@@ -182,7 +182,7 @@ describe('AppShell — BYO-Chat: maskelenmiş istem ve doğrulamalı yanıt', ()
 
   it('panoya giden istem maskelenmiştir: ham TCKN ve e-posta yok, maskeleme yer tutucuları var', async () => {
     const { copyText } = await openByoStep3();
-    await userEvent.click(screen.getByRole('button', { name: 'İstem Kopyala' }));
+    await userEvent.click(screen.getByRole('button', { name: 'İstem kopyala' }));
     expect(copyText).toHaveBeenCalledTimes(1);
     const prompt = copyText.mock.calls[0]![0] as string;
     expect(prompt).not.toContain('10000000146');
@@ -193,18 +193,18 @@ describe('AppShell — BYO-Chat: maskelenmiş istem ve doğrulamalı yanıt', ()
 
   it('geçersiz yanıt taslağa girmez ve neden gösterilir; geçerli yanıt doğrulanıp uygulanır', async () => {
     await openByoStep3();
-    await userEvent.click(screen.getByRole('button', { name: 'Yanıtı Yapıştır' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Yanıtı yapıştır' }));
     const ta = screen.getByLabelText('AI JSON yanıtı');
     await userEvent.click(ta);
     await userEvent.paste('bu bir JSON değil');
-    await userEvent.click(screen.getByRole('button', { name: 'Taslağa Uygula' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Taslağa uygula' }));
     expect(screen.getByRole('alert')).toHaveTextContent('Geçerli taslak JSON biçimi bulunamadı');
     expect(screen.queryByDisplayValue('[WEB] BYO başlık')).toBeNull();
 
     await userEvent.clear(ta);
     await userEvent.click(ta);
     await userEvent.paste(`Sohbet yanıtı:\n\`\`\`json\n${BYO_JSON}\n\`\`\``);
-    await userEvent.click(screen.getByRole('button', { name: 'Taslağa Uygula' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Taslağa uygula' }));
     expect(await screen.findByDisplayValue('[WEB] BYO başlık')).toBeInTheDocument();
     expect(screen.queryByLabelText('AI JSON yanıtı')).toBeNull(); // içe aktarma alanı kapanır
   });

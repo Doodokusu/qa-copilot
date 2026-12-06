@@ -556,7 +556,7 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
   function buildTeamConfig(): TeamConfig {
     return {
       version: '1.1.0',
-      teamName: 'QA Ekibi',
+      teamName: 'QA ekibi',
       ...(prefs.showJiraExport
         ? {
             jira: {
@@ -671,7 +671,7 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
           e.target.value = '';
         }}
       />
-      {/* Yalnızca görsel ekleme seçicisi (Adım 1 "+ Görsel Ekle") */}
+      {/* Yalnızca görsel ekleme seçicisi (Adım 1 "+ Görsel ekle") */}
       <input
         ref={imageInputRef}
         type="file"
@@ -887,11 +887,11 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
                       <div>
                         <div className="qc-field-head">
                           <label className="qc-label" htmlFor="draft-title">
-                            Bulgu Başlığı
+                            Bulgu başlığı
                           </label>
                           <FieldMeta
                             id="draft-title-meta"
-                            label="Bulgu Başlığı"
+                            label="Bulgu başlığı"
                             source={fieldSource(customTitle, externalDraft !== null)}
                             baselineIsAi={externalDraft !== null}
                             maskedCount={customTitle === null ? 0 : maskedCountOf(customTitle, redactionOptions)}
@@ -911,7 +911,7 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
                       </div>
                       <div>
                         <label className="qc-label" htmlFor="draft-category">
-                          Bulgu Türü
+                          Bulgu türü
                         </label>
                         <select
                           id="draft-category"
@@ -1156,7 +1156,7 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
                         className="qc-btn qc-btn-sm"
                         onClick={() => setShowJiraExportView(true)}
                       >
-                        Jira&apos;ya Aktar <ArrowRight size={13} />
+                        Jira&apos;ya aktar <ArrowRight size={13} />
                       </button>
                     </div>
                   )}

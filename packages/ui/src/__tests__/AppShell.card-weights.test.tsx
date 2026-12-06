@@ -29,15 +29,15 @@ describe('Kart ağırlıkları (Dalga C): her adımda tek "odak" kart, tamamlanm
     expect(focusCards(container), 'adım 1').toHaveLength(1);
     await userEvent.click(stepBtn(/Kontrol Et/));
     expect(focusCards(container), 'adım 2').toHaveLength(1);
-    await userEvent.click(screen.getByRole('button', { name: /Bulgu Kaydını Hazırla/ }));
+    await userEvent.click(screen.getByRole('button', { name: /Bulgu kaydını hazırla/ }));
     expect(focusCards(container), 'adım 3').toHaveLength(1);
   });
 
   it('odak kart o adımın ana görevidir: Adım 3\'te rapor kartı, Adım 1\'de kanıt seçimi', async () => {
     const { container } = render(<AppShell bridge={makeBridge()} initialBundle={createSampleEvidenceBundle()} />);
-    expect(focusCards(container)[0]).toContainElement(screen.getByRole('checkbox', { name: /Kullanıcı Adımları/ }));
+    expect(focusCards(container)[0]).toContainElement(screen.getByRole('checkbox', { name: /Kullanıcı adımları/ }));
     await userEvent.click(stepBtn(/Bulgu Kaydı/));
-    expect(focusCards(container)[0]).toContainElement(screen.getByLabelText('Bulgu Başlığı'));
+    expect(focusCards(container)[0]).toContainElement(screen.getByLabelText('Bulgu başlığı'));
   });
 
   it('Paylaşılacaklar özeti kontrol tamamlandıysa mühürlüdür; atlandıysa ya da eskidiyse sakin kalır', async () => {
@@ -47,12 +47,12 @@ describe('Kart ağırlıkları (Dalga C): her adımda tek "odak" kart, tamamlanm
     expect(summary()).not.toHaveClass('is-sealed');
 
     await userEvent.click(stepBtn(/Kontrol Et/));
-    await userEvent.click(screen.getByRole('button', { name: /Bulgu Kaydını Hazırla/ }));
+    await userEvent.click(screen.getByRole('button', { name: /Bulgu kaydını hazırla/ }));
     expect(summary()).toHaveClass('is-sealed');
     expect(container.querySelectorAll('.qc-card.is-sealed')).toHaveLength(1);
 
     await userEvent.click(stepBtn(/Yakala/));
-    await userEvent.click(screen.getByRole('checkbox', { name: /Kullanıcı Adımları/ }));
+    await userEvent.click(screen.getByRole('checkbox', { name: /Kullanıcı adımları/ }));
     await userEvent.click(stepBtn(/Bulgu Kaydı/));
     expect(summary()).not.toHaveClass('is-sealed'); // kapsam değişti
   });
@@ -60,7 +60,7 @@ describe('Kart ağırlıkları (Dalga C): her adımda tek "odak" kart, tamamlanm
   it('mühürlü özet ve odak kart aynı anda aynı kartta olmaz; mühür işareti ekran okuyucuya kapalıdır', async () => {
     const { container } = render(<AppShell bridge={makeBridge()} initialBundle={createSampleEvidenceBundle()} />);
     await userEvent.click(stepBtn(/Kontrol Et/));
-    await userEvent.click(screen.getByRole('button', { name: /Bulgu Kaydını Hazırla/ }));
+    await userEvent.click(screen.getByRole('button', { name: /Bulgu kaydını hazırla/ }));
     expect(container.querySelectorAll('.qc-card.is-focus.is-sealed')).toHaveLength(0);
     expect(container.querySelector('.qc-sealed-mark')).toHaveAttribute('aria-hidden', 'true');
   });
