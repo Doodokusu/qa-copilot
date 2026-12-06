@@ -136,9 +136,14 @@ for (const file of ['content.js', 'page-interceptor.js']) {
 //    (gzip ≈ +0,3 KB; yerelden yüklenir). Bu pay bilinçli olarak tasarım dalgaları içindir, başka amaçla tüketilmez.
 //    JS payı 1 KB'ye inince (558.975 B) bütçe yükseltilmedi: derleme hedefi chrome114 + lisans yorumlarının
 //    tekilleştirilmesi (yukarıdaki ortak ayarlar) JS'i 547.625 B'ye, CSS'i 43.789 B'ye indirdi; kod değişmedi.
+//    v0.3.13 sonrası (6 Ara 2026, kullanıcı kararı: "dramatik bir sebep yoksa engeli kaldıralım"): JS 558.617 / 560.000,
+//    CSS 43.918 / 44.000. Kaynak haritasıyla ölçüm: react-dom %38, packages/ui %30, zod %10, jira-kit/core/llm-adapters/
+//    redaction/prompts %15, fflate/lucide/react ≈ %5; beklenmedik bağımlılık ya da kopya paket yok, büyüme özellik kodu.
+//    Paket yerelden yüklenir (gzip ≈ 169 KB). JS 560 → 640 KB, CSS 44 → 48 KB. Bütçenin işi bayt saymak değil,
+//    büyük bir bağımlılığın sessizce girmesini yakalamaktır; 80 KB pay tek bir orta boy kütüphaneyi bile düşürür.
 const BUDGETS = {
-  js: Number(process.env.QA_BUDGET_JS_BYTES ?? 560_000),
-  css: Number(process.env.QA_BUDGET_CSS_BYTES ?? 44_000),
+  js: Number(process.env.QA_BUDGET_JS_BYTES ?? 640_000),
+  css: Number(process.env.QA_BUDGET_CSS_BYTES ?? 48_000),
   font: Number(process.env.QA_BUDGET_FONT_BYTES ?? 240_000),
 };
 const assetsDir = path.join(outDir, 'assets');

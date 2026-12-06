@@ -316,3 +316,10 @@ Commit'ler: `ee245fc` (Aşama 0, ajan zemini) · `29a5968` (Aşama 1) · `a209be
 * **Kanıt:** 5 çekirdek testi ve 1 arayüz testi önce kırmızıydı. Arayüz testi, ortam satırında test ortamının kendi bilgisinin ("Linux") yazdığını gösterdi. İki bekçi baştan yeşil, çünkü bugünkü doğru davranışı koruyorlar: yakalanan ortam korunuyor, HAR adresindeki gizli değer maskeleniyor. 6 mutasyon tek tek düştü; bu kez yedeklerin alındığı mutasyondan önce doğrulandı. Tüm kapılar yeşil (e2e web 82, eklenti 9).
 * **Bütçe:** JS 558.617 / 560.000 (+1.048 B). 1.383 B kaldı; sıradaki birkaç iş bütçe kararı gerektirebilir.
 * **Ders:** "Varsayılan" bir değer (panelin tarayıcısı) yanlış olduğunda "bilinmiyor"dan daha kötüdür, çünkü doğru görünür. Bir kanıtın ortamı, kanıtı üreten yerden okunmalı.
+
+## Giriş 35 — Bütçe neyi korur? (6 Aralık 2026)
+
+* **Durum:** Yan panel JS'inde 1.383 B, CSS'te 82 B pay kalmıştı; sıradaki her özellik derlemeyi düşürecekti. Kullanıcı kararı: büyümenin dramatik bir sebebi yoksa engel kaldırılır.
+* **Ölçüm:** Paket kaynak haritasıyla ayrı dizine derlendi ve baytlar paketlere dağıtıldı: react-dom %38, `packages/ui` %30, zod %10, diğer iç paketler %15, fflate/lucide/react ≈ %5. Beklenmedik bağımlılık ya da kopya paket yok; büyüme özellik kodundan geliyor. Paket ağdan değil eklentiden yüklenir (gzip ≈ 169 KB).
+* **Karar:** JS 560 → 640 KB, CSS 44 → 48 KB. Gerekçe `build-extension.mjs` yorumunda; beceriler, `DESIGN.md` ve geliştirici rehberi aynı sayılara çekildi. Bekçinin hâlâ çalıştığı bilerek düşük bütçeyle denendi: derleme düştü.
+* **Ders:** Bir bekçinin neyi yakalamak için var olduğunu yaz. Bu bütçe, büyük bir bağımlılığın sessizce girmesini yakalamak içindir; her özellikte bayt pazarlığı yapmak için değil. Eşik bu amaca göre seçilirse hem işe yarar hem iş durdurmaz.
