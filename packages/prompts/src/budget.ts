@@ -22,8 +22,12 @@ export interface StructuralTrimResult {
   truncated: boolean;
 }
 
-/** Sıfır-genişlik, BOM ve Unicode çift-yönlü (bidi) kontrol karakterleri. */
-const ZERO_WIDTH_AND_BIDI_RE = /[\u200B-\u200F\u202A-\u202E\u2060\u2066-\u2069\uFEFF]/g;
+/** Sıfır-genişlik, BOM, yumuşak tire (`\u00AD`), birleştirici (`\u034F`), tag ve bidi kontrol karakterleri. */
+const ZERO_WIDTH_AND_BIDI_RE =
+  /[\u00AD\u034F\u061C\u180E\u200B-\u200F\u202A-\u202E\u2060-\u2064\u2066-\u2069\uFEFF\u{E0000}-\u{E007F}]/gu;
+/** Varyasyon seçiciler yalnızca ayraç eşleştirme penceresinde yok sayılır; temiz metinde korunur. */
+const VARIATION_SELECTOR_RE = /[\uFE00-\uFE0F\u{E0100}-\u{E01EF}]/gu;
+const NON_ASCII_RE = /[^\x00-\x7F]/;
 
 /**
  * UNTRUSTED_EVIDENCE etiketi ya da `>` ile kapanmayan açılışı (boşluk, `/`, öznitelik, büyük/küçük harf
@@ -35,6 +39,7 @@ const ZERO_WIDTH_AND_BIDI_RE = /[\u200B-\u200F\u202A-\u202E\u2060\u2066-\u2069\u
  * için değiştirme yeni bir açılış oluşturamaz.
  */
 const UNTRUSTED_EVIDENCE_RE = /<[\s/]*UNTRUSTED_EVIDENCE(?:[^<>]{0,256}>)?/gi;
+const UNTRUSTED_EVIDENCE_TEST_RE = /<[\s/]*UNTRUSTED_EVIDENCE(?:[^<>]{0,256}>)?/i;
 
 export function estimateTokens(text: string): number {
   if (!text) return 0;
@@ -59,17 +64,67 @@ export function smartTrimText(text: string, maxChars: number): { text: string; t
 }
 
 /**
+ * NFKC uyumlu tam genişlikli / matematiksel benzer karakterleri (`＜`, `＞`, `／`, `Ｕ...`) ve varyasyon
+ * seçicileri yalnızca eşleştirme sırasında katlayarak eşleşen kaynak aralıklarını değiştirir.
+ * Böylece aynı metindeki masum Unicode karakterler (`2²`, `ﬁ`, `⚠️`) bozulmaz.
+ */
+function replaceNormalizedDelimiters(input: string): string {
+  const normChars: string[] = [];
+  const origStarts: number[] = [];
+  const origEnds: number[] = [];
+
+  for (let i = 0; i < input.length; ) {
+    const cp = input.codePointAt(i)!;
+    const cpLen = cp > 0xffff ? 2 : 1;
+    const isVariationSelector =
+      (cp >= 0xfe00 && cp <= 0xfe0f) || (cp >= 0xe0100 && cp <= 0xe01ef);
+    const norm = isVariationSelector ? '' : input.slice(i, i + cpLen).normalize('NFKC');
+    for (let k = 0; k < norm.length; k += 1) {
+      normChars.push(norm[k]!);
+      origStarts.push(i);
+      origEnds.push(i + cpLen);
+    }
+    i += cpLen;
+  }
+
+  const normStr = normChars.join('');
+  const out: string[] = [];
+  let cursor = 0;
+  UNTRUSTED_EVIDENCE_RE.lastIndex = 0;
+  for (const match of normStr.matchAll(UNTRUSTED_EVIDENCE_RE)) {
+    const startNorm = match.index!;
+    const endNorm = startNorm + match[0].length;
+    const startOrig = Math.max(cursor, origStarts[startNorm]!);
+    const endOrig = origEnds[endNorm - 1]!;
+    if (endOrig <= cursor) continue;
+    if (startOrig > cursor) out.push(input.slice(cursor, startOrig));
+    out.push('[ESCAPED_DELIMITER]');
+    cursor = endOrig;
+  }
+  if (cursor === 0) return input;
+  if (cursor < input.length) out.push(input.slice(cursor));
+  return out.join('');
+}
+
+/**
  * Yakalanan kanıt içindeki potansiyel sınır kaçışlarını etkisizleştirir:
- * 1. Sıfır-genişlik ve bidi kontrol karakterlerini temizler (gizli etiket parçalamasını önler).
- * 2. Boşluk, öznitelik veya büyük/küçük harf içeren tüm `<UNTRUSTED_EVIDENCE...>` etiketlerini
- *    zararsız köşeli parantez yer tutucusuna dönüştürür.
+ * 1. Sıfır-genişlik, yumuşak tire (`\u00AD`), birleştirici (`\u034F`) ve bidi kontrol karakterlerini temizler.
+ * 2. Boşluk, öznitelik, büyük/küçük harf veya tam genişlikli (`＜UNTRUSTED_EVIDENCE＞`) varyasyonlar içeren
+ *    tüm ayraç etiketlerini zararsız `[ESCAPED_DELIMITER]` yer tutucusuna dönüştürür.
  * 3. `>` ile kapanmayan etiket açılışını da etkisizleştirir (kalan metne dokunmadan). Kapanmamış açılış
  *    kalsaydı, başka bir metindeki `>` ile birleşip etiket oluşturabilirdi.
- * Tek, geri izlemesi sınırlı bir desenle çalışır (bkz. `UNTRUSTED_EVIDENCE_RE`).
+ * Tek, geri izlemesi sınırlı bir desenle çalışır (bkz. `UNTRUSTED_EVIDENCE_RE`); temiz veride çıktı birebir korunur.
  */
 export function escapeUntrustedDelimiters(raw: string): string {
   const withoutInvisible = raw.replace(ZERO_WIDTH_AND_BIDI_RE, '');
-  return withoutInvisible.replace(UNTRUSTED_EVIDENCE_RE, '[ESCAPED_DELIMITER]');
+  if (!NON_ASCII_RE.test(withoutInvisible)) {
+    return withoutInvisible.replace(UNTRUSTED_EVIDENCE_RE, '[ESCAPED_DELIMITER]');
+  }
+  const nfkcFast = withoutInvisible.replace(VARIATION_SELECTOR_RE, '').normalize('NFKC');
+  if (!UNTRUSTED_EVIDENCE_TEST_RE.test(nfkcFast)) {
+    return withoutInvisible;
+  }
+  return replaceNormalizedDelimiters(withoutInvisible);
 }
 
 /**
