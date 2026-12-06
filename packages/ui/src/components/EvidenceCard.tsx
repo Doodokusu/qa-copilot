@@ -17,25 +17,28 @@ export interface EvidenceCardProps {
   facts: EvidenceFacts;
   /** Verilirse aktif görselin yanında "Alan gizle" eylemi sunulur (kalıcı görsel gizleme). */
   onHideAreas?: ((fileId: string) => void) | undefined;
+  /** Ortak "Kanıt ve zaman çizgisi" kartının içinde gömülü çizilir (ayrı .qc-card çerçevesi yok). */
+  embedded?: boolean | undefined;
 }
 
 /**
  * Bulgunun kanıtı: gerçek ekran görüntüsü (tek veya çoklu galeri), kaç alanın gizlendiği ve olay sayaçları.
  * Burada gösterilen görseller, Jira'ya ve .zip'e giden görsellerle aynıdır.
  */
-export function EvidenceCard({ screenshot, screenshots, facts, onHideAreas }: EvidenceCardProps) {
+export function EvidenceCard({ screenshot, screenshots, facts, onHideAreas, embedded = false }: EvidenceCardProps) {
   const shots = (screenshots ?? (screenshot ? [screenshot] : [])).filter((s) => Boolean(s.dataUrl));
   const [activeIndex, setActiveIndex] = useState(0);
   const safeIdx = Math.min(activeIndex, Math.max(0, shots.length - 1));
   const activeShot = shots[safeIdx];
   const blurred = activeShot?.blurredAreasCount ?? 0;
   const hasImage = Boolean(activeShot?.dataUrl);
+  const Heading = embedded ? 'h3' : 'h2';
 
   return (
-    <div className="qc-card qc-evidence">
+    <div className={embedded ? 'qc-evidence qc-evidence-sub' : 'qc-card qc-evidence'}>
       <div className="qc-evidence-head">
         <div className="qc-evidence-title">
-          <h2 className="qc-h2">Kanıt</h2>
+          <Heading className="qc-h2">Kanıt</Heading>
           {shots.length > 1 && (
             <span className="qc-evidence-count qc-tabular" aria-label={`${shots.length} ekran görüntüsünden ${safeIdx + 1}. görsel`}>
               {safeIdx + 1} / {shots.length}

@@ -39,6 +39,8 @@ export interface SessionSummaryCardProps {
     signal: AbortSignal,
   ) => Promise<{ report: SessionReport; usedFallback: boolean; fallbackMessage?: string }>;
   onCopyMarkdown: (markdown: string) => Promise<boolean>;
+  /** Ortak "Kanıt ve zaman çizgisi" kartının içinde gömülü çizilir (ayrı .qc-card çerçevesi yok). */
+  embedded?: boolean | undefined;
 }
 
 /**
@@ -49,6 +51,7 @@ export function SessionSummaryCard({
   defaultCharter,
   onGenerate,
   onCopyMarkdown,
+  embedded = false,
 }: SessionSummaryCardProps) {
   const [open, setOpen] = useState(false);
   const [charterTitle, setCharterTitle] = useState(defaultCharter);
@@ -118,10 +121,15 @@ export function SessionSummaryCard({
   }
 
   return (
-    <div className="qc-card qc-card-pad qc-stack" style={{ gap: 12 }}>
+    <div className={`${embedded ? 'qc-evidence-sub' : 'qc-card'} qc-card-pad qc-stack`} style={{ gap: 12 }}>
       <div className="qc-handoff-row">
         <div className="qc-minw-0">
-          <div className="qc-row-title">Keşif oturumu özeti</div>
+          {/* Ortak "Kanıt ve zaman çizgisi" kartında diğer alt bölümler gibi h3 (başlık hiyerarşisi kesintisiz) */}
+          {embedded ? (
+            <h3 className="qc-row-title qc-m-0">Keşif oturumu özeti</h3>
+          ) : (
+            <div className="qc-row-title">Keşif oturumu özeti</div>
+          )}
           <div className="qc-row-meta">
             Kapsanan alanları, riskleri ve önerilen kenar durumlarını özetle.
           </div>

@@ -164,13 +164,16 @@ describe('Madde 5.4 — Atlassian Document Format (ADF v1) üreticisi', () => {
     const level3Texts = headings
       .filter((h) => h.attrs.level === 3)
       .map((h) => h.content[0]?.text);
+    // Bağlam bilgisi (ortam, ön değerlendirme) en altta
     expect(level3Texts).toEqual([
-      'Ön Koşullar',
-      'Yeniden Üretme Adımları',
-      'Beklenen ve Gerçekleşen Sonuç',
-      'Triyaj Analizi',
-      'Eksik Bilgiler',
-      'Maskelenmiş Teknik Kanıt Özeti',
+      'Ön koşullar',
+      'Tekrarlama adımları',
+      'Beklenen sonuç',
+      'Gerçekleşen sonuç',
+      'Doğrulanması önerilen noktalar',
+      'Teknik kanıt (kişisel veriler gizlendi)',
+      'Ortam',
+      'Ön değerlendirme',
     ]);
 
     const orderedList = adf.content.find((n) => n.type === 'orderedList');
@@ -200,9 +203,9 @@ describe('Madde 5.4 — Atlassian Document Format (ADF v1) üreticisi', () => {
     const headingTexts = adf.content
       .filter((n) => n.type === 'heading')
       .map((h) => h.content[0]?.text);
-    expect(headingTexts).not.toContain('Ön Koşullar');
-    expect(headingTexts).not.toContain('Eksik Bilgiler');
-    expect(headingTexts).not.toContain('Maskelenmiş Teknik Kanıt Özeti');
+    expect(headingTexts).not.toContain('Ön koşullar');
+    expect(headingTexts).not.toContain('Doğrulanması önerilen noktalar');
+    expect(headingTexts).not.toContain('Teknik kanıt (kişisel veriler gizlendi)');
   });
 
   it('pozitif: Wiki/Markdown/HTML özel karakterleri ADF düz metin düğümü olarak korunur', () => {

@@ -34,7 +34,7 @@ const meta = (label: string) => {
 };
 const setValue = (label: string, value: string) => fireEvent.change(field(label), { target: { value } });
 
-const FIELDS = ['Bulgu başlığı', 'Beklenen', 'Gerçekleşen'] as const;
+const FIELDS = ['Bulgu başlığı', 'Beklenen', 'Gerçekleşen', 'Ön değerlendirme', 'Doğrulanması önerilen noktalar'] as const;
 
 describe('Alan durumları (Dalga D): kaynak rozeti', () => {
   it('dokunulmamış her alan "otomatik" der', async () => {

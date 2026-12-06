@@ -119,10 +119,14 @@ export function gradeSchemaAndWikiSyntax(draft: BugDraft, wikiMarkup: string): G
   }
   if (
     !wikiMarkup.includes('h2. ') ||
-    !wikiMarkup.includes('||Alan||Değer||') ||
-    !wikiMarkup.includes('h3. Yeniden Üretme Adımları')
+    !wikiMarkup.includes('h3. Tekrarlama adımları') ||
+    !wikiMarkup.includes('h3. Ön değerlendirme')
   ) {
     return { passed: false, reason: 'Zorunlu Jira Wiki Markup bölümleri eksik.' };
+  }
+  // Bağlam bilgisi (ortam ve ön değerlendirme) adımlardan SONRA, açıklamanın en altında durur
+  if (wikiMarkup.indexOf('h3. Ön değerlendirme') < wikiMarkup.indexOf('h3. Tekrarlama adımları')) {
+    return { passed: false, reason: 'Jira Wiki: ön değerlendirme açıklamanın en altında olmalı.' };
   }
   // Kaçışlanmamış {code} / {code:lang} makro etiketleri dengeli olmalı
   const unescapedCodeTags = wikiMarkup.match(/(?<!\\)\{code(?::[a-z]+)?\}/g) ?? [];

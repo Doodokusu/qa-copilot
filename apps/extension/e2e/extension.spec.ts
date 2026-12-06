@@ -241,7 +241,9 @@ test('Chrome MV3 eklentisi yüklenir, Service Worker canlı kayıt başlatır/du
     await panel.getByRole('button', { name: /Bulguyu incele/i }).click();
     const stepper = panel.getByRole('navigation', { name: 'Bulgu kaydı adımları' });
     await expect(stepper).toBeVisible();
-    // 4a. Üst çubuk en kalabalık durumda (kayıt açık + bulgu var) hiçbir genişlikte kırılmaz, çakışmaz, kaymaz
+    // P3: "Bulguyu incele" canlı kaydı durdurur; üst çubukta artık "Canlı kaydı durdur" rozeti görünmez
+    await expect(panel.getByRole('button', { name: 'Canlı kaydı durdur' })).toHaveCount(0);
+    // 4a. Üst çubuk en kalabalık durumda (bulgu var: Yeni kayıt + Kılavuz + Ayarlar) hiçbir genişlikte kırılmaz, çakışmaz, kaymaz
     for (const width of [360, 420, 520, 768, 1280]) {
       await panel.setViewportSize({ width, height: 780 });
       const problems = await panel.evaluate(() => {
@@ -281,8 +283,10 @@ test('Chrome MV3 eklentisi yüklenir, Service Worker canlı kayıt başlatır/du
     await panel.getByRole('button', { name: /Sil ve yeni kayıt/ }).click();
     await panel.reload();
     await expect(stepper).toHaveCount(0); // atılan bulgu yenilemede geri gelmez
+    await expect(startBtn).toBeVisible();
 
-    // 5. Üst çubuktan kaydı durdur -> başlangıç durumuna dön
+    // 5. P1 (boş oturum): kaydı başlat → kanıt yokken Kaydı durdur → başlangıç durumuna dön
+    await startBtn.click();
     await panel.getByRole('button', { name: 'Kaydı durdur' }).click();
     await expect(startBtn).toBeVisible();
   } finally {
@@ -443,12 +447,28 @@ test('canlı kayıtta birden fazla ekran görüntüsü kayıt ekranından çıkm
     await panel.getByRole('button', { name: 'Ekran görüntüsü 2 / 3' }).click();
     await expect(panel.getByText('2 / 3')).toBeVisible();
 
+    // P3 & P5: Adım 3'te canlı kayıt kapalıdır; "Kanıt ve zaman çizgisi" alt bölümleri tek kart içindedir
+    await expect(panel.getByRole('button', { name: 'Canlı kaydı durdur' })).toHaveCount(0);
+    await expect(panel.locator('#evidence-section-panel .qc-card')).toHaveCount(0);
+    await expect(panel.locator('#evidence-section-panel .qc-evidence-sub')).toHaveCount(3);
+
     const overflow = await panel.evaluate(
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
     );
     expect(overflow).toBeLessThanOrEqual(0);
     const axe = await analyzeSettled(panel);
     expect(axe.violations).toEqual([]);
+
+    // P1 (kanıt varken): "Kaydı durdur" kaydı kapatıp doğrudan Adım 1'e geçirir
+    await panel.getByRole('button', { name: 'Yeni kayıt' }).click();
+    await panel.getByRole('button', { name: /Sil ve yeni kayıt/ }).click();
+    await panel.getByRole('button', { name: 'Kaydı başlat', exact: true }).click();
+    await panel.getByRole('button', { name: /Ekran görüntüsü ekle/i }).click();
+    await expect(panel.getByText('1/8', { exact: true })).toBeVisible();
+    await panel.getByRole('button', { name: 'Kaydı durdur' }).click();
+    await expect(panel.getByRole('navigation', { name: 'Bulgu kaydı adımları' })).toBeVisible();
+    await expect(panel.getByRole('img', { name: 'Yakalanan ekran görüntüsü' })).toBeVisible();
+    await expect(panel.getByRole('button', { name: 'Canlı kaydı durdur' })).toHaveCount(0);
   } finally {
     await context.close();
     fs.rmSync(userDataDir, { recursive: true, force: true });

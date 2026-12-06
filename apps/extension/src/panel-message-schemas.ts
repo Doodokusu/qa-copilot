@@ -42,10 +42,13 @@ export const PANEL_MESSAGE_SCHEMAS = {
     .object({ type: z.literal('CAPTURE_SCREENSHOT'), addToSession: z.boolean().optional() })
     .strict(),
   GET_SESSION_SCREENSHOTS: bare('GET_SESSION_SCREENSHOTS'),
-  CAPTURE_BUG_NOW: bare('CAPTURE_BUG_NOW'),
+  CAPTURE_BUG_NOW: z
+    .object({ type: z.literal('CAPTURE_BUG_NOW'), skipNewScreenshot: z.boolean().optional() })
+    .strict(),
   GET_PENDING_BUNDLE: bare('GET_PENDING_BUNDLE'),
   CLEAR_PENDING_BUNDLE: bare('CLEAR_PENDING_BUNDLE'),
   FOCUS_RECORDED_TAB: bare('FOCUS_RECORDED_TAB'),
+  RETRY_CAPTURE_INJECTION: bare('RETRY_CAPTURE_INJECTION'),
   JIRA_HAS_PAT: bare('JIRA_HAS_PAT'),
   JIRA_SET_PAT: z.object({ type: z.literal('JIRA_SET_PAT'), pat: SessionSecretSchema }).strict(),
   JIRA_CLEAR_PAT: bare('JIRA_CLEAR_PAT'),

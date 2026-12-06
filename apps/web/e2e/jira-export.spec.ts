@@ -117,6 +117,18 @@ for (const vp of [
       await expect(page.getByText('Erişebildiğin 2 projeden birini seç.')).toBeVisible();
       await expect(page.getByText(/PAY|Ödeme Sistemleri/)).toHaveCount(0);
 
+      // Öneri listesi açılıp kapandıktan sonra kutunun sağında tek ok kalır (v0.3.15'te datalist ikinci ok çiziyordu)
+      await project.fill('kal');
+      await expect(page.getByRole('listbox', { name: 'Eşleşen Jira projeleri' })).toBeVisible();
+      await project.press('Escape');
+      await expect(page.getByRole('listbox', { name: 'Eşleşen Jira projeleri' })).toHaveCount(0);
+      // Chrome'un kendi oku yalnızca list/datalist bağlı kutuda çizilir; bizim ok iki gradyan katmanıdır
+      const arrows = await project.evaluate((el) => ({
+        nativeList: el.hasAttribute('list') || document.querySelectorAll('datalist').length > 0,
+        chevronLayers: (getComputedStyle(el).backgroundImage.match(/linear-gradient/g) ?? []).length,
+      }));
+      expect(arrows, 'proje kutusunda yalnızca bizim tek okumuz').toEqual({ nativeList: false, chevronLayers: 2 });
+
       await project.fill('QA');
       await expect(page.locator('#jira-project-hint')).toHaveText('Kalite Ekibi');
       const type = page.getByRole('combobox', { name: 'Kayıt tipi' });

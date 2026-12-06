@@ -228,6 +228,60 @@ export function shouldRequestHostPermission(url: string | undefined): boolean {
   return !isRestrictedUrl(url);
 }
 
+const RESTRICTED_SCREENSHOT_HOST_RE =
+  /^https:\/\/(?:chrome\.google\.com\/webstore|chromewebstore\.google\.com|microsoftedge\.microsoft\.com\/addons)(?:\/|$)/i;
+const RESTRICTED_SCREENSHOT_ERR_RE = /cannot access a chrome|cannot access contents of url|extensions gallery|webstore/i;
+const PERMISSION_SCREENSHOT_ERR_RE = /permission|activeTab|<all_urls>|not allowed|host permission/i;
+
+/**
+ * `chrome.tabs.captureVisibleTab` yalnızca `<all_urls>` izni ya da `activeTab` (simge tıklaması / kısayol) ile
+ * çalışır; tek siteye verilen izin (`https://alan/*`, hatta `https://*\/*`) YETMEZ. "Site izni ver" bu yüzden
+ * bu deseni ister (isteğe bağlı, yalnızca kullanıcı tıklayınca).
+ */
+export const SCREENSHOT_PERMISSION_ORIGINS: readonly string[] = ['<all_urls>'];
+
+/**
+ * `chrome.tabs.captureVisibleTab` başarısız olduğunda hatayı yutmak yerine gerçek nedeni sınıflar:
+ * korumalı sayfa, ekran görüntüsü izni eksikliği ya da genel yakalama hatası.
+ * `hasCaptureAccess`: eklentide `<all_urls>` var mı. Varsa izin sorun olamaz; "izin ver" önerilmez
+ * (aksi halde izin verildikten sonra aynı uyarı döngüye girer).
+ */
+export function classifyScreenshotError(
+  err: unknown,
+  url?: string,
+  hasCaptureAccess?: boolean,
+): ScreenshotIssue {
+  const msg = err instanceof Error ? err.message : String(err ?? '');
+  if (
+    isRestrictedUrl(url) ||
+    (url !== undefined && RESTRICTED_SCREENSHOT_HOST_RE.test(url)) ||
+    RESTRICTED_SCREENSHOT_ERR_RE.test(msg)
+  ) {
+    return 'restricted-page';
+  }
+  if (hasCaptureAccess !== true && PERMISSION_SCREENSHOT_ERR_RE.test(msg)) {
+    return 'permission-required';
+  }
+  return 'capture-failed';
+}
+
+/**
+ * İzin denetimi için URL'nin kendi kaynak deseni (`http(s)://alan/*`, portsuz). `toChromeOriginPattern`
+ * yalnızca manifestte istenebilen desenleri üretir; denetimde ise düz `http://` kurum adresinin de kendi
+ * deseni sorulmalı (yoksa alakasız `https://*\/*` izni "var" sanılır).
+ */
+export function permissionCheckPattern(targetUrl: string): string | null {
+  try {
+    const parsed = new URL(targetUrl);
+    if (parsed.username || parsed.password) return null;
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return null;
+    if (!parsed.hostname || parsed.hostname.startsWith('[')) return null;
+    return `${parsed.protocol}//${parsed.hostname}/*`;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Gezinme sırasında betik enjeksiyonu zamanlaması. `loading`'de anında (injectImmediately) enjekte etmek,
  * sayfa yüklenirken (DOMContentLoaded öncesi) oluşan fetch/XHR ve console hatalarını da yakalar; `complete`'te

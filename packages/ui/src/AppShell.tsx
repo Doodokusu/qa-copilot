@@ -57,7 +57,7 @@ import { buildTimeline } from './timeline.js';
 import { useAiDraft } from './hooks/useAiDraft.js';
 import { useByoChat } from './hooks/useByoChat.js';
 import { useEvidenceIngest } from './hooks/useEvidenceIngest.js';
-import { useLiveSession } from './hooks/useLiveSession.js';
+import { useLiveSession, type InlineAlertState } from './hooks/useLiveSession.js';
 
 export interface AppShellProps {
   bridge: HostBridge;
@@ -95,7 +95,7 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
   const [showSettings, setShowSettings] = useState(false);
   const [showJiraExportView, setShowJiraExportView] = useState(false);
   const [bundle, setBundleUnchecked] = useState<EvidenceBundle | null>(initialBundle);
-  const [inlineAlert, setInlineAlert] = useState<{ text: string; tone: 'warn' | 'danger' } | null>(null);
+  const [inlineAlert, setInlineAlert] = useState<InlineAlertState | null>(null);
   const [copiedDraft, setCopiedDraft] = useState(false);
   /**
    * AGENTS.md §2: kanıt paketi şemadan geçmeden state'e girmez (yakalama, dosya/pano ayrıştırma, eklenti olayı).
@@ -139,9 +139,11 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
   const [showCopyText, setShowCopyText] = useState(false);
   const [customTitle, setCustomTitle] = useState<string | null>(null);
   const [customCategory, setCustomCategory] = useState<FindingCategory | null>(null);
-  // Testçinin yazdığı Beklenen/Gerçekleşen (null = otomatik üretilen metin)
+  // Testçinin yazdığı Beklenen/Gerçekleşen/Ön değerlendirme/Doğrulama noktaları (null = otomatik üretilen metin)
   const [customExpected, setCustomExpected] = useState<string | null>(null);
   const [customActual, setCustomActual] = useState<string | null>(null);
+  const [customTriageReasoning, setCustomTriageReasoning] = useState<string | null>(null);
+  const [customMissingInfo, setCustomMissingInfo] = useState<string | null>(null);
   const [externalDraft, setExternalDraft] = useState<BugDraft | null>(null);
   const [redactionCategoryFilter, setRedactionCategoryFilter] = useState<string | null>(null);
   const [showAllTimeline, setShowAllTimeline] = useState(false);
@@ -179,6 +181,8 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
     setCustomCategory(null);
     setCustomExpected(null);
     setCustomActual(null);
+    setCustomTriageReasoning(null);
+    setCustomMissingInfo(null);
     setExternalDraft(null);
     setShowJiraExportView(false);
     setInlineAlert(null);
@@ -220,9 +224,11 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
     category: customCategory,
     expected: customExpected,
     actual: customActual,
+    triageReasoning: customTriageReasoning,
+    missingInformation: customMissingInfo,
     ...(primaryNetworkErrorIndex !== undefined ? { primaryNetworkErrorIndex } : {}),
     ...(reviewedKey ? { reviewedKey } : {}),
-  } : null, [bundleId, step, selected, customTitle, customCategory, customExpected, customActual, primaryNetworkErrorIndex, reviewedKey]);
+  } : null, [bundleId, step, selected, customTitle, customCategory, customExpected, customActual, customTriageReasoning, customMissingInfo, primaryNetworkErrorIndex, reviewedKey]);
 
   // Canlı eklenti kayıt oturumu (yalnızca extension modunda aktiftir)
   const {
@@ -231,6 +237,7 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
     capturingLive,
     handleStartLiveSession,
     handleStopLiveSession,
+    handleRequestSitePermission,
     handleCaptureLiveScreenshot,
     handleRemoveLiveScreenshot,
     handleCaptureBundleScreenshot,
@@ -251,6 +258,8 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
       setCustomCategory(review.category);
       setCustomExpected(review.expected);
       setCustomActual(review.actual);
+      setCustomTriageReasoning(review.triageReasoning ?? null);
+      setCustomMissingInfo(review.missingInformation ?? null);
     },
     setBundle,
     setSelected,
@@ -354,14 +363,27 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
     const title = typed(customTitle);
     const expected = typed(customExpected);
     const actual = typed(customActual);
+    const triageReasoning = typed(customTriageReasoning);
+    // Önce TÜM metin maskelenir, sonra satırlara bölünür: çok satırlı sırlar (ör. özel anahtar bloğu)
+    // satır satır maskelemede hiçbir kurala uymaz ve ham kalırdı.
+    const missingInformation =
+      customMissingInfo === null
+        ? null
+        : redactText(customMissingInfo, redactionOptions)
+            .sanitized.split(/\r?\n/)
+            .map((line) => line.trim().slice(0, 500))
+            .filter((line) => line.length > 0)
+            .slice(0, 30);
     return {
       ...base,
       ...(title !== null ? { title } : {}),
       ...(customCategory !== null ? { findingCategory: customCategory } : {}),
       ...(expected !== null ? { expectedResult: expected } : {}),
       ...(actual !== null ? { actualResult: actual } : {}),
+      ...(triageReasoning !== null ? { triageReasoning } : {}),
+      ...(missingInformation !== null ? { missingInformation } : {}),
     };
-  }, [externalDraft, redactionResult, tone, primaryNetworkErrorIndex, customTitle, customCategory, customExpected, customActual, redactionOptions]);
+  }, [externalDraft, redactionResult, tone, primaryNetworkErrorIndex, customTitle, customCategory, customExpected, customActual, customTriageReasoning, customMissingInfo, redactionOptions]);
 
   const screenshotFiles = useMemo(
     () => bundle?.files.filter((f) => f.kind === 'screenshot') ?? [],
@@ -721,6 +743,11 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
             style={{ marginBottom: 16 }}
           >
             <span>{inlineAlert.text}</span>
+            {inlineAlert.actionLabel && inlineAlert.onAction && (
+              <button type="button" className="qc-link-btn" onClick={inlineAlert.onAction}>
+                {inlineAlert.actionLabel}
+              </button>
+            )}
             <button
               type="button"
               className="qc-link-btn"
@@ -781,6 +808,9 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
             capturingLive={capturingLive}
             onCaptureScreenshot={bridge.captureScreenshot ? handleCaptureLiveScreenshot : undefined}
             onFocusTab={bridge.focusRecordedTab ? () => void bridge.focusRecordedTab?.() : undefined}
+            onRequestSitePermission={
+              bridge.requestSitePermission ? () => void handleRequestSitePermission() : undefined
+            }
             trackedCount={
               teamConfig?.capture.trackedEndpointsEnabled ? (teamConfig.capture.trackedEndpoints.length || undefined) : undefined
             }
@@ -833,6 +863,7 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
                   pasteInput={pasteInput}
                   onPasteInputChange={setPasteInput}
                   onIngestText={ingestTextContent}
+                  pasteShortcut={pasteShortcut}
                 />
               )}
 
@@ -1049,8 +1080,12 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
                         draft={draft}
                         expectedInput={customExpected ?? draft.expectedResult}
                         actualInput={customActual ?? draft.actualResult}
+                        triageInput={customTriageReasoning ?? draft.triageReasoning}
+                        missingInfoInput={customMissingInfo ?? draft.missingInformation.join('\n')}
                         onChangeExpected={setCustomExpected}
                         onChangeActual={setCustomActual}
+                        onChangeTriage={setCustomTriageReasoning}
+                        onChangeMissingInfo={setCustomMissingInfo}
                         baselineIsAi={externalDraft !== null}
                         expectedMeta={{
                           source: fieldSource(customExpected, externalDraft !== null),
@@ -1061,6 +1096,20 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
                           source: fieldSource(customActual, externalDraft !== null),
                           maskedCount: customActual === null ? 0 : maskedCountOf(customActual, redactionOptions),
                           onReset: () => setCustomActual(null),
+                        }}
+                        triageMeta={{
+                          source: fieldSource(customTriageReasoning, externalDraft !== null),
+                          maskedCount:
+                            customTriageReasoning === null
+                              ? 0
+                              : maskedCountOf(customTriageReasoning, redactionOptions),
+                          onReset: () => setCustomTriageReasoning(null),
+                        }}
+                        missingInfoMeta={{
+                          source: fieldSource(customMissingInfo, externalDraft !== null),
+                          maskedCount:
+                            customMissingInfo === null ? 0 : maskedCountOf(customMissingInfo, redactionOptions),
+                          onReset: () => setCustomMissingInfo(null),
                         }}
                         showTechJson={showTechJson}
                         onToggleTechJson={() => setShowTechJson((v) => !v)}
@@ -1082,65 +1131,70 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
                     onEdit={goToStep}
                   />
 
-                  <section className="qc-card qc-card-pad qc-handoff-row" aria-labelledby="evidence-section-title">
-                    <div className="qc-minw-0">
-                      <h2 id="evidence-section-title" className="qc-row-title qc-m-0">Kanıt ve zaman çizgisi</h2>
-                      <div className="qc-row-meta">
-                        {timeline.items.length + timeline.hiddenCount} olay, ekran görüntüsü ve oturum özeti
+                  <section className="qc-card" aria-labelledby="evidence-section-title">
+                    <div className="qc-card-pad qc-handoff-row">
+                      <div className="qc-minw-0">
+                        <h2 id="evidence-section-title" className="qc-row-title qc-m-0">Kanıt ve zaman çizgisi</h2>
+                        <div className="qc-row-meta">
+                          {timeline.items.length + timeline.hiddenCount} olay, ekran görüntüsü ve oturum özeti
+                        </div>
                       </div>
+                      <button
+                        type="button"
+                        className="qc-btn qc-btn-sm"
+                        aria-expanded={showEvidence}
+                        aria-controls="evidence-section-panel"
+                        onClick={() => setShowEvidence((v) => !v)}
+                      >
+                        {showEvidence ? 'Kanıtı gizle' : 'Kanıtı göster'}
+                      </button>
                     </div>
-                    <button
-                      type="button"
-                      className="qc-btn qc-btn-sm"
-                      aria-expanded={showEvidence}
-                      aria-controls="evidence-section-panel"
-                      onClick={() => setShowEvidence((v) => !v)}
-                    >
-                      {showEvidence ? 'Kanıtı gizle' : 'Kanıtı göster'}
-                    </button>
-                  </section>
 
-                  {showEvidence && (
-                    <div id="evidence-section-panel" className="qc-stack">
-                    <EvidenceCard
-                      screenshots={sanitizedScreenshots}
-                      onHideAreas={sanitizedScreenshots.length > 0 ? (id) => setBlurTargetId(id) : undefined}
-                      facts={{
-                        network: redactionResult.sanitized.networkErrors.length,
-                        console: redactionResult.sanitized.consoleErrors.length,
-                        steps: redactionResult.sanitized.steps.length,
-                      }}
-                    />
-
-                    <TimelineView
-                      key={bundle.id}
-                      items={timeline.items}
-                      hiddenCount={timeline.hiddenCount}
-                      expanded={showAllTimeline}
-                      renderEvidence={(item) => (
-                        <NetworkErrorInspector
-                          key={`${item.kind}:${item.id}`}
-                          initiallyOpen
-                          networkErrors={item.kind === 'network' ? redactionResult.sanitized.networkErrors.filter((entry) => entry.id === item.id) : []}
-                          consoleErrors={item.kind === 'console' ? redactionResult.sanitized.consoleErrors.filter((entry) => entry.id === item.id) : []}
-                          onCopyText={handleCopySnippet}
+                    {showEvidence && (
+                      <div id="evidence-section-panel">
+                        <EvidenceCard
+                          embedded
+                          screenshots={sanitizedScreenshots}
+                          onHideAreas={sanitizedScreenshots.length > 0 ? (id) => setBlurTargetId(id) : undefined}
+                          facts={{
+                            network: redactionResult.sanitized.networkErrors.length,
+                            console: redactionResult.sanitized.consoleErrors.length,
+                            steps: redactionResult.sanitized.steps.length,
+                          }}
                         />
-                      )}
-                      onToggleExpand={
-                        timeline.hiddenCount > 0 || showAllTimeline
-                          ? () => setShowAllTimeline((v) => !v)
-                          : undefined
-                      }
-                    />
 
-                    {/* İsteğe Bağlı Keşif Oturumu Özeti (SessionReport — varsayılan kapalı) */}
-                    <SessionSummaryCard
-                      defaultCharter={draft.title}
-                      onGenerate={handleGenerateSessionSummary}
-                      onCopyMarkdown={(md) => handleCopySnippet(md, 'Keşif oturumu özeti kopyalandı')}
-                    />
-                    </div>
-                  )}
+                        <TimelineView
+                          embedded
+                          key={bundle.id}
+                          items={timeline.items}
+                          hiddenCount={timeline.hiddenCount}
+                          expanded={showAllTimeline}
+                          renderEvidence={(item) => (
+                            <NetworkErrorInspector
+                              key={`${item.kind}:${item.id}`}
+                              initiallyOpen
+                              networkErrors={item.kind === 'network' ? redactionResult.sanitized.networkErrors.filter((entry) => entry.id === item.id) : []}
+                              consoleErrors={item.kind === 'console' ? redactionResult.sanitized.consoleErrors.filter((entry) => entry.id === item.id) : []}
+                              onCopyText={handleCopySnippet}
+                            />
+                          )}
+                          onToggleExpand={
+                            timeline.hiddenCount > 0 || showAllTimeline
+                              ? () => setShowAllTimeline((v) => !v)
+                              : undefined
+                          }
+                        />
+
+                        {/* İsteğe Bağlı Keşif Oturumu Özeti (SessionReport — varsayılan kapalı) */}
+                        <SessionSummaryCard
+                          embedded
+                          defaultCharter={draft.title}
+                          onGenerate={handleGenerateSessionSummary}
+                          onCopyMarkdown={(md) => handleCopySnippet(md, 'Keşif oturumu özeti kopyalandı')}
+                        />
+                      </div>
+                    )}
+                  </section>
 
                   {/* İsteğe Bağlı Jira Aktarım Geçişi (Jira kullanmayanlar burada süreci bitirir) */}
                   {prefs.showJiraExport && (

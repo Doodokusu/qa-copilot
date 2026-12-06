@@ -101,6 +101,12 @@ export const EvidenceBundleSchema = z.object({
 });
 export type EvidenceBundle = z.infer<typeof EvidenceBundleSchema>;
 
+/**
+ * Testçinin düzenlediği doğrulama noktaları metninin üst sınırı: BugDraft'taki en çok 30 madde × 500 karakter
+ * + 29 satır sonu. Tam dolu bir listede tek düzenleme taslak kaydını reddettirmesin.
+ */
+export const FINDING_REVIEW_MISSING_INFO_MAX = 30 * 500 + 29;
+
 export const FindingReviewSchema = z.object({
   bundleId: z.string().min(1),
   step: z.union([z.literal(1), z.literal(2), z.literal(3)]),
@@ -114,6 +120,9 @@ export const FindingReviewSchema = z.object({
   category: FindingCategorySchema.nullable(),
   expected: z.string().nullable(),
   actual: z.string().nullable(),
+  /** Testçinin düzenlediği ön değerlendirme ve doğrulama maddeleri (isteğe bağlı, eski kayıtlarla uyumlu). */
+  triageReasoning: z.string().max(4000).nullable().optional(),
+  missingInformation: z.string().max(FINDING_REVIEW_MISSING_INFO_MAX).nullable().optional(),
   /** Maskelenmiş ağ hatası dizisindeki yerel taslak tercihi. */
   primaryNetworkErrorIndex: z.number().int().nonnegative().optional(),
   /** Gizlilik kontrolünün yapıldığı kapsamın parmak izi (UI `reviewScopeKey`); yoksa kontrol yapılmadı. */

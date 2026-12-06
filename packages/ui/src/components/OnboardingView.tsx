@@ -14,6 +14,7 @@ export interface OnboardingViewProps {
   /** Köprü ekran görüntüsü çekmeyi / sekmeye dönmeyi desteklemiyorsa undefined (düğme gizlenir). */
   onCaptureScreenshot: LivePanelProps['onCaptureScreenshot'];
   onFocusTab: LivePanelProps['onFocusTab'];
+  onRequestSitePermission?: LivePanelProps['onRequestSitePermission'];
   /** İzleme listesi açıksa listedeki adres sayısı. */
   trackedCount?: number | undefined;
   onRemoveScreenshot: LivePanelProps['onRemoveScreenshot'];
@@ -37,6 +38,7 @@ export function OnboardingView({
   capturingLive,
   onCaptureScreenshot,
   onFocusTab,
+  onRequestSitePermission,
   onRemoveScreenshot,
   onCaptureBug,
   onStopLive,
@@ -79,6 +81,7 @@ export function OnboardingView({
               onCapture={onCaptureBug}
               onStop={onStopLive}
               onFocusTab={onFocusTab}
+              onRequestSitePermission={onRequestSitePermission}
               trackedCount={trackedCount}
               justStarted={startedHere}
             />

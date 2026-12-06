@@ -258,6 +258,56 @@ describe('AppShell — eklenti: canlı kayıt, sekme bağlamı ve yakalama sonra
     expect(focusRecordedTab).toHaveBeenCalledTimes(1);
   });
 
+  it('P1: Kaydı durdur dendiğinde toplanmış kanıt varsa doğrudan Adım 1 incelemesine taşır', async () => {
+    const { bridge } = makeExtensionBridge(live({ stepsCount: 2, errorsCount: 1 }));
+    render(<AppShell bridge={bridge} />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Kaydı durdur' }));
+    expect(bridge.stopSession).toHaveBeenCalledTimes(1);
+    expect(bridge.captureBugNow).toHaveBeenCalledTimes(1);
+    // Durdurmak habersiz yeni ekran görüntüsü almaz (O3)
+    expect(bridge.captureBugNow).toHaveBeenCalledWith({ skipNewScreenshot: true });
+    expect(await screen.findByRole('navigation', { name: 'Bulgu kaydı adımları' })).toBeInTheDocument();
+  });
+
+  it('Y2: Kaydı durdur çift tıklanınca kayıt bir kez durdurulur ve tek paket açılır (toplananlar ezilmez)', async () => {
+    const { bridge } = makeExtensionBridge(live({ stepsCount: 2, errorsCount: 1 }));
+    render(<AppShell bridge={bridge} />);
+    const stop = await screen.findByRole('button', { name: 'Kaydı durdur' });
+    await userEvent.dblClick(stop);
+    expect(await screen.findByRole('navigation', { name: 'Bulgu kaydı adımları' })).toBeInTheDocument();
+    expect(bridge.stopSession).toHaveBeenCalledTimes(1);
+    expect(bridge.captureBugNow).toHaveBeenCalledTimes(1);
+  });
+
+  it('P1: Kaydı durdur dendiğinde hiç kanıt toplanmadıysa başlangıç ekranına döner ve paket açmaz', async () => {
+    const { bridge } = makeExtensionBridge(live({ stepsCount: 0, errorsCount: 0, screenshotsCount: 0 }));
+    render(<AppShell bridge={bridge} />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Kaydı durdur' }));
+    expect(bridge.stopSession).toHaveBeenCalledTimes(1);
+    expect(bridge.captureBugNow).not.toHaveBeenCalled();
+    expect(await screen.findByRole('button', { name: 'Kaydı başlat' })).toBeInTheDocument();
+  });
+
+  it('P1/P3: paket zaten açıkken üst çubuktaki "Canlı kaydı durdur" açık paketi ezmez, yalnızca kaydı kapatır', async () => {
+    const { bridge } = makeExtensionBridge(live({ stepsCount: 2, errorsCount: 1 }));
+    render(<AppShell bridge={bridge} initialBundle={createSampleEvidenceBundle(IMG)} />);
+    const stopBtn = await screen.findByRole('button', { name: 'Canlı kaydı durdur' });
+    await userEvent.click(stopBtn);
+    expect(bridge.stopSession).toHaveBeenCalledTimes(1);
+    expect(bridge.captureBugNow).not.toHaveBeenCalled();
+    expect(screen.queryByRole('button', { name: 'Canlı kaydı durdur' })).toBeNull();
+  });
+
+  it('P3: Bulguyu incele sonrası üst çubukta canlı kayıt göstergesi kapanır; Adım 1 "+ Görüntü çek" hâlâ çalışır', async () => {
+    const { bridge, captureScreenshot } = makeExtensionBridge(live(), live({ recording: false }));
+    render(<AppShell bridge={bridge} />);
+    await userEvent.click(await screen.findByRole('button', { name: /Bulguyu incele/ }));
+    expect(await screen.findByRole('navigation', { name: 'Bulgu kaydı adımları' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Canlı kaydı durdur' })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: '+ Görüntü çek' }));
+    expect(captureScreenshot).toHaveBeenCalledWith({ addToSession: false });
+  });
+
   it('canlı kayıtta birden fazla ekran görüntüsü kayıt ekranından çıkmadan toplanır ve "Bulguyu incele" ile Adım 1’e taşınır', async () => {
     const { bridge, captureScreenshot, removeSessionScreenshot, emitScreenshotCaptured } =
       makeExtensionBridge(live());

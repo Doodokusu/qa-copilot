@@ -14,11 +14,14 @@ describe('yakalama ipuçları — AGENTS.md §4.3: 5–8 kelimelik yalın yönle
   });
 
   it('her ekran görüntüsü sorunu için kısa mesaj döner', () => {
-    for (const issue of ['background-tab', 'capture-failed', 'tab-closed'] as const) {
+    for (const issue of ['background-tab', 'permission-required', 'restricted-page', 'capture-failed', 'tab-closed'] as const) {
       const msg = screenshotIssueMessage(issue);
       expect(words(msg), `${issue}: "${msg}"`).toBeGreaterThanOrEqual(4);
       expect(words(msg), `${issue}: "${msg}"`).toBeLessThanOrEqual(8);
+      expect(msg).not.toMatch(/permission|injection|content script|API/i);
     }
+    expect(screenshotIssueMessage('permission-required')).toContain('site erişim izni');
+    expect(screenshotIssueMessage('restricted-page')).toContain('korumalı sayfa');
   });
 
   it('negatif: sınır yoksa mesaj yoktur (undefined)', () => {

@@ -41,10 +41,15 @@ async function openStep3(bridge: HostBridge) {
   };
 }
 
+/** Doğrulama noktaları alanı (örnek vakada otomatik liste boştur; alan yine de görünür ve yazılabilir). */
+async function openChecks(): Promise<HTMLTextAreaElement> {
+  return screen.getByLabelText('Doğrulanması önerilen noktalar') as HTMLTextAreaElement;
+}
+
 async function copiedMarkdown(copyText: ReturnType<typeof vi.fn>): Promise<string> {
   await openFormatPanel();
   await userEvent.click(screen.getByRole('button', { name: 'Markdown' }));
-  await userEvent.click(screen.getByRole('button', { name: /Raporu kopyala/ }));
+  await userEvent.click(screen.getByRole('button', { name: /Raporu kopyala|Kopyalandı/ }));
   return copyText.mock.calls.at(-1)![0] as string;
 }
 
@@ -197,5 +202,79 @@ describe('AppShell — Beklenen / Gerçekleşen düzenlenebilir', () => {
     expect(title.value).toContain('mehmet.kaya@kurum.example.test');
     const md = await copiedMarkdown(copyText);
     expect(md).not.toContain('mehmet.kaya@kurum.example.test');
+  });
+
+  it('P6: Ön değerlendirme ve Doğrulanması önerilen noktalar düzenlenebilir, maskelenir ve boşken de eklenebilir', async () => {
+    const { bridge, copyText } = makeBridge();
+    await openStep3(bridge);
+
+    const triage = screen.getByLabelText('Ön değerlendirme') as HTMLTextAreaElement;
+    const checks = await openChecks();
+    expect(triage.tagName).toBe('TEXTAREA');
+    expect(checks.tagName).toBe('TEXTAREA');
+
+    await userEvent.clear(triage);
+    await userEvent.type(triage, 'Ödeme servisi ayse.test@kurum.example.test için 503 döndü.');
+    await userEvent.clear(checks);
+    await userEvent.type(checks, 'Başka kuponla dene\nStaging loglarına bak');
+
+    // Ham e-posta yalnızca kutuda kalır, kopyalanan raporda maskelenir
+    expect(triage.value).toContain('ayse.test@kurum.example.test');
+    let md = await copiedMarkdown(copyText);
+    expect(md).toContain('Ödeme servisi [REDACTED:EMAIL');
+    expect(md).not.toContain('ayse.test@kurum.example.test');
+    expect(md).toContain('Başka kuponla dene');
+    expect(md).toContain('Staging loglarına bak');
+
+    // Doğrulanması önerilen noktalar boşaltılırsa çıktıdan tamamen düşer
+    await userEvent.clear(checks);
+    md = await copiedMarkdown(copyText);
+    expect(md).not.toContain('Doğrulanması Önerilen Noktalar');
+  });
+
+  it('K2: doğrulama noktalarına yapıştırılan çok satırlı özel anahtar bütün olarak maskelenir (satır satır kaçmaz)', async () => {
+    const { bridge, copyText } = makeBridge();
+    await openStep3(bridge);
+    const checks = await openChecks();
+    // gitleaks: anahtar bloğu çalışma anında parçalardan kurulur
+    const body = ['MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQC7', 'Vx9k2pQwErTyUiOpAsDfGhJkLzXcVbNm1234567890abcdefghij'];
+    const pem = [['-----BEGIN', 'PRIVATE KEY-----'].join(' '), ...body, ['-----END', 'PRIVATE KEY-----'].join(' ')].join('\n');
+    await userEvent.clear(checks);
+    await userEvent.click(checks);
+    await userEvent.paste(`Sunucu anahtarını kontrol et\n${pem}`);
+
+    const md = await copiedMarkdown(copyText);
+    expect(md).toContain('Sunucu anahtarını kontrol et');
+    expect(md).toContain('[REDACTED:PRIVATE_KEY');
+    for (const line of body) expect(md).not.toContain(line);
+    expect(md).not.toContain('PRIVATE KEY-----');
+  });
+
+  it('K2 negatif: masum çok satırlı doğrulama listesi maskelenmeden, satır satır madde olarak kalır', async () => {
+    const { bridge, copyText } = makeBridge();
+    await openStep3(bridge);
+    const checks = await openChecks();
+    await userEvent.clear(checks);
+    await userEvent.click(checks);
+    await userEvent.paste('Sipariş 12345678901 için tekrar dene\nKupon alanını boş bırak');
+
+    const md = await copiedMarkdown(copyText);
+    expect(md).toContain('Sipariş 12345678901 için tekrar dene');
+    expect(md).toContain('Kupon alanını boş bırak');
+    // 11 haneli sipariş no TCKN sanılmaz; satırlar ayrı madde olarak kalır
+    expect(md).not.toContain('Sipariş [REDACTED');
+    expect(md).not.toMatch(/tekrar dene Kupon/);
+  });
+
+  it('O4: ön değerlendirme boşaltılıp bırakılınca kutu da rapordaki otomatik metne döner (görünen = giden)', async () => {
+    const { bridge } = makeBridge();
+    await openStep3(bridge);
+    const triage = screen.getByLabelText('Ön değerlendirme') as HTMLTextAreaElement;
+    const automatic = triage.value;
+    expect(automatic.length).toBeGreaterThan(0);
+    await userEvent.clear(triage);
+    expect(triage.value).toBe('');
+    await userEvent.tab();
+    expect((screen.getByLabelText('Ön değerlendirme') as HTMLTextAreaElement).value).toBe(automatic);
   });
 });

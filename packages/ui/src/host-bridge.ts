@@ -31,7 +31,12 @@ import type { RedactionOptions } from '@qa-copilot/redaction';
 /** Canlı kaydın neden sınırlı olduğu (kayıt "açık" görünüp hiçbir şey yakalanmaması sessiz arıza olmasın). */
 export type CaptureLimitReason = 'no-host-permission' | 'restricted-page' | 'injection-failed';
 /** "Bulgu Yakala" sırasında ekran görüntüsü neden alınamadı. */
-export type ScreenshotIssue = 'background-tab' | 'capture-failed' | 'tab-closed';
+export type ScreenshotIssue =
+  | 'background-tab'
+  | 'permission-required'
+  | 'restricted-page'
+  | 'capture-failed'
+  | 'tab-closed';
 
 /** Kayıtlı sekmenin şu anki durumu: açık ve görünür, arka planda ya da kapalı. */
 export type TabContext = 'active' | 'background' | 'closed';
@@ -197,9 +202,15 @@ export interface HostBridge {
   loadSessionScreenshots?(): Promise<EvidenceFile[]>;
   /** Canlı oturumdaki belirli bir ekran görüntüsünü kaldırır ve güncel listeyi döner. */
   removeSessionScreenshot?(id: string): Promise<EvidenceFile[]>;
-  captureBugNow?(): Promise<EvidenceBundle | null>;
+  /**
+   * Oturumu pakete çevirir ve kaydı durdurur. `skipNewScreenshot`: oturumda kare yoksa yeni görüntü ÇEKME
+   * ("Kaydı durdur" kullanıcıdan habersiz ekran görüntüsü almasın).
+   */
+  captureBugNow?(options?: { skipNewScreenshot?: boolean }): Promise<EvidenceBundle | null>;
   /** Kayıtlı sekmeyi öne getirir (arka plandaysa "Sekmeye dön"). */
   focusRecordedTab?(): Promise<void>;
+  /** Ekran görüntüsü ve yakalama için site erişim iznini (kullanıcı tıklamasıyla) ister, enjeksiyonu yeniler. */
+  requestSitePermission?(): Promise<boolean>;
   /** Panel kapalıyken (kısayol) veya önceki oturumda yakalanan SON bulgu; yoksa null. */
   loadPendingBundle?(): Promise<PendingFinding | null>;
   /** Açık paketteki yerel düzenlemeleri (yeni görsel, silme, blur) IndexedDB'ye yansıtır. */

@@ -57,6 +57,14 @@ describe('Adım 3 odaklı düzen: kanıt ve zaman çizgisi katlanır', () => {
     expect(screen.getByRole('heading', { name: 'Neler yaşandı' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Oturum özeti' })).toBeInTheDocument();
 
+    // P5: Başlık, Kanıt, Neler yaşandı ve Oturum özeti tek bir kapsayıcı kartta durur (iç içe/kopuk .qc-card yok)
+    const section = screen.getByRole('region', { name: 'Kanıt ve zaman çizgisi' });
+    expect(section).toHaveClass('qc-card');
+    expect(section.contains(panel)).toBe(true);
+    expect(panel!.querySelectorAll('.qc-card')).toHaveLength(0);
+    expect(screen.getByRole('heading', { name: 'Kanıt' }).tagName).toBe('H3');
+    expect(screen.getByRole('heading', { name: 'Neler yaşandı' }).tagName).toBe('H3');
+
     await user.click(hide);
     expect(screen.queryByRole('heading', { name: 'Neler yaşandı' })).toBeNull();
   });

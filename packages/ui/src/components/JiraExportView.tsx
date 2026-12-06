@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -16,6 +16,8 @@ import type {
 } from '@qa-copilot/core';
 import type { RedactionReport } from '@qa-copilot/redaction';
 import {
+  foldProjectSearchText,
+  projectMatchesFoldedQuery,
   buildJiraSubmissionPayload,
   createEvidenceZip,
   describeJiraFieldErrors,
@@ -106,8 +108,69 @@ export function JiraExportView({
   const [projectInput, setProjectInput] = useState<string>(
     () => prefs.jiraProjectKey || teamProfiles[0]?.projectKey || '',
   );
-  const projectKey = projectInput.trim().toUpperCase();
+  const [jiraProjects, setJiraProjects] = useState<JiraProjectSummary[] | null>(null);
+  const [projectsLoading, setProjectsLoading] = useState(false);
+  const [projectsNotice, setProjectsNotice] = useState<string | null>(null);
+  const [verifiedProjectKeys, setVerifiedProjectKeys] = useState<Set<string>>(() => new Set());
+  const [verifyingKey, setVerifyingKey] = useState(false);
+  const [verifyKeyError, setVerifyKeyError] = useState<string | null>(null);
+  const preloadedIssueTypesRef = useRef<{ key: string; types: JiraIssueTypeSummary[] } | null>(null);
+
+  const trimmedInput = projectInput.trim();
+  const normalizedUpper = trimmedInput.toUpperCase();
+  // Türkçe/İngilizce i-varyantları katlanır: "tci" / "inflight" araması "TCI - Inflight" adını bulur
+  const normalizedQuery = foldProjectSearchText(trimmedInput);
+
+  // Hem anahtar hem tam ad (ör. "TCI - Inflight Entertainment") eşleşmesi desteklenir
+  const exactKeyProject = jiraProjects?.find((p) => p.key.toUpperCase() === normalizedUpper);
+  const exactNameMatches =
+    !exactKeyProject && normalizedQuery && jiraProjects
+      ? jiraProjects.filter((p) => foldProjectSearchText(p.name) === normalizedQuery)
+      : [];
+  const knownProject = exactKeyProject ?? (exactNameMatches.length === 1 ? exactNameMatches[0] : undefined);
+  const matchedByNameOnly = Boolean(!exactKeyProject && knownProject);
+  const projectKey = knownProject ? knownProject.key.toUpperCase() : normalizedUpper;
   const projectKeyValid = PROJECT_KEY_RE.test(projectKey);
+
+  const projectSuggestions = useMemo(() => {
+    if (!jiraProjects || jiraProjects.length === 0 || knownProject || !normalizedQuery) return [];
+    return jiraProjects.filter((p) => projectMatchesFoldedQuery(p, normalizedQuery)).slice(0, 20);
+  }, [jiraProjects, knownProject, normalizedQuery]);
+
+  // Erişilebilir öneri kutusu (combobox): ok tuşlarıyla gezilir, Enter seçer, Esc ve odak kaybı kapatır
+  const [suggestionsOpen, setSuggestionsOpen] = useState(false);
+  const [activeSuggestion, setActiveSuggestion] = useState(-1);
+  const listboxOpen = suggestionsOpen && projectSuggestions.length > 0;
+  const projectInputRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    setActiveSuggestion(-1);
+  }, [normalizedQuery]);
+  function chooseProject(key: string) {
+    setProjectInput(key);
+    setSuggestionsOpen(false);
+    setActiveSuggestion(-1);
+    projectInputRef.current?.focus();
+  }
+  function onProjectKeyDown(e: ReactKeyboardEvent<HTMLInputElement>) {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      if (projectSuggestions.length === 0) return;
+      e.preventDefault();
+      setSuggestionsOpen(true);
+      const last = projectSuggestions.length - 1;
+      setActiveSuggestion((i) =>
+        e.key === 'ArrowDown' ? (i >= last ? 0 : i + 1) : i <= 0 ? last : i - 1,
+      );
+    } else if (e.key === 'Enter' && listboxOpen && activeSuggestion >= 0) {
+      const pick = projectSuggestions[activeSuggestion];
+      if (pick) {
+        e.preventDefault();
+        chooseProject(pick.key);
+      }
+    } else if (e.key === 'Escape' && listboxOpen) {
+      e.preventDefault();
+      setSuggestionsOpen(false);
+    }
+  }
 
   // Ekip profili yalnızca seçilen proje için varsa kullanılır (yoksa yalnızca Jira'nın şeması)
   const teamProfile = useMemo(
@@ -128,16 +191,17 @@ export function JiraExportView({
 
   const selectedRule = useMemo(() => rules.find((r) => r.id === selectedRuleId), [rules, selectedRuleId]);
 
-  const [jiraProjects, setJiraProjects] = useState<JiraProjectSummary[] | null>(null);
-  const [projectsLoading, setProjectsLoading] = useState(false);
-  const [projectsNotice, setProjectsNotice] = useState<string | null>(null);
   const [issueTypes, setIssueTypes] = useState<JiraIssueTypeSummary[] | null>(null);
   const [issueTypeName, setIssueTypeName] = useState<string>(prefs.jiraIssueType);
   const [issueTypesNotice, setIssueTypesNotice] = useState<string | null>(null);
 
-  // Liste yüklendiyse proje yalnızca listedeyse seçilmiş sayılır; liste yoksa geçerli anahtar yeterlidir
-  const knownProject = jiraProjects?.find((p) => p.key.toUpperCase() === projectKey);
-  const projectReady = projectKeyValid && (jiraProjects === null || jiraProjects.length === 0 || Boolean(knownProject));
+  // Liste yüklendiyse listedeki ya da kullanıcı tarafından Jira'da doğrulanan anahtar hazırdır
+  const projectReady =
+    projectKeyValid &&
+    (jiraProjects === null ||
+      jiraProjects.length === 0 ||
+      Boolean(knownProject) ||
+      verifiedProjectKeys.has(projectKey));
 
   const [hasPat, setHasPat] = useState(false);
   const [createMeta, setCreateMeta] = useState<JiraCreateMetaSnapshot | undefined>(undefined);
@@ -206,12 +270,53 @@ export function JiraExportView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hasPat, conn, missingCloudEmail]);
 
+  useEffect(() => {
+    setVerifyKeyError(null);
+  }, [projectKey, conn]);
+
+  const projectKeyRef = useRef(projectKey);
+  projectKeyRef.current = projectKey;
+
+  async function handleVerifyProjectKey() {
+    if (!bridge.jira?.listIssueTypes || !projectKeyValid || verifyingKey) return;
+    const key = projectKey;
+    setVerifyingKey(true);
+    setVerifyKeyError(null);
+    try {
+      const types = await bridge.jira.listIssueTypes(conn, key);
+      preloadedIssueTypesRef.current = { key, types };
+      setVerifiedProjectKeys((prev) => {
+        const next = new Set(prev);
+        next.add(key);
+        return next;
+      });
+    } catch (err: unknown) {
+      // Kullanıcı bu arada başka anahtar yazdıysa eski anahtarın hatası yeni girdinin altında görünmez
+      if (projectKeyRef.current !== key) return;
+      setVerifyKeyError(err instanceof Error ? err.message : `"${key}" projesi doğrulanamadı.`);
+    } finally {
+      setVerifyingKey(false);
+    }
+  }
+
   // 2) Proje seçilince kayıt tiplerini yükle ve varsayılanı seç (kural > son kullanılan > Bug/Hata)
   useEffect(() => {
     setIssueTypes(null);
     setIssueTypesNotice(null);
     setCreateMeta(undefined);
     if (!hasPat || !projectReady || !bridge.jira?.listIssueTypes || missingCloudEmail) return;
+    const preloaded = preloadedIssueTypesRef.current;
+    if (preloaded && preloaded.key === projectKey) {
+      preloadedIssueTypesRef.current = null;
+      setIssueTypes(preloaded.types);
+      const pick = pickDefaultIssueType(
+        preloaded.types,
+        selectedRule?.issueTypeOverride ?? (issueTypeName || teamProfile?.defaultIssueType),
+      );
+      if (pick) setIssueTypeName(pick.name);
+      else setIssueTypesNotice('Bu projede oluşturulabilecek kayıt tipi yok.');
+      return;
+    }
     let alive = true;
     bridge.jira
       .listIssueTypes(conn, projectKey)
@@ -727,37 +832,84 @@ export function JiraExportView({
                   <input
                     id="jira-project-input"
                     className="qc-input qc-mono"
-                    list={jiraProjects && jiraProjects.length > 0 ? 'jira-project-list' : undefined}
                     autoComplete="off"
                     spellCheck={false}
-                    placeholder={jiraProjects && jiraProjects.length > 0 ? 'Ara ya da anahtar yaz' : 'Proje anahtarı, ör. QA'}
+                    placeholder={jiraProjects && jiraProjects.length > 0 ? 'Proje adı veya anahtar yaz' : 'Proje anahtarı, ör. QA'}
                     aria-describedby="jira-project-hint"
-                    aria-invalid={Boolean(projectKey) && !projectReady}
+                    aria-invalid={Boolean(trimmedInput) && !projectReady}
+                    role="combobox"
+                    aria-autocomplete="list"
+                    aria-expanded={listboxOpen}
+                    aria-controls="jira-project-listbox"
+                    {...(listboxOpen && activeSuggestion >= 0
+                      ? { 'aria-activedescendant': `jira-project-option-${activeSuggestion}` }
+                      : {})}
+                    ref={projectInputRef}
                     value={projectInput}
-                    onChange={(e) => setProjectInput(e.target.value)}
+                    onChange={(e) => {
+                      setProjectInput(e.target.value);
+                      setSuggestionsOpen(true);
+                    }}
+                    onFocus={() => setSuggestionsOpen(true)}
+                    onBlur={() => setSuggestionsOpen(false)}
+                    onKeyDown={onProjectKeyDown}
                   />
-                  {jiraProjects && jiraProjects.length > 0 && (
-                    <datalist id="jira-project-list">
-                      {jiraProjects.map((p) => (
-                        <option key={p.key} value={p.key}>
-                          {p.name}
-                        </option>
+                  {listboxOpen && (
+                    <ul id="jira-project-listbox" className="qc-project-list" role="listbox" aria-label="Eşleşen Jira projeleri">
+                      {projectSuggestions.map((p, idx) => (
+                        <li
+                          key={p.key}
+                          id={`jira-project-option-${idx}`}
+                          role="option"
+                          aria-selected={idx === activeSuggestion}
+                          className="qc-project-option"
+                          // mousedown'da seçilir ve varsayılan engellenir: kutu odağı kaybetmez (blur listeyi kapatmadan önce)
+                          onMouseDown={(e) => {
+                            e.preventDefault();
+                            chooseProject(p.key);
+                          }}
+                        >
+                          <span className="qc-mono qc-fw-600">{p.key}</span>
+                          <span className="qc-text-2">{p.name}</span>
+                        </li>
                       ))}
-                    </datalist>
+                    </ul>
                   )}
                   <p id="jira-project-hint" className="qc-row-meta">
                     {projectsLoading
                       ? 'Projeler Jira’dan okunuyor…'
                       : knownProject
-                        ? knownProject.name
-                        : projectsNotice
-                          ? projectsNotice
-                          : projectKey && jiraProjects && jiraProjects.length > 0
-                            ? `"${projectKey}" bu hesabın projeleri arasında yok.`
-                            : jiraProjects && jiraProjects.length > 0
-                              ? `Erişebildiğin ${jiraProjects.length} projeden birini seç.`
-                              : 'Kaydın açılacağı projenin anahtarını yaz.'}
+                        ? matchedByNameOnly
+                          ? `${knownProject.key} · ${knownProject.name}`
+                          : knownProject.name
+                        : verifyKeyError
+                          ? verifyKeyError
+                          : projectsNotice
+                            ? projectsNotice
+                            : projectSuggestions.length > 0
+                              ? `${projectSuggestions.length === 20 ? 'İlk 20' : projectSuggestions.length} eşleşen proje; listeden seç.`
+                              : trimmedInput && jiraProjects && jiraProjects.length > 0
+                              ? `"${projectKey}" bu hesabın projeleri arasında yok.`
+                              : jiraProjects && jiraProjects.length > 0
+                                ? `Erişebildiğin ${jiraProjects.length} projeden birini seç.`
+                                : 'Kaydın açılacağı projenin anahtarını yaz.'}
                   </p>
+                  {projectKeyValid &&
+                    jiraProjects &&
+                    jiraProjects.length > 0 &&
+                    !knownProject &&
+                    projectSuggestions.length === 0 &&
+                    !verifiedProjectKeys.has(projectKey) &&
+                    bridge.jira?.listIssueTypes && (
+                      <button
+                        type="button"
+                        className="qc-text-link qc-row-meta"
+                        disabled={verifyingKey}
+                        onClick={() => void handleVerifyProjectKey()}
+                      >
+                        {verifyingKey ? 'Anahtar doğrulanıyor…' : 'Jira’da anahtarı kontrol et'}
+                      </button>
+                    )}
                 </div>
 
                 <div>

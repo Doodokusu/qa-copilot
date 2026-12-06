@@ -88,12 +88,15 @@ describe('@qa-copilot/jira-kit — Araç-Agnostik Bulgu Formatları, Jira Wiki &
     expect(stdMd).toContain('**Bulgu Türü:** Fonksiyonel Bulgu');
     expect(plain).toContain('YENİDEN ÜRETME ADIMLARI');
     expect(JSON.parse(json).title).toBe(draft.title);
-    expect(cloudMd).toBe(stdMd);
+    // Jira Cloud Markdown, Data Center Wiki ile aynı Jira düzenini izler (genel Markdown raporundan ayrı)
+    expect(cloudMd).toContain('### Tekrarlama adımları');
+    expect(cloudMd).not.toMatch(/^\|/m); // tablo satırı yok
 
     // Jira DC Wiki
     // Wiki'de [WEB] bir sayfa bağlantısı sayılır; kaçışlanmış olması doğru davranıştır
     expect(wiki).toContain('h2. \\[WEB\\] POST /api/cart/coupon HTTP 500 hatası');
-    expect(wiki).toContain('||Alan||Değer||');
+    expect(wiki).not.toMatch(/^\|/m); // açıklamada tablo yok
+    expect(wiki).toContain('* *Ortam adresi:* https://shop.test.internal');
     expect(wiki).toContain('{code:json}');
 
     for (const out of [stdMd, plain, json, wiki]) {

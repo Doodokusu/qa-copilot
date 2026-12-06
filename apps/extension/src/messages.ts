@@ -19,12 +19,13 @@ export type ExtensionRequestMessage =
   | { type: 'CAPTURE_SCREENSHOT'; addToSession?: boolean | undefined }
   | { type: 'GET_SESSION_SCREENSHOTS' }
   | { type: 'REMOVE_SESSION_SCREENSHOT'; id: string }
-  | { type: 'CAPTURE_BUG_NOW' }
+  | { type: 'CAPTURE_BUG_NOW'; skipNewScreenshot?: boolean | undefined }
   | { type: 'GET_PENDING_BUNDLE' }
   | { type: 'SAVE_PENDING_BUNDLE'; payload: EvidenceBundle }
   | { type: 'SAVE_FINDING_REVIEW'; payload: FindingReview }
   | { type: 'CLEAR_PENDING_BUNDLE' }
   | { type: 'FOCUS_RECORDED_TAB' }
+  | { type: 'RETRY_CAPTURE_INJECTION' }
   | { type: 'PUSH_USER_STEP'; payload: UserStep }
   | { type: 'PUSH_CONSOLE_ERROR'; payload: ConsoleError }
   | { type: 'PUSH_NETWORK_ERROR'; payload: NetworkError }

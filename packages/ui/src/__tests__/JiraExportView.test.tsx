@@ -282,12 +282,76 @@ describe('JiraExportView — proje ve kayıt tipi Jira’dan gelir', () => {
     await waitFor(() => expect(jira.fetchCreateMeta).toHaveBeenCalledWith(expect.anything(), 'QA', 'Hata'));
   });
 
-  it('listede olmayan proje anahtarı gönderilmez', async () => {
-    const { jira } = setup({ hasPat: true, projects: [{ key: 'QA', name: 'Kalite' }] });
+  it('listede olmayan proje anahtarı gönderilmez; "Jira’da anahtarı kontrol et" ile doğrulanırsa açılır', async () => {
+    const { jira } = setup({ hasPat: true, projects: [{ key: 'QA', name: 'Kalite' }], issueTypes: ISSUE_TYPES, createMeta: meta([]) });
     await userEvent.type(await screen.findByLabelText('Jira projesi'), 'XYZ');
     expect(await screen.findByText('"XYZ" bu hesabın projeleri arasında yok.')).toBeInTheDocument();
     await userEvent.click(within(footer()).getByRole('button', { name: /Jira kaydı oluştur/ }));
     expect(jira.submitIssue).not.toHaveBeenCalled();
+
+    // Kullanıcı büyük kurulumdaki listede görünmeyen geçerli anahtarı (ör. TKP2371) doğrudan doğrulayabilir
+    const input = screen.getByLabelText('Jira projesi');
+    await userEvent.clear(input);
+    await userEvent.type(input, 'TKP2371');
+    await userEvent.click(screen.getByRole('button', { name: 'Jira’da anahtarı kontrol et' }));
+    await waitFor(() => expect(jira.listIssueTypes).toHaveBeenCalledWith(expect.anything(), 'TKP2371'));
+    expect(await screen.findByText('Jira ek alan istemiyor; başlık ve açıklama hazır.')).toBeInTheDocument();
+  });
+
+  it('Y1/O5: küçük harfle "tci" araması büyük I içeren adı bulur; ok tuşu + Enter seçer, Esc listeyi kapatır', async () => {
+    const { jira } = setup({
+      hasPat: true,
+      projects: [
+        { key: 'QA', name: 'Kalite Ekibi' },
+        { key: 'TKP2371', name: 'TCI - Inflight Entertainment' },
+        { key: 'TIX', name: 'Ticketing' },
+      ],
+      issueTypes: ISSUE_TYPES,
+      createMeta: meta([]),
+    });
+    const input = await screen.findByRole('combobox', { name: 'Jira projesi' });
+    await userEvent.clear(input);
+    await userEvent.type(input, 'inflight');
+    expect(await screen.findByRole('option', { name: /TKP2371/ })).toBeInTheDocument();
+    expect(input).toHaveAttribute('aria-expanded', 'true');
+
+    await userEvent.keyboard('{Escape}');
+    expect(screen.queryByRole('listbox')).toBeNull();
+    expect(input).toHaveAttribute('aria-expanded', 'false');
+
+    await userEvent.clear(input);
+    await userEvent.type(input, 'tci');
+    await screen.findByRole('option', { name: /TKP2371/ });
+    await userEvent.keyboard('{ArrowDown}');
+    expect(input).toHaveAttribute('aria-activedescendant', 'jira-project-option-0');
+    expect(screen.getByRole('option', { name: /TKP2371/ })).toHaveAttribute('aria-selected', 'true');
+    await userEvent.keyboard('{Enter}');
+    expect(input).toHaveValue('TKP2371');
+    expect(input).toHaveFocus();
+    await waitFor(() => expect(jira.listIssueTypes).toHaveBeenCalledWith(expect.anything(), 'TKP2371'));
+  });
+
+  it('proje adıyla arama ("TCI - Inflight") öneri listeler ve seçince anahtarı uygular; tam ad da doğrudan eşleşir', async () => {
+    const { jira } = setup({
+      hasPat: true,
+      projects: [
+        { key: 'QA', name: 'Kalite Ekibi' },
+        { key: 'TKP2371', name: 'TCI - Inflight Entertainment' },
+      ],
+      issueTypes: ISSUE_TYPES,
+      createMeta: meta([]),
+    });
+    const input = await screen.findByLabelText('Jira projesi');
+    await userEvent.type(input, 'Inflight');
+    const option = await screen.findByRole('option', { name: /TKP2371.*TCI - Inflight Entertainment/ });
+    await userEvent.click(option);
+    expect(input).toHaveValue('TKP2371');
+    await waitFor(() => expect(jira.listIssueTypes).toHaveBeenCalledWith(expect.anything(), 'TKP2371'));
+
+    // Tam proje adı yapıştırıldığında da öneriye tıklamadan eşleşir
+    await userEvent.clear(input);
+    await userEvent.type(input, 'TCI - Inflight Entertainment');
+    expect(await screen.findByText('TKP2371 · TCI - Inflight Entertainment', { selector: 'p' })).toBeInTheDocument();
   });
 
   it('proje listesi alınamazsa nedeni gösterilir ve anahtar elle yazılabilir', async () => {

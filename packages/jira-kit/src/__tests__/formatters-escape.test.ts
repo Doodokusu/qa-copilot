@@ -51,10 +51,10 @@ describe('Jira Wiki Markup — kanıt/LLM metni kaçışlanır (enjeksiyon yok)'
     expect(wiki.match(/\{noformat/g)).toBeNull();
   });
 
-  it('pozitif: tablo hücresinde | ve satır sonu satırı bozmaz', () => {
+  it('pozitif: ortam satırında | ve satır sonu madde satırını bozmaz', () => {
     const wiki = formatJiraWikiMarkup(draft({ environmentSummary: 'a|b\nc\r\nd' }));
-    const row = wiki.split('\n').find((l) => l.startsWith('|*Ortam*|'));
-    expect(row).toBe('|*Ortam*|a\\|b c d|');
+    const row = wiki.split('\n').find((l) => l.startsWith('* *Tarayıcı ve cihaz:*'));
+    expect(row).toBe('* *Tarayıcı ve cihaz:* a\\|b c d');
   });
 
   it('pozitif: başlıkta satır sonu h2 satırını bölemez', () => {

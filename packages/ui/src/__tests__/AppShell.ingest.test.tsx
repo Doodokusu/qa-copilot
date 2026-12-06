@@ -144,6 +144,34 @@ describe('AppShell — kanıt alımı (dosya, yapıştırma) güvenlik ve hata s
     expect(await screen.findByRole('navigation', { name: 'Bulgu kaydı adımları' })).toBeInTheDocument();
   });
 
+  it('P4: Adım 1 ekranında yapıştırma ipucu görünür; checkbox odaklıyken veya clipboardData.items üzerinden görsel yapıştırılır', async () => {
+    const { bridge } = makeBridge();
+    render(<AppShell bridge={bridge} initialBundle={createSampleEvidenceBundle()} />);
+
+    // Adım 1 alt başlığı yapıştırma kısayolunu söyler
+    expect(screen.getByText(/yapıştır\./)).toBeInTheDocument();
+
+    // Checkbox (metin olmayan input) odaklıyken Ctrl+V / Cmd+V yok sayılmaz
+    const checkbox = screen.getByRole('checkbox', { name: 'Ağ & konsol hataları' });
+    checkbox.focus();
+    const imgFile = new File([pngBytes()], 'pano-1.png', { type: 'image/png' });
+    pasteOn(checkbox, '', [imgFile]);
+    expect(await screen.findByRole('img', { name: 'Yakalanan ekran görüntüsü' })).toBeInTheDocument();
+
+    // clipboardData.files boş olup clipboardData.items içinde dosya varsa da görsel eklenir
+    const imgFile2 = new File([pngBytes()], 'pano-2.png', { type: 'image/png' });
+    const ev = new Event('paste', { bubbles: true });
+    Object.defineProperty(ev, 'clipboardData', {
+      value: {
+        files: [],
+        items: [{ kind: 'file', getAsFile: () => imgFile2 }],
+        getData: () => '',
+      },
+    });
+    window.dispatchEvent(ev);
+    expect(await screen.findByText('Ekran görüntüleri (2)')).toBeInTheDocument();
+  });
+
   it('Ayarlar açıkken global yapıştırma yok sayılır (kullanıcı başka bir işte)', async () => {
     const { bridge } = makeBridge();
     render(<AppShell bridge={bridge} />);

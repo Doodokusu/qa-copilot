@@ -11,6 +11,7 @@ import {
 } from '@qa-copilot/core';
 import {
   CAPTURE_SETTINGS_KEY,
+  SCREENSHOT_PERMISSION_ORIGINS,
   shouldRequestHostPermission,
   toChromeOriginPattern,
 } from './capture-guard.js';
@@ -125,13 +126,21 @@ function mirrorTeamSettings(config: TeamConfig): void {
  */
 async function ensureHostPermission(): Promise<void> {
   try {
-    const origins = ['https://*/*', 'http://localhost/*'];
-    if (await chrome.permissions.contains({ origins })) return;
-    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    const origins = ['https://*/*', 'http://localhost/*', 'http://127.0.0.1/*'];
+    // Tek await: izin penceresi kullanıcı hareketinin geçerlilik süresi içinde açılır
+    const [[tab], granted] = await Promise.all([
+      chrome.tabs.query({ active: true, currentWindow: true }),
+      chrome.permissions.getAll(),
+    ]);
     if (!shouldRequestHostPermission(tab?.url)) return;
-    await chrome.permissions.request({ origins });
+    const have = new Set(granted.origins ?? []);
+    if (have.has('<all_urls>') || origins.every((o) => have.has(o))) return;
+    const tabOrigin = tab?.url ? toChromeOriginPattern(tab.url) : null;
+    if (tabOrigin && have.has(tabOrigin)) return;
+    // Tek pencere: reddedilirse ikinci kez sorulmaz; kayıt yine başlar ve neden arka planda sınıflanır
+    await chrome.permissions.request({ origins }).catch(() => false);
   } catch {
-    // izin API'si yoksa veya reddedilirse sessizce devam; neden arka planda sınıflanır
+    // izin API'si yoksa sessizce devam; neden arka planda sınıflanır
   }
 }
 
@@ -399,6 +408,20 @@ export function createExtensionHostBridge(): HostBridge {
       }
     },
 
+    async requestSitePermission(): Promise<boolean> {
+      if (typeof chrome === 'undefined' || !chrome.permissions?.request) return false;
+      try {
+        // Kullanıcı hareketi düşmesin: izin penceresi hiçbir await'ten önce açılır.
+        // Ekran görüntüsü yalnızca <all_urls> ile kalıcı çalışır (tek site izni yetmez; bkz. capture-guard).
+        const granted = await chrome.permissions.request({ origins: [...SCREENSHOT_PERMISSION_ORIGINS] });
+        if (!granted) return false;
+        await sendRuntimeMessage<LiveSessionSnapshot>({ type: 'RETRY_CAPTURE_INJECTION' }).catch(() => undefined);
+        return true;
+      } catch {
+        return false;
+      }
+    },
+
     async captureScreenshot(options?: { addToSession?: boolean }): Promise<CaptureScreenshotResult> {
       try {
         const res = await sendRuntimeMessage<CaptureScreenshotResult>({
@@ -444,9 +467,12 @@ export function createExtensionHostBridge(): HostBridge {
       }
     },
 
-    async captureBugNow(): Promise<EvidenceBundle | null> {
+    async captureBugNow(options?: { skipNewScreenshot?: boolean }): Promise<EvidenceBundle | null> {
       try {
-        return await sendRuntimeMessage<EvidenceBundle | null>({ type: 'CAPTURE_BUG_NOW' });
+        return await sendRuntimeMessage<EvidenceBundle | null>({
+          type: 'CAPTURE_BUG_NOW',
+          ...(options?.skipNewScreenshot ? { skipNewScreenshot: true } : {}),
+        });
       } catch {
         return null;
       }

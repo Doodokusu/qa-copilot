@@ -1073,12 +1073,15 @@ select:focus-visible,
   height: 38px;
 }
 
-.qc-input[list]::-webkit-calendar-picker-indicator {
+/* Öneri kutusunda tarayıcının kendi oku çizilmez; tek ok aşağıdaki arka plan okudur.
+   (v0.3.15'teki datalist, açılıp kapandıktan sonra Chrome'un okunu bizimkinin yanına ekliyordu.) */
+.qc-input[role='combobox']::-webkit-calendar-picker-indicator,
+.qc-input[role='combobox']::-webkit-list-button {
   display: none;
 }
 
-/* Aranabilir liste kutusu (datalist) yanındaki seçim kutusuyla aynı oku taşır */
-.qc-input[list],
+/* Aranabilir öneri kutusu (combobox) yanındaki seçim kutusuyla aynı tek oku taşır */
+.qc-input[role='combobox'],
 .qc-select {
   appearance: none;
   padding-right: 32px;
@@ -1090,7 +1093,7 @@ select:focus-visible,
   cursor: pointer;
 }
 
-.qc-input[list] {
+.qc-input[role='combobox'] {
   cursor: text;
 }
 
@@ -2762,4 +2765,51 @@ select:focus-visible,
 .qc-textarea:hover,
 .qc-select:hover {
   border-color: var(--text-muted);
+}
+
+/* Jira proje öneri listesi (combobox): ad veya anahtarla arama, 320px dar panelde sığar */
+.qc-project-list {
+  display: grid;
+  gap: 2px;
+  max-height: 184px;
+  overflow-y: auto;
+  margin: 4px 0 0;
+  padding: 4px;
+  list-style: none;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
+}
+
+.qc-project-option {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px;
+  min-height: 44px;
+  padding: 6px 8px;
+  border-radius: var(--radius-sm);
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.qc-project-option:hover,
+.qc-project-option[aria-selected='true'] {
+  background: var(--bg-hover);
+}
+
+.qc-project-option[aria-selected='true'] {
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+
+/* Adım 3 "Kanıt ve zaman çizgisi" ortak kart içi ayraçlar: tek kapsayıcı kart, kopuk alt kutular yok */
+.qc-evidence-sub {
+  border-top: 1px solid var(--border-subtle);
+}
+
+/* Ön değerlendirme ve doğrulama noktaları için sıkı yükseklik: Adım 3 420px bütçesini korur */
+.qc-textarea-compact {
+  min-height: 44px;
+  padding: 6px 10px;
+  font-size: var(--fs-sm);
 }

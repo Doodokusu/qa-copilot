@@ -18,8 +18,12 @@ export function screenshotIssueMessage(issue: ScreenshotIssue | undefined): stri
   switch (issue) {
     case 'background-tab':
       return 'Ekran görüntüsü alınamadı; sekme arka planda.';
+    case 'permission-required':
+      return 'Ekran görüntüsü için site erişim izni gerekli.';
+    case 'restricted-page':
+      return 'Bu sayfada ekran görüntüsü alınamaz; korumalı sayfa.';
     case 'capture-failed':
-      return 'Ekran görüntüsü alınamadı; izni kontrol et.';
+      return 'Ekran görüntüsü alınamadı; tekrar dene.';
     case 'tab-closed':
       return 'Kayıtlı sekme kapandı; ekran görüntüsü yok.';
     default:

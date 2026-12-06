@@ -25,6 +25,8 @@ export interface LiveSessionPanelProps {
   trackedCount?: number | undefined;
   /** Kayıtlı sekme arka plandayken "Sekmeye dön" eylemi; verilmezse yalnızca ipucu görünür. */
   onFocusTab?: (() => void) | undefined;
+  /** Site erişim izni eksik olduğunda tek tıkla izin ister. */
+  onRequestSitePermission?: (() => void) | undefined;
   /** Kayıt az önce bu panelden başlatıldı: canlı nokta bir kez "yanar" (an hareketi). */
   justStarted?: boolean | undefined;
 }
@@ -43,12 +45,15 @@ export function LiveSessionPanel({
   onCapture,
   onStop,
   onFocusTab,
+  onRequestSitePermission,
   trackedCount = 0,
   justStarted = false,
 }: LiveSessionPanelProps) {
   const elapsed = useElapsed(session.startedAt);
   // Banner yığını yok: tek yönlendirme. Sekme arka plandaysa bu en önemlisidir.
   const background = session.tabContext === 'background';
+  const needsPermission =
+    !background && (session.captureLimited === 'no-host-permission' || session.screenshotIssue === 'permission-required');
   const hint = background
     ? tabContextMessage(session.tabContext)
     : captureLimitMessage(session.captureLimited) || screenshotIssueMessage(session.screenshotIssue);
@@ -68,6 +73,11 @@ export function LiveSessionPanel({
           {background && onFocusTab && (
             <button type="button" className="qc-link-btn" onClick={onFocusTab}>
               Sekmeye dön
+            </button>
+          )}
+          {needsPermission && onRequestSitePermission && (
+            <button type="button" className="qc-link-btn" onClick={onRequestSitePermission}>
+              Site izni ver
             </button>
           )}
         </div>
@@ -199,6 +209,7 @@ export function LiveSessionPanel({
           type="button"
           className="qc-btn qc-btn-lg qc-btn-stop"
           aria-label="Kaydı durdur"
+          disabled={capturing}
           onClick={onStop}
         >
           <Square size={13} fill="currentColor" aria-hidden="true" />

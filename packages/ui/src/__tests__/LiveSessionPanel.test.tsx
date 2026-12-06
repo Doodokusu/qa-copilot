@@ -185,6 +185,23 @@ describe('LiveSessionPanel — aktif kayıt', () => {
     expect(screen.getByText('Ekran görüntüsü alınamadı; sekme arka planda.')).toBeInTheDocument();
   });
 
+  it('site erişim izni eksikliğinde "Site izni ver" düğmesini gösterir ve onRequestSitePermission çağırır', async () => {
+    vi.useRealTimers();
+    const onRequestSitePermission = vi.fn();
+    render(
+      <LiveSessionPanel
+        session={{ ...base, screenshotIssue: 'permission-required' }}
+        capturing={false}
+        onCapture={() => {}}
+        onStop={() => {}}
+        onRequestSitePermission={onRequestSitePermission}
+      />,
+    );
+    expect(screen.getByText('Ekran görüntüsü için site erişim izni gerekli.')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Site izni ver' }));
+    expect(onRequestSitePermission).toHaveBeenCalledTimes(1);
+  });
+
   it('gizlilik güvencesini yazar', () => {
     setup();
     expect(screen.getByText(/Şifre, kart ve kod alanlarının değeri hiç okunmaz/)).toBeInTheDocument();

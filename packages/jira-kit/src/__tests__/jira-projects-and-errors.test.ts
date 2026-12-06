@@ -106,6 +106,56 @@ describe('proje ve kayıt tipi Jira’dan gelir', () => {
     expect(String(fetchImpl.mock.calls[0]![0])).toBe(`${DC_BASE}/rest/api/2/project`);
   });
 
+  it('Data Center: 1.000’den fazla proje varsa TKP2371 gibi sondaki projeler sıralama öncesi kesilmez', async () => {
+    const many = Array.from({ length: 1200 }, (_, i) => ({
+      key: `PRJ${String(i).padStart(4, '0')}`,
+      name: `Proje ${i}`,
+    }));
+    many.push({ key: 'TKP2371', name: 'TCI - Inflight Entertainment' });
+    const fetchImpl = vi.fn<JiraFetchLike>(async () => jsonRes(many));
+    const client = new JiraRestClient({ target: 'data-center', baseUrl: DC_BASE, pat: PAT, fetchImpl });
+    const list = await client.listProjects();
+    expect(list).toContainEqual({ key: 'TKP2371', name: 'TCI - Inflight Entertainment' });
+    expect(list).toHaveLength(1201);
+  });
+
+  it('Cloud: 1.000’i aşan projeleri okumaya devam eder ve query araması destekler', async () => {
+    const fetchImpl = vi.fn<JiraFetchLike>(async (url) => {
+      const u = String(url);
+      if (u.includes('query=TKP2371')) {
+        return jsonRes({ values: [{ key: 'TKP2371', name: 'TCI - Inflight Entertainment' }], isLast: true });
+      }
+      const startAt = Number(/startAt=(\d+)/.exec(u)?.[1] ?? '0');
+      const batch = Array.from({ length: 50 }, (_, idx) => {
+        const n = startAt + idx;
+        return n === 1049
+          ? { key: 'TKP2371', name: 'TCI - Inflight Entertainment' }
+          : { key: `C${String(n).padStart(4, '0')}`, name: `Cloud ${n}` };
+      });
+      return jsonRes({ values: batch, isLast: startAt + 50 >= 1050 });
+    });
+    const client = new JiraRestClient({ target: 'cloud', baseUrl: CLOUD_BASE, pat: PAT, email: EMAIL, fetchImpl });
+    const all = await client.listProjects();
+    expect(all.some((p) => p.key === 'TKP2371')).toBe(true);
+    const searched = await client.listProjects('TKP2371');
+    expect(searched).toEqual([{ key: 'TKP2371', name: 'TCI - Inflight Entertainment' }]);
+  });
+
+  it('tüm Jira REST çağrıları tarayıcı çerezlerini karıştırmamak için credentials: "omit" ve X-Atlassian-Token kullanır', async () => {
+    const fetchImpl = vi.fn<JiraFetchLike>(async (url) => {
+      if (String(url).endsWith('/myself')) return jsonRes({ displayName: 'QA', name: 'qa' });
+      return jsonRes([]);
+    });
+    const client = new JiraRestClient({ target: 'data-center', baseUrl: DC_BASE, pat: PAT, fetchImpl });
+    await client.verifyConnection();
+    await client.listProjects();
+    for (const [, init] of fetchImpl.mock.calls) {
+      expect(init?.credentials).toBe('omit');
+      const headers = init?.headers as Record<string, string>;
+      expect(headers['X-Atlassian-Token']).toBe('no-check');
+    }
+  });
+
   it('Cloud: /project/search sayfalarını isLast gelene kadar okur', async () => {
     const fetchImpl = vi
       .fn<JiraFetchLike>()

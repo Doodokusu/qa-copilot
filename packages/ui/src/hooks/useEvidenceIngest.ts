@@ -48,6 +48,21 @@ export interface UseEvidenceIngestArgs {
  * silinir; ayrıştırma hataları sessizce yutulmaz (`notice` kullanıcıya gösterilir); görsel sayısı
  * `MAX_BUNDLE_SCREENSHOTS` ile sınırlıdır; metin/dosya alanında yazarken yapıştırma yakalanmaz.
  */
+const NON_TEXT_INPUT_TYPES = new Set(['checkbox', 'radio', 'button', 'submit', 'reset', 'file', 'range', 'color']);
+
+function extractClipboardFiles(data: DataTransfer | null): File[] {
+  if (!data) return [];
+  if (data.files && data.files.length > 0) return Array.from(data.files);
+  if (!data.items) return [];
+  const out: File[] = [];
+  for (const item of Array.from(data.items)) {
+    if (item.kind !== 'file') continue;
+    const f = item.getAsFile();
+    if (f) out.push(f);
+  }
+  return out;
+}
+
 export function useEvidenceIngest({
   setBundle,
   setSelected,
@@ -57,7 +72,7 @@ export function useEvidenceIngest({
   teamConfig,
   pasteBlocked,
 }: UseEvidenceIngestArgs) {
-  function handleIngestFiles(fileList: FileList | null) {
+  function handleIngestFiles(fileList: FileList | readonly File[] | null) {
     if (!fileList || fileList.length === 0) return;
     setInlineAlert(null);
 
@@ -170,14 +185,16 @@ export function useEvidenceIngest({
     function onPaste(e: ClipboardEvent) {
       if (pasteBlocked) return;
       const target = e.target as HTMLElement | null;
-      if (
-        target &&
-        (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)
-      ) {
-        return;
+      if (target) {
+        const isTextInput =
+          target.tagName === 'INPUT' &&
+          !NON_TEXT_INPUT_TYPES.has((target as HTMLInputElement).type.toLowerCase());
+        if (target.tagName === 'TEXTAREA' || target.isContentEditable || isTextInput) {
+          return;
+        }
       }
-      const files = e.clipboardData?.files;
-      if (files && files.length > 0) {
+      const files = extractClipboardFiles(e.clipboardData);
+      if (files.length > 0) {
         handleIngestFiles(files);
         return;
       }

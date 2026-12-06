@@ -80,6 +80,8 @@ describe('Panel köprüsü → mesaj sınırı: köprünün ürettiği her mesaj
       () => bridge.startSession!(),
       () => bridge.stopSession!(),
       () => bridge.focusRecordedTab!(),
+      () => bridge.requestSitePermission!(),
+      () => bridge.captureBugNow!({ skipNewScreenshot: true }),
       () => bridge.captureScreenshot!(),
       () => bridge.captureScreenshot!({ addToSession: false }),
       () => bridge.loadSessionScreenshots!(),

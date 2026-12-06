@@ -1,9 +1,17 @@
 import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { MAX_BUNDLE_SCREENSHOTS, type EvidenceBundle, type EvidenceFile, type FindingReview } from '@qa-copilot/core';
 import { screenshotIssueMessage } from '../capture-hints.js';
+import { captureShortcutLabel } from '../platform.js';
 import type { EvidenceSelection, FlowStep } from '../flow-types.js';
 import type { HostBridge, LiveSessionSnapshot } from '../host-bridge.js';
 import { dedupeBundleEvidenceIds } from '../ingest.js';
+
+export interface InlineAlertState {
+  text: string;
+  tone: 'warn' | 'danger';
+  actionLabel?: string | undefined;
+  onAction?: (() => void) | undefined;
+}
 
 export interface UseLiveSessionArgs {
   bridge: HostBridge;
@@ -13,7 +21,7 @@ export interface UseLiveSessionArgs {
   /** Şema doğrulamalı paket kurucusu (AGENTS.md §2) — ham `setState` değildir. */
   setBundle: (update: SetStateAction<EvidenceBundle | null>) => void;
   setSelected: Dispatch<SetStateAction<EvidenceSelection>>;
-  setInlineAlert: Dispatch<SetStateAction<{ text: string; tone: 'warn' | 'danger' } | null>>;
+  setInlineAlert: Dispatch<SetStateAction<InlineAlertState | null>>;
   setStep: Dispatch<SetStateAction<FlowStep>>;
   setShowSettings: Dispatch<SetStateAction<boolean>>;
   notify: (message: string) => void;
@@ -58,6 +66,8 @@ export function useLiveSession({
   const lastSavedReview = useRef<string | null>(null);
   const lastAppliedCaptureIdRef = useRef<string | null>(null);
   const lastAppliedShotIdRef = useRef<string | null>(null);
+  /** "Kaydı durdur" sürüyor: çift tıklama ikinci kez durdurup paketlemez; yakalanan paket Ayarlar'ı kapatmaz. */
+  const stoppingRef = useRef(false);
   const screenshotFilesCount = bundle ? bundle.files.filter((f) => f.kind === 'screenshot').length : 0;
 
   // Panel kapalıyken (kısayol) veya önceki oturumda yakalanan son bulgu geri yüklenir; canlı bulgu varsa ezilmez
@@ -112,20 +122,32 @@ export function useLiveSession({
   async function applyCapturedLiveBundle(captured: EvidenceBundle) {
     if (lastAppliedCaptureIdRef.current === captured.id) return;
     lastAppliedCaptureIdRef.current = captured.id;
+    // Yayın (BUG_CAPTURED) yanıttan önce gelebilir: "durduruldu" bağlamı ref'ten okunur, iki yol aynı davranır
+    const stopped = stoppingRef.current;
     skipNextPersistRef.current = true;
     setBundle(dedupeBundleEvidenceIds(captured));
     setLiveScreenshots([]);
     resetDraftOverrides();
     setStep(1);
-    setShowSettings(false);
+    // Ayarlar'dayken üst çubuktan durdurulduysa kullanıcı Ayarlar'dan atılmaz; kapatınca Adım 1'i bulur
+    if (!stopped) setShowSettings(false);
     const shotCount = captured.files.filter((f) => f.kind === 'screenshot').length;
     // Ekran görüntüsü alınamadıysa neden kaybolmasın: hem düğme hem kısayol (BUG_CAPTURED) yolunda Adım 1'de kalır
     const after = await bridge.getSessionState?.().catch(() => undefined);
     if (after) setLiveSession(after);
-    const issueText = shotCount === 0 ? screenshotIssueMessage(after?.screenshotIssue) : '';
+    const issue = after?.screenshotIssue;
+    const issueText = shotCount === 0 ? screenshotIssueMessage(issue) : '';
     if (issueText) {
-      setInlineAlert({ text: issueText, tone: 'warn' });
+      setInlineAlert({
+        text: issueText,
+        tone: 'warn',
+        ...(issue === 'permission-required' && bridge.requestSitePermission
+          ? { actionLabel: 'Site izni ver', onAction: () => void handleRequestSitePermission() }
+          : {}),
+      });
       notify('Adımlar ve hatalar yakalandı (ekran görüntüsü yok)');
+    } else if (stopped) {
+      notify('Kayıt durduruldu; kanıtlar incelemeye hazır');
     } else if (shotCount > 1) {
       notify(`${shotCount} ekran görüntüsü, adımlar ve hatalar hazır`);
     } else {
@@ -206,14 +228,69 @@ export function useLiveSession({
     }
   }
 
+  async function handleRequestSitePermission() {
+    if (!bridge.requestSitePermission) return;
+    setInlineAlert(null);
+    try {
+      const granted = await bridge.requestSitePermission();
+      const after = await bridge.getSessionState?.().catch(() => undefined);
+      if (after) setLiveSession(after);
+      if (granted) {
+        notify('Site erişim izni verildi');
+      } else {
+        setInlineAlert({
+          text: `Site erişim izni verilmedi; görüntü için ${captureShortcutLabel()} kısayolunu kullan.`,
+          tone: 'warn',
+        });
+      }
+    } catch {
+      setInlineAlert({
+        text: `Site erişim izni istenemedi; görüntü için ${captureShortcutLabel()} kısayolunu kullan.`,
+        tone: 'warn',
+      });
+    }
+  }
+
   async function handleStopLiveSession() {
-    if (!bridge.stopSession) return;
+    if (!bridge.stopSession || stoppingRef.current) return;
+    stoppingRef.current = true;
+    setInlineAlert(null);
     try {
       const snap = await bridge.stopSession();
       setLiveSession(snap);
+      const hasCapturedData =
+        snap.stepsCount + snap.errorsCount + (snap.screenshotsCount ?? liveScreenshots.length) > 0;
+      if (bundleRef.current === null && hasCapturedData && bridge.captureBugNow) {
+        setCapturingLive(true);
+        try {
+          // Durdurmak habersiz yeni ekran görüntüsü almaz; yalnızca toplananlar pakete girer
+          const captured = await bridge.captureBugNow({ skipNewScreenshot: true });
+          if (captured) {
+            await applyCapturedLiveBundle(captured);
+            return;
+          }
+          // Paket başka yoldan (yayın) zaten açıldıysa uyarı gösterilmez
+          if (bundleRef.current !== null) return;
+          setInlineAlert({
+            text: 'Kayıt durduruldu ancak kanıtlar incelemeye açılamadı; dosya bırakarak devam edebilirsin.',
+            tone: 'warn',
+          });
+          return;
+        } catch {
+          setInlineAlert({
+            text: 'Kayıt durduruldu ancak kanıtlar incelemeye açılamadı; tekrar dene.',
+            tone: 'warn',
+          });
+          return;
+        } finally {
+          setCapturingLive(false);
+        }
+      }
       notify('Canlı kayıt durduruldu');
     } catch {
       setInlineAlert({ text: 'Kayıt durdurulurken bağlantı hatası oluştu.', tone: 'warn' });
+    } finally {
+      stoppingRef.current = false;
     }
   }
 
@@ -234,7 +311,11 @@ export function useLiveSession({
         return;
       }
       if (!res.file) {
-        const msg = screenshotIssueMessage(res.issue ?? after?.screenshotIssue) || 'Ekran görüntüsü alınamadı.';
+        const issue = res.issue ?? after?.screenshotIssue;
+        if (issue && !after) {
+          setLiveSession((prev) => ({ ...prev, screenshotIssue: issue }));
+        }
+        const msg = screenshotIssueMessage(issue) || 'Ekran görüntüsü alınamadı.';
         notify(msg);
         return;
       }
@@ -285,8 +366,15 @@ export function useLiveSession({
       const after = await bridge.getSessionState?.().catch(() => undefined);
       if (after) setLiveSession(after);
       if (!res.file) {
-        const msg = screenshotIssueMessage(res.issue ?? after?.screenshotIssue) || 'Ekran görüntüsü alınamadı.';
-        setInlineAlert({ text: msg, tone: 'warn' });
+        const issue = res.issue ?? after?.screenshotIssue;
+        const msg = screenshotIssueMessage(issue) || 'Ekran görüntüsü alınamadı.';
+        setInlineAlert({
+          text: msg,
+          tone: 'warn',
+          ...(issue === 'permission-required' && bridge.requestSitePermission
+            ? { actionLabel: 'Site izni ver', onAction: () => void handleRequestSitePermission() }
+            : {}),
+        });
         notify(msg);
         return;
       }
@@ -349,6 +437,7 @@ export function useLiveSession({
     capturingLive,
     handleStartLiveSession,
     handleStopLiveSession,
+    handleRequestSitePermission,
     handleCaptureLiveScreenshot,
     handleRemoveLiveScreenshot,
     handleCaptureBundleScreenshot,

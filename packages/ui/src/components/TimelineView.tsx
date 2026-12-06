@@ -40,6 +40,8 @@ export interface TimelineViewProps {
   expanded?: boolean;
   onToggleExpand?: (() => void) | undefined;
   renderEvidence?: (item: TimelineItem) => ReactNode;
+  /** Ortak "Kanıt ve zaman çizgisi" kartının içinde gömülü çizilir (ayrı .qc-card çerçevesi yok). */
+  embedded?: boolean | undefined;
 }
 
 /**
@@ -47,7 +49,7 @@ export interface TimelineViewProps {
  * konsol, uyarı). Hata düğümleri dolu kırmızı, uyarı dolu sarı, gizlilik koruması yeşil, olağan olaylar halkadır;
  * önem ayrıca ekran okuyucu metniyle belirtilir. Birden çok grup varsa gruba göre süzülebilir.
  */
-export function TimelineView({ items, hiddenCount, expanded = false, onToggleExpand, renderEvidence }: TimelineViewProps) {
+export function TimelineView({ items, hiddenCount, expanded = false, onToggleExpand, renderEvidence, embedded = false }: TimelineViewProps) {
   const [group, setGroup] = useState<TimelineGroup | null>(null);
   const [openEvidence, setOpenEvidence] = useState<string | null>(null);
   const evidenceId = useId();
@@ -58,10 +60,11 @@ export function TimelineView({ items, hiddenCount, expanded = false, onToggleExp
   // Süzülen grup artık yoksa (yeni olaylar geldi) tümüne dön
   const active = group !== null && counts.has(group) ? group : null;
   const shown = active ? events.filter(({ event }) => event.group === active) : events;
+  const Heading = embedded ? 'h3' : 'h2';
 
   return (
-    <div className="qc-card qc-card-pad">
-      <h2 className="qc-h2">Neler yaşandı</h2>
+    <div className={embedded ? 'qc-card-pad qc-evidence-sub' : 'qc-card qc-card-pad'}>
+      <Heading className="qc-h2">Neler yaşandı</Heading>
       {groups.length > 1 && (
         <div className="qc-filter-bar" role="group" aria-label="Olay türüne göre süz">
           <button type="button" className="qc-filter-chip" aria-pressed={active === null} onClick={() => setGroup(null)}>

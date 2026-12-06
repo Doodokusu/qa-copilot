@@ -41,7 +41,7 @@ Her bulgu aynı 3 sakin adımdan geçer: **`1. Yakala → 2. Kontrol Et → 3. B
 4. Normal testini yap:
    * Yan paneli kapatsan bile araç çubuğundaki simgede canlı kayıt işareti (`●`) veya yakalanan hata sayısı görünür.
    * Başka bir sekmeye geçersen panelde **Sekmeye dön** kısayolu çıkar; kayıtlı sekme kapansa bile başka bir sekmenin verisi pakete karıştırılmaz.
-5. Farklı adımlarda veya hata anında paneldeki **Ekran görüntüsü ekle** düğmesine tıkla ya da klavye kısayolunu kullan (kayıt ekranından çıkmadan en fazla `8` kare biriktirebilirsin; hazır olunca **Bulguyu incele** ile tüm kareleri Adım 1'e taşırsın):
+5. Farklı adımlarda veya hata anında paneldeki **Ekran görüntüsü ekle** düğmesine tıkla ya da klavye kısayolunu kullan (kayıt ekranından çıkmadan en fazla `8` kare biriktirebilirsin; hazır olunca **Bulguyu incele** ile — ya da kanıt toplandıysa **Kaydı durdur** ile — kaydı durdurup tüm kareleri Adım 1'e taşırsın):
    * **macOS:** `⌥⇧B`
    * **Windows / Linux:** `Alt+Shift+B`
    * *(Kısayol çakışıyorsa Chrome'da `chrome://extensions/shortcuts` sayfasından değiştirebilirsin. Adım 1'deyken de **+ Görüntü çek** veya kısayolla mevcut pakete ek kare ekleyebilirsin.)*
@@ -132,7 +132,7 @@ Jira kullanıyorsan:
 3. Tarayıcı Web Panelinde CORS engeliyle karşılaşırsan yerel Gateway adresini (`http://localhost:8787`) gir veya doğrudan **Chrome / Edge Eklentisi** üzerinden gönder (eklenti CORS olmadan bağlanır).
 4. **Bağlantıyı test et** ile bağlantıyı doğrula.
 5. Adım 3 altındaki **Jira'ya aktar →** düğmesine geç:
-   * **Jira projesi:** Kutuya yazdıkça kendi Jira'ndaki projeler süzülür (örnek/sabit proje yoktur). Seçtiğin proje bir sonraki aktarımda hazır gelir. Liste alınamazsa proje anahtarını elle yazabilirsin.
+   * **Jira projesi:** Kutuya proje anahtarı veya adını yazdıkça projeler süzülür (örnek/sabit proje yoktur). Binlerce projeli kurumlarda liste dışında kalırsa anahtarı yazıp **Jira’da anahtarı kontrol et** ile doğrudan doğrulayabilirsin.
    * **Kayıt tipi:** Projenin gerçek tiplerinden gelir; varsayılan *Bug*, yoksa *Hata*.
    * **Alanlar:** Yalnızca **Jira'nın kendisinin zorunlu tuttuğu** ve otomatik doldurulamayan alanlar istenir ("Jira 1 alanın doldurulmasını istiyor"). Çoğu projede hiç alan çıkmaz; doğrudan gönderirsin. Diğer alanlar **İsteğe bağlı alanlar** altında kapalı durur. Jira'nın o ekranda tanımadığı hiçbir alan gönderilmez.
    * Ekip ayar dosyasındaki proje profili yalnızca alanları otomatik doldurur ve öne çıkarır; hiçbir alanı zorunlu yapmaz.
@@ -155,7 +155,7 @@ Jira kullanıyorsan:
 | Durum / Mesaj | Neden Olur ve Ne Yapmalısın? |
 | :--- | :--- |
 | *"Ekran görüntüsü alınamadı; sekme arka planda."* | Kayıtlı sekme o an görünür değil. Paneldeki **Sekmeye dön** düğmesine tıklayıp sekmeyi öne al, sonra tekrar yakala. |
-| *"Yakalama sınırlı (izin yok / kısıtlı sayfa)."* | `chrome://`, Chrome Web Store veya site izni verilmemiş sayfada tarayıcı betik enjeksiyonuna izin vermez. Normal bir `https://` veya `http://localhost` test sayfasına geçip kaydı başlat. |
+| *"Ekran görüntüsü için site erişim izni gerekli."* / *"Yakalama sınırlı …"* | Chrome, eklentinin ekran görüntüsü almasına yalnızca tüm sitelere erişim izni varken ya da eklentiyi o sekmede simgesi veya kısayolla (`⌥⇧B` / `Alt+Shift+B`) çağırdığında izin verir; giriş (SSO) yönlendirmesi gibi başka adrese geçişlerde bu geçici izin düşer. Paneldeki **Site izni ver** ile kalıcı izni ver ya da izin vermek istemiyorsan kısayolu kullan (`chrome://` veya Chrome Web Store gibi korumalı sayfalarda tarayıcı yakalamaya hiç izin vermez). |
 | *"Tarayıcı CORS nedeniyle Jira sunucusuna doğrudan erişemedi."* | Standalone Web Paneli tarayıcı CORS kuralına tabidir. **Chrome/Edge Eklentisini** kullan veya yerel BFF Gateway'i (`pnpm dev:gateway`) başlatıp `Ayarlar`da Gateway adresini gir. |
 | *"Jira kaydı kabul etmedi. <Alan> (customfield_…): …"* | Jira kaydı reddetti; mesajın devamı Jira'nın kendi gerekçesidir. Belirtilen alanı formda düzelt (alan kırmızı işaretlenir). Alan formda yoksa projenin oluşturma ekranında bir kısıt vardır; mesajı Jira yöneticine ilet. |
 | *"Proje listesi alınamadı (…)"* | Jira proje listesini vermedi (yetki veya ağ). Proje anahtarını (ör. `QA`) elle yaz; kayıt yine açılır. |

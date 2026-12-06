@@ -41,7 +41,7 @@ Bu dosya, **QA Exploratory Co-Pilot** projesini geliştirirken edindiğimiz tekn
 
 * **Ne Kurduk?**
   * Yalnızca **+1 yeni paket (`@types/chrome`, MIT)** ekleyerek mevcut `Vite + React` hattıyla tam çalışan Manifest V3 Side Panel eklentisi (`apps/extension/dist`) ürettik.
-  * **Minimum İzin & Sıfır Debugger Bandı:** `sidePanel`, `activeTab`, `storage`, `scripting` izinleriyle (global `<all_urls>` istemeden) yalnızca aktif test sekmesinde `MAIN` world (`page-interceptor.js`) ve `ISOLATED` world (`content.js`) enjeksiyonu; `chrome.tabs.captureVisibleTab` + `Alt+Shift+B` kısayolu.
+  * **Minimum İzin & Sıfır Debugger Bandı:** `sidePanel`, `activeTab`, `storage`, `scripting` izinleriyle (kurulumda global `<all_urls>` istemeden; `<all_urls>` yalnızca isteğe bağlıdır ve kullanıcı "Site izni ver"e tıklarsa istenir, çünkü `captureVisibleTab` tek site izniyle çalışmaz) yalnızca aktif test sekmesinde `MAIN` world (`page-interceptor.js`) ve `ISOLATED` world (`content.js`) enjeksiyonu; `chrome.tabs.captureVisibleTab` + `Alt+Shift+B` kısayolu.
   * **Kayıt Anı Güvenliği & Halka Tampon:** `isSensitiveInput` ile `password`, `cc-*`, `one-time-code`, `cvv`, `otp`, `pin`, `tckn`, `iban` alanlarının değerleri asla okunmaz; `chrome.storage.session` ile MV3 Service Worker uyku kayıpları önlenir.
 * **Canlı Doğrulama:** `Playwright` persistent-context ile `apps/extension/dist` gerçek Chromium'a `--load-extension` olarak yüklendi; Service Worker, `chrome.storage.session` canlı kayıt akışı ve 420px Side Panel **0 WCAG AA ihlali + 0 taşma** ile geçti.
 

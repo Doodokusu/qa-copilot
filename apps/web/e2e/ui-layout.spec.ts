@@ -895,6 +895,11 @@ test.describe('Başlık simgesi metne yapışmaz (320px, 1280px)', () => {
  * (bu test kontrolü atlıyor; Kontrol Et'ten geçen normal akışta uyarı olmadığından ~1412 px).
  * Kabul edilen hedef (kullanıcı kararı, 5 Aralık 2026): ≤ 1500 px ve ≤ 10 düğme. İlk hedef 1350 px idi; kalanı
  * kapatmak içerik gizlemek ya da kartları birleştirmek demekti. Çıta gerilemeyi yakalar; yükselmesi gerekiyorsa gerekçe yaz.
+ * Güncelleme (6 Aralık 2026, P6): pilot test gereksinimiyle "Ön değerlendirme" ve boşken de görünen "Doğrulanması önerilen
+ * noktalar" doğrudan düzenlenebilir 44 px kompakt metin alanlarına dönüştürüldüğü için yükseklik ~1482 → ~1576 px oldu;
+ * iç içe kutu (.qc-subbox) kaldırıldı ve çıta ≤ 1600 px olarak güncellendi. Ön değerlendirme içerik kadar büyüdüğü
+ * için (en fazla 4 satır; tek satıra gizlenmez) ölçüm ~1585 px. Boş listeyi katlamak 1500'e indirirdi ama ek bir
+ * "+ ekle" düğmesi ≤ 5 düğme bütçesini aşıyor (Zero-Confusion önceliği); alan görünür kalır.
  */
 test.describe('Adım 3 odaklı düzen: yükseklik ve kontrol sayısı (420×900)', () => {
   test('kanıt bölümü kapalı açılır, sayfa çıtanın altında kalır, gizlilik uyarısı görünür kalır', async ({ page }) => {
@@ -916,7 +921,7 @@ test.describe('Adım 3 odaklı düzen: yükseklik ve kontrol sayısı (420×900)
       );
       return { height: document.scrollingElement!.scrollHeight, buttons: buttons.length };
     });
-    expect(m.height, 'Adım 3 sayfa yüksekliği (px)').toBeLessThanOrEqual(1500);
+    expect(m.height, 'Adım 3 sayfa yüksekliği (px)').toBeLessThanOrEqual(1600);
     expect(m.buttons, 'Adım 3 ana alandaki düğme sayısı').toBeLessThanOrEqual(5);
   });
 });

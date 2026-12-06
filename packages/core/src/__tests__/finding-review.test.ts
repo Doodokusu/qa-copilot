@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FindingReviewSchema } from '../index.js';
+import { FINDING_REVIEW_MISSING_INFO_MAX, FindingReviewSchema } from '../index.js';
 
 const base = {
   bundleId: 'b1',
@@ -24,5 +24,25 @@ describe('FindingReviewSchema.reviewedKey (gizlilik kontrolü kapsam izi)', () =
   it('64 karakterden uzun değeri reddeder (içerik sızdıran uzun metin saklanmaz)', () => {
     expect(FindingReviewSchema.safeParse({ ...base, reviewedKey: 'a'.repeat(65) }).success).toBe(false);
     expect(FindingReviewSchema.safeParse({ ...base, reviewedKey: 'a'.repeat(64) }).success).toBe(true);
+  });
+
+  it('P6: triageReasoning ve missingInformation düzenleme alanlarını kabul eder, sınır aşımını reddeder', () => {
+    const parsed = FindingReviewSchema.parse({
+      ...base,
+      triageReasoning: 'Özel ön değerlendirme',
+      missingInformation: 'Madde 1\nMadde 2',
+    });
+    expect(parsed.triageReasoning).toBe('Özel ön değerlendirme');
+    expect(parsed.missingInformation).toBe('Madde 1\nMadde 2');
+    expect(FindingReviewSchema.safeParse({ ...base, triageReasoning: 'x'.repeat(4001) }).success).toBe(false);
+    expect(
+      FindingReviewSchema.safeParse({ ...base, missingInformation: 'x'.repeat(FINDING_REVIEW_MISSING_INFO_MAX + 1) }).success,
+    ).toBe(false);
+  });
+
+  it('P6: tam dolu otomatik liste (30 × 500 karakter, satır sonlarıyla) düzenlenince de kaydedilebilir', () => {
+    const fullList = Array.from({ length: 30 }, () => 'x'.repeat(500)).join('\n');
+    expect(fullList.length).toBe(FINDING_REVIEW_MISSING_INFO_MAX);
+    expect(FindingReviewSchema.safeParse({ ...base, missingInformation: fullList }).success).toBe(true);
   });
 });

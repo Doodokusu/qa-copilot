@@ -1,18 +1,32 @@
 import { AlertCircle, CheckCircle2, Copy } from 'lucide-react';
+import { FINDING_REVIEW_MISSING_INFO_MAX } from '@qa-copilot/core';
 import type { BugDraft } from '@qa-copilot/jira-kit';
 import type { FieldSource } from '../field-state.js';
 import { FieldMeta } from './FieldMeta.js';
+
+/** Kompakt metin alanı satır sayısı: içerik kadar (en fazla 4), uzun değerlendirme tek satıra gizlenmez. */
+function compactRows(value: string): number {
+  const byLines = value.split('\n').length;
+  const byLength = Math.ceil(value.length / 48);
+  return Math.min(4, Math.max(1, byLines, byLength));
+}
 
 export interface DraftReportBodyProps {
   draft: BugDraft;
   /** Testçinin düzenlediği (maskelenmemiş) metin; rapor `draft`taki maskeli değeri kullanır. */
   expectedInput: string;
   actualInput: string;
+  triageInput: string;
+  missingInfoInput: string;
   onChangeExpected: (value: string) => void;
   onChangeActual: (value: string) => void;
+  onChangeTriage: (value: string) => void;
+  onChangeMissingInfo: (value: string) => void;
   /** Alan durumları: kaynak, yazılan değerden maskelenecek veri sayısı ve otomatik/öneri metne dönüş. */
   expectedMeta: { source: FieldSource; maskedCount: number; onReset: () => void };
   actualMeta: { source: FieldSource; maskedCount: number; onReset: () => void };
+  triageMeta: { source: FieldSource; maskedCount: number; onReset: () => void };
+  missingInfoMeta: { source: FieldSource; maskedCount: number; onReset: () => void };
   baselineIsAi: boolean;
   showTechJson: boolean;
   onToggleTechJson: () => void;
@@ -27,10 +41,16 @@ export function DraftReportBody({
   draft,
   expectedInput,
   actualInput,
+  triageInput,
+  missingInfoInput,
   onChangeExpected,
   onChangeActual,
+  onChangeTriage,
+  onChangeMissingInfo,
   expectedMeta,
   actualMeta,
+  triageMeta,
+  missingInfoMeta,
   baselineIsAi,
   showTechJson,
   onToggleTechJson,
@@ -106,20 +126,59 @@ export function DraftReportBody({
         </div>
 
         <div>
-          <h2 className="qc-h3">Ön değerlendirme</h2>
-          <div style={{ fontSize: 'var(--fs-sm)', color: 'var(--text-secondary)' }}>{draft.triageReasoning}</div>
+          <div className="qc-field-head">
+            <h2 className="qc-h3">
+              <label htmlFor="draft-triage">Ön değerlendirme</label>
+            </h2>
+            <FieldMeta
+              id="draft-triage-meta"
+              label="Ön değerlendirme"
+              baselineIsAi={baselineIsAi}
+              length={triageInput.length}
+              max={4000}
+              {...triageMeta}
+            />
+          </div>
+          <textarea
+            id="draft-triage"
+            className="qc-textarea qc-textarea-compact"
+            rows={compactRows(triageInput)}
+            value={triageInput}
+            maxLength={4000}
+            aria-describedby="draft-triage-meta"
+            onChange={(e) => onChangeTriage(e.target.value)}
+            // Boş bırakılan alan raporda otomatik metne döner; kutu da aynısını göstersin (görünen = giden)
+            onBlur={(e) => {
+              if (e.target.value.trim() === '') triageMeta.onReset();
+            }}
+          />
         </div>
 
-        {draft.missingInformation.length > 0 && (
-          <div className="qc-subbox">
-            <h2 className="qc-h3">Doğrulanması önerilen noktalar</h2>
-            <ul style={{ margin: 0, paddingLeft: 16, fontSize: 'var(--fs-sm)', color: 'var(--text-secondary)' }}>
-              {draft.missingInformation.map((m, i) => (
-                <li key={i}>{m}</li>
-              ))}
-            </ul>
+        <div>
+          <div className="qc-field-head">
+            <h2 className="qc-h3">
+              <label htmlFor="draft-checks">Doğrulanması önerilen noktalar</label>
+            </h2>
+            <FieldMeta
+              id="draft-checks-meta"
+              label="Doğrulanması önerilen noktalar"
+              baselineIsAi={baselineIsAi}
+              length={missingInfoInput.length}
+              max={FINDING_REVIEW_MISSING_INFO_MAX}
+              {...missingInfoMeta}
+            />
           </div>
-        )}
+          <textarea
+            id="draft-checks"
+            className="qc-textarea qc-textarea-compact"
+            rows={compactRows(missingInfoInput)}
+            placeholder="Her satıra bir doğrulama noktası yaz."
+            value={missingInfoInput}
+            maxLength={FINDING_REVIEW_MISSING_INFO_MAX}
+            aria-describedby="draft-checks-meta"
+            onChange={(e) => onChangeMissingInfo(e.target.value)}
+          />
+        </div>
 
         {draft.technicalEvidenceJson && (
           <div className="qc-tech-evidence">

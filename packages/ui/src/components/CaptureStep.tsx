@@ -52,6 +52,8 @@ export interface CaptureStepProps {
   pasteInput: string;
   onPasteInputChange: (value: string) => void;
   onIngestText: (text: string, filename: string, sizeBytes: number) => void;
+  /** Platforma göre yapıştırma kısayolu metni (ör. ⌘V / Ctrl+V). */
+  pasteShortcut?: string | undefined;
 }
 
 /** Adım 1: pakete dahil edilecek kanıtları seçme, inceleme, metin yapıştırma ve kısa not. */
@@ -83,6 +85,7 @@ export function CaptureStep({
   pasteInput,
   onPasteInputChange,
   onIngestText,
+  pasteShortcut = '⌘V',
 }: CaptureStepProps) {
   // Boş kategori seçilemez: işaret yalnızca pakete gerçekten bir şey giriyorsa görünür (alt çubuğun sayımıyla aynı).
   // Seçim tercihi korunur; kanıt gelince işaret kendiliğinden görünür.
@@ -91,7 +94,7 @@ export function CaptureStep({
     <>
       <div>
         <h1 className="qc-page-title" tabIndex={-1}>Pakete dahil edilecek kanıtları seç</h1>
-        <p className="qc-page-sub">İstemiyorsan işaretini kaldır veya yeni dosya ekle.</p>
+        <p className="qc-page-sub">İstemiyorsan işaretini kaldır, dosya ekle veya {pasteShortcut} ile yapıştır.</p>
       </div>
 
       <div className="qc-card is-focus">

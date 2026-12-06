@@ -42,11 +42,14 @@ import {
   canScreenshotTab,
   classifyCaptureLimit,
   classifyNetworkError,
+  classifyScreenshotError,
   isRestrictedUrl,
   markRecordedTabClosed,
   planInjection,
   pushRingItem,
+  permissionCheckPattern,
   resolveCaptureTab,
+  SCREENSHOT_PERMISSION_ORIGINS,
   type ExtensionSessionData,
 } from './capture-guard.js';
 import type {
@@ -280,9 +283,21 @@ async function injectCaptureScripts(tabId: number, immediate = false): Promise<v
   });
 }
 
-async function hasHostPermission(): Promise<boolean> {
+async function hasHostPermission(url?: string): Promise<boolean> {
   try {
-    return await chrome.permissions.contains({ origins: ['https://*/*'] });
+    if (url === undefined) return await chrome.permissions.contains({ origins: ['https://*/*'] });
+    // Düz http kurum adresi dahil URL'nin KENDİ deseni sorulur; desen üretilemiyorsa izin yok sayılır
+    const origin = permissionCheckPattern(url);
+    return origin ? await chrome.permissions.contains({ origins: [origin] }) : false;
+  } catch {
+    return false;
+  }
+}
+
+/** `captureVisibleTab` için kalıcı erişim (`<all_urls>`) var mı; yoksa yalnızca `activeTab` ile çalışır. */
+async function hasScreenshotAccess(): Promise<boolean> {
+  try {
+    return await chrome.permissions.contains({ origins: [...SCREENSHOT_PERMISSION_ORIGINS] });
   } catch {
     return false;
   }
@@ -307,7 +322,7 @@ async function injectAndReport(
       // neden aşağıda sınıflanır
     }
   }
-  const reason = classifyCaptureLimit({ url, hasHostPermission: await hasHostPermission(), injected });
+  const reason = classifyCaptureLimit({ url, hasHostPermission: await hasHostPermission(url), injected });
   await updateSession((s) => {
     if (s.captureLimited === reason) return null;
     const { captureLimited: _previous, ...rest } = s;
@@ -341,7 +356,8 @@ async function startSession(): Promise<LiveSessionSnapshot> {
 }
 
 async function stopSession(): Promise<LiveSessionSnapshot> {
-  return toSnapshot(await updateSession((current) => ({ ...current, recording: false })));
+  // Görsel sayısı oturumda tutulur (ekle/sil/temizle günceller); tüm kareleri IndexedDB'den okumaya gerek yok
+  return toSnapshot(await updateSession((current) => (current.recording ? { ...current, recording: false } : null)));
 }
 
 async function resolveSessionTab(session: ExtensionSessionData) {
@@ -372,11 +388,14 @@ async function captureVisibleTabFile(session: ExtensionSessionData): Promise<{
     // captureVisibleTab pencerenin GÖRÜNÜR sekmesini çeker: kayıtlı sekme arka plandaysa görüntü alınmaz
     try {
       screenshotDataUrl = await chrome.tabs.captureVisibleTab(tab.windowId, { format: 'png' });
-    } catch {
-      screenshotIssue = 'capture-failed'; // kısıtlı sekme veya izin yok
+    } catch (err) {
+      screenshotIssue = classifyScreenshotError(err, tab.url, await hasScreenshotAccess());
     }
   } else {
-    screenshotIssue = tab && tab.active === false ? 'background-tab' : 'capture-failed';
+    screenshotIssue =
+      tab && tab.active === false
+        ? 'background-tab'
+        : classifyScreenshotError(undefined, tab?.url ?? session.tabUrl);
   }
 
   // Nedeni oturuma yaz (UI kısa bir yönlendirme gösterir); başarıda önceki sorun temizlenir
@@ -432,9 +451,27 @@ async function captureScreenshotNow(addToSession = true): Promise<CaptureScreens
   }
 }
 
-async function captureBugNow(): Promise<EvidenceBundle | null> {
+/**
+ * Bulgu yakalama tek sırada çalışır: "Durdur"a çift tıklama veya kısayol + düğme aynı anda gelirse ikinci
+ * çağrı birincinin temizlediği oturumdan ikinci bir paket kurup ilkini (ve toplanan kareleri) ezemez.
+ */
+let captureBugChain: Promise<unknown> = Promise.resolve();
+function captureBugNow(options: { skipNewScreenshot?: boolean | undefined } = {}): Promise<EvidenceBundle | null> {
+  const run = captureBugChain.then(() => captureBugNowUnlocked(options));
+  captureBugChain = run.catch(() => undefined);
+  return run;
+}
+
+async function captureBugNowUnlocked(options: { skipNewScreenshot?: boolean | undefined }): Promise<EvidenceBundle | null> {
   const session = await updateSession(() => null); // bekleyen yazmalardan sonra güncel durum
   const collected = await sessionShotsStore.loadAll().catch(() => []);
+  const hasSessionData =
+    session.steps.length + session.networkErrors.length + session.consoleErrors.length + collected.length > 0;
+  // "Kaydı durdur" yolu: paketlenecek bir şey yoksa (ör. önceki çağrı zaten paketledi) yeni paket kurulmaz
+  if (options.skipNewScreenshot && !hasSessionData) {
+    await updateSession((s) => (s.recording ? { ...s, recording: false } : null));
+    return null;
+  }
 
   let tab: chrome.tabs.Tab | null = null;
   const files: EvidenceBundle['files'] = [];
@@ -450,6 +487,10 @@ async function captureBugNow(): Promise<EvidenceBundle | null> {
         return rest;
       });
     }
+  } else if (options.skipNewScreenshot) {
+    // Kullanıcı yalnızca kaydı durdurdu: habersiz yeni ekran görüntüsü alınmaz (Adım 1'de "+ Görüntü çek" var)
+    const decision = await resolveSessionTab(session);
+    tab = decision.kind === 'recorded' || decision.kind === 'active' ? decision.tab : null;
   } else {
     const single = await captureVisibleTabFile(session);
     tab = single.tab;
@@ -466,16 +507,27 @@ async function captureBugNow(): Promise<EvidenceBundle | null> {
     idSuffix: Math.random().toString(36).slice(2, 6),
   });
 
-  // Panel kapalı olsa bile kaybolmasın: önce sakla, oturum tamponunu temizle, sonra yayınla
+  // Panel kapalı olsa bile kaybolmasın: önce sakla, oturum tamponunu temizle, kaydı kapat (P3), sonra yayınla
+  let saved = false;
   try {
     await bundleStore.save(bundle);
+    saved = true;
   } catch {
     // kota/IndexedDB hatası yakalamayı engellemez; bulgu yine panele iletilir
   }
   if (collected.length > 0) {
     await sessionShotsStore.clear().catch(() => undefined);
-    await updateSession((s) => (s.screenshotsCount === 0 ? null : { ...s, screenshotsCount: 0 }));
   }
+  // Paketlenen veri oturumda kalmaz: tekrar "Durdur"/kısayol aynı adımlardan ikinci bir paket kuramaz.
+  // Saklama başarısızsa tampon korunur (veri tek kopyada, panelde kalmasın).
+  await updateSession((s) => ({
+    ...s,
+    recording: false,
+    ...(collected.length > 0 ? { screenshotsCount: 0 } : {}),
+    ...(saved
+      ? { steps: [], networkErrors: [], consoleErrors: [], noiseFilteredCount: 0, untrackedCount: 0, errorHosts: [] }
+      : {}),
+  }));
 
   broadcast({ type: 'BUG_CAPTURED', payload: bundle });
   return bundle;
@@ -620,7 +672,7 @@ chrome.runtime.onMessage.addListener((rawMsg: unknown, sender, sendResponse) => 
         return;
       }
       case 'CAPTURE_BUG_NOW': {
-        sendResponse(await captureBugNow());
+        sendResponse(await captureBugNow({ skipNewScreenshot: msg.skipNewScreenshot }));
         return;
       }
       case 'FOCUS_RECORDED_TAB': {
@@ -636,6 +688,24 @@ chrome.runtime.onMessage.addListener((rawMsg: unknown, sender, sendResponse) => 
         await chrome.tabs.update(tabId, { active: true });
         if (tab.windowId !== undefined) await chrome.windows.update(tab.windowId, { focused: true }).catch(() => undefined);
         sendResponse(true);
+        return;
+      }
+      case 'RETRY_CAPTURE_INJECTION': {
+        // "Site izni ver" sonrası: enjeksiyonu yenile; ekran görüntüsü erişimi geldiyse eski izin uyarısını kaldır
+        const session = await updateSession(() => null);
+        const tab = session.tabId !== undefined ? await chrome.tabs.get(session.tabId).catch(() => null) : null;
+        const targetUrl = tab?.url ?? session.tabUrl;
+        if (session.recording && session.tabId !== undefined && tab) {
+          await injectAndReport(session.tabId, targetUrl);
+        }
+        if (session.screenshotIssue === 'permission-required' && (await hasScreenshotAccess())) {
+          await updateSession((s) => {
+            if (s.screenshotIssue !== 'permission-required') return null;
+            const { screenshotIssue: _stale, ...rest } = s;
+            return rest;
+          });
+        }
+        sendResponse(toSnapshot(await updateSession(() => null)));
         return;
       }
       case 'GET_PENDING_BUNDLE': {

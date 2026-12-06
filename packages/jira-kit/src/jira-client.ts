@@ -17,6 +17,7 @@ import {
   type JiraSubmissionPayload,
   type JiraSubmissionResult,
 } from './schemas.js';
+import { foldProjectSearchText, projectMatchesFoldedQuery } from './project-search.js';
 
 export { JiraIssueTypeNotFoundError };
 
@@ -55,8 +56,8 @@ function decodeBase64ToBytes(b64: string): Uint8Array {
 }
 
 /** Jira etiketleri boşluk içeremez; yalnızca güvenli karakterler kalır. */
-/** Proje listesinde en fazla bu kadar proje döner (çok büyük kurulumlarda panel donmasın). */
-const MAX_PROJECTS = 1000;
+/** Çok büyük kurulumlarda panel donmasın diye üst proje sınırı (sıralamadan sonra uygulanır). */
+const MAX_PROJECTS = 10_000;
 
 /** Kayıt tipi tercih sırası: istenen ad, sonra yaygın hata tipleri (TR/EN), sonra ilk alt görev olmayan tip. */
 const DEFAULT_ISSUE_TYPE_NAMES = ['bug', 'hata', 'defect', 'kusur'];
@@ -128,8 +129,14 @@ export class JiraRestClient {
     this.apiBase = cfg.target === 'cloud' ? '/rest/api/3' : '/rest/api/2';
     const baseFetch = cfg.fetchImpl ?? fetch;
     const timeoutMs = cfg.timeoutMs ?? 30_000;
-    // Her istek zaman aşımına bağlıdır; dışarıdan sinyal verilmişse o korunur
-    this.fetchImpl = (input, init) => baseFetch(input, { ...init, signal: init?.signal ?? AbortSignal.timeout(timeoutMs) });
+    // Her istek zaman aşımına bağlıdır ve tarayıcı oturum çerezlerini (JSESSIONID/XSRF) karıştırmaz;
+    // dışarıdan sinyal/credentials verilmişse o korunur.
+    this.fetchImpl = (input, init) =>
+      baseFetch(input, {
+        credentials: 'omit',
+        ...init,
+        signal: init?.signal ?? AbortSignal.timeout(timeoutMs),
+      });
     if (cfg.target === 'cloud') {
       const email = cfg.email?.trim();
       if (!email) {
@@ -146,6 +153,7 @@ export class JiraRestClient {
       Authorization: this.authHeader,
       'Content-Type': 'application/json',
       Accept: 'application/json',
+      'X-Atlassian-Token': 'no-check',
     };
   }
 
@@ -169,14 +177,16 @@ export class JiraRestClient {
     };
   }
 
-  /** Kullanıcının görebildiği projeler (anahtara göre sıralı, en fazla MAX_PROJECTS). */
-  async listProjects(): Promise<JiraProjectSummary[]> {
+  /** Kullanıcının görebildiği projeler (anahtara göre sıralı; isteğe bağlı query ile daraltılabilir). */
+  async listProjects(query?: string): Promise<JiraProjectSummary[]> {
     const out: JiraProjectSummary[] = [];
+    const trimmedQuery = query?.trim();
     if (this.cfg.target === 'cloud') {
       let startAt = 0;
-      for (let page = 0; page < 20 && out.length < MAX_PROJECTS; page++) {
+      const queryParam = trimmedQuery ? `&query=${encodeURIComponent(trimmedQuery)}` : '';
+      for (let page = 0; page < 200 && out.length < MAX_PROJECTS; page++) {
         const res = await this.fetchImpl(
-          `${this.baseUrl}/rest/api/3/project/search?startAt=${startAt}&maxResults=50&orderBy=key`,
+          `${this.baseUrl}/rest/api/3/project/search?startAt=${startAt}&maxResults=50&orderBy=key${queryParam}`,
           { method: 'GET', headers: this.jsonHeaders() },
         );
         if (!res.ok) throw new Error(`Jira proje listesi alınamadı (HTTP ${res.status}).`);
@@ -195,10 +205,13 @@ export class JiraRestClient {
       const json = (await res.json()) as Array<{ key?: string; name?: string }>;
       for (const p of Array.isArray(json) ? json : []) if (p.key) out.push({ key: p.key, name: p.name ?? '' });
     }
-    return out
-      .slice(0, MAX_PROJECTS)
+    // Türkçe/İngilizce i-varyantları katlanır: "tci" araması "TCI - Inflight" adını bulur
+    const folded = trimmedQuery ? foldProjectSearchText(trimmedQuery) : '';
+    const filtered = folded ? out.filter((p) => projectMatchesFoldedQuery(p, folded)) : out;
+    return filtered
       .map((p) => JiraProjectSummarySchema.parse(p))
-      .sort((a, b) => a.key.localeCompare(b.key));
+      .sort((a, b) => a.key.localeCompare(b.key))
+      .slice(0, MAX_PROJECTS);
   }
 
   /** Projede oluşturulabilen kayıt tipleri (createmeta; DC 8.x'te proje kaydından). */

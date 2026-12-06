@@ -165,65 +165,221 @@ export function formatFindingJson(draft: BugDraft): string {
   return JSON.stringify(draft, null, 2);
 }
 
+/** Jira açıklamasında önem: kısaltma (S1–S4) olmadan, herkesin anlayacağı sözcük. */
+const SEVERITY_PLAIN_TR: Record<BugDraft['severity'], string> = {
+  critical: 'Kritik',
+  high: 'Yüksek',
+  medium: 'Orta',
+  low: 'Düşük',
+};
+
+/** Jira açıklamasında olası kaynak: "Frontend/Backend" gibi terimler yerine sade karşılık. */
+const LAYER_PLAIN_TR: Record<BugDraft['suspectedLayer'], string> = {
+  frontend: 'Arayüz (tarayıcıda çalışan kod)',
+  backend: 'Sunucu veya API',
+  mobile: 'Mobil uygulama',
+  data: 'Veri',
+  unknown: 'Henüz belli değil',
+};
+
+const TRIAGE_NOTE = 'Yakalanan kanıta dayalı ilk tahmindir; kesin neden değildir.';
+
+/** Ortam satırının parçaları: ortamın kök adresi (base URL), sayfa adresi ve tarayıcı/cihaz bilgisi. */
+export interface EnvironmentParts {
+  baseUrl?: string;
+  pageUrl?: string;
+  details: string;
+}
+
+/**
+ * `environmentSummary` ("Chrome 131 · macOS 15 · 1440×900 · https://alan/yol") satırını ayırır. Adres
+ * varsa kök adresi (`origin`) ayrıca verilir: geliştirici hatanın hangi ortamda (test/staging) olduğunu
+ * ilk bakışta görür. Kimlik bilgisi içeren adresten kök adres üretilmez.
+ */
+export function splitEnvironmentSummary(summary: string): EnvironmentParts {
+  const flat = flattenLines(summary);
+  const match = /https?:\/\/[^\s·]+/i.exec(flat);
+  if (!match) return { details: flat };
+  const pageUrl = match[0];
+  const details = flat
+    .replace(pageUrl, '')
+    .split('·')
+    .map((part) => part.trim())
+    .filter(Boolean)
+    .join(' · ');
+  let baseUrl: string | undefined;
+  try {
+    const parsed = new URL(pageUrl);
+    if (!parsed.username && !parsed.password) baseUrl = parsed.origin;
+  } catch {
+    baseUrl = undefined;
+  }
+  const onlyRoot = baseUrl !== undefined && (pageUrl === baseUrl || pageUrl === `${baseUrl}/`);
+  return {
+    ...(baseUrl ? { baseUrl } : {}),
+    ...(onlyRoot ? {} : { pageUrl }),
+    details,
+  };
+}
+
+/** Biçimden bağımsız Jira açıklama bölümleri: tablo yok; bağlam bilgisi (ortam, ön değerlendirme) en altta. */
+interface JiraDescriptionModel {
+  title: string;
+  facts: Array<[string, string]>;
+  preconditions: string[];
+  steps: string[];
+  expected: string;
+  actual: string;
+  checks: string[];
+  technicalJson?: string;
+  environment: Array<[string, string]>;
+  triage: Array<[string, string]>;
+  privacyNote: string;
+}
+
+function nonEmpty(items: string[]): string[] {
+  return items.map((item) => item.trim()).filter((item) => item.length > 0);
+}
+
+function buildJiraDescriptionModel(draft: BugDraft): JiraDescriptionModel {
+  const env = splitEnvironmentSummary(draft.environmentSummary);
+  const environment: Array<[string, string]> = [];
+  if (env.baseUrl) environment.push(['Ortam adresi', env.baseUrl]);
+  if (env.pageUrl) environment.push(['Sayfa', env.pageUrl]);
+  if (env.details) environment.push(['Tarayıcı ve cihaz', env.details]);
+
+  const triage: Array<[string, string]> = [['Olası kaynak', LAYER_PLAIN_TR[draft.suspectedLayer]]];
+  const reasoning = flattenLines(draft.triageReasoning);
+  if (reasoning) triage.push(['Neden', reasoning]);
+
+  const technical = draft.technicalEvidenceJson?.trim() ? draft.technicalEvidenceJson : undefined;
+  return {
+    title: flattenLines(draft.title) || 'Bulgu kaydı',
+    facts: [
+      ['Bulgu türü', FINDING_CATEGORY_LABELS[draft.findingCategory]],
+      ['Önem', SEVERITY_PLAIN_TR[draft.severity]],
+    ],
+    preconditions: nonEmpty(draft.preconditions),
+    steps: nonEmpty(draft.stepsToReproduce),
+    expected: draft.expectedResult.trim(),
+    actual: draft.actualResult.trim(),
+    checks: nonEmpty(draft.missingInformation),
+    ...(technical ? { technicalJson: technical } : {}),
+    environment,
+    triage,
+    privacyNote:
+      draft.redactionsApplied > 0
+        ? `Gizlilik: ${draft.redactionsApplied} kişisel bilgi paylaşılmadan önce gizlendi.`
+        : 'Gizlilik: Paylaşılan metinde gizlenecek kişisel bilgi bulunmadı.',
+  };
+}
+
+/** Jira açıklamasındaki bölüm başlıkları (tek yerde: Wiki, Cloud Markdown ve ADF aynı sözcükleri kullanır). */
+export const JIRA_SECTION_TITLES = {
+  preconditions: 'Ön koşullar',
+  steps: 'Tekrarlama adımları',
+  expected: 'Beklenen sonuç',
+  actual: 'Gerçekleşen sonuç',
+  checks: 'Doğrulanması önerilen noktalar',
+  technical: 'Teknik kanıt (kişisel veriler gizlendi)',
+  environment: 'Ortam',
+  triage: 'Ön değerlendirme',
+} as const;
+
 /**
  * Yapısal FindingReport / BugDraft nesnesini deterministik olarak Jira Data Center / Server
- * Wiki Markup formatına çevirir.
+ * Wiki Markup formatına çevirir. Düzen: kısa bilgiler → adımlar → beklenen/gerçekleşen → doğrulama
+ * noktaları → teknik kanıt → (ayraç) ortam ve ön değerlendirme. Tablo kullanılmaz.
  */
 export function formatJiraWikiMarkup(draft: BugDraft): string {
-  const lines: string[] = [
-    `h2. ${escapeWikiInline(draft.title)}`,
-    '',
-    '||Alan||Değer||',
-    `|*Bulgu Türü*|${FINDING_CATEGORY_LABELS[draft.findingCategory]}|`,
-    `|*Ortam*|${escapeWikiInline(draft.environmentSummary)}|`,
-    `|*Önem Derecesi*|${SEVERITY_LABEL_TR[draft.severity]}|`,
-    `|*Ön Triyaj*|${LAYER_LABEL_TR[draft.suspectedLayer]} — ${escapeWikiInline(draft.triageReasoning)}|`,
-    `|*Gizlilik*|Yerel PII maskeleme uygulandı (${draft.redactionsApplied} öğe temizlendi)|`,
-    '',
-  ];
-
-  if (draft.preconditions.length > 0) {
-    lines.push('h3. Ön Koşullar');
-    for (const p of draft.preconditions) {
-      lines.push(`* ${escapeWikiInline(p)}`);
-    }
-    lines.push('');
-  }
-
-  lines.push('h3. Yeniden Üretme Adımları');
-  for (const step of draft.stepsToReproduce) {
-    lines.push(`# ${escapeWikiInline(step)}`);
-  }
+  const m = buildJiraDescriptionModel(draft);
+  const t = JIRA_SECTION_TITLES;
+  const lines: string[] = [`h2. ${escapeWikiInline(m.title)}`, ''];
+  for (const [label, value] of m.facts) lines.push(`* *${label}:* ${escapeWikiInline(value)}`);
   lines.push('');
 
-  lines.push('h3. Beklenen / Gerçekleşen');
-  lines.push(`* *Beklenen:* ${escapeWikiInline(draft.expectedResult)}`);
-  lines.push(`* *Gerçekleşen:* ${escapeWikiInline(draft.actualResult)}`);
-
-  if (draft.missingInformation.length > 0) {
+  if (m.preconditions.length > 0) {
+    lines.push(`h3. ${t.preconditions}`);
+    for (const p of m.preconditions) lines.push(`* ${escapeWikiInline(p)}`);
     lines.push('');
-    lines.push('{panel:title=Doğrulanması Önerilen Noktalar}');
-    for (const m of draft.missingInformation) {
-      lines.push(`* ${escapeWikiInline(m)}`);
-    }
-    lines.push('{panel}');
   }
 
-  if (draft.technicalEvidenceJson) {
+  lines.push(`h3. ${t.steps}`);
+  for (const step of m.steps) lines.push(`# ${escapeWikiInline(step)}`);
+  lines.push('');
+
+  lines.push(`h3. ${t.expected}`, escapeWikiInline(m.expected), '');
+  lines.push(`h3. ${t.actual}`, escapeWikiInline(m.actual), '');
+
+  if (m.checks.length > 0) {
+    lines.push(`h3. ${t.checks}`);
+    for (const c of m.checks) lines.push(`* ${escapeWikiInline(c)}`);
     lines.push('');
-    lines.push('{panel:title=Maskelenmiş Teknik Kanıt Özeti}');
-    lines.push('{code:json}');
-    lines.push(neutralizeWikiMacroClose(draft.technicalEvidenceJson));
-    lines.push('{code}');
-    lines.push('{panel}');
   }
+
+  if (m.technicalJson) {
+    lines.push(`h3. ${t.technical}`, '{code:json}', neutralizeWikiMacroClose(m.technicalJson), '{code}', '');
+  }
+
+  lines.push('----', '');
+  if (m.environment.length > 0) {
+    lines.push(`h3. ${t.environment}`);
+    for (const [label, value] of m.environment) lines.push(`* *${label}:* ${escapeWikiInline(value)}`);
+    lines.push('');
+  }
+  lines.push(`h3. ${t.triage}`);
+  for (const [label, value] of m.triage) lines.push(`* *${label}:* ${escapeWikiInline(value)}`);
+  lines.push(`_${TRIAGE_NOTE}_`, '', `_${m.privacyNote}_`);
 
   return lines.join('\n');
 }
 
-/** Jira Cloud Markdown (standart Markdown ile birebir uyumlu — pano/kopyalama için) */
+/**
+ * Jira Cloud'a elle yapıştırmak için Markdown: Data Center Wiki çıktısıyla aynı düzen ve sözcükler
+ * (tablo yok; ortam ve ön değerlendirme en altta). Genel Markdown raporu `formatStandardMarkdown`'dır.
+ */
 export function formatJiraCloudMarkdown(draft: BugDraft): string {
-  return formatStandardMarkdown(draft);
+  const m = buildJiraDescriptionModel(draft);
+  const t = JIRA_SECTION_TITLES;
+  const lines: string[] = [`## ${escapeMarkdownInline(m.title)}`, ''];
+  for (const [label, value] of m.facts) lines.push(`- **${label}:** ${escapeMarkdownInline(value)}`);
+  lines.push('');
+
+  if (m.preconditions.length > 0) {
+    lines.push(`### ${t.preconditions}`);
+    for (const p of m.preconditions) lines.push(`- ${escapeMarkdownInline(p)}`);
+    lines.push('');
+  }
+
+  lines.push(`### ${t.steps}`);
+  m.steps.forEach((step, idx) => lines.push(`${idx + 1}. ${escapeMarkdownInline(step)}`));
+  lines.push('');
+
+  lines.push(`### ${t.expected}`, escapeMarkdownInline(m.expected), '');
+  lines.push(`### ${t.actual}`, escapeMarkdownInline(m.actual), '');
+
+  if (m.checks.length > 0) {
+    lines.push(`### ${t.checks}`);
+    for (const c of m.checks) lines.push(`- ${escapeMarkdownInline(c)}`);
+    lines.push('');
+  }
+
+  if (m.technicalJson) {
+    const fence = markdownFence(m.technicalJson);
+    lines.push(`### ${t.technical}`, `${fence}json`, m.technicalJson, fence, '');
+  }
+
+  lines.push('---', '');
+  if (m.environment.length > 0) {
+    lines.push(`### ${t.environment}`);
+    for (const [label, value] of m.environment) lines.push(`- **${label}:** ${escapeMarkdownInline(value)}`);
+    lines.push('');
+  }
+  lines.push(`### ${t.triage}`);
+  for (const [label, value] of m.triage) lines.push(`- **${label}:** ${escapeMarkdownInline(value)}`);
+  lines.push('', `_${TRIAGE_NOTE}_`, '', `_${escapeMarkdownInline(m.privacyNote)}_`);
+
+  return lines.join('\n');
 }
 
 /** Atlassian Document Format (ADF v1) düğüm sözleşmeleri (Jira Cloud REST API v3) */
@@ -304,6 +460,20 @@ function adfLabeledParagraph(label: string, value: string): AdfParagraphNode | n
   };
 }
 
+function pushLabeledList(content: AdfBlockNode[], entries: Array<[string, string]>): void {
+  const items: AdfListItemNode[] = [];
+  for (const [label, value] of entries) {
+    const para = adfLabeledParagraph(label, flattenLines(value));
+    if (para) items.push({ type: 'listItem', content: [para] });
+  }
+  if (items.length > 0) content.push({ type: 'bulletList', content: items });
+}
+
+/** İtalik açıklama satırı (ön değerlendirme notu, gizlilik). */
+function adfNote(text: string): AdfParagraphNode {
+  return { type: 'paragraph', content: [{ type: 'text', text, marks: [{ type: 'em' }] }] };
+}
+
 function adfListItems(items: string[]): AdfListItemNode[] {
   const out: AdfListItemNode[] = [];
   for (const raw of items) {
@@ -326,71 +496,59 @@ function adfListItems(items: string[]): AdfListItemNode[] {
  * - Jira Cloud ADF doğrulayıcısının reddettiği boş `text: ""` düğümleri veya boş listeler üretilmez.
  */
 export function formatJiraCloudAdf(draft: FindingReport): AdfDocument {
+  const m = buildJiraDescriptionModel(draft);
+  const t = JIRA_SECTION_TITLES;
   const content: AdfBlockNode[] = [];
 
-  const titleText = flattenLines(draft.title) || 'Bulgu Raporu';
-  content.push(adfHeading(2, titleText));
+  content.push(adfHeading(2, m.title));
+  pushLabeledList(content, m.facts);
 
-  const metadataEntries: Array<[string, string]> = [
-    ['Bulgu Türü', FINDING_CATEGORY_LABELS[draft.findingCategory]],
-    ['Ortam', flattenLines(draft.environmentSummary)],
-    ['Önem Derecesi', SEVERITY_LABEL_TR[draft.severity]],
-    ['Şüpheli Katman', LAYER_LABEL_TR[draft.suspectedLayer]],
-    ['Gizlilik', `Yerel PII maskeleme uygulandı (${draft.redactionsApplied} öğe temizlendi)`],
-  ];
-  const metadataItems: AdfListItemNode[] = [];
-  for (const [label, value] of metadataEntries) {
-    const para = adfLabeledParagraph(label, value);
-    if (para) metadataItems.push({ type: 'listItem', content: [para] });
-  }
-  if (metadataItems.length > 0) {
-    content.push({ type: 'bulletList', content: metadataItems });
-  }
-
-  const preconditionItems = adfListItems(draft.preconditions);
+  const preconditionItems = adfListItems(m.preconditions);
   if (preconditionItems.length > 0) {
-    content.push(adfHeading(3, 'Ön Koşullar'));
+    content.push(adfHeading(3, t.preconditions));
     content.push({ type: 'bulletList', content: preconditionItems });
   }
 
-  const stepItems = adfListItems(draft.stepsToReproduce);
+  const stepItems = adfListItems(m.steps);
   if (stepItems.length > 0) {
-    content.push(adfHeading(3, 'Yeniden Üretme Adımları'));
+    content.push(adfHeading(3, t.steps));
     content.push({ type: 'orderedList', content: stepItems });
   }
 
-  const expectedPara = adfLabeledParagraph('Beklenen', draft.expectedResult);
-  const actualPara = adfLabeledParagraph('Gerçekleşen', draft.actualResult);
-  if (expectedPara || actualPara) {
-    content.push(adfHeading(3, 'Beklenen ve Gerçekleşen Sonuç'));
-    if (expectedPara) content.push(expectedPara);
-    if (actualPara) content.push(actualPara);
+  for (const [title, text] of [
+    [t.expected, m.expected],
+    [t.actual, m.actual],
+  ] as const) {
+    const clean = flattenLines(text);
+    if (!clean) continue;
+    content.push(adfHeading(3, title));
+    content.push({ type: 'paragraph', content: [{ type: 'text', text: clean }] });
   }
 
-  const triageDetail = draft.triageReasoning.trim();
-  const triageText = triageDetail
-    ? `${LAYER_LABEL_TR[draft.suspectedLayer]} — ${triageDetail}`
-    : LAYER_LABEL_TR[draft.suspectedLayer];
-  content.push(adfHeading(3, 'Triyaj Analizi'));
-  content.push({
-    type: 'paragraph',
-    content: [{ type: 'text', text: triageText }],
-  });
-
-  const missingItems = adfListItems(draft.missingInformation);
-  if (missingItems.length > 0) {
-    content.push(adfHeading(3, 'Eksik Bilgiler'));
-    content.push({ type: 'bulletList', content: missingItems });
+  const checkItems = adfListItems(m.checks);
+  if (checkItems.length > 0) {
+    content.push(adfHeading(3, t.checks));
+    content.push({ type: 'bulletList', content: checkItems });
   }
 
-  if (draft.technicalEvidenceJson && draft.technicalEvidenceJson.trim().length > 0) {
-    content.push(adfHeading(3, 'Maskelenmiş Teknik Kanıt Özeti'));
+  if (m.technicalJson) {
+    content.push(adfHeading(3, t.technical));
     content.push({
       type: 'codeBlock',
       attrs: { language: 'json' },
-      content: [{ type: 'text', text: draft.technicalEvidenceJson }],
+      content: [{ type: 'text', text: m.technicalJson }],
     });
   }
+
+  // Bağlam bilgisi en altta: ortam (kök adres dahil) ve ön değerlendirme
+  if (m.environment.length > 0) {
+    content.push(adfHeading(3, t.environment));
+    pushLabeledList(content, m.environment);
+  }
+  content.push(adfHeading(3, t.triage));
+  pushLabeledList(content, m.triage);
+  content.push(adfNote(TRIAGE_NOTE));
+  content.push(adfNote(m.privacyNote));
 
   return {
     version: 1,
