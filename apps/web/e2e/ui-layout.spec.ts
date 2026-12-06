@@ -1045,3 +1045,32 @@ test.describe('Adım 1 ayrıntısı: kutu içinde kutu en fazla 2 (320px, 420px,
     });
   }
 });
+
+/**
+ * Temel 1 (SKILL §1): boş ekrandan kopyalanmış rapora örnek vakayla ≤ 4 tıklama ve 0 zorunlu karar.
+ * Her adımda ilerlemek için tek birincil eylem yeter: başka bir alanı doldurmadan ya da seçim yapmadan etkindir.
+ * Gerileme bekçisidir; bütçe artacaksa gerekçesi buraya yazılır.
+ */
+const CLICK_BUDGET = 4;
+test.describe('İlk kullanım: boş ekrandan kopyalanmış rapora tıklama bütçesi (320px, 420px, 1280px)', () => {
+  for (const width of [320, 420, 1280]) {
+    test(`${width}px: örnek vakayla en fazla ${CLICK_BUDGET} tıklama, her adımda tek birincil eylem ve zorunlu karar yok`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto('/');
+      let clicks = 0;
+      await page.getByRole('button', { name: 'Örnek vakayla dene' }).click();
+      clicks++;
+      const primary = page.locator('footer .qc-btn-primary');
+      for (let guard = 0; guard < 6; guard++) {
+        await expect(primary, 'her adımda tek birincil eylem').toHaveCount(1);
+        await expect(primary, 'ilerlemek için önce bir karar gerekmez').toBeEnabled();
+        const label = (await primary.innerText()).trim();
+        await primary.click();
+        clicks++;
+        if (/Kopyala/.test(label)) break;
+      }
+      await expect(primary).toContainText('Kopyalandı');
+      expect(clicks, 'boş ekrandan kopyalanmış rapora tıklama').toBeLessThanOrEqual(CLICK_BUDGET);
+    });
+  }
+});
