@@ -5,6 +5,8 @@ import AxeBuilder from '@axe-core/playwright';
 import { chromium, expect, test, type BrowserContext, type Page } from '@playwright/test';
 
 test('gerçek eklenti: hatasız çağrılar tek tek seçilir ve önceki sekme kanıtı kayda karışmaz', async ({}, testInfo) => {
+  // İki tema ve üç genişlikteki erişilebilirlik taramaları yoğun CI koşusunda uzayabilir.
+  test.setTimeout(60_000);
   const directory = mkdtempSync(join(tmpdir(), 'qc-network-requests-'));
   const extensionPath = join(directory, 'extension');
   let context: BrowserContext | undefined;
@@ -50,10 +52,12 @@ test('gerçek eklenti: hatasız çağrılar tek tek seçilir ve önceki sekme ka
     await expect(panel.getByRole('button', { name: 'Kaydı başlat', exact: true })).toBeVisible();
     const active = await openRecordedTab('stock');
 
+    await first.bringToFront();
     await first.evaluate(async () => {
       console.error('Önceki sekme hatası');
       await fetch('/api/old-tab');
     });
+    await active.bringToFront();
     const statuses = await active.evaluate(async () => {
       const fetchStatus = fetch('/api/orders/kisi%40example.test?context=discarded').then((response) => response.status);
       const request = new XMLHttpRequest();
@@ -71,6 +75,7 @@ test('gerçek eklenti: hatasız çağrılar tek tek seçilir ve önceki sekme ka
       stepsCount: 0, errorsCount: 0, networkRequestsCount: 3,
     });
 
+    await panel.bringToFront();
     await panel.getByRole('button', { name: 'Kaydı durdur' }).click();
     await expect(panel.getByRole('checkbox', { name: 'Ağ & konsol hataları' })).toBeDisabled();
     await panel.getByRole('button', { name: 'Ağ isteklerini incele' }).click();
@@ -90,19 +95,21 @@ test('gerçek eklenti: hatasız çağrılar tek tek seçilir ve önceki sekme ka
 
     await expect(panel.getByRole('status').filter({ hasText: 'Kayıt durduruldu; kanıtlar incelemeye hazır' })).toHaveCount(0);
     const requestSection = panel.locator('.qc-list-row').filter({ has: list });
-    for (const theme of ['light', 'dark']) {
-      await panel.evaluate((theme) => document.documentElement.setAttribute('data-theme', theme), theme);
-      for (const width of [320, 420, 1280]) {
-        await panel.setViewportSize({ width, height: 780 });
-        expect(await list.evaluate((element) => element.scrollWidth)).toBeLessThanOrEqual((await list.boundingBox())!.width + 1);
-        expect(await panel.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
-        const result = await new AxeBuilder({ page: panel }).include('.qc-request-list').withTags(['wcag2a', 'wcag2aa']).analyze();
-        expect(result.violations, theme + ' ' + width + ' px').toEqual([]);
+    await test.step('Ağ isteklerinin yerleşimi ve erişilebilirliği', async () => {
+      for (const theme of ['light', 'dark']) {
+        await panel.evaluate((theme) => document.documentElement.setAttribute('data-theme', theme), theme);
+        for (const width of [320, 420, 1280]) {
+          await panel.setViewportSize({ width, height: 780 });
+          expect(await list.evaluate((element) => element.scrollWidth)).toBeLessThanOrEqual((await list.boundingBox())!.width + 1);
+          expect(await panel.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+          const result = await new AxeBuilder({ page: panel }).include('.qc-request-list').withTags(['wcag2a', 'wcag2aa']).analyze();
+          expect(result.violations, theme + ' ' + width + ' px').toEqual([]);
+        }
+        await panel.setViewportSize({ width: 320, height: 780 });
+        await requestSection.scrollIntoViewIfNeeded();
+        await testInfo.attach('320px ağ istekleri ' + theme, { body: await requestSection.screenshot(), contentType: 'image/png' });
       }
-      await panel.setViewportSize({ width: 320, height: 780 });
-      await requestSection.scrollIntoViewIfNeeded();
-      await testInfo.attach('320px ağ istekleri ' + theme, { body: await requestSection.screenshot(), contentType: 'image/png' });
-    }
+    });
 
     await panel.reload();
     await panel.getByRole('button', { name: 'Ağ isteklerini incele' }).click();
