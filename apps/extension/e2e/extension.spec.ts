@@ -66,7 +66,7 @@ test('Chrome MV3 eklentisi yüklenir, Service Worker canlı kayıt başlatır/du
     expect(loadedFonts).toContain('IBM Plex Sans Variable');
 
     // 3. İlk açılışta Canlı Kayıt düğmesi görünür ve 0 taşma / 0 WCAG AA ihlali
-    const startBtn = panel.getByRole('button', { name: /Aktif sekmede kaydı başlat/i });
+    const startBtn = panel.getByRole('button', { name: 'Kaydı başlat', exact: true });
     await expect(startBtn).toBeVisible();
     await panel.setViewportSize({ width: 320, height: 600 });
     const filePicker = panel.getByRole('button', { name: 'Dosya seç', exact: true });
@@ -86,8 +86,66 @@ test('Chrome MV3 eklentisi yüklenir, Service Worker canlı kayıt başlatır/du
     const axeBefore = await analyzeSettled(panel);
     expect(axeBefore.violations).toEqual([]);
 
+    // 3a. Kayıt düğmesi hareketi (docs/09 §6): davet bir kez ve ≤ 400 ms oynar, sonra durur; üzerine gelince
+    // iç nokta dolar; reduced-motion altında davet hiç oynamaz. Ölçüm gerçek Chromium'un animasyon nesnelerinden.
+    const recMotion = () =>
+      panel.evaluate(() => {
+        const mark = document.querySelector('.qc-rec-mark')!;
+        const invite = document
+          .getAnimations()
+          .filter((a) => {
+            const e = a.effect as KeyframeEffect | null;
+            return e?.target === mark && e.pseudoElement === '::after';
+          })
+          .map((a) => {
+            const t = a.effect!.getComputedTiming();
+            return { iterations: t.iterations, duration: Number(t.duration), delay: t.delay ?? 0 };
+          });
+        return {
+          invite,
+          ringOpacity: getComputedStyle(mark, '::after').opacity,
+          dot: getComputedStyle(mark, '::before').transform,
+        };
+      });
+    await panel.mouse.move(0, 0);
+    const rest = await recMotion();
+    expect(rest.invite).toHaveLength(1);
+    expect(rest.invite[0]!.iterations).toBe(1);
+    expect(rest.invite[0]!.duration + rest.invite[0]!.delay).toBeLessThanOrEqual(400 + 160);
+    expect(rest.ringOpacity, 'davet bitti, halka görünmez').toBe('0');
+    await startBtn.hover();
+    await expect.poll(async () => (await recMotion()).dot, { message: 'hover: iç nokta dolar' }).toBe('matrix(1, 0, 0, 1, 0, 0)');
+    expect(rest.dot, 'dinlenme: iç nokta küçük').not.toBe('matrix(1, 0, 0, 1, 0, 0)');
+    await panel.mouse.move(0, 0);
+    await panel.emulateMedia({ reducedMotion: 'reduce' });
+    const recReduced = await recMotion();
+    expect(recReduced.invite, 'reduced-motion: davet oynamaz').toHaveLength(0);
+    expect(recReduced.ringOpacity).toBe('0');
+    await panel.emulateMedia({ reducedMotion: null });
+
     // 4. Gerçek Background Service Worker üzerinden kaydı başlat (chrome.storage.session gidiş-gelişi!)
     await startBtn.click();
+    // Düğmeyle başlayan kayıtta canlı nokta bir kez yanar (sonlu, ≤ 400 ms); yeni sonsuz animasyon eklenmez
+    await expect(panel.locator('.qc-live-dot.is-new')).toHaveCount(1);
+    const ignite = await panel.evaluate(() => {
+      const dot = document.querySelector('.qc-live-dot.is-new');
+      const all = document.getAnimations().map((a) => {
+        const e = a.effect as KeyframeEffect;
+        const t = e.getComputedTiming();
+        return {
+          own: e.target === dot && e.pseudoElement === '::after',
+          infinite: t.iterations === Infinity,
+          cls: (e.target as Element | null)?.className.toString() ?? '',
+          duration: Number(t.duration),
+        };
+      });
+      return { dot: Boolean(dot), own: all.filter((a) => a.own), infinite: all.filter((a) => a.infinite).map((a) => a.cls) };
+    });
+    expect(ignite.dot, 'canlı nokta yanma sınıfı').toBe(true);
+    expect(ignite.own).toHaveLength(1);
+    expect(ignite.own[0]!.infinite).toBe(false);
+    expect(ignite.own[0]!.duration).toBeLessThanOrEqual(400);
+    for (const cls of ignite.infinite) expect(cls, 'sonsuz animasyon yalnızca izinli göstergelerde').toMatch(/qc-live-dot|qc-skeleton-line|qc-spin/);
     await expect(panel.getByRole('button', { name: /Ekran görüntüsü ekle/i })).toBeVisible();
     await expect(panel.getByRole('button', { name: /Bulguyu incele/i })).toBeVisible();
     // Üst çubukta "Kayıt açık" göstergesi ve durdurma kontrolü görünür (Dalga 4.6)
@@ -248,7 +306,7 @@ test('kayıtlı sekme kapanınca panel bilgilendirilir ve yakalama başka sekmen
     // Sekme A: kaydın başladığı (kayıtlı) sekme
     const recorded = await context.newPage();
     await recorded.goto(`chrome-extension://${extId}/sidepanel.html`);
-    await recorded.getByRole('button', { name: /Aktif sekmede kaydı başlat/i }).click();
+    await recorded.getByRole('button', { name: 'Kaydı başlat', exact: true }).click();
     await expect(recorded.getByRole('button', { name: /Bulguyu incele/i })).toBeVisible();
 
     // Sekme B: kullanıcının panelini/aktif sekmesini temsil eder (başka bir sayfa)
@@ -296,7 +354,7 @@ test('başka sekmeye geçince kayıtlı sekme "arka planda" görünür, "Sekmeye
 
     const recorded = await context.newPage();
     await recorded.goto(`chrome-extension://${extId}/sidepanel.html`);
-    await recorded.getByRole('button', { name: /Aktif sekmede kaydı başlat/i }).click();
+    await recorded.getByRole('button', { name: 'Kaydı başlat', exact: true }).click();
     await expect(recorded.getByRole('button', { name: /Bulguyu incele/i })).toBeVisible();
     await expect.poll(badge).toBe('●'); // kayıt açık: canlı işaret
 
@@ -347,7 +405,7 @@ test('canlı kayıtta birden fazla ekran görüntüsü kayıt ekranından çıkm
     await panel.goto(`chrome-extension://${extId}/sidepanel.html`);
 
     // 1. Kaydı başlat ve 2 ekran görüntüsü ekle — kayıt ekranından ÇIKMAMALI
-    await panel.getByRole('button', { name: /Aktif sekmede kaydı başlat/i }).click();
+    await panel.getByRole('button', { name: 'Kaydı başlat', exact: true }).click();
     const addShotBtn = panel.getByRole('button', { name: /Ekran görüntüsü ekle/i });
     await expect(addShotBtn).toBeVisible();
 
@@ -671,7 +729,7 @@ test('gerçek eklenti: izleme listesi açıkken liste dışı hata "normal kayı
     await panel.getByRole('button', { name: 'Ekle' }).click();
     await panel.getByRole('button', { name: /Teste dön/i }).click();
 
-    await panel.getByRole('button', { name: /Aktif sekmede kaydı başlat/i }).click();
+    await panel.getByRole('button', { name: 'Kaydı başlat', exact: true }).click();
     await expect(panel.getByText('Kayıt açık')).toBeVisible();
 
     const send = (url: string) =>

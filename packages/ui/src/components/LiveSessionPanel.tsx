@@ -25,6 +25,8 @@ export interface LiveSessionPanelProps {
   trackedCount?: number | undefined;
   /** Kayıtlı sekme arka plandayken "Sekmeye dön" eylemi; verilmezse yalnızca ipucu görünür. */
   onFocusTab?: (() => void) | undefined;
+  /** Kayıt az önce bu panelden başlatıldı: canlı nokta bir kez "yanar" (an hareketi). */
+  justStarted?: boolean | undefined;
 }
 
 /**
@@ -42,6 +44,7 @@ export function LiveSessionPanel({
   onStop,
   onFocusTab,
   trackedCount = 0,
+  justStarted = false,
 }: LiveSessionPanelProps) {
   const elapsed = useElapsed(session.startedAt);
   // Banner yığını yok: tek yönlendirme. Sekme arka plandaysa bu en önemlisidir.
@@ -73,7 +76,7 @@ export function LiveSessionPanel({
       <div className="qc-live-hero">
         <div className="qc-live-hero-top">
           <span className="qc-live-state">
-            <span className="qc-live-dot" aria-hidden="true" />
+            <span className={`qc-live-dot${justStarted ? ' is-new' : ''}`} aria-hidden="true" />
             Kayıt açık
           </span>
           {elapsed !== null && <b className="qc-live-timer qc-tabular">{elapsed}</b>}

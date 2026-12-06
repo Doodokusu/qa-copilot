@@ -1,5 +1,5 @@
-import type { ComponentProps } from 'react';
-import { Circle, Lock, Upload } from 'lucide-react';
+import { useState, type ComponentProps } from 'react';
+import { Lock, Upload } from 'lucide-react';
 import { MAX_BUNDLE_SCREENSHOTS, type EvidenceFile } from '@qa-copilot/core';
 import type { LiveSessionSnapshot } from '../host-bridge.js';
 import { LiveSessionPanel } from './LiveSessionPanel.js';
@@ -50,6 +50,8 @@ export function OnboardingView({
   trackedCount,
 }: OnboardingViewProps) {
   const recording = isExtension && liveSession.recording;
+  // Kayıt bu düğmeyle başladıysa canlı nokta bir kez "yanar"; panel kayıt sürerken yeniden açılırsa oynamaz
+  const [startedHere, setStartedHere] = useState(false);
 
   return (
     <section className="qc-onboarding" aria-labelledby="start-heading">
@@ -78,13 +80,25 @@ export function OnboardingView({
               onStop={onStopLive}
               onFocusTab={onFocusTab}
               trackedCount={trackedCount}
+              justStarted={startedHere}
             />
           ) : (
             <div className="qc-card is-focus qc-card-pad qc-stack qc-gap-3">
-              <button type="button" className="qc-btn qc-btn-primary qc-btn-lg" onClick={onStartLive}>
-                <Circle size={14} aria-hidden="true" /> Aktif sekmede kaydı başlat
+              <button
+                type="button"
+                className="qc-btn qc-btn-primary qc-btn-lg qc-rec-btn"
+                aria-describedby="start-live-hint"
+                onClick={() => {
+                  setStartedHere(true);
+                  onStartLive();
+                }}
+              >
+                <span className="qc-rec-mark" aria-hidden="true" />
+                Kaydı başlat
               </button>
-              <p className="qc-page-sub qc-m-0">Adımlar, ağ ve konsol hataları kayda alınır.</p>
+              <p id="start-live-hint" className="qc-page-sub qc-m-0">
+                Bu sekmedeki adımlar, ağ ve konsol hataları kayda alınır.
+              </p>
             </div>
           ))}
 

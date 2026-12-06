@@ -271,6 +271,7 @@ select:focus-visible,
 }
 
 .qc-live-dot {
+  position: relative;
   width: 8px;
   height: 8px;
   border-radius: 50%;
@@ -1608,6 +1609,11 @@ select:focus-visible,
   .qc-spin {
     animation: none !important;
   }
+
+  /* Gecikmeli davet, gecikme boyunca halkayı göstermesin: hiç oynamaz, işaret durağan kalır */
+  .qc-rec-mark::after {
+    animation: none !important;
+  }
 }
 
 /* ============================================================================
@@ -1616,6 +1622,80 @@ select:focus-visible,
 .qc-btn-lg {
   min-height: 46px;
   font-size: var(--fs-lg);
+}
+
+/* Kaydı başlat: süreci başlatan düğme bunu hissettirir (docs/09 §6). Kayıt işareti = halka + iç nokta.
+   Üzerine gelince/odakta nokta halkayı doldurur, basınca düğme içe çöker; başlangıç ekranı açıldığında
+   halka bir kez dışa doğru dalgalanır (davet, olay başına bir kez). Yalnızca transform/opacity oynar. */
+.qc-rec-btn:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.qc-rec-mark {
+  position: relative;
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border: 2px solid currentColor;
+  border-radius: 50%;
+}
+
+.qc-rec-mark::before {
+  content: '';
+  position: absolute;
+  inset: 2px;
+  border-radius: 50%;
+  background: currentColor;
+  transform: scale(0.4);
+  transition: transform var(--dur-base) var(--dur-ease);
+}
+
+.qc-rec-btn:hover:not(:disabled) .qc-rec-mark::before,
+.qc-rec-btn:focus-visible .qc-rec-mark::before {
+  transform: scale(1);
+}
+
+.qc-rec-mark::after {
+  content: '';
+  position: absolute;
+  inset: -2px;
+  border: 2px solid currentColor;
+  border-radius: 50%;
+  opacity: 0;
+  animation: qc-rec-invite var(--dur-moment) var(--dur-ease) var(--dur-base) both;
+}
+
+@keyframes qc-rec-invite {
+  from {
+    opacity: 0.9;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(2.6);
+  }
+}
+
+/* Kayıt bu düğmeyle başladığında canlı nokta bir kez yanar: işaret, kaydın kendisine dönüşür */
+.qc-live-dot.is-new::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: var(--accent);
+  opacity: 0;
+  animation: qc-live-ignite var(--dur-moment) var(--dur-ease) both;
+}
+
+@keyframes qc-live-ignite {
+  from {
+    opacity: 0.8;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(4);
+  }
 }
 
 .qc-kbd {

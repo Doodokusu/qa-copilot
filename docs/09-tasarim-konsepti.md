@@ -91,7 +91,7 @@ Dokuz durum tek şemada tanımlanır; renk tek başına taşımaz, ikon/etiket d
 | :-- | :-- | :-- | :-- |
 | `--dur-fast` | 120 ms (mevcut) | basma, odak, kısa durum değişimi | — |
 | `--dur-base` | 160 ms (mevcut) | geçiş, tık girişi, belirme | — |
-| `--dur-moment` | **400 ms (yeni)** | **mühür** gibi tek seferlik an | olay başına bir kez; yalnızca `transform/opacity` |
+| `--dur-moment` | **400 ms (yeni)** | **mühür**, kayıt daveti, canlı noktanın yanması gibi tek seferlik an | olay başına bir kez; yalnızca `transform/opacity` |
 
 * **Eğri 1** `--dur-ease`: mevcut `cubic-bezier(0.2, 0, 0, 1)` (ease-out ailesi).
 * **Eğri 2** `--ease-spring`: `linear()` yay eğrisi, yalnızca "an"da. Ölçüm: sönüm oranı 0,7, ≈410 ms, tepe %4,6 aşım, 14 duraklı hâli **≈107 bayt** (parça-parça doğrusal yaklaşım hatası ≤ 0,016). Destek: Chrome 113+, Firefox 112+, Safari 17.2+ (Chrome belgelerine göre); desteklemeyen tarayıcı önceki `cubic-bezier` bildirimine düşer.

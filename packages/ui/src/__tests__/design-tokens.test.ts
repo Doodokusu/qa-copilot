@@ -147,21 +147,43 @@ describe('boşluk, hareket ve katman (z-index) tokenları', () => {
     expect(reduced?.[1]).toMatch(/\.qc-spin\s*\{\s*animation:\s*none/);
   });
 
-  it('"an" hareketi (--dur-moment) ≤ 400ms; yalnızca mühür kullanır ve yalnızca transform/opacity oynatır (SKILL.md §7)', () => {
+  it('"an" hareketi (--dur-moment) ≤ 400ms; yalnızca mühür, kayıt daveti ve canlı nokta yanması kullanır ve yalnızca transform/opacity oynatır (SKILL.md §7)', () => {
     const m = /--dur-moment:\s*([0-9]+)ms/.exec(tokensCss);
     expect(m, '--dur-moment tanımlı olmalı').not.toBeNull();
     expect(Number(m![1])).toBeLessThanOrEqual(400);
     expect(tokensCss).toContain('--ease-spring: linear(');
     // --dur-moment yalnızca izinli seçicilerde kullanılır (olay başına bir kez oynayan an animasyonları)
-    const ALLOWED = ['.qc-seal-end.is-new'];
-    const users = [...uiCss.matchAll(/([^{}]+)\{([^{}]*var\(--dur-moment\)[^{}]*)\}/g)].map((x) => x[1]!.trim());
-    for (const sel of users) expect(ALLOWED, `--dur-moment kullanan seçici izinli değil: ${sel}`).toContain(sel);
-    expect(users.length).toBeGreaterThan(0);
-    // an animasyonunun keyframe'i yalnızca transform/opacity içerir
-    const kf = /@keyframes qc-seal-in\s*\{([\s\S]*?)\n\}/.exec(uiCss);
-    expect(kf, 'qc-seal-in keyframes tanımlı olmalı').not.toBeNull();
-    const props = [...kf![1]!.matchAll(/([a-z-]+)\s*:/g)].map((x) => x[1]);
-    for (const p of props) expect(['transform', 'opacity'], `keyframe özelliği: ${p}`).toContain(p);
+    const ALLOWED = ['.qc-seal-end.is-new', '.qc-rec-mark::after', '.qc-live-dot.is-new::after'];
+    const rules = [...uiCss.matchAll(/([^{}]+)\{([^{}]*var\(--dur-moment\)[^{}]*)\}/g)].map((x) => ({
+      sel: x[1]!.replace(/\/\*[\s\S]*?\*\//g, '').trim(),
+      body: x[2]!,
+    }));
+    for (const { sel } of rules) expect(ALLOWED, `--dur-moment kullanan seçici izinli değil: ${sel}`).toContain(sel);
+    expect(rules.map((r) => r.sel).sort()).toEqual([...ALLOWED].sort());
+    for (const { sel, body } of rules) {
+      // An sonsuz değildir, tek sefer oynar; keyframe'i yalnızca transform/opacity içerir
+      expect(body, `${sel} sonsuz olamaz`).not.toMatch(/infinite/);
+      const name = /animation:\s*([a-z0-9-]+)\s/.exec(body)?.[1];
+      expect(name, `${sel} animasyon adı`).toBeTruthy();
+      const kf = new RegExp(`@keyframes ${name}\\s*\\{([\\s\\S]*?)\\n\\}`).exec(uiCss);
+      expect(kf, `${name} keyframes tanımlı olmalı`).not.toBeNull();
+      const props = [...kf![1]!.matchAll(/([a-z-]+)\s*:/g)].map((x) => x[1]);
+      for (const p of props) expect(['transform', 'opacity'], `${name} keyframe özelliği: ${p}`).toContain(p);
+    }
+    // Gecikmeli davet, reduced-motion altında gecikme boyunca halkayı göstermesin: tamamen kapanır
+    const reduced = /@media \(prefers-reduced-motion: reduce\)\s*\{([\s\S]*?)\n\}/.exec(uiCss);
+    expect(reduced?.[1]).toMatch(/\.qc-rec-mark::after\s*\{\s*animation:\s*none/);
+  });
+
+  it('kayıt düğmesi etkileşime tepki verir: üzerine gelince/odakta nokta dolar, basınca düğme içe çöker (yalnızca transform)', () => {
+    const rule = (sel: string) => {
+      const esc = sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      return new RegExp(`(?:^|\\n|,\\s*)${esc}\\s*(?:,[^{]*)?\\{([^}]*)\\}`).exec(uiCss)?.[1];
+    };
+    expect(rule('.qc-rec-mark::before'), 'iç nokta geçişi').toMatch(/transition:\s*transform var\(--dur-(fast|base)\)/);
+    expect(rule('.qc-rec-btn:hover:not(:disabled) .qc-rec-mark::before'), 'hover').toMatch(/transform:\s*scale\(1\)/);
+    expect(rule('.qc-rec-btn:focus-visible .qc-rec-mark::before'), 'odak').toMatch(/transform:\s*scale\(1\)/);
+    expect(rule('.qc-rec-btn:active:not(:disabled)'), 'basma').toMatch(/transform:\s*scale\(0\.98\)/);
   });
 
   it('katman (z-index) tokenları artan sırada tanımlı ve ui.css ham sayısal z-index içermez', () => {

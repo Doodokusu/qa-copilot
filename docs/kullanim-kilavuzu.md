@@ -35,7 +35,7 @@ Her bulgu aynı 3 sakin adımdan geçer: **`1. Yakala → 2. Kontrol Et → 3. B
 ### Adım 1 — Kanıtları Yakala veya Ekle
 
 #### A) Chrome / Edge Eklentisi ile Canlı Web Kaydı
-1. Test edeceğin web sayfasına geç ve yan panelde **Aktif sekmede kaydı başlat** düğmesine tıkla.
+1. Test edeceğin web sayfasına geç ve yan panelde **Kaydı başlat** düğmesine tıkla. Kayıt, o an açık olan sekmede yapılır.
 2. İlk kez başlatıyorsan tarayıcı isteğe bağlı site izni sorabilir; onayladığında eklenti sayfa içi tıklama, form gönderimi, gezinme, konsol hataları ve `4xx/5xx` ağ isteklerini sessizce kaydetmeye başlar (Chrome'da sarı debugger uyarı bandı çıkmaz).
 3. **Şifre ve hassas alan koruması:** Şifre (`type="password"`), kredi kartı (`cc-*`), tek kullanımlık kod (`OTP/SMS`), `CVV`, `PIN`, `TCKN`, `IBAN` alanlarının değerleri **kayıt anında asla okunmaz**; yalnızca *"hassas alan engellendi"* bilgisi kaydedilir.
 4. Normal testini yap:

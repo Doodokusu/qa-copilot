@@ -36,7 +36,7 @@ Bu sayfa pilot katılımcıları içindir: 5 dakikada kur, dene ve geri bildirim
 ## 2. İlk 5 dakika
 
 1. Paneli aç → **Örnek vakayla dene**. Üç adımı (Yakala → Kontrol Et → Bulgu Kaydı) sentetik bir vakada gez.
-2. Bir **test/staging** sayfasına geç → **Aktif Sekmede Kaydı Başlat**. İlk kez soruluyorsa site iznini onayla.
+2. Bir **test/staging** sayfasına geç → **Kaydı başlat**. İlk kez soruluyorsa site iznini onayla.
 3. Normal testini yap. **Ekran görüntüsü ekle** (veya `Alt+Shift+B`, Mac'te `⌥⇧B`) ile birden fazla kare topla; hazır olunca **Bulguyu incele**'ye bas.
 4. **Kontrol Et**'te nelerin maskelendiğine bak; ekran görüntüsünde kişisel bilgi varsa **Alan gizle** ile kapat.
 5. **Bulgu Kaydı**'nda raporu kopyala veya `.zip` indir.
