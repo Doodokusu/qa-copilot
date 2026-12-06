@@ -3,6 +3,7 @@ import { MAX_BUNDLE_SCREENSHOTS, type EvidenceBundle, type EvidenceFile, type Fi
 import { screenshotIssueMessage } from '../capture-hints.js';
 import type { EvidenceSelection, FlowStep } from '../flow-types.js';
 import type { HostBridge, LiveSessionSnapshot } from '../host-bridge.js';
+import { dedupeBundleEvidenceIds } from '../ingest.js';
 
 export interface UseLiveSessionArgs {
   bridge: HostBridge;
@@ -68,7 +69,7 @@ export function useLiveSession({
       .then((restored) => {
         if (cancelled || !restored || bundleRef.current) return;
         skipNextPersistRef.current = true;
-        setBundle(restored.bundle);
+        setBundle(dedupeBundleEvidenceIds(restored.bundle));
         if (restored.review) {
           lastSavedReview.current = JSON.stringify(restored.review);
           restoreReview(restored.review);
@@ -112,7 +113,7 @@ export function useLiveSession({
     if (lastAppliedCaptureIdRef.current === captured.id) return;
     lastAppliedCaptureIdRef.current = captured.id;
     skipNextPersistRef.current = true;
-    setBundle(captured);
+    setBundle(dedupeBundleEvidenceIds(captured));
     setLiveScreenshots([]);
     resetDraftOverrides();
     setStep(1);

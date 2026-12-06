@@ -173,6 +173,51 @@ export function ingestEvidenceText(
 /** Kanıt kimliği üst uzunluğu (istem tarafındaki `SAFE_EVIDENCE_ID_RE` ile aynı sınır). */
 const MAX_EVIDENCE_ID_CHARS = 64;
 
+/** Verilen kimliği tek ad alanında benzersiz hâle getirir; ilk görülene dokunmaz, çakışana `-2`, `-3`… ekler. */
+function claimUniqueItem<T extends { id: string }>(
+  item: T,
+  seen: Set<string>,
+  reserved: Set<string>,
+): T {
+  let id = item.id;
+  if (seen.has(id)) {
+    for (let n = 2; ; n++) {
+      const suffix = `-${n}`;
+      id = `${item.id.slice(0, MAX_EVIDENCE_ID_CHARS - suffix.length)}${suffix}`;
+      if (!seen.has(id) && !reserved.has(id)) break;
+    }
+  }
+  seen.add(id);
+  reserved.add(id);
+  return id === item.id ? item : { ...item, id };
+}
+
+function allBundleIds(bundle: Pick<EvidenceBundle, 'steps' | 'networkErrors' | 'consoleErrors' | 'files'>): string[] {
+  return [bundle.steps, bundle.networkErrors, bundle.consoleErrors, bundle.files].flatMap((list) =>
+    list.map((item) => item.id),
+  );
+}
+
+/**
+ * Eski oturumdan geri yüklenen bir paketteki yinelenen kanıt kimliklerini (`har-1`, `log-1`) tekilleştirir.
+ * Tüm kimlikler zaten tekilse aynı paket referansını döndürür (gereksiz yeniden çizim/kapsam kaybı olmaz).
+ */
+export function dedupeBundleEvidenceIds(bundle: EvidenceBundle): EvidenceBundle {
+  const ids = allBundleIds(bundle);
+  const reserved = new Set(ids);
+  if (reserved.size === ids.length) return bundle;
+
+  const seen = new Set<string>();
+  const claim = <T extends { id: string }>(item: T) => claimUniqueItem(item, seen, reserved);
+  return {
+    ...bundle,
+    steps: bundle.steps.map(claim),
+    networkErrors: bundle.networkErrors.map(claim),
+    consoleErrors: bundle.consoleErrors.map(claim),
+    files: bundle.files.map(claim),
+  };
+}
+
 /**
  * İçe aktarılan sonucu pakete ekler; gelen kaydın kimliği pakette (adım, ağ, konsol, dosya; tek ad alanı)
  * zaten varsa ona `-2`, `-3`… eki verilir.
@@ -183,18 +228,12 @@ const MAX_EVIDENCE_ID_CHARS = 64;
  * Pakette zaten duran kayıtların kimliği hiç değişmez: daha önce verilmiş seçim ve referanslar geçerli kalır.
  */
 export function mergeIngestResult(base: EvidenceBundle, result: IngestResult): EvidenceBundle {
-  const taken = new Set(
-    [base.steps, base.networkErrors, base.consoleErrors, base.files].flatMap((list) => list.map((item) => item.id)),
-  );
-  const claim = <T extends { id: string }>(item: T): T => {
-    let id = item.id;
-    for (let n = 2; taken.has(id); n++) {
-      const suffix = `-${n}`;
-      id = `${item.id.slice(0, MAX_EVIDENCE_ID_CHARS - suffix.length)}${suffix}`;
-    }
-    taken.add(id);
-    return id === item.id ? item : { ...item, id };
-  };
+  const seen = new Set(allBundleIds(base));
+  const reserved = new Set([
+    ...seen,
+    ...[result.networkErrors, result.consoleErrors, result.files].flatMap((list) => list.map((item) => item.id)),
+  ]);
+  const claim = <T extends { id: string }>(item: T) => claimUniqueItem(item, seen, reserved);
   return {
     ...base,
     networkErrors: [...base.networkErrors, ...result.networkErrors.map(claim)],

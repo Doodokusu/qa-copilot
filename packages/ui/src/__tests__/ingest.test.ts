@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { NetworkErrorSchema, type EvidenceBundle } from '@qa-copilot/core';
-import { ingestEvidenceText, mergeIngestResult } from '../ingest.js';
+import { dedupeBundleEvidenceIds, ingestEvidenceText, mergeIngestResult } from '../ingest.js';
 
 const har = (entries: unknown[]) => JSON.stringify({ log: { entries } });
 const harEntry = (over: Record<string, unknown> = {}) => ({
@@ -192,5 +192,47 @@ describe('mergeIngestResult — art arda içe aktarılan kanıtın kimlikleri pa
     const merged = mergeIngestResult(base, result);
     expect(merged.noiseFilteredCount).toBe(5);
     expect(merged.id).toBe('bundle-t');
+  });
+
+  it('dedupeBundleEvidenceIds: tüm kimlikler zaten tekilse aynı paket referansını döndürür', () => {
+    const base = mergeIngestResult(emptyBundle(), ingestEvidenceText(harB, 'b.har', harB.length));
+    expect(dedupeBundleEvidenceIds(base)).toBe(base);
+  });
+
+  it('dedupeBundleEvidenceIds: yinelenen har-1/log-1 kimliklerini tekilleştirir, ilkini ve çakışmayan har-1-2 kimliğini korur', () => {
+    const legacy: EvidenceBundle = {
+      ...emptyBundle(),
+      steps: [{ id: 's-1', timestamp: 't', action: 'click', label: 'Öde' }],
+      networkErrors: [
+        { id: 'har-1', timestamp: 't', method: 'GET', url: 'https://a.test/1', status: 404 },
+        { id: 'har-1', timestamp: 't', method: 'POST', url: 'https://a.test/2', status: 503 },
+        { id: 'har-1-2', timestamp: 't', method: 'POST', url: 'https://a.test/3', status: 500 },
+      ],
+      consoleErrors: [
+        { id: 'log-1', timestamp: 't', level: 'error', message: 'err-1' },
+        { id: 'log-1', timestamp: 't', level: 'error', message: 'err-2' },
+      ],
+    };
+
+    const deduped = dedupeBundleEvidenceIds(legacy);
+    expect(deduped.networkErrors.map((n) => n.id)).toEqual(['har-1', 'har-1-3', 'har-1-2']);
+    expect(deduped.consoleErrors.map((c) => c.id)).toEqual(['log-1', 'log-1-2']);
+    expect(deduped.steps.map((s) => s.id)).toEqual(['s-1']);
+  });
+
+  it('dedupeBundleEvidenceIds: 64 karakter sınırını uzun yinelenen kimlikte de korur', () => {
+    const longId = `har-${'x'.repeat(60)}`;
+    const legacy: EvidenceBundle = {
+      ...emptyBundle(),
+      networkErrors: [
+        { id: longId, timestamp: 't', method: 'GET', url: 'https://a.test/1', status: 404 },
+        { id: longId, timestamp: 't', method: 'POST', url: 'https://a.test/2', status: 500 },
+      ],
+    };
+    const deduped = dedupeBundleEvidenceIds(legacy);
+    expect(deduped.networkErrors[0]!.id).toBe(longId);
+    expect(deduped.networkErrors[1]!.id).not.toBe(longId);
+    expect(deduped.networkErrors[1]!.id.length).toBeLessThanOrEqual(64);
+    expect(deduped.networkErrors[1]!.id.endsWith('-2')).toBe(true);
   });
 });

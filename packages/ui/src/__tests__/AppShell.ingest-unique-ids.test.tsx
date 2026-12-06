@@ -87,4 +87,52 @@ describe('İki HAR eklenince ikinci dosyadan seçilen ana hata AI istemine ulaş
     const prompt = buildCopyableByoChatPrompt(req.bundle, { primaryNetworkErrorId: pickedId });
     expect(prompt.fullPrompt).toContain(`ana hata olarak seçtiği ağ kaydı: "${pickedId}"`);
   });
+
+  it('eski saklanan pakette yinelenen har-1 kimliği geri yüklenince tekilleşir ve ana hata seçimi korunur', async () => {
+    const { bridge, generateDraft } = setup();
+    const savePendingBundle = vi.fn(async () => undefined);
+    bridge.savePendingBundle = savePendingBundle;
+    bridge.loadPendingBundle = async () => ({
+      bundle: {
+        id: 'legacy-bundle',
+        createdAt: '2026-12-04T10:00:00.000Z',
+        channel: 'web',
+        environment: { platform: 'web', browser: 'Chrome 131', os: 'macOS 15' },
+        steps: [],
+        networkErrors: [
+          { id: 'har-1', timestamp: '10:00:00', method: 'GET', url: 'https://shop.example.test/api/catalog', status: 404 },
+          { id: 'har-1', timestamp: '10:00:01', method: 'POST', url: 'https://shop.example.test/api/payment', status: 503 },
+        ],
+        consoleErrors: [],
+        files: [],
+        noiseFilteredCount: 0,
+      },
+      review: {
+        bundleId: 'legacy-bundle',
+        step: 3,
+        selected: { screenshot: true, errors: true, steps: true, files: true },
+        title: null,
+        category: null,
+        expected: null,
+        actual: null,
+        primaryNetworkErrorIndex: 1,
+      },
+    });
+
+    const user = userEvent.setup();
+    render(<AppShell bridge={bridge} />);
+
+    await waitFor(() => expect(screen.getByRole('button', { name: 'AI ile geliştir' })).toBeInTheDocument());
+    expect(savePendingBundle).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole('button', { name: 'AI ile geliştir' }));
+    await waitFor(() => expect(generateDraft).toHaveBeenCalledTimes(1));
+
+    const req = generateDraft.mock.calls[0]![0];
+    expect(req.bundle.networkErrors.map((n) => n.id)).toEqual(['har-1', 'har-1-2']);
+    expect(req.primaryNetworkErrorId).toBe('har-1-2');
+    const pickedId = req.primaryNetworkErrorId!;
+    const prompt = buildCopyableByoChatPrompt(req.bundle, { primaryNetworkErrorId: pickedId });
+    expect(prompt.fullPrompt).toContain('ana hata olarak seçtiği ağ kaydı: "har-1-2"');
+  });
 });
