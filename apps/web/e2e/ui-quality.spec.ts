@@ -221,7 +221,9 @@ test.describe('BlurModal odak kararlılığı', () => {
   test('Üst bileşen yeniden render olunca (toast kapanışı) odak Kapat düğmesine geri sıçramaz', async ({ page }) => {
     await page.goto('/');
     await page.getByRole('button', { name: 'Örnek vakayla dene' }).click();
-    await expect(page.locator('.qc-toast')).toHaveCount(1); // toast açık: kapanınca AppShell yeniden render olur
+    // Sorunsuz bir HAR eklemek kısa bildirim verir; bildirim kapanınca AppShell yeniden render olur
+    await page.locator('input[type="file"][accept*=".har"]').setInputFiles(`${test.info().project.testDir}/fixtures/network-review.har`);
+    await expect(page.locator('.qc-toast')).toHaveCount(1);
 
     await page.getByRole('button', { name: 'Görselde alan gizle' }).click();
     await expect(page.getByRole('dialog')).toBeVisible();

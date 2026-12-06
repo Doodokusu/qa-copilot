@@ -205,11 +205,13 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
     focusHeadingOnStep.current = true;
     setStep(next);
   }
+  // Örnek vaka adımı değiştirmeden (1 → 1) ekranı değiştirir; başlık odağı paketin gelişinde de çalışır
+  const hasBundle = bundle !== null;
   useEffect(() => {
     if (!focusHeadingOnStep.current) return;
     focusHeadingOnStep.current = false;
     document.querySelector<HTMLElement>('.qc-main h1.qc-page-title')?.focus();
-  }, [step]);
+  }, [step, hasBundle]);
   const findingReview = useMemo<FindingReview | null>(() => bundleId ? {
     bundleId,
     step,
@@ -472,7 +474,8 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
     sealedKey.current = null;
     setSealNew(false);
     setStep(1);
-    notify('Örnek vaka yüklendi');
+    // Ekranın kendisi değişti; bildirim içeriğin üstüne binerdi. Ekran okuyucu yeni başlığı odaktan duyar.
+    focusHeadingOnStep.current = true;
   }
 
 

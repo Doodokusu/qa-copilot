@@ -170,3 +170,14 @@ describe('Adım modeli: konum ile tamamlanma ayrıdır (T1)', () => {
     expect(stepBtn(/Kontrol Et/)).toHaveAccessibleName(/henüz kontrol edilmedi/);
   });
 });
+
+describe('Tek mesaj, tek yer (SKILL §1 Temel 2)', () => {
+  it('örnek vaka yüklenince bildirim içeriğin üstüne binmez; odak yeni adımın başlığına geçer', async () => {
+    render(<AppShell bridge={makeBridge()} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Örnek vakayla dene' }));
+    // Ekranın kendisi değişti; ekran okuyucu yeni başlığı odaktan duyar
+    expect(screen.getByRole('heading', { name: 'Pakete dahil edilecek kanıtları seç' })).toHaveFocus();
+    expect(screen.queryByText('Örnek vaka yüklendi')).toBeNull();
+  });
+
+});
