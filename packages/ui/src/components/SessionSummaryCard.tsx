@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Check, Copy, Sparkles, X } from 'lucide-react';
 import type { SessionReport } from '@qa-copilot/llm-adapters';
 import { StateView } from './StateView.js';
+import { useSwapFocus } from '../hooks/useSwapFocus.js';
 
 export function formatSessionReportMarkdown(report: SessionReport): string {
   const lines: string[] = [
@@ -57,6 +58,7 @@ export function SessionSummaryCard({
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
+  const { startRef, cancelRef, arm } = useSwapFocus(loading);
 
   useEffect(() => {
     setCharterTitle(defaultCharter);
@@ -150,30 +152,41 @@ export function SessionSummaryCard({
           </div>
 
           {/* Sağlayıcı adı akışta yazmaz: teknik yapılandırma Ayarlar'dadır */}
-          <div className="qc-wrap-row">
-            {loading ? (
-              <button type="button" className="qc-btn qc-btn-sm qc-btn-ghost" onClick={handleCancel}>
-                <X size={13} aria-hidden="true" /> İptal
-              </button>
-            ) : (
-              <button type="button" className="qc-btn qc-btn-sm" onClick={() => void handleRun()}>
+          {/* Beklerken bu satır yerini durum satırına bırakır; İptal orada, durumun sonunda durur */}
+          {!loading && (
+            <div className="qc-wrap-row">
+              <button
+                ref={startRef}
+                type="button"
+                className="qc-btn qc-btn-sm"
+                onClick={() => {
+                  arm();
+                  void handleRun();
+                }}
+              >
                 <Sparkles size={13} aria-hidden="true" /> Özet Oluştur
               </button>
-            )}
-            {report && !loading && (
-              <button type="button" className="qc-btn qc-btn-sm" onClick={() => void handleCopy()}>
-                {copied ? <Check size={13} aria-hidden="true" /> : <Copy size={13} aria-hidden="true" />}{' '}
-                {copied ? 'Kopyalandı' : 'Özeti Kopyala'}
-              </button>
-            )}
-          </div>
+              {report && (
+                <button type="button" className="qc-btn qc-btn-sm" onClick={() => void handleCopy()}>
+                  {copied ? <Check size={13} aria-hidden="true" /> : <Copy size={13} aria-hidden="true" />}{' '}
+                  {copied ? 'Kopyalandı' : 'Özeti Kopyala'}
+                </button>
+              )}
+            </div>
+          )}
 
           {loading && (
-            <StateView
-              variant="loading"
-              title="Oturum özeti hazırlanıyor"
-              description="Maskelenmiş kanıtlardan kapsam, riskler ve kenar durumları çıkarılıyor."
-            />
+            <div className="qc-wrap-row qc-ai-waiting">
+              <StateView
+                variant="loading"
+                title="Oturum özeti hazırlanıyor"
+                description="Maskelenmiş kanıtlardan kapsam, riskler ve kenar durumları çıkarılıyor."
+              />
+              {/* Canlı bölgenin dışında: durum güncellenirken düğme metni duyurulmaz */}
+              <button ref={cancelRef} type="button" className="qc-btn qc-btn-sm qc-btn-ghost" onClick={handleCancel}>
+                <X size={13} aria-hidden="true" /> İptal
+              </button>
+            </div>
           )}
 
           {notice && (

@@ -963,6 +963,20 @@ test.describe('Bekleme göstergesi: yuvarlak ve satırla ortalı (320px, 420px, 
       expect(cancel!.x, 'İptal durum metninin sağında').toBeGreaterThan(label!.x + label!.width);
       expect(Math.abs(cancel!.y + cancel!.height / 2 - (label!.y + label!.height / 2)), 'İptal durum metniyle aynı satırda').toBeLessThanOrEqual(8);
     });
+
+    test(`${width}px: Oturum Özeti beklerken İptal durum başlığının sağında, aynı satırda`, async ({ page }) => {
+      await openStep3WithOllama(page, width, { hang: true });
+      await page.getByRole('button', { name: 'Kanıtı göster' }).click();
+      await page.getByRole('button', { name: 'Oturum Özeti' }).click();
+      await page.getByRole('button', { name: 'Özet Oluştur' }).click();
+      const title = page.getByText('Oturum özeti hazırlanıyor');
+      await expect(title).toBeVisible();
+      const cancel = await page.getByRole('button', { name: 'İptal' }).boundingBox();
+      const t = await title.boundingBox();
+      expect(cancel!.x, 'İptal durum başlığının sağında').toBeGreaterThan(t!.x + t!.width);
+      expect(Math.abs(cancel!.y + cancel!.height / 2 - (t!.y + t!.height / 2)), 'İptal başlıkla aynı satırda').toBeLessThanOrEqual(8);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth), 'yatay taşma').toBe(false);
+    });
   }
 });
 

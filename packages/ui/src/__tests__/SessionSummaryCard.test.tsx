@@ -110,6 +110,29 @@ describe('SessionSummaryCard — Keşif Oturumu Özeti (Aşama 3)', () => {
     expect(await screen.findByRole('status')).toHaveTextContent(/iptal edildi/i);
   });
 
+  it('beklerken İptal durum satırının sonunda durur; odak İptal\'e geçer, iptal edilince "Özet Oluştur"a döner', async () => {
+    const onGenerate = vi.fn(
+      (_title: string, signal: AbortSignal) =>
+        new Promise<{ report: SessionReport; usedFallback: boolean }>((_resolve, reject) => {
+          signal.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')));
+        }),
+    );
+    render(<SessionSummaryCard defaultCharter="Sepet kupon akışı" onGenerate={onGenerate} onCopyMarkdown={async () => true} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Oturum Özeti' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Özet Oluştur' }));
+
+    const status = await screen.findByRole('status');
+    const cancel = screen.getByRole('button', { name: 'İptal' });
+    // Önce ne olduğu, sonra nasıl durdurulacağı; ikisi aynı satırda, düğme canlı bölgenin dışında
+    expect(status).toHaveTextContent('Oturum özeti hazırlanıyor');
+    expect(status.compareDocumentPosition(cancel) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(cancel.parentElement).toBe(status.parentElement);
+    expect(cancel).toHaveFocus();
+
+    await userEvent.click(cancel);
+    expect(await screen.findByRole('button', { name: 'Özet Oluştur' })).toHaveFocus();
+  });
+
   it('formatSessionReportMarkdown yapısal başlık ve listeleri üretir', () => {
     const md = formatSessionReportMarkdown(SAMPLE_REPORT);
     expect(md).toContain('# Keşif Oturumu Özeti — Sepet kupon akışı');

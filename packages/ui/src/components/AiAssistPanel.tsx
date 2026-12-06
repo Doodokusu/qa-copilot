@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from "react";
-import { Sparkles, X } from "lucide-react";
+import { useEffect, useState } from 'react';
+import { Sparkles, X } from 'lucide-react';
+import { useSwapFocus } from '../hooks/useSwapFocus.js';
 
 export interface AiAssistPanelProps {
   /** Bulut sağlayıcı için oturum anahtarı yok: üretim yerine Ayarlar bağlantısı gösterilir. */
@@ -53,36 +54,19 @@ export function AiAssistPanel({
     if (!generatingAi) return;
     setElapsed(0);
     const started = Date.now();
-    const timer = setInterval(
-      () => setElapsed(Math.floor((Date.now() - started) / 1000)),
-      1000,
-    );
+    const timer = setInterval(() => setElapsed(Math.floor((Date.now() - started) / 1000)), 1000);
     return () => clearInterval(timer);
   }, [generatingAi]);
-
-  // Tıklanan düğme yerini İptal'e (ve geri) bırakır: odak kaybolmasın. Kullanıcı odağı başka yere taşıdıysa çalınmaz.
-  const generateRef = useRef<HTMLButtonElement>(null);
-  const cancelRef = useRef<HTMLButtonElement>(null);
-  const keepFocus = useRef(false);
-  useEffect(() => {
-    if (!keepFocus.current) return;
-    const lost =
-      !document.activeElement || document.activeElement === document.body;
-    if (generatingAi) {
-      if (lost) cancelRef.current?.focus();
-    } else {
-      if (lost) generateRef.current?.focus();
-      keepFocus.current = false;
-    }
-  }, [generatingAi]);
+  // Tıklanan düğme yerini İptal'e (ve geri) bırakır: odak kaybolmasın
+  const { startRef: generateRef, cancelRef, arm } = useSwapFocus(generatingAi);
 
   return (
     <div
       style={{
         paddingTop: 10,
-        borderTop: "1px solid var(--border-subtle)",
-        display: "flex",
-        flexDirection: "column",
+        borderTop: '1px solid var(--border-subtle)',
+        display: 'flex',
+        flexDirection: 'column',
         gap: 10,
       }}
     >
@@ -103,7 +87,7 @@ export function AiAssistPanel({
               type="button"
               className="qc-btn qc-btn-sm"
               onClick={() => {
-                keepFocus.current = true;
+                arm();
                 onGenerate();
               }}
             >
@@ -134,7 +118,7 @@ export function AiAssistPanel({
             <span>
               {sanitizedImageCount > 1
                 ? `Ekran görüntülerini de gönder (${Math.min(sanitizedImageCount, 3)})`
-                : "Ekran görüntüsünü de gönder"}
+                : 'Ekran görüntüsünü de gönder'}
             </span>
           </label>
           {sendScreenshot && sanitizedImageCount > 3 && (
@@ -147,8 +131,8 @@ export function AiAssistPanel({
               <span>
                 {sanitizedImageCount > 1
                   ? `${unblurredImageCount} görselde gizlenen alan yok; okunur veriler gönderilebilir.`
-                  : "Görselde gizlenen alan yok; okunur veriler gönderilebilir."}
-              </span>{" "}
+                  : 'Görselde gizlenen alan yok; okunur veriler gönderilebilir.'}
+              </span>{' '}
               {firstUnblurredImageId && (
                 <button
                   type="button"
@@ -170,17 +154,14 @@ export function AiAssistPanel({
               <span className="qc-spin" aria-hidden="true" />
               <span className="qc-text-1 qc-fw-600">AI yanıtı bekleniyor</span>
               {/* Süre ekran okuyucuya her saniye okunmaz */}
-              <span
-                className="qc-row-meta qc-mt-0 qc-tabular"
-                aria-hidden="true"
-              >
+              <span className="qc-row-meta qc-mt-0 qc-tabular" aria-hidden="true">
                 {elapsed} sn
               </span>
             </div>
             <div className="qc-row-meta">
               {sendsScreenshot
-                ? "Maskelenmiş kanıt ve ekran görüntüsü gönderildi."
-                : "Yalnızca maskelenmiş kanıt gönderildi."}
+                ? 'Maskelenmiş kanıt ve ekran görüntüsü gönderildi.'
+                : 'Yalnızca maskelenmiş kanıt gönderildi.'}
             </div>
           </div>
           {/* Canlı bölgenin dışında: durum güncellenirken düğme metni duyurulmaz */}
@@ -196,8 +177,7 @@ export function AiAssistPanel({
       ) : (
         !needsKey && (
           <div className="qc-row-meta qc-mt-0">
-            Maskelenmiş kanıtla taslağı yeniden yazar; düzenlediğin alanlar
-            korunur.
+            Maskelenmiş kanıtla taslağı yeniden yazar; düzenlediğin alanlar korunur.
           </div>
         )
       )}

@@ -2493,6 +2493,11 @@ select:focus-visible,
   min-width: 0;
 }
 
+/* Durum bileşeni (StateView) bu satırda kendi iç boşluğunu bırakır: başlığı İptal ile aynı hizada başlar */
+.qc-ai-waiting > .qc-state {
+  padding: 0;
+}
+
 /* ============================================================================
    KAYIT ANI (Dalga B): iz şeridi + sayaç tıkı. Hareket ≤ --dur-base, yalnızca transform/opacity/renk;
    prefers-reduced-motion kuralı (yukarıda) süreleri sıfırlar, tıklar hareketsiz belirir.
