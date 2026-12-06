@@ -1499,6 +1499,9 @@ select:focus-visible,
   border: 2px solid var(--border-strong);
   border-top-color: var(--accent);
   border-radius: 50%;
+  /* Esnek satırda uzayıp ovale dönmesin: sabit kare, satırın dikey ortasında */
+  flex: none;
+  align-self: center;
   animation: qc-spin 0.8s linear infinite;
 }
 

@@ -18,6 +18,15 @@ describe('StateView — ortak boş / yükleniyor / hata durum bileşeni', () => 
     expect(container.querySelectorAll('.qc-skeleton-line')).toHaveLength(4);
   });
 
+  it('loading durumunu iskelet tek başına taşımaz: başlığın yanında görünür bir bekleme göstergesi (.qc-spin) vardır', () => {
+    // İskelet çizgisi yüzeye karşı ≈ 1,1:1 (contrast-pairs.test.ts muaf listesi); fark edilen gösterge ≥ 3:1 olan .qc-spin
+    const { container } = render(<StateView variant="loading" title="Jira alanları okunuyor" />);
+    const spin = container.querySelector('.qc-spin');
+    expect(spin).not.toBeNull();
+    expect(spin).toHaveAttribute('aria-hidden', 'true');
+    expect(spin!.closest('.qc-state-title')).toHaveTextContent('Jira alanları okunuyor');
+  });
+
   it('error durumunda role=alert kullanır ve eylem düğmesini tetikler', async () => {
     const onRetry = vi.fn();
     render(

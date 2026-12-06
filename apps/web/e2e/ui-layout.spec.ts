@@ -910,3 +910,41 @@ test.describe('Adım 3 odaklı düzen: yükseklik ve kontrol sayısı (420×900)
     expect(m.buttons, 'Adım 3 ana alandaki düğme sayısı').toBeLessThanOrEqual(5);
   });
 });
+
+/**
+ * Canlı AI sağlayıcısıyla Adım 3 (Ollama, yerel uç nokta). Ağ isteği Playwright'ta tutulur:
+ * `hang` ise yanıt hiç gelmez (bekleme durumu ölçülür), değilse istek reddedilir. Gerçek ağa çıkılmaz.
+ */
+async function openStep3WithOllama(page: Page, width: number, opts: { hang?: boolean } = {}) {
+  await page.route('http://localhost:11434/**', (route) => (opts.hang ? new Promise<void>(() => {}) : route.abort()));
+  await page.setViewportSize({ width, height: 900 });
+  await page.goto('/');
+  await page.evaluate(() => {
+    const key = 'qa-copilot:ui-prefs:v1';
+    const prefs = JSON.parse(localStorage.getItem(key) ?? '{}');
+    localStorage.setItem(key, JSON.stringify({ ...prefs, llmProvider: 'ollama' }));
+  });
+  await page.reload();
+  await page.getByRole('button', { name: 'Örnek vakayla dene' }).click();
+  await page.getByRole('navigation', { name: 'Bulgu kaydı adımları' }).getByRole('button', { name: /Bulgu Kaydı/ }).click();
+  await expect(page.getByRole('heading', { name: 'Bulgu kaydı' })).toBeVisible();
+}
+
+test.describe('Bekleme göstergesi: yuvarlak ve satırla ortalı (320px, 420px, 1280px)', () => {
+  for (const width of [320, 420, 1280]) {
+    test(`${width}px: AI yanıtı beklenirken .qc-spin kare kalır, metinle aynı dikey eksende durur`, async ({ page }) => {
+      await openStep3WithOllama(page, width, { hang: true });
+      await page.getByRole('button', { name: 'AI ile Geliştir' }).click();
+      const waiting = page.getByRole('status', { name: 'AI yanıtı bekleniyor' });
+      await expect(waiting).toBeVisible();
+      const m = await waiting.evaluate((el) => {
+        const spin = el.querySelector('.qc-spin')!.getBoundingClientRect();
+        const label = [...el.querySelectorAll('span')].find((s) => s.textContent === 'AI yanıtı bekleniyor')!.getBoundingClientRect();
+        return { w: spin.width, h: spin.height, centerDelta: Math.abs(spin.top + spin.height / 2 - (label.top + label.height / 2)) };
+      });
+      expect(m.w, 'gösterge genişliği').toBe(16);
+      expect(m.h, 'gösterge yüksekliği (esnek satırda uzamamalı)').toBe(16);
+      expect(m.centerDelta, 'gösterge ile metin aynı dikey eksende').toBeLessThanOrEqual(2);
+    });
+  }
+});

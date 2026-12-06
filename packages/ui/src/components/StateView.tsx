@@ -28,7 +28,11 @@ export function StateView({
     const widths = ['', 'is-med', 'is-short'];
     return (
       <div className="qc-state" role="status" aria-live="polite" aria-busy="true">
-        <span className="qc-state-title">{title}</span>
+        {/* İskelet yüzeye karşı ≈ 1,1:1: beklemeyi fark ettiren gösterge .qc-spin (≥ 3:1) ve başlık metnidir */}
+        <span className="qc-state-title qc-wrap-row">
+          <span className="qc-spin" aria-hidden="true" />
+          {title}
+        </span>
         {description && <span className="qc-state-desc">{description}</span>}
         <div className="qc-skeleton-stack" aria-hidden="true">
           {Array.from({ length: count }, (_, idx) => (
