@@ -84,6 +84,9 @@ export function CaptureStep({
   onPasteInputChange,
   onIngestText,
 }: CaptureStepProps) {
+  // Boş kategori seçilemez: işaret yalnızca pakete gerçekten bir şey giriyorsa görünür (alt çubuğun sayımıyla aynı).
+  // Seçim tercihi korunur; kanıt gelince işaret kendiliğinden görünür.
+  const has = { screenshot: screenshotFiles.length > 0, errors: activeErrorCount > 0, steps: bundle.steps.length > 0 };
   return (
     <>
       <div>
@@ -94,8 +97,9 @@ export function CaptureStep({
       <div className="qc-card is-focus">
         {/* Ekran görüntüleri */}
         <div
-          className={`qc-list-row is-selectable ${!selected.screenshot ? 'is-unchecked' : ''}`}
+          className={`qc-list-row is-selectable ${!has.screenshot ? 'is-empty' : !selected.screenshot ? 'is-unchecked' : ''}`}
           onClick={(e) =>
+            has.screenshot &&
             handleSelectableRowClick(e, () =>
               onSelectedChange((s) => ({ ...s, screenshot: !s.screenshot })),
             )
@@ -105,7 +109,8 @@ export function CaptureStep({
             id="chk-screenshot"
             type="checkbox"
             className="qc-checkbox"
-            checked={selected.screenshot}
+            checked={selected.screenshot && has.screenshot}
+            disabled={!has.screenshot}
             onChange={(e) => onSelectedChange((s) => ({ ...s, screenshot: e.target.checked }))}
           />
           <div className="qc-row-main">
@@ -217,8 +222,9 @@ export function CaptureStep({
 
         {/* Hata kayıtları */}
         <div
-          className={`qc-list-row is-selectable ${!selected.errors ? 'is-unchecked' : ''}`}
+          className={`qc-list-row is-selectable ${!has.errors ? 'is-empty' : !selected.errors ? 'is-unchecked' : ''}`}
           onClick={(e) =>
+            has.errors &&
             handleSelectableRowClick(e, () =>
               onSelectedChange((s) => ({ ...s, errors: !s.errors })),
             )
@@ -228,7 +234,8 @@ export function CaptureStep({
             id="chk-errors"
             type="checkbox"
             className="qc-checkbox"
-            checked={selected.errors}
+            checked={selected.errors && has.errors}
+            disabled={!has.errors}
             onChange={(e) => onSelectedChange((s) => ({ ...s, errors: e.target.checked }))}
           />
           <div className="qc-row-main">
@@ -281,8 +288,9 @@ export function CaptureStep({
 
         {/* Kullanıcı adımları */}
         <div
-          className={`qc-list-row is-selectable ${!selected.steps ? 'is-unchecked' : ''}`}
+          className={`qc-list-row is-selectable ${!has.steps ? 'is-empty' : !selected.steps ? 'is-unchecked' : ''}`}
           onClick={(e) =>
+            has.steps &&
             handleSelectableRowClick(e, () =>
               onSelectedChange((s) => ({ ...s, steps: !s.steps })),
             )
@@ -292,7 +300,8 @@ export function CaptureStep({
             id="chk-steps"
             type="checkbox"
             className="qc-checkbox"
-            checked={selected.steps}
+            checked={selected.steps && has.steps}
+            disabled={!has.steps}
             onChange={(e) => onSelectedChange((s) => ({ ...s, steps: e.target.checked }))}
           />
           <div className="qc-row-main">

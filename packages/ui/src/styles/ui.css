@@ -646,6 +646,20 @@ select:focus-visible,
   background: var(--bg-subtle);
 }
 
+/* Boş kategori: seçilecek bir şey yok; satır tıklanmaz, nedenini alt satırı söyler (üstü çizili değil, dışlanmadı) */
+.qc-list-row.is-selectable.is-empty {
+  cursor: default;
+}
+
+.qc-list-row.is-selectable.is-empty:hover {
+  background: none;
+}
+
+.qc-checkbox:disabled {
+  cursor: default;
+  background: var(--bg-subtle);
+}
+
 .qc-list-row.is-unchecked .qc-row-title {
   color: var(--text-secondary);
   text-decoration: line-through;

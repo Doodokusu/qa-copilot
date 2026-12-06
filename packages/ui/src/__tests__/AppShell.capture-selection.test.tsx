@@ -1,0 +1,73 @@
+// @vitest-environment happy-dom
+import '@testing-library/jest-dom/vitest';
+import { cleanup, render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { AppShell } from '../AppShell.js';
+import { DEFAULT_UI_PREFERENCES, type HostBridge } from '../host-bridge.js';
+import { createSampleEvidenceBundle } from '../sample-data.js';
+
+afterEach(cleanup);
+
+const bridge = (): HostBridge => ({
+  mode: 'web',
+  copyText: vi.fn().mockResolvedValue(true),
+  downloadBinary: vi.fn(),
+  loadPreferences: () => DEFAULT_UI_PREFERENCES,
+  savePreferences: vi.fn(),
+});
+
+/** Görsel, hata ve adım içermeyen paket: yalnızca ortam ve ek dosya kategorisi doludur. */
+function emptyBundle() {
+  const b = createSampleEvidenceBundle();
+  return { ...b, networkErrors: [], consoleErrors: [], steps: [], files: b.files.filter((f) => f.kind !== 'screenshot') };
+}
+
+const categories = () => within(screen.getByRole('main')).getAllByRole('checkbox');
+const footerCount = () => Number(/(\d+) kategori seçili/.exec(screen.getByRole('contentinfo').textContent ?? '')?.[1]);
+
+/**
+ * Temel 2 (tutarlılık): ekrandaki işaretler alt çubuğun saydığıyla aynıdır. Eskiden boş kategoriler işaretli
+ * görünürken alt çubuk "1 kategori seçili" diyordu; testçi hangisinin doğru olduğunu soruyordu.
+ */
+describe('Adım 1: işaretli kategori sayısı alt çubukla aynıdır', () => {
+  it('boş kategoriler işaretsiz ve seçilemez görünür; nedenini satırın kendisi söyler', () => {
+    render(<AppShell bridge={bridge()} initialBundle={emptyBundle()} />);
+    for (const name of [/Ekran Görüntüsü/, /Ağ & Konsol Hataları/, /Kullanıcı Adımları/]) {
+      const box = screen.getByRole('checkbox', { name });
+      expect(box, String(name)).not.toBeChecked();
+      expect(box, String(name)).toBeDisabled();
+    }
+    expect(screen.getByRole('checkbox', { name: /Ortam & Ek Dosyalar/ })).toBeChecked();
+    expect(screen.getByText('Henüz ekran görüntüsü eklenmedi.')).toBeInTheDocument();
+  });
+
+  it('boş pakette ve dolu pakette işaret sayısı alt çubuktaki sayıyla aynıdır', () => {
+    for (const bundle of [emptyBundle(), createSampleEvidenceBundle('data:image/png;base64,AAAA')]) {
+      render(<AppShell bridge={bridge()} initialBundle={bundle} />);
+      expect(categories().filter((c) => (c as HTMLInputElement).checked)).toHaveLength(footerCount());
+      cleanup();
+    }
+  });
+
+  it('boş satıra tıklamak seçimi değiştirmez', async () => {
+    render(<AppShell bridge={bridge()} initialBundle={emptyBundle()} />);
+    const row = screen.getByText('Henüz ekran görüntüsü eklenmedi.').closest('.qc-list-row') as HTMLElement;
+    await userEvent.click(row);
+    await userEvent.click(row); // iki tık: seçim gizlice değişseydi işaret geri gelirdi
+    expect(screen.getByRole('checkbox', { name: /Ekran Görüntüsü/ })).not.toBeChecked();
+    expect(footerCount()).toBe(1);
+  });
+
+  it('boş satıra tıklamak seçimi gizlice değiştirmez: sonradan gelen hatalar işaretli görünür', async () => {
+    const user = userEvent.setup();
+    render(<AppShell bridge={bridge()} initialBundle={emptyBundle()} />);
+    const row = screen.getByRole('checkbox', { name: /Ağ & Konsol Hataları/ }).closest('.qc-list-row') as HTMLElement;
+    await user.click(row);
+    await user.click(screen.getByRole('button', { name: 'cURL veya log metni yapıştır' }));
+    await user.type(screen.getByLabelText('cURL, HAR JSON veya Logcat metni'), '12-03 14:00:00.000  1  1 E Net: timeout');
+    await user.click(screen.getByRole('button', { name: 'Kanıta Ekle' }));
+    expect(screen.getByRole('checkbox', { name: /Ağ & Konsol Hataları/ })).toBeChecked();
+    expect(footerCount()).toBe(2);
+  });
+});
