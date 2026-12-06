@@ -11,6 +11,7 @@ import {
 import type { BundleSetter, EvidenceSelection } from '../flow-types.js';
 import { formatEvidenceTime } from '../timeline.js';
 import { NetworkErrorInspector, StepTimelineList } from './EvidenceInspectors.js';
+import { ScreenshotEditButton } from './ScreenshotEditButton.js';
 
 /**
  * Checkbox satırının herhangi bir boş yerine veya açıklamasına tıklanınca seçimi tersler;
@@ -169,6 +170,9 @@ export function CaptureStep({
               </div>
             ) : (
               <div className="qc-shot-list">
+                {screenshotFiles.some((shot) => shot.dataUrl && !shot.blurredAreasCount) && (
+                  <p className="qc-image-hint">Paylaşmadan önce görseldeki hassas bilgileri gizle.</p>
+                )}
                 {screenshotFiles.map((shot, idx) => (
                   <div className="qc-thumb-row" key={shot.id}>
                     {shot.dataUrl && (
@@ -187,47 +191,31 @@ export function CaptureStep({
                         {screenshotFiles.length > 1 ? `${idx + 1}. ` : ''}
                         {shot.name}
                       </span>
-                      {shot.blurredAreasCount ? (
+                      {Boolean(shot.blurredAreasCount) && (
                         <span className="qc-pill is-safe">
                           {shot.blurredAreasCount} alan gizlendi
                         </span>
-                      ) : (
-                        <span className="qc-row-meta qc-mt-0">
-                          Görseldeki yazı otomatik maskelenmez.
-                        </span>
                       )}
-                      <div className="qc-thumb-actions">
-                        {shot.dataUrl && (
-                          <button
-                            type="button"
-                            className="qc-link-btn"
-                            aria-label={
-                              screenshotFiles.length > 1
-                                ? shot.blurredAreasCount
-                                  ? `Görsel ${idx + 1}: gizlenen alanları düzenle`
-                                  : `Görsel ${idx + 1}: alan gizle`
-                                : shot.blurredAreasCount
-                                  ? 'Gizlenen alanları düzenle'
-                                  : 'Görselde alan gizle'
-                            }
-                            onClick={() => onBlurTarget(shot.id)}
-                          >
-                            {shot.blurredAreasCount ? 'Alanı düzenle' : 'Alan gizle'}
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          className="qc-link-btn"
-                          aria-label={
-                            screenshotFiles.length > 1
-                              ? `Görsel ${idx + 1} çıkar`
-                              : 'Ekran görüntüsünü çıkar'
-                          }
-                          onClick={() => onRemoveScreenshot(shot.id)}
-                        >
-                          Çıkar
-                        </button>
-                      </div>
+                    </div>
+                    <div className="qc-thumb-actions">
+                      {shot.dataUrl && (
+                        <ScreenshotEditButton
+                          imageNumber={screenshotFiles.length > 1 ? idx + 1 : undefined}
+                          onClick={() => onBlurTarget(shot.id)}
+                        />
+                      )}
+                      <button
+                        type="button"
+                        className="qc-link-btn"
+                        aria-label={
+                          screenshotFiles.length > 1
+                            ? `Görsel ${idx + 1} çıkar`
+                            : 'Ekran görüntüsünü çıkar'
+                        }
+                        onClick={() => onRemoveScreenshot(shot.id)}
+                      >
+                        Çıkar
+                      </button>
                     </div>
                   </div>
                 ))}

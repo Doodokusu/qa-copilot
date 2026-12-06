@@ -184,8 +184,8 @@ export function GuideModal({ mode, onClose }: GuideModalProps) {
                 Şifre, kart güvenlik kodu ve tek kullanımlık şifre alanları kayıt sırasında hiç okunmaz.
               </p>
               <p className="qc-m-0">
-                Görselde hassas metin varsa <strong className="qc-text-1">Alan gizle</strong>{' '}
-                ekranında <strong className="qc-text-1">Gizle</strong> ile pikselleri kalıcı kapat,{' '}
+                Görselin yanındaki <strong className="qc-text-1">Gizle veya vurgula</strong> düğmesine bas.{' '}
+                <strong className="qc-text-1">Gizle</strong> ile hassas bilgiyi kapat veya{' '}
                 <strong className="qc-text-1">Vurgula</strong> ile hata bölgesini çerçevele (
                 <kbd className="qc-kbd qc-kbd-quiet">{undoShortcut}</kbd> geri alır).
               </p>

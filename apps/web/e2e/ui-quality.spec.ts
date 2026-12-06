@@ -80,12 +80,12 @@ for (const vp of [
       await expect(page.locator('body')).not.toContainText('Azure OpenAI');
       await expect(page.locator('body')).not.toContainText('REST API v2');
 
-      // Tek bir Alan gizle kontrolü (yinelenen kontrol yok) -> aç, WCAG kontrol et, Escape ile kapat
-      const blurBtn = page.getByRole('button', { name: 'Görselde alan gizle' });
+      // Tek görsel düzenleme kontrolü -> aç, WCAG kontrol et, Escape ile kapat
+      const blurBtn = page.getByRole('button', { name: 'Gizle veya vurgula' });
       await expect(blurBtn).toHaveCount(1);
       await blurBtn.click();
       await expect(page.getByRole('dialog')).toBeVisible();
-      await expect(page.getByRole('img', { name: /maskeleme alanı/i })).toBeVisible();
+      await expect(page.getByRole('img', { name: 'Ekran görüntüsü önizlemesi' })).toBeVisible();
       await assertWcagAA(page, `${vp.name} / BlurModal (Light)`);
       await page.keyboard.press('Escape');
       await expect(page.getByRole('dialog')).toHaveCount(0);
@@ -225,7 +225,7 @@ test.describe('BlurModal odak kararlılığı', () => {
     await page.locator('input[type="file"][accept*=".har"]').setInputFiles(`${test.info().project.testDir}/fixtures/network-review.har`);
     await expect(page.locator('.qc-toast')).toHaveCount(1);
 
-    await page.getByRole('button', { name: 'Görselde alan gizle' }).click();
+    await page.getByRole('button', { name: 'Gizle veya vurgula' }).click();
     await expect(page.getByRole('dialog')).toBeVisible();
     const closeBtn = page.getByRole('button', { name: 'Kapat', exact: true });
     await expect(closeBtn).toBeFocused(); // açılışta odak modal içinde
@@ -240,6 +240,61 @@ test.describe('BlurModal odak kararlılığı', () => {
     expect(after).toBe(movedTo);
   });
 });
+
+for (const { width, colorScheme } of [
+  { width: 320, colorScheme: 'dark' },
+  { width: 1280, colorScheme: 'light' },
+] as const) {
+  test(`Görseli düzenleme (${width}px, ${colorScheme}): Vurgula keşfedilir, çizilir ve kaydedilir`, async ({ page }, testInfo) => {
+    await page.setViewportSize({ width, height: 780 });
+    await page.emulateMedia({ colorScheme });
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Örnek vakayla dene' }).click();
+    const entry = page.getByRole('button', { name: 'Gizle veya vurgula', exact: true });
+    await expect(entry).toBeVisible();
+    await expect(entry).toHaveAttribute('aria-haspopup', 'dialog');
+    await expect(page.locator('.qc-toast')).toHaveCount(0);
+    await testInfo.attach('Ekran görüntüsü eylemi', {
+      body: await page.locator('.qc-thumb-row').screenshot(), contentType: 'image/png',
+    });
+    await entry.click();
+
+    const dialog = page.getByRole('dialog', { name: 'Görseli düzenle' });
+    const hide = dialog.getByRole('button', { name: 'Gizle', exact: true });
+    const highlight = dialog.getByRole('button', { name: 'Vurgula', exact: true });
+    const save = dialog.getByRole('button', { name: 'Kaydet' });
+    const canvas = dialog.locator('canvas');
+    await expect(hide).toHaveAccessibleDescription('Hassas bilgiyi kapatır.');
+    await expect(highlight).toHaveAccessibleDescription('Hata bölgesini çerçeveler.');
+    await expect(hide).toHaveAttribute('aria-pressed', 'true');
+    await expect(save).toBeDisabled();
+    await expect(canvas).toBeVisible();
+    expect((await hide.boundingBox())!.y).toBeCloseTo((await highlight.boundingBox())!.y);
+    const before = await canvas.evaluate((element) => (element as HTMLCanvasElement).toDataURL());
+
+    await highlight.click();
+    await expect(highlight).toHaveAttribute('aria-pressed', 'true');
+    await expect(dialog.getByText('Hata bölgesinde sürükleyerek bir çerçeve çiz.')).toBeVisible();
+    const area = (await canvas.boundingBox())!;
+    await page.mouse.move(area.x + area.width * 0.035, area.y + area.height * 0.64);
+    await page.mouse.down();
+    await page.mouse.move(area.x + area.width * 0.98, area.y + area.height * 0.94, { steps: 5 });
+    await page.mouse.up();
+    await expect(dialog.getByText('1 alan vurgulanacak')).toBeVisible();
+    await expect(save).toBeEnabled();
+    const marked = await canvas.evaluate((element) => (element as HTMLCanvasElement).toDataURL());
+    expect(marked).not.toBe(before);
+    await assertNoHorizontalOverflow(page);
+    await assertWcagAA(page, `Görseli düzenle (${width}px, ${colorScheme})`);
+    await testInfo.attach('Vurgula seçili', {
+      body: await dialog.locator('.qc-modal').screenshot(), contentType: 'image/png',
+    });
+    await save.click();
+    await expect(dialog).toHaveCount(0);
+    await expect(entry).toBeFocused();
+    await expect(page.getByRole('img', { name: 'Yakalanan ekran görüntüsü' })).toHaveAttribute('src', marked);
+  });
+}
 
 for (const colorScheme of ['light', 'dark'] as const) {
   test(`320px görsel düzenleyici (${colorScheme}): klavyeyle seçilen alan kaydedilen PNG'de piksellenir`, async ({ page }) => {
@@ -280,7 +335,8 @@ for (const colorScheme of ['light', 'dark'] as const) {
     });
     const original = await samplePixels();
     expect(original[0]).not.toEqual(original[1]);
-    await page.getByRole('button', { name: 'Görselde alan gizle' }).press('Enter');
+    const editor = page.getByRole('button', { name: 'Gizle veya vurgula' });
+    await editor.press('Enter');
     const dialog = page.getByRole('dialog');
     const selection = dialog.getByRole('group', { name: 'Görsel alan seçimi' });
     const canvas = dialog.locator('canvas');
@@ -299,7 +355,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await expect.poll(preview).not.toBe(unselected);
     await page.keyboard.press('Escape');
     await expect(dialog).toBeVisible();
-    await expect(dialog.getByText('0 alan gizlendi')).toBeVisible();
+    await expect(dialog.getByRole('button', { name: 'Kaydet' })).toBeDisabled();
     await expect.poll(preview).toBe(unselected);
 
     await page.keyboard.press('Enter');
@@ -311,13 +367,15 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await page.keyboard.press('Shift+ArrowDown');
     await expect.poll(preview).not.toBe(moved);
     await page.keyboard.press('Enter');
-    await expect(dialog.getByText('1 alan gizlendi')).toBeVisible();
+    await expect(dialog.getByText('1 alan gizlenecek')).toBeVisible();
+    await page.keyboard.press('Tab');
+    await expect(dialog.getByText('Klavye ile alan seçme')).toBeFocused();
     await page.keyboard.press('Tab');
     await page.keyboard.press('Tab');
     await expect(dialog.getByRole('button', { name: 'Kaydet' })).toBeFocused();
     await page.keyboard.press('Enter');
     await expect(dialog).toHaveCount(0);
-    await expect(page.getByRole('button', { name: 'Gizlenen alanları düzenle' })).toBeFocused();
+    await expect(editor).toBeFocused();
 
     const masked = await samplePixels();
     expect(masked[0]).toEqual(masked[1]);

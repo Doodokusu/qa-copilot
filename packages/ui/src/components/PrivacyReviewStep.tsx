@@ -1,9 +1,10 @@
-import { EyeOff, ShieldCheck } from 'lucide-react';
+import { ShieldCheck } from 'lucide-react';
 import type { EvidenceFile } from '@qa-copilot/core';
 import type { RedactionReport } from '@qa-copilot/redaction';
 import { describeRedactionLocation, type RedactionLocationContext } from '../redaction-location.js';
 import { formatRedactionCategory } from './EvidenceInspectors.js';
 import { HelpTip } from './HelpTip.js';
+import { ScreenshotEditButton } from './ScreenshotEditButton.js';
 import { StateView } from './StateView.js';
 
 export interface PrivacyReviewStepProps {
@@ -72,14 +73,7 @@ export function PrivacyReviewStep({
                     : 'Görselde gizlenen alan yok.'}
                 </div>
               </div>
-              <button
-                type="button"
-                className="qc-btn qc-btn-sm"
-                onClick={() => onBlurTarget(single.id)}
-              >
-                <EyeOff size={13} aria-hidden="true" />{' '}
-                {single.blurredAreasCount ? 'Alanı düzenle' : 'Alan gizle'}
-              </button>
+              <ScreenshotEditButton onClick={() => onBlurTarget(single.id)} />
             </div>
           );
         }
@@ -110,19 +104,10 @@ export function PrivacyReviewStep({
                         : 'Gizlenen alan yok'}
                     </div>
                   </div>
-                  <button
-                    type="button"
-                    className="qc-btn qc-btn-sm"
-                    aria-label={
-                      shot.blurredAreasCount
-                        ? `Görsel ${idx + 1}: gizlenen alanları düzenle`
-                        : `Görsel ${idx + 1}: alan gizle`
-                    }
+                  <ScreenshotEditButton
+                    imageNumber={idx + 1}
                     onClick={() => onBlurTarget(shot.id)}
-                  >
-                    <EyeOff size={13} aria-hidden="true" />{' '}
-                    {shot.blurredAreasCount ? 'Alanı düzenle' : 'Alan gizle'}
-                  </button>
+                  />
                 </div>
               ))}
             </div>

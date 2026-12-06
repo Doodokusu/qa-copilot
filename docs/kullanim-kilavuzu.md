@@ -69,15 +69,14 @@ Eklenti başlatmadan da doğrudan kanıt toplayabilirsin:
 
 ---
 
-### Görselde Alan Gizle & Vurgula (`BlurModal`)
+### Görselde alan gizle veya vurgula
 
-Ekran görüntüsündeki piksel yazıları (müşteri adı, TCKN, kart no, e-posta) metin maskelemesinden geçmez; bunun için dahili görsel düzenleyiciyi kullan:
-1. Adım 1, Adım 2 veya Adım 3 kanıt kartındaki (**Kanıtı göster** ile açılır) **Alan gizle** (önceden alan gizlediysen **Alanı düzenle**) düğmesine tıkla.
-2. Üstteki araç seçiciden aracını seç:
-   * **Gizle (varsayılan):** Seçtiğin bölgeyi pikseller. Kaydettiğin gizlemeyi düzenleyicide geri alamazsın.
-   * **Vurgula:** Geliştiricinin dikkatini çekmek istediğin hata bölgesini yüksek kontrastlı çerçeveyle işaretler (*Vurgula* çerçeveleri gizlenen alan sayacını artırmaz).
+Ekran görüntüsündeki hassas bilgileri görsel düzenleyicide kapatabilirsin.
+
+1. Görselin yanındaki **Gizle veya vurgula** düğmesine tıkla. Bulgu Kaydı adımında görsele **Kanıtı göster** ile ulaşabilirsin.
+2. Üstteki araçlardan birini seç ve görselde istediğin alanın üzerinde sürükle. **Gizle**, hassas alanı pikseller. **Vurgula**, hata bölgesine çerçeve ekler.
 3. Yanlış çizdiysen **Geri al** düğmesini veya **`Ctrl+Z` / `⌘Z`** kısayolunu kullan.
-4. **Kaydet** dediğinde yeni temiz PNG hem önizlemeye hem `.zip` / Jira ekine yansır.
+4. **Kaydet** ile düzenlenmiş görsel önizlemeye, `.zip` paketine ve Jira ekine yansır. Kaydedilen gizleme kalıcıdır.
 
 Klavyeyle **Tab** ile görsel alanına git ve **Enter** ile seçime başla. Ok tuşları seçimi taşır. **Shift + ok tuşları** boyutunu değiştirir. **Enter** alanı ekler, **Escape** devam eden seçimi iptal eder. Düzenlemeyi bitirince **Kaydet** düğmesine git.
 
@@ -88,7 +87,7 @@ Klavyeyle **Tab** ile görsel alanına git ve **Enter** ile seçime başla. Ok t
 1. Alt çubuktan **Kontrol Et** düğmesine tıkla.
 2. Tüm maskelenen veriler (`[REDACTED:HEADER_SECRET_1]`, `[REDACTED:EMAIL_1]`, `[REDACTED:TCKN_1]` vb.) listelenir; ham hassas değerler ekrana yazılmaz. Her satırın altında verinin nerede bulunduğu yazar (ör. *Ağ hatası POST /api/checkout, istek başlığı (Authorization)* ya da *Test notu*).
 3. Üstteki **kategori filtre çipleri** (ör. *E-posta*, *İstek başlığı*) ile yalnızca belirli bir türe odaklanabilirsin.
-4. Ekran görüntün varsa hemen üstte kaç alanın gizlendiği görünür; gizleme yapmadıysan buradan doğrudan **Alan gizle** açabilirsin.
+4. Ekran görüntün varsa hemen üstte kaç alanın gizlendiği görünür. Görseli düzenlemek için **Gizle veya vurgula** düğmesine tıkla.
 
 ---
 

@@ -907,10 +907,10 @@ describe('AppShell — ekran görüntüsü AI’ya yalnızca kullanıcı onayıy
     // Eski ekran görüntüsü korunur; Adım 1'de 2 görsel listelenir
     expect(screen.getByText('Ekran görüntüleri (2)')).toBeInTheDocument();
 
-    // Adım 2'de çoklu görsel gizlilik özeti ve her kare için ayrı Alan gizle bulunur
+    // Adım 2'de çoklu görsel gizlilik özeti ve her kare için düzenleme eylemi bulunur
     await userEvent.click(screen.getAllByRole('button', { name: /Kontrol Et/ })[0]!);
     expect(screen.getByText('Görsel gizliliği (2 görsel)')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Görsel 2: alan gizle' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Gizle veya vurgula, görsel 2' })).toBeInTheDocument();
 
     await openStep3();
     expect(

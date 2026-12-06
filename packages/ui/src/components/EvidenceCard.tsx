@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { EvidenceFile } from '@qa-copilot/core';
-import { EyeOff } from 'lucide-react';
 import { StateView } from './StateView.js';
+import { ScreenshotEditButton } from './ScreenshotEditButton.js';
 
 export interface EvidenceFacts {
   network: number;
@@ -15,7 +15,7 @@ export interface EvidenceCardProps {
   /** Maskelenmiş paketteki tüm ekran görüntüleri (görsel blur zaten işlenmiş hâlde). */
   screenshots?: EvidenceFile[] | undefined;
   facts: EvidenceFacts;
-  /** Verilirse aktif görselin yanında "Alan gizle" eylemi sunulur (kalıcı görsel gizleme). */
+  /** Verilirse aktif görselin düzenleyicisi açılabilir. */
   onHideAreas?: ((fileId: string) => void) | undefined;
   /** Ortak "Kanıt ve zaman çizgisi" kartının içinde gömülü çizilir (ayrı .qc-card çerçevesi yok). */
   embedded?: boolean | undefined;
@@ -51,14 +51,11 @@ export function EvidenceCard({ screenshot, screenshots, facts, onHideAreas, embe
           </span>
         )}
         {hasImage && onHideAreas && activeShot && (
-          <button
-            type="button"
-            className="qc-btn qc-btn-sm qc-evidence-action"
-            aria-label={blurred > 0 ? 'Gizlenen alanları düzenle' : 'Görselde alan gizle'}
+          <ScreenshotEditButton
+            className="qc-evidence-action"
+            imageNumber={shots.length > 1 ? safeIdx + 1 : undefined}
             onClick={() => onHideAreas(activeShot.id)}
-          >
-            <EyeOff size={14} aria-hidden="true" /> {blurred > 0 ? 'Alanı düzenle' : 'Alan gizle'}
-          </button>
+          />
         )}
       </div>
 

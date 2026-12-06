@@ -51,12 +51,12 @@ describe('EvidenceCard', () => {
     expect(cells[1]).not.toHaveClass('has-error');
   });
 
-  it('"Alan gizle" eylemi görsel varken sunulur, alan gizlenmişse "Alanı düzenle" olur ve tıklanınca çağrılır', async () => {
+  it('görseldeki iki araç, ilk düzenleme öncesi ve sonrasında aynı eylemle keşfedilir', async () => {
     const onHideAreas = vi.fn();
     const { rerender } = render(
       <EvidenceCard screenshot={shot()} facts={{ network: 0, console: 0, steps: 0 }} onHideAreas={onHideAreas} />,
     );
-    await userEvent.click(screen.getByRole('button', { name: 'Görselde alan gizle' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Gizle veya vurgula' }));
     expect(onHideAreas).toHaveBeenCalledTimes(1);
 
     rerender(
@@ -66,19 +66,20 @@ describe('EvidenceCard', () => {
         onHideAreas={onHideAreas}
       />,
     );
-    const editBtn = screen.getByRole('button', { name: 'Gizlenen alanları düzenle' });
-    expect(editBtn).toHaveTextContent('Alanı düzenle');
+    const editBtn = screen.getByRole('button', { name: 'Gizle veya vurgula' });
+    expect(editBtn).toHaveTextContent('Gizle veya vurgula');
+    expect(editBtn).toHaveAttribute('aria-haspopup', 'dialog');
     await userEvent.click(editBtn);
     expect(onHideAreas).toHaveBeenCalledTimes(2);
   });
 
-  it('görsel yoksa ya da eylem verilmediyse "Alan gizle" görünmez', () => {
+  it('görsel yoksa ya da eylem verilmediyse düzenleme düğmesi görünmez', () => {
     const { rerender } = render(
       <EvidenceCard facts={{ network: 0, console: 0, steps: 0 }} onHideAreas={() => {}} />,
     );
-    expect(screen.queryByRole('button', { name: 'Görselde alan gizle' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Gizle veya vurgula' })).toBeNull();
     rerender(<EvidenceCard screenshot={shot()} facts={{ network: 0, console: 0, steps: 0 }} />);
-    expect(screen.queryByRole('button', { name: 'Görselde alan gizle' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Gizle veya vurgula' })).toBeNull();
   });
 
   it('çoklu ekran görüntüsünde galeri seçicisi gösterir, aktif kareyi değiştirir ve onHideAreas’a aktif görselin ID’sini iletir', async () => {
@@ -109,7 +110,7 @@ describe('EvidenceCard', () => {
     expect(screen.getByText('2 alan gizlendi')).toBeInTheDocument();
     expect(screen.getByRole('img', { name: 'Yakalanan ekran görüntüsü 2 / 3' })).toHaveAttribute('src', s2.dataUrl);
 
-    await userEvent.click(screen.getByRole('button', { name: 'Gizlenen alanları düzenle' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Gizle veya vurgula, görsel 2' }));
     expect(onHideAreas).toHaveBeenCalledWith('shot-b');
 
     // Liste küçülünce aktif indeks güvenle sınırlanır (çökmez)

@@ -815,7 +815,8 @@ select:focus-visible,
 }
 
 .qc-thumb-row {
-  display: flex;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
   gap: var(--space-3);
   padding: var(--space-2);
@@ -841,6 +842,11 @@ select:focus-visible,
   gap: 2px;
 }
 
+.qc-thumb-info:first-child,
+.qc-thumb-actions {
+  grid-column: 1 / -1;
+}
+
 .qc-thumb-name {
   display: block;
   max-width: 100%;
@@ -851,8 +857,8 @@ select:focus-visible,
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  justify-content: space-between;
   gap: 2px var(--space-2);
-  margin-left: -4px;
 }
 
 .qc-live-shots-head,
@@ -1362,6 +1368,64 @@ select:focus-visible,
   overflow-y: auto;
 }
 
+.qc-image-tools {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+
+.qc-image-tool {
+  display: grid;
+  align-content: start;
+  gap: var(--space-1);
+  padding: var(--space-2);
+  text-align: start;
+  color: var(--text-primary);
+  background: var(--bg-surface);
+  border: 1px solid var(--switch-off-border);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+}
+
+.qc-image-tool:hover {
+  background: var(--bg-hover);
+}
+
+.qc-image-tool[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.qc-image-tool-check {
+  margin-left: auto;
+  color: var(--accent-strong);
+}
+
+.qc-image-hint {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--fs-sm);
+}
+
+.qc-image-editor-keys summary {
+  min-height: 32px;
+  padding-top: var(--space-1);
+  cursor: pointer;
+}
+
+.qc-image-editor-footer {
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: flex-end;
+  padding: var(--space-3) var(--space-4);
+  border-top: 1px solid var(--border-subtle);
+}
+
+.qc-image-edit-summary {
+  margin-right: auto;
+  font-size: var(--fs-sm);
+}
+
 .qc-canvas-frame {
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
@@ -1380,6 +1444,10 @@ select:focus-visible,
   display: block;
   cursor: crosshair;
   touch-action: none;
+}
+
+.qc-canvas[hidden] {
+  display: none;
 }
 
 .qc-toast-region {

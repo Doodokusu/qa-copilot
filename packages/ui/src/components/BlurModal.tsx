@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
-import { EyeOff, Square, Undo2, X } from 'lucide-react';
+import { useEffect, useId, useRef, useState } from 'react';
+import { Check, EyeOff, Square, Undo2, X } from 'lucide-react';
 import { isMacPlatform } from '../platform.js';
 
 export type AnnotationTool = 'blur' | 'highlight';
@@ -30,6 +30,16 @@ export interface BlurModalProps {
 const FOCUSABLE_SELECTOR =
   'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 const MIN_PIXELATION_SIDE = 6;
+const IMAGE_TOOLS = [
+  {
+    id: 'blur', label: 'Gizle', description: 'Hassas bilgiyi kapatır.',
+    instruction: 'Gizlemek istediğin alanı sürükleyerek seç.', icon: EyeOff,
+  },
+  {
+    id: 'highlight', label: 'Vurgula', description: 'Hata bölgesini çerçeveler.',
+    instruction: 'Hata bölgesinde sürükleyerek bir çerçeve çiz.', icon: Square,
+  },
+] as const;
 
 function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
@@ -49,10 +59,12 @@ function readThemeToken(name: string): string {
  * - Sıfır sabit hex renk: tüm çizim renkleri tokens.css değişkenlerinden okunur.
  */
 export function BlurModal({ imageDataUrl, onClose, onSave }: BlurModalProps) {
+  const editorId = useId();
   const modalRef = useRef<HTMLDivElement | null>(null);
   const closeBtnRef = useRef<HTMLButtonElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const imgRef = useRef<HTMLImageElement | null>(null);
+  const [imageStatus, setImageStatus] = useState<'loading' | 'ready' | 'unavailable'>('loading');
   const [tool, setTool] = useState<AnnotationTool>('blur');
   const [annotations, setAnnotations] = useState<CanvasAnnotation[]>([]);
   const [draftRect, setDraftRect] = useState<CanvasAnnotation | null>(null);
@@ -114,12 +126,20 @@ export function BlurModal({ imageDataUrl, onClose, onSave }: BlurModalProps) {
   }, []);
 
   useEffect(() => {
+    imgRef.current = null;
+    setImageStatus('loading');
     const img = new Image();
     img.onload = () => {
       imgRef.current = img;
       drawCanvas([], null);
+      setImageStatus('ready');
     };
+    img.onerror = () => setImageStatus('unavailable');
     img.src = imageDataUrl;
+    return () => {
+      img.onload = null;
+      img.onerror = null;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [imageDataUrl]);
 
@@ -356,20 +376,15 @@ export function BlurModal({ imageDataUrl, onClose, onSave }: BlurModalProps) {
 
   const blurredCount = annotations.filter((a) => a.tool === 'blur').length;
   const highlightedCount = annotations.filter((a) => a.tool === 'highlight').length;
-
-  function statusSummaryLabel(): string {
-    if (blurredCount > 0 && highlightedCount > 0) {
-      return `${blurredCount} gizlendi, ${highlightedCount} vurgulandı`;
-    }
-    if (highlightedCount > 0) {
-      return `${highlightedCount} alan vurgulandı`;
-    }
-    return `${blurredCount} alan gizlendi`;
-  }
+  const canSave = imageStatus === 'ready' && annotations.length > 0;
+  const pendingSummary = [
+    blurredCount > 0 ? `${blurredCount} alan gizlenecek` : '',
+    highlightedCount > 0 ? `${highlightedCount} alan vurgulanacak` : '',
+  ].filter(Boolean).join(', ');
 
   function handleSave() {
     const canvas = canvasRef.current;
-    if (!canvas) return;
+    if (!canvas || !canSave) return;
     drawCanvas(annotations, null);
     const dataUrl = typeof canvas.toDataURL === 'function' ? canvas.toDataURL('image/png') : imageDataUrl;
     onSave(dataUrl, blurredCount, {
@@ -383,21 +398,14 @@ export function BlurModal({ imageDataUrl, onClose, onSave }: BlurModalProps) {
       className="qc-backdrop"
       role="dialog"
       aria-modal="true"
-      aria-labelledby="blur-modal-title"
+      aria-labelledby={`${editorId}-title`}
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
       <div className="qc-modal" ref={modalRef}>
         <div className="qc-modal-head">
-          <div className="qc-minw-0">
-            <h2 id="blur-modal-title" style={{ margin: 0, fontSize: 'var(--fs-lg)', fontWeight: 650 }}>
-              Görselde alan gizle ve vurgula
-            </h2>
-            <p id="blur-selection-hint" style={{ margin: '2px 0 0', fontSize: 'var(--fs-sm)', color: 'var(--text-secondary)' }}>
-              Sürükle veya Tab ile görsele geç. Enter ile başla, oklarla taşı, Shift + oklarla boyutlandır. Enter ile ekle.
-            </p>
-          </div>
+          <h2 id={`${editorId}-title`} className="qc-h2">Görseli düzenle</h2>
           <button
             ref={closeBtnRef}
             type="button"
@@ -410,70 +418,99 @@ export function BlurModal({ imageDataUrl, onClose, onSave }: BlurModalProps) {
         </div>
 
         <div className="qc-modal-body">
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
-            <div className="qc-seg" role="group" aria-label="Görsel araçları">
-              <button
-                type="button"
-                aria-pressed={tool === 'blur'}
-                onClick={() => {
-                  setTool('blur');
-                  setAnnouncement('Gizle aracı seçildi.');
-                }}
-              >
-                <EyeOff size={14} aria-hidden="true" /> Gizle
-              </button>
-              <button
-                type="button"
-                aria-pressed={tool === 'highlight'}
-                onClick={() => {
-                  setTool('highlight');
-                  setAnnouncement('Vurgula aracı seçildi.');
-                }}
-              >
-                <Square size={14} aria-hidden="true" /> Vurgula
-              </button>
-            </div>
-            <span className="qc-pill">{statusSummaryLabel()}</span>
+          <div className="qc-image-tools" role="group" aria-label="Görsel araçları">
+            {IMAGE_TOOLS.map(({ id, label, description, icon: Icon }) => {
+              const selected = tool === id;
+              const labelId = `${editorId}-${id}-label`;
+              const descriptionId = `${editorId}-${id}-description`;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  className="qc-image-tool"
+                  aria-pressed={selected}
+                  aria-labelledby={labelId}
+                  aria-describedby={descriptionId}
+                  onClick={() => {
+                    setTool(id);
+                    setAnnouncement(`${label} aracı seçildi.`);
+                  }}
+                >
+                  <span className="qc-row-title" id={labelId}>
+                    <Icon size={16} aria-hidden="true" /> {label}
+                    {selected && <Check size={14} className="qc-image-tool-check" aria-hidden="true" />}
+                  </span>
+                  <span className="qc-image-hint" id={descriptionId}>{description}</span>
+                </button>
+              );
+            })}
           </div>
 
+          <p id={`${editorId}-instruction`} className="qc-image-hint">
+            {IMAGE_TOOLS.find((option) => option.id === tool)?.instruction}
+          </p>
           <div
             className="qc-canvas-frame"
             role="group"
             aria-label="Görsel alan seçimi"
-            aria-describedby="blur-selection-hint"
-            tabIndex={0}
+            aria-describedby={`${editorId}-instruction ${editorId}-keys`}
+            tabIndex={imageStatus === 'ready' ? 0 : undefined}
             onKeyDown={handleSelectionKeyDown}
             onBlur={cancelKeyboardSelection}
           >
+            {imageStatus !== 'ready' && (
+              <p className="qc-image-hint qc-card-pad" role="status">
+                {imageStatus === 'loading' ? 'Görsel yükleniyor…' : 'Görsel açılamadı. Görseli yeniden ekle.'}
+              </p>
+            )}
             <canvas
               ref={canvasRef}
               className="qc-canvas"
+              hidden={imageStatus !== 'ready'}
               role="img"
-              aria-label="Ekran görüntüsü maskeleme alanı"
+              aria-label="Ekran görüntüsü önizlemesi"
               onPointerDown={handlePointerDown}
               onPointerMove={handlePointerMove}
               onPointerUp={finishPointerDrag}
-              onPointerCancel={finishPointerDrag}
+              onPointerCancel={() => {
+                dragStart.current = null;
+                setDraftRect(null);
+              }}
             />
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', flexWrap: 'wrap', gap: 8 }}>
+          <details className="qc-image-editor-keys">
+            <summary className="qc-image-hint" tabIndex={0}>Klavye ile alan seçme</summary>
+            <p id={`${editorId}-keys`} className="qc-image-hint">
+              Görüntüye Tab ile geç. Enter ile seçime başla, oklarla taşı ve Shift + oklarla boyutlandır. Enter ile alanı ekle.
+            </p>
+          </details>
+        </div>
+
+        <div className="qc-image-editor-footer qc-wrap-row">
+          {pendingSummary && (
+            <div className="qc-image-edit-summary">
+              <p className="qc-m-0">{pendingSummary}</p>
+              {blurredCount > 0 && <p className="qc-image-hint">Kaydedilen gizleme kalıcıdır.</p>}
+            </div>
+          )}
+          <div className="qc-wrap-row">
             <button
               type="button"
-              className="qc-btn qc-btn-sm qc-btn-ghost"
+              className="qc-btn qc-btn-ghost"
               disabled={annotations.length === 0}
               onClick={handleUndo}
               title={`Son çizimi geri al (${undoShortcutLabel})`}
             >
               <Undo2 size={14} aria-hidden="true" /> Geri al
             </button>
-            <button type="button" className="qc-btn qc-btn-sm qc-btn-primary" onClick={handleSave}>
+            <button type="button" className="qc-btn qc-btn-primary" disabled={!canSave} onClick={handleSave}>
               Kaydet
             </button>
           </div>
-          <div className="qc-sr-only" role="status" aria-live="polite" aria-atomic="true">
-            {announcement}
-          </div>
+        </div>
+        <div className="qc-sr-only" role="status" aria-live="polite" aria-atomic="true">
+          {announcement}
         </div>
       </div>
     </div>

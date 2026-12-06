@@ -268,7 +268,7 @@ test.describe('Bulgu kaydı ekranı: hizalama ve ölçek (320–1280px)', () => 
       await expect(page.getByRole('region', { name: 'Kopyalanacak metin' })).toContainText('# [WEB]');
 
       // Kanıt kartından görsel gizleme açılır ve Escape ile kapanır (odak yönetimi BlurModal testlerinde)
-      await page.getByRole('button', { name: 'Görselde alan gizle' }).click();
+      await page.getByRole('button', { name: 'Gizle veya vurgula' }).click();
       await expect(page.getByRole('dialog')).toBeVisible();
       await page.keyboard.press('Escape');
       await expect(page.getByRole('dialog')).toHaveCount(0);
