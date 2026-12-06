@@ -75,7 +75,7 @@ describe('Paylaşılacaklar özeti (T4): gerçekten gidecek olanı gösterir', (
     expect(chips()).toContain('Adımlar dahil değil');
     expect(chips()).not.toContain('Hatalar dahil değil');
     await openFormatPanel();
-    await userEvent.click(screen.getByRole('tab', { name: 'Markdown' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Markdown' }));
     await userEvent.click(screen.getByRole('button', { name: /Raporu Kopyala/ }));
     const md = copyText.mock.calls.at(-1)![0] as string;
     expect(md).not.toContain('Kupon alanına');
@@ -143,12 +143,12 @@ describe('Mühür anı (T4): rapor kontrol edilmiş kapsamla hazır olunca bir k
     expect(seal(container)).toBeNull();
   });
 
-  it('yeniden render, görünüm sekmesi ve kopyalama animasyonu tekrarlamaz (aynı öğe, aynı sınıf)', async () => {
+  it('yeniden render, kopyalama biçimi ve kopyalama animasyonu tekrarlamaz (aynı öğe, aynı sınıf)', async () => {
     const { container } = render(<AppShell bridge={makeBridge()} initialBundle={createSampleEvidenceBundle()} />);
     await reviewThenReport();
     const node = sealEnd(container)!;
     await openFormatPanel();
-    await userEvent.click(screen.getByRole('tab', { name: 'Markdown' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Markdown' }));
     await userEvent.click(screen.getByRole('button', { name: /Raporu Kopyala/ }));
     expect(sealEnd(container)).toBe(node);
     expect(sealEnd(container)).toHaveClass('is-new');

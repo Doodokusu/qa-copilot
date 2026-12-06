@@ -1,11 +1,5 @@
 import { AlertCircle, CheckCircle2, Copy } from 'lucide-react';
-import {
-  formatFindingJson,
-  formatPlainText,
-  formatStandardMarkdown,
-  type BugDraft,
-} from '@qa-copilot/jira-kit';
-import type { DraftViewMode } from '../flow-types.js';
+import type { BugDraft } from '@qa-copilot/jira-kit';
 import type { FieldSource } from '../field-state.js';
 import { FieldMeta } from './FieldMeta.js';
 
@@ -20,13 +14,15 @@ export interface DraftReportBodyProps {
   expectedMeta: { source: FieldSource; maskedCount: number; onReset: () => void };
   actualMeta: { source: FieldSource; maskedCount: number; onReset: () => void };
   baselineIsAi: boolean;
-  draftView: DraftViewMode;
   showTechJson: boolean;
   onToggleTechJson: () => void;
   onCopySnippet: (text: string, successMessage: string) => void;
 }
 
-/** Adım 3 rapor gövdesi: Önizleme görünümü ya da Markdown / Düz Metin / JSON kod bloğu. */
+/**
+ * Adım 3 rapor gövdesi: her zaman düzenlenebilir önizleme. Kopyalama biçimi (Markdown / düz metin / JSON)
+ * görünümü değiştirmez; testçinin yazdığı alanlar hiçbir seçimle gizlenmez (SKILL §1, Temel 1).
+ */
 export function DraftReportBody({
   draft,
   expectedInput,
@@ -36,12 +32,11 @@ export function DraftReportBody({
   expectedMeta,
   actualMeta,
   baselineIsAi,
-  draftView,
   showTechJson,
   onToggleTechJson,
   onCopySnippet,
 }: DraftReportBodyProps) {
-  return draftView === 'preview' ? (
+  return (
       <div className="qc-stack qc-gap-14">
         {/* Bulgu türü hemen üstteki seçimde yazıyor; önizleme yalnız ortamı ve maskeleme sayısını tekrarlar */}
         <p className="qc-report-env">
@@ -162,13 +157,5 @@ export function DraftReportBody({
           </div>
         )}
       </div>
-  ) : (
-      <pre className="qc-code" tabIndex={0}>
-        {draftView === 'plain'
-          ? formatPlainText(draft)
-          : draftView === 'json'
-            ? formatFindingJson(draft)
-            : formatStandardMarkdown(draft)}
-      </pre>
   );
 }

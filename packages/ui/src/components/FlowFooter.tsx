@@ -1,11 +1,11 @@
 import { ArrowLeft, ArrowRight, Check, Copy, Download } from 'lucide-react';
-import type { DraftViewMode, FlowStep } from '../flow-types.js';
+import type { CopyFormat, FlowStep } from '../flow-types.js';
 
 export interface FlowFooterProps {
   step: FlowStep;
   selectedCount: number;
   copiedDraft: boolean;
-  draftView: DraftViewMode;
+  copyFormat: CopyFormat;
   onStepChange: (step: FlowStep) => void;
   onDownloadZip: () => void;
   onCopyDraft: () => void;
@@ -16,7 +16,7 @@ export function FlowFooter({
   step,
   selectedCount,
   copiedDraft,
-  draftView,
+  copyFormat,
   onStepChange,
   onDownloadZip,
   onCopyDraft,
@@ -73,9 +73,9 @@ export function FlowFooter({
                 {copiedDraft ? <Check size={14} className="qc-pop" /> : <Copy size={14} />}{' '}
                 {copiedDraft
                   ? 'Kopyalandı'
-                  : draftView === 'plain'
+                  : copyFormat === 'plain'
                     ? 'Metin Kopyala'
-                    : draftView === 'json'
+                    : copyFormat === 'json'
                       ? 'JSON Kopyala'
                       : 'Raporu Kopyala'}
               </button>

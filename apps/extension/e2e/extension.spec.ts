@@ -483,8 +483,9 @@ test('ana ağ hatası dar panelde klavyeyle seçilir ve rapora geri yüklenir', 
     await panel.reload();
     await expect(panel.getByLabel('Bulgu Başlığı', { exact: true })).toHaveValue(/GET \/api\/catalog HTTP 404/);
     await panel.getByRole('button', { name: 'Biçim ve tonu değiştir' }).click();
-    await panel.getByRole('tab', { name: 'JSON', exact: true }).click();
-    const draft = JSON.parse(await panel.locator('pre.qc-code').innerText());
+    await panel.getByRole('group', { name: 'Kopyalama biçimi' }).getByRole('button', { name: 'JSON', exact: true }).click();
+    await panel.getByRole('button', { name: 'Kopyalanacak metni göster' }).click();
+    const draft = JSON.parse(await panel.getByRole('region', { name: 'Kopyalanacak metin' }).locator('pre').innerText());
     expect(draft.evidenceRefs).toEqual(['har-1', 'har-2', expect.stringMatching(/^file-/)]);
     expect(JSON.parse(draft.technicalEvidenceJson).networkError.correlationIds).toEqual({ 'x-request-id': 'catalog-request' });
   } finally {

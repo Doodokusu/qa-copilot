@@ -124,18 +124,21 @@ for (const vp of [
       await assertNoHorizontalOverflow(page);
       await assertWcagAA(page, `${vp.name} / Adım 3 Araç-Agnostik (Light)`);
 
-      // Standart Markdown çıktısında sızıntı yok (biçim sekmeleri katlanır satırın arkasında)
+      // Standart Markdown çıktısında sızıntı yok (kopyalama biçimi katlanır satırın arkasında)
       await page.getByRole('button', { name: 'Biçim ve tonu değiştir' }).click();
-      await page.getByRole('tab', { name: 'Markdown', exact: true }).click();
-      const mdText = await page.locator('pre.qc-code').innerText();
+      const copyFormat = page.getByRole('group', { name: 'Kopyalama biçimi' });
+      await copyFormat.getByRole('button', { name: 'Markdown', exact: true }).click();
+      await page.getByRole('button', { name: 'Kopyalanacak metni göster' }).click();
+      const copyText = page.getByRole('region', { name: 'Kopyalanacak metin' }).locator('pre');
+      const mdText = await copyText.innerText();
       expect(mdText).toContain('# [WEB] POST /api/cart/coupon HTTP 500 hatası');
       expect(mdText).toContain('[REDACTED:EMAIL_1]');
       expect(mdText).not.toContain('10000000146');
       expect(mdText).not.toContain('ahmet.ornek@test.internal');
 
       // JSON çıktısı geçerli ve hassas veri içermez
-      await page.getByRole('tab', { name: 'JSON', exact: true }).click();
-      const jsonText = await page.locator('pre.qc-code').innerText();
+      await copyFormat.getByRole('button', { name: 'JSON', exact: true }).click();
+      const jsonText = await copyText.innerText();
       const parsedReport = JSON.parse(jsonText) as { title: string; findingCategory: string };
       expect(parsedReport.title).toContain('/api/cart/coupon');
       expect(parsedReport.findingCategory).toBeTruthy();

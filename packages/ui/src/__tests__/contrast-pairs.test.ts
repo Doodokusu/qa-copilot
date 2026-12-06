@@ -17,7 +17,7 @@ const TEXT: Pair[] = [
     ['--text-secondary', bg, 'açıklama, satır meta'] as const,
   ]),
   ['--text-muted', '--bg-canvas', 'en sönük meta (zemin)'],
-  ['--text-muted', '--bg-surface', 'seçili olmayan sekme'],
+  ['--text-muted', '--bg-surface', 'karşılama adım etiketi, bırakma alanı izi'],
   ['--text-muted', '--bg-subtle', 'alt kutuda meta'],
   ['--action-primary-fg', '--action-primary-bg', 'birincil düğme'],
   ['--action-primary-fg', '--action-primary-hover', 'birincil düğme (üzerine gelince)'],
@@ -34,7 +34,7 @@ const TEXT: Pair[] = [
 ];
 
 const INDICATOR: Pair[] = [
-  ['--accent', '--bg-surface', 'canlı kayıt noktası, geçerli adım, sekme alt çizgisi'],
+  ['--accent', '--bg-surface', 'canlı kayıt noktası, geçerli adım'],
   ['--accent', '--border-strong', 'dönen gösterge: yay ile iz halkası'],
   ['--accent', '--bg-surface', 'dönen gösterge: yay ile yüzey'],
   ['--status-danger', '--bg-surface', 'hata düğümü, hata tıkı'],

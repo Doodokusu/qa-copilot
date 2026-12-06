@@ -202,7 +202,7 @@ test('320px karşılama ekranında dosya seçici klavyeyle açılır ve bırakı
 
 test.describe('Bulgu kaydı ekranı: hizalama ve ölçek (320–1280px)', () => {
   for (const width of [320, 360, 420, 768, 1280]) {
-    test(`${width}px: sekmeler eşit/aynı hizada, sayaçlar eşit, hiçbir şey taşmaz ve görsel kartın içinde kalır`, async ({ page }) => {
+    test(`${width}px: biçim seçenekleri aynı hizada, sayaçlar eşit, hiçbir şey taşmaz ve görsel kartın içinde kalır`, async ({ page }) => {
       await page.setViewportSize({ width, height: 900 });
       await page.goto('/');
       await page.getByRole('button', { name: 'Örnek vakayla dene' }).click();
@@ -215,12 +215,24 @@ test.describe('Bulgu kaydı ekranı: hizalama ve ölçek (320–1280px)', () => 
 
       const problems = await page.evaluate(() => {
         const out: string[] = [];
-        const tabs = [...document.querySelectorAll('.qc-tab')].map((t) => t.getBoundingClientRect());
-        if (new Set(tabs.map((r) => Math.round(r.top))).size > 1) out.push('sekmeler aynı hizada değil');
-        if (new Set(tabs.map((r) => Math.round(r.width))).size > 1) out.push('sekmeler eşit genişlikte değil');
-        for (const t of document.querySelectorAll('.qc-tab')) {
-          if (t.scrollWidth > t.clientWidth + 1) out.push(`sekme kırpılıyor: ${t.textContent}`);
+        for (const group of document.querySelectorAll('#report-format-panel .qc-seg')) {
+          const opts = [...group.querySelectorAll('button')];
+          const name = group.getAttribute('aria-label');
+          if (new Set(opts.map((b) => Math.round(b.getBoundingClientRect().top))).size > 1) out.push(`${name}: seçenekler aynı satırda değil`);
+          if (new Set(opts.map((b) => Math.round(b.getBoundingClientRect().height))).size > 1) out.push(`${name}: seçenekler farklı yükseklikte`);
+          for (const b of opts) if (b.scrollWidth > b.clientWidth + 1) out.push(`${name}: seçenek kırpılıyor: ${b.textContent}`);
+          const g = group.getBoundingClientRect();
+          const card = group.closest('.qc-card')!.getBoundingClientRect();
+          if (g.right > card.right + 0.5) out.push(`${name}: karttan taşıyor`);
         }
+        // Biçim ve ton satırları her genişlikte aynı düzende: etiket üstte, seçenekler altta, ortak sol kenar
+        const rows = [...document.querySelectorAll('#report-format-panel .qc-report-tools')].map((row) => ({
+          label: row.querySelector('.qc-report-tools-label')!.getBoundingClientRect(),
+          seg: row.querySelector('.qc-seg')!.getBoundingClientRect(),
+        }));
+        if (rows.length !== 2) out.push(`biçim paneli satır sayısı ${rows.length}`);
+        for (const r of rows) if (r.seg.top < r.label.bottom - 0.5) out.push('seçenekler etiketin altında değil');
+        if (new Set(rows.flatMap((r) => [Math.round(r.label.left), Math.round(r.seg.left)])).size > 1) out.push('biçim ve ton satırları ortak sol kenarda değil');
         const facts = [...document.querySelectorAll('.qc-facts li')];
         for (const f of facts) {
           for (const s of f.querySelectorAll('span')) {
@@ -251,11 +263,9 @@ test.describe('Bulgu kaydı ekranı: hizalama ve ölçek (320–1280px)', () => 
       });
       expect(problems).toEqual([]);
 
-      // Sekmeler klavyeyle çalışır: ok tuşu Markdown'a geçirir ve panel içeriği değişir
-      await page.getByRole('tab', { name: 'Önizleme' }).focus();
-      await page.keyboard.press('ArrowRight');
-      await expect(page.getByRole('tab', { name: 'Markdown' })).toHaveAttribute('aria-selected', 'true');
-      await expect(page.locator('pre.qc-code')).toContainText('# [WEB]');
+      // Kopyalanacak metin istenince ayrı açılır; seçili biçimi (Markdown) gösterir
+      await page.getByRole('button', { name: 'Kopyalanacak metni göster' }).click();
+      await expect(page.getByRole('region', { name: 'Kopyalanacak metin' })).toContainText('# [WEB]');
 
       // Kanıt kartından görsel gizleme açılır ve Escape ile kapanır (odak yönetimi BlurModal testlerinde)
       await page.getByRole('button', { name: 'Görselde alan gizle' }).click();
@@ -945,6 +955,31 @@ test.describe('Bekleme göstergesi: yuvarlak ve satırla ortalı (320px, 420px, 
       expect(m.w, 'gösterge genişliği').toBe(16);
       expect(m.h, 'gösterge yüksekliği (esnek satırda uzamamalı)').toBe(16);
       expect(m.centerDelta, 'gösterge ile metin aynı dikey eksende').toBeLessThanOrEqual(2);
+    });
+  }
+});
+
+/**
+ * Temel 1: bir seçim kullanıcının yazdığı alanı gizlemez. Eskiden "Görünüm biçimi" sekmeleri Markdown / Düz Metin /
+ * JSON seçilince Beklenen ve Gerçekleşen kutularını gizleyip salt okunur kod bloğu gösteriyordu.
+ */
+test.describe('Adım 3: kopyalama biçimi görünümü değiştirmez (320px, 420px, 1280px)', () => {
+  for (const width of [320, 420, 1280]) {
+    test(`${width}px: her biçimde düzenleme alanları görünür, alt çubuk o biçimi kopyalar, satır tek düzen`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto('/');
+      await page.getByRole('button', { name: 'Örnek vakayla dene' }).click();
+      await page.getByRole('navigation', { name: 'Bulgu kaydı adımları' }).getByRole('button', { name: /Bulgu Kaydı/ }).click();
+      await page.getByRole('button', { name: 'Biçim ve tonu değiştir' }).click();
+      await expect(page.getByRole('tab')).toHaveCount(0);
+      const format = page.getByRole('group', { name: 'Kopyalama biçimi' });
+      for (const [name, copy] of [['Düz metin', 'Metin Kopyala'], ['JSON', 'JSON Kopyala'], ['Markdown', 'Raporu Kopyala']] as const) {
+        await format.getByRole('button', { name }).click();
+        await expect(page.getByLabel('Beklenen'), `${name}: Beklenen`).toBeVisible();
+        await expect(page.getByLabel('Gerçekleşen'), `${name}: Gerçekleşen`).toBeVisible();
+        await expect(page.locator('footer').getByRole('button', { name: copy })).toBeVisible();
+      }
+      expect(await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth), 'yatay taşma').toBe(false);
     });
   }
 });

@@ -68,33 +68,62 @@ describe('Adım 3 odaklı düzen: kanıt ve zaman çizgisi katlanır', () => {
 });
 
 describe('Adım 3 odaklı düzen: biçim ve yazım tonu katlanır (A2)', () => {
-  it('varsayılan kapalıdır ama seçili biçim ve ton satırda yazar', async () => {
+  it('varsayılan kapalıdır ama neyin hangi biçimde kopyalanacağını ve tonu satırda yazar', async () => {
     await openStep3();
     const toggle = screen.getByRole('button', { name: 'Biçim ve tonu değiştir' });
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
-    expect(screen.queryByRole('tablist', { name: 'Görünüm biçimi' })).toBeNull();
+    expect(screen.queryByRole('group', { name: 'Kopyalama biçimi' })).toBeNull();
     expect(screen.queryByRole('group', { name: 'Yazım tonu' })).toBeNull();
-    expect(screen.getByText('Markdown, standart ton')).toBeInTheDocument();
+    expect(screen.getByText('Markdown olarak kopyalanır, standart ton')).toBeInTheDocument();
     // Kapalıyken rapor gövdesi yine düzenlenebilir önizlemedir
     expect(screen.getByLabelText('Gerçekleşen')).toBeInTheDocument();
   });
 
-  it('açınca sekmeler ve ton görünür; seçim kapatınca satırda yazar', async () => {
+  it('açınca kopyalama biçimi ve ton görünür; seçim kapatınca satırda yazar', async () => {
     const user = await openStep3();
     await user.click(screen.getByRole('button', { name: 'Biçim ve tonu değiştir' }));
     const close = screen.getByRole('button', { name: 'Biçim ve tonu kapat' });
     expect(close).toHaveAttribute('aria-expanded', 'true');
     expect(document.getElementById(close.getAttribute('aria-controls')!)).not.toBeNull();
-    // Sekmeler açıkken panel ilişkisi tamdır
-    const tab = screen.getByRole('tab', { name: 'JSON' });
-    await user.click(tab);
-    expect(screen.getByRole('tabpanel')).toHaveAttribute('aria-labelledby', tab.id);
+    const format = screen.getByRole('group', { name: 'Kopyalama biçimi' });
+    expect(within(format).getByRole('button', { name: 'Markdown' })).toHaveAttribute('aria-pressed', 'true');
+    await user.click(within(format).getByRole('button', { name: 'JSON' }));
+    expect(within(format).getByRole('button', { name: 'JSON' })).toHaveAttribute('aria-pressed', 'true');
     await user.click(within(screen.getByRole('group', { name: 'Yazım tonu' })).getByRole('button', { name: 'Kısa' }));
     await user.click(close);
-    expect(screen.queryByRole('tablist', { name: 'Görünüm biçimi' })).toBeNull();
-    expect(screen.getByText('JSON, kısa ton')).toBeInTheDocument();
-    // Panel kapalıyken var olmayan sekmeye işaret eden tabpanel kalmaz
-    expect(screen.queryByRole('tabpanel')).toBeNull();
+    expect(screen.queryByRole('group', { name: 'Kopyalama biçimi' })).toBeNull();
+    expect(screen.getByText('JSON olarak kopyalanır, kısa ton')).toBeInTheDocument();
+  });
+});
+
+describe('Adım 3: görünüm ile kopyalama biçimi ayrıdır (Temel 1: seçim yazılan alanı gizlemez)', () => {
+  it('sekme yoktur; biçim değişince düzenleme alanları yerinde kalır ve alt çubuk o biçimi kopyalar', async () => {
+    const user = await openStep3();
+    await user.click(screen.getByRole('button', { name: 'Biçim ve tonu değiştir' }));
+    expect(screen.queryByRole('tablist')).toBeNull();
+    expect(screen.queryByRole('tab')).toBeNull();
+    for (const name of ['Düz metin', 'JSON', 'Markdown']) {
+      await user.click(within(screen.getByRole('group', { name: 'Kopyalama biçimi' })).getByRole('button', { name }));
+      expect(screen.getByLabelText('Beklenen'), `${name}: Beklenen`).toBeInTheDocument();
+      expect(screen.getByLabelText('Gerçekleşen'), `${name}: Gerçekleşen`).toBeInTheDocument();
+    }
+    await user.click(within(screen.getByRole('group', { name: 'Kopyalama biçimi' })).getByRole('button', { name: 'JSON' }));
+    expect(screen.getByRole('button', { name: /JSON Kopyala/ })).toBeInTheDocument();
+  });
+
+  it('ham metin istenince ayrı açılır: seçili biçimin kopyalanacak metnini salt okunur gösterir', async () => {
+    const user = await openStep3();
+    await user.click(screen.getByRole('button', { name: 'Biçim ve tonu değiştir' }));
+    await user.click(within(screen.getByRole('group', { name: 'Kopyalama biçimi' })).getByRole('button', { name: 'JSON' }));
+    const show = screen.getByRole('button', { name: 'Kopyalanacak metni göster' });
+    expect(show).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('region', { name: 'Kopyalanacak metin' })).toBeNull();
+    await user.click(show);
+    const raw = screen.getByRole('region', { name: 'Kopyalanacak metin' });
+    expect(raw).toHaveTextContent('"title"');
+    expect(screen.getByRole('button', { name: 'Kopyalanacak metni gizle' })).toHaveAttribute('aria-expanded', 'true');
+    // Ham metin açıkken de düzenleme yüzeyi yerindedir
+    expect(screen.getByLabelText('Gerçekleşen')).toBeInTheDocument();
   });
 });
 

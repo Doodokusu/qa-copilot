@@ -5,7 +5,8 @@ import type { EvidenceBundle, FindingReview } from '@qa-copilot/core';
 export type FlowStep = FindingReview['step'];
 
 /** Adım 3 rapor görünümü sekmeleri. */
-export type DraftViewMode = 'preview' | 'markdown' | 'plain' | 'json';
+/** Raporun panoya hangi biçimde kopyalanacağı. Ekrandaki rapor her zaman düzenlenebilir önizlemedir. */
+export type CopyFormat = 'markdown' | 'plain' | 'json';
 
 export const CHANNEL_LABEL_TR: Record<'web' | 'mobile' | 'api', string> = {
   web: 'Web',

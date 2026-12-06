@@ -38,7 +38,7 @@ import { PrivacyReviewStep } from './components/PrivacyReviewStep.js';
 import { AppHeader } from './components/AppHeader.js';
 import { FlowFooter } from './components/FlowFooter.js';
 import { FlowStepper } from './components/FlowStepper.js';
-import { type DraftViewMode, type EvidenceSelection, type FlowStep } from './flow-types.js';
+import { type CopyFormat, type EvidenceSelection, type FlowStep } from './flow-types.js';
 import { GuideModal } from './components/GuideModal.js';
 import { EvidenceCard } from './components/EvidenceCard.js';
 
@@ -53,7 +53,6 @@ import { FieldMeta } from './components/FieldMeta.js';
 import { fieldSource, maskedCountOf } from './field-state.js';
 import { privacyReviewState, reviewScopeKey } from './review-scope.js';
 import { NetworkErrorInspector } from './components/EvidenceInspectors.js';
-import { ViewTabs, tabPanelProps } from './components/ViewTabs.js';
 import { buildTimeline } from './timeline.js';
 import { useAiDraft } from './hooks/useAiDraft.js';
 import { useByoChat } from './hooks/useByoChat.js';
@@ -66,14 +65,17 @@ export interface AppShellProps {
   splitNetworkDetails?: boolean;
 }
 
-const REPORT_VIEWS = [
-  ['preview', 'Önizleme'],
+/** Kopyalama biçimi: ekranı değiştirmez, yalnızca panoya giden metni seçer (rapor her zaman düzenlenebilir önizleme). */
+const COPY_FORMATS = [
   ['markdown', 'Markdown'],
-  ['plain', 'Düz Metin'],
+  ['plain', 'Düz metin'],
   ['json', 'JSON'],
 ] as const;
-/** Kapalı satırda "ne kopyalanacak" (Önizleme Markdown kopyalar) ve ton. */
-const COPY_FORMAT_LABELS = { preview: 'Markdown', markdown: 'Markdown', plain: 'Düz metin', json: 'JSON' } as const;
+function copyTextOf(draft: Parameters<typeof formatPlainText>[0], format: CopyFormat): string {
+  if (format === 'plain') return formatPlainText(draft);
+  if (format === 'json') return formatFindingJson(draft);
+  return formatStandardMarkdown(draft);
+}
 const TONES = [
   ['standard', 'Standart'],
   ['short', 'Kısa'],
@@ -133,7 +135,8 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
 
   // Adım 3 düzenleme (araç-agnostik Bulgu Kaydı)
   const [tone, setTone] = useState<DraftTone>('standard');
-  const [draftView, setDraftView] = useState<DraftViewMode>('preview');
+  const [copyFormat, setCopyFormat] = useState<CopyFormat>('markdown');
+  const [showCopyText, setShowCopyText] = useState(false);
   const [customTitle, setCustomTitle] = useState<string | null>(null);
   const [customCategory, setCustomCategory] = useState<FindingCategory | null>(null);
   // Testçinin yazdığı Beklenen/Gerçekleşen (null = otomatik üretilen metin)
@@ -517,20 +520,15 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
   async function handleCopyDraft() {
     if (!draft) return;
     setInlineAlert(null);
-    const text =
-      draftView === 'plain'
-        ? formatPlainText(draft)
-        : draftView === 'json'
-          ? formatFindingJson(draft)
-          : formatStandardMarkdown(draft);
+    const text = copyTextOf(draft, copyFormat);
     const ok = await bridge.copyText(text);
     if (ok) {
       setCopiedDraft(true);
       window.setTimeout(() => setCopiedDraft(false), 2000);
       notify(
-        draftView === 'plain'
+        copyFormat === 'plain'
           ? 'Düz metin bulgu raporu kopyalandı'
-          : draftView === 'json'
+          : copyFormat === 'json'
             ? 'JSON bulgu raporu kopyalandı'
             : 'Markdown bulgu raporu kopyalandı',
       );
@@ -931,7 +929,8 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
                         <div className="qc-minw-0">
                           <div className="qc-row-title">Biçim ve yazım tonu</div>
                           <div className="qc-row-meta">
-                            {COPY_FORMAT_LABELS[draftView]}, {TONES.find(([k]) => k === tone)![1].toLowerCase()} ton
+                            {COPY_FORMATS.find(([k]) => k === copyFormat)![1]} olarak kopyalanır,{' '}
+                            {TONES.find(([k]) => k === tone)![1].toLowerCase()} ton
                           </div>
                         </div>
                         <button
@@ -949,14 +948,17 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
 
                     {showFormat && (
                       <div id="report-format-panel">
-                        <ViewTabs
-                          label="Görünüm biçimi"
-                          idBase="report-view"
-                          value={draftView}
-                          options={REPORT_VIEWS}
-                          onChange={setDraftView}
-                        />
                         <div className="qc-report-body">
+                          <div className="qc-report-tools">
+                            <span className="qc-report-tools-label">Kopyalama biçimi</span>
+                            <div className="qc-seg" role="group" aria-label="Kopyalama biçimi">
+                              {COPY_FORMATS.map(([k, lbl]) => (
+                                <button key={k} type="button" aria-pressed={copyFormat === k} onClick={() => setCopyFormat(k)}>
+                                  {lbl}
+                                </button>
+                              ))}
+                            </div>
+                          </div>
                           <div className="qc-report-tools">
                             <span className="qc-report-tools-label">Yazım tonu</span>
                             <div className="qc-seg" role="group" aria-label="Yazım tonu">
@@ -975,11 +977,30 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
                               ))}
                             </div>
                           </div>
+                          <div className="qc-tech-evidence">
+                            <div className="qc-tech-evidence-head">
+                              <button
+                                type="button"
+                                className="qc-link-btn"
+                                aria-expanded={showCopyText}
+                                onClick={() => setShowCopyText((v) => !v)}
+                              >
+                                {showCopyText ? 'Kopyalanacak metni gizle' : 'Kopyalanacak metni göster'}
+                              </button>
+                            </div>
+                            {showCopyText && (
+                              <section aria-label="Kopyalanacak metin">
+                                <pre className="qc-code qc-code-compact" tabIndex={0}>
+                                  {copyTextOf(draft, copyFormat)}
+                                </pre>
+                              </section>
+                            )}
+                          </div>
                         </div>
                       </div>
                     )}
 
-                    <div className="qc-report-body" {...(showFormat ? tabPanelProps('report-view', draftView) : {})}>
+                    <div className="qc-report-body">
 
                       {prefs.llmProvider === 'byo-chat' && (
                         <ByoChatPanel
@@ -1039,7 +1060,6 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
                           maskedCount: customActual === null ? 0 : maskedCountOf(customActual, redactionOptions),
                           onReset: () => setCustomActual(null),
                         }}
-                        draftView={draftView}
                         showTechJson={showTechJson}
                         onToggleTechJson={() => setShowTechJson((v) => !v)}
                         onCopySnippet={(text, message) => void handleCopySnippet(text, message)}
@@ -1166,7 +1186,7 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
           step={step}
           selectedCount={selectedCount}
           copiedDraft={copiedDraft}
-          draftView={draftView}
+          copyFormat={copyFormat}
           onStepChange={goToStep}
           onDownloadZip={handleDownloadZip}
           onCopyDraft={handleCopyDraft}

@@ -70,7 +70,7 @@ Nötr yüzeyler petrol yeşili vurguyla uyumlu çok hafif serin alt-tonlu 3 katm
   2. Aşama çubuğu simetrisi (2. adım ortalı, 1. ve 3. adım kenarlardan eşit uzaklıkta).
   3. Adım 1 kanıt satırlarında checkbox dikey merkezi = başlık dikey merkezi (`±2px`) ve sağ aksiyonlar aynı sağ kenarda.
   4. Adım 2 `[REDACTED:...]` rozetleri tek sol eksende.
-  5. Adım 3 rapor kartı (başlık + sekmeler) kanıt kartından önce ve ilk ekranda görünür.
+  5. Adım 3 rapor kartı (başlık + biçim satırı) kanıt kartından önce ve ilk ekranda görünür; kopyalama biçimi seçimi düzenleme alanlarını gizlemez.
 
 ### İz imzaları (kayıt anı ve mühür)
 

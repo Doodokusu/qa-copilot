@@ -70,8 +70,9 @@ async function pasteAndApply(user: ReturnType<typeof userEvent.setup>) {
   await user.click(screen.getByRole('button', { name: 'Taslağa Uygula' }));
   await screen.findByText('Sohbetten gelen bulgu taslağı doğrulandı');
   await openFormatPanel();
-  await user.click(screen.getByRole('tab', { name: 'JSON' }));
-  return JSON.parse(screen.getByRole('tabpanel').querySelector('pre')!.textContent!) as BugDraft;
+  await user.click(screen.getByRole('button', { name: 'JSON' }));
+  await user.click(screen.getByRole('button', { name: 'Kopyalanacak metni göster' }));
+  return JSON.parse(screen.getByRole('region', { name: 'Kopyalanacak metin' }).querySelector('pre')!.textContent!) as BugDraft;
 }
 
 describe('BYO-Chat kopyalanan istemle yapıştırılan yanıtı aynı kanıt kümesine bağlar', () => {

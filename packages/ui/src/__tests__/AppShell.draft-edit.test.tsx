@@ -43,7 +43,7 @@ async function openStep3(bridge: HostBridge) {
 
 async function copiedMarkdown(copyText: ReturnType<typeof vi.fn>): Promise<string> {
   await openFormatPanel();
-  await userEvent.click(screen.getByRole('tab', { name: 'Markdown' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Markdown' }));
   await userEvent.click(screen.getByRole('button', { name: /Raporu Kopyala/ }));
   return copyText.mock.calls.at(-1)![0] as string;
 }
