@@ -108,7 +108,7 @@ for (const theme of ['light', 'dark'] as const) {
         await page.locator('input[type="file"][accept*=".har"]').setInputFiles(`${test.info().project.testDir}/fixtures/bozuk.har`);
         const alert = page.getByRole('alert');
         await expectSeen(alert, 'hata uyarısı');
-        await expect(alert).toContainText('HAR okunamadı');
+        await expect(alert).toContainText('HAR dosyası yarım ya da bozuk');
         // Çıkmaz yok: dosya düz metin olarak eklenir, uyarı kapatılabilir ve birincil eylem etkin kalır
         await expectSeen(alert.getByRole('button', { name: 'Uyarıyı kapat' }), 'uyarıyı kapatma');
         await expect(page.locator('footer .qc-btn-primary')).toBeEnabled();

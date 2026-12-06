@@ -90,6 +90,7 @@ export function ingestEvidenceText(
     contentText: capFileText(trimmed),
   });
   const failures: string[] = [];
+  let harFailed = false;
 
   if (/^curl\s/i.test(trimmed)) {
     try {
@@ -115,7 +116,7 @@ export function ingestEvidenceText(
         level: warn ? 'warn' : 'ok',
       };
     } catch (err) {
-      failures.push(`cURL ayrıştırılamadı (${reason(err)})`);
+      failures.push(`cURL ayrıştırılamadı: ${reason(err)}`);
     }
   }
 
@@ -136,7 +137,8 @@ export function ingestEvidenceText(
         level: extras.length > 0 ? 'warn' : 'ok',
       };
     } catch (err) {
-      failures.push(`HAR okunamadı (${reason(err)})`);
+      harFailed = true;
+      failures.push(reason(err));
     }
   }
 
@@ -160,7 +162,10 @@ export function ingestEvidenceText(
   return {
     ...empty,
     files: [asFile('text', 'pasted-evidence.txt', 'text/plain')],
-    notice: failures.length > 0 ? `${failures.join('; ')}; düz metin olarak eklendi` : `${filename || 'Metin kanıtı'} eklendi`,
+    notice:
+      failures.length > 0
+        ? `${failures.join(' ')} Düz metin olarak eklendi${harFailed ? "; HAR'ı yeniden dışa aktarıp tekrar deneyebilirsin" : ''}.`
+        : `${filename || 'Metin kanıtı'} eklendi`,
     level: failures.length > 0 ? 'warn' : 'ok',
   };
 }

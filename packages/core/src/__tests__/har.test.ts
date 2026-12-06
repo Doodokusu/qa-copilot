@@ -78,6 +78,6 @@ describe('parseHar — gerçek tarayıcı HAR kayıtları', () => {
   });
 
   it('negatif: JSON "null" girdisi TypeError fırlatmak yerine anlaşılır HAR hatası verir', () => {
-    expect(() => parseHar('null')).toThrow('HAR dosyasında log.entries dizisi bulunamadı.');
+    expect(() => parseHar('null')).toThrow('HAR dosyasında istek kaydı yok.');
   });
 });

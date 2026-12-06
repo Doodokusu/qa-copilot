@@ -400,12 +400,12 @@ export function parseHar(
   try {
     parsed = JSON.parse(rawJson) as typeof parsed;
   } catch {
-    throw new Error('Geçersiz HAR JSON formatı.');
+    throw new Error('HAR dosyası yarım ya da bozuk.');
   }
 
   const entries = parsed?.log?.entries;
   if (!Array.isArray(entries)) {
-    throw new Error('HAR dosyasında log.entries dizisi bulunamadı.');
+    throw new Error('HAR dosyasında istek kaydı yok.');
   }
 
   const toStatus = (n: unknown): number => {

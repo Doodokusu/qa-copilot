@@ -49,9 +49,15 @@ describe('ingestEvidenceText — dosya/pano içeriğinin sınıflandırılması'
   });
 
   it('negatif: bozuk HAR düz metin olarak eklenir ve neden bildirilir', () => {
-    const r = ingestEvidenceText('{"log":{"entries":"yok"}} "entries"', 'b.har', 30);
+    const r = ingestEvidenceText('{"log":{"entries":"yok"}}', 'b.har', 25);
     expect(r.files[0]?.kind).toBe('text');
-    expect(r.notice).toMatch(/HAR okunamadı/);
+    expect(r.notice).toBe("HAR dosyasında istek kaydı yok. Düz metin olarak eklendi; HAR'ı yeniden dışa aktarıp tekrar deneyebilirsin.");
+  });
+
+  it('bozuk HAR metni ne olduğunu ve ne yapılacağını jargon ve iç içe noktalama olmadan söyler', () => {
+    const r = ingestEvidenceText('{ bu json değil', 'bozuk.har', 15);
+    expect(r.notice).toBe("HAR dosyası yarım ya da bozuk. Düz metin olarak eklendi; HAR'ı yeniden dışa aktarıp tekrar deneyebilirsin.");
+    expect(r.notice).not.toMatch(/JSON|\(|\.\)/);
   });
 
   it('Logcat: hata satırları konsol hatası olur; hatasız metin düz metin kanıtıdır', () => {

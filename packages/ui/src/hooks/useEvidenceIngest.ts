@@ -97,11 +97,11 @@ export function useEvidenceIngest({
             };
           });
           if (!added) {
+            // Eylem isteyen uyarı ekranda kalır; aynı mesaj bildirimle yinelenmez
             setInlineAlert({
               text: `En fazla ${MAX_BUNDLE_SCREENSHOTS} ekran görüntüsü eklenebilir; öncekilerden birini çıkarıp yenisini ekleyebilirsin.`,
               tone: 'warn',
             });
-            notify(`En fazla ${MAX_BUNDLE_SCREENSHOTS} ekran görüntüsü eklenebilir`);
             return;
           }
           setSelected((s) => (s.screenshot ? s : { ...s, screenshot: true }));
@@ -147,7 +147,6 @@ export function useEvidenceIngest({
     });
     if (result.files.length === 0) {
       setInlineAlert({ text: result.notice, tone: 'warn' });
-      notify(result.notice);
       return;
     }
     const defaultChannel = result.files.some((f) => f.kind === 'logcat') ? 'mobile' : 'api';
@@ -156,12 +155,13 @@ export function useEvidenceIngest({
       // Var olan paketin (canlı kayıt) yakalanan ortamı korunur; HAR yalnızca kanıt ekler
       return mergeIngestResult(prev ?? createEmptyBundle(defaultChannel, result.environment), result);
     });
+    // Tek mesaj, tek yer: uyarı gerekiyorsa satır içinde kalır, gerekmiyorsa kısa bildirim yeter
     if (result.level === 'warn') {
       setInlineAlert({ text: result.notice, tone: 'warn' });
     } else {
       setInlineAlert(null);
+      notify(result.notice);
     }
-    notify(result.notice);
     setStep(1);
   }
 
