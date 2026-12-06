@@ -2225,6 +2225,15 @@ select:focus-visible,
   font-size: var(--fs-xs);
 }
 
+/* Açılır ayrıntı zaten alt yüzeyde: kod ikinci bir kutu açmaz (kutu içinde kutu ≤ 2), "İz" çizgisiyle ayrılır */
+.qc-inspector-drawer .qc-code {
+  border: 0;
+  border-left: 2px solid var(--border-strong);
+  border-radius: 0;
+  background: none;
+  padding: 0 0 0 10px;
+}
+
 .qc-step-trace {
   list-style: none;
   margin: 0;

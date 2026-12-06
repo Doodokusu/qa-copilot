@@ -1006,3 +1006,42 @@ test.describe('AI paneli: sağlayıcı adı akışta yok (320px, 420px, 1280px)'
     });
   }
 });
+
+/**
+ * Temel 2: kutu içinde kutu ≤ 2 (SKILL §3 DISTILL). Kutu = en az üç kenarı çizgili öğe; kontroller (düğme, alan, rozet,
+ * görsel) sayılmaz. Eskiden 320–1099 px'te ağ/konsol ayrıntısı kart → hata satırı → kod kutusu (3) idi.
+ */
+test.describe('Adım 1 ayrıntısı: kutu içinde kutu en fazla 2 (320px, 420px, 1280px)', () => {
+  for (const width of [320, 420, 1280]) {
+    test(`${width}px: açık ağ ve konsol ayrıntısında hiçbir öğe üçüncü kutuya girmez`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto('/');
+      await page.getByRole('button', { name: 'Örnek vakayla dene' }).click();
+      await page.getByRole('button', { name: 'Ağ ve konsol hatalarını incele' }).click();
+      const closed = page.locator('.qc-inspector-toggle[aria-expanded="false"]');
+      while ((await closed.count()) > 0) await closed.first().click();
+      await expect(page.locator('main pre.qc-code').first()).toBeVisible();
+
+      const deepest = await page.evaluate(() => {
+        const CONTROL = 'button, input, select, textarea, img, kbd, .qc-pill, .qc-checkbox, .qc-icon-btn';
+        const isBox = (el: Element) => {
+          const cs = getComputedStyle(el);
+          const sides = ['Top', 'Right', 'Bottom', 'Left'].filter(
+            (s) => parseFloat(cs.getPropertyValue(`border-${s.toLowerCase()}-width`)) > 0 && cs.getPropertyValue(`border-${s.toLowerCase()}-style`) !== 'none',
+          );
+          return sides.length >= 3 && !el.matches(CONTROL) && !el.closest(CONTROL);
+        };
+        const main = document.querySelector('main')!;
+        let worst = { depth: 0, chain: '' };
+        for (const el of main.querySelectorAll('*')) {
+          if (!isBox(el) || !(el as HTMLElement).offsetParent) continue;
+          const chain: string[] = [];
+          for (let n: Element | null = el; n && n !== main; n = n.parentElement) if (isBox(n)) chain.unshift(n.className.toString().split(' ')[0]!);
+          if (chain.length > worst.depth) worst = { depth: chain.length, chain: chain.join(' > ') };
+        }
+        return worst;
+      });
+      expect(deepest.depth, `en derin zincir: ${deepest.chain}`).toBeLessThanOrEqual(2);
+    });
+  }
+});
