@@ -1,20 +1,15 @@
 import { FINDING_CATEGORY_LABELS } from '@qa-copilot/core';
 import type { BugDraft, FindingReport } from './schemas.js';
 
-const SEVERITY_LABEL_TR: Record<BugDraft['severity'], string> = {
-  critical: 'Kritik (S1)',
-  high: 'Yüksek (S2)',
-  medium: 'Orta (S3)',
-  low: 'Düşük (S4)',
-};
-
-const LAYER_LABEL_TR: Record<BugDraft['suspectedLayer'], string> = {
-  frontend: 'Frontend',
-  backend: 'Backend API',
-  mobile: 'Mobil',
-  data: 'Veri',
-  unknown: 'İnceleme Gerekli',
-};
+/**
+ * Gizlilik cümlesi (Jira açıklaması, Markdown ve düz metin aynı sözcükleri kullanır; "PII" gibi kısaltma yok).
+ * Sayı yoksa sayı uydurmaz.
+ */
+export function privacySentence(redactionsApplied: number): string {
+  return redactionsApplied > 0
+    ? `${redactionsApplied} kişisel bilgi paylaşılmadan önce gizlendi.`
+    : 'Paylaşılan metinde gizlenecek kişisel bilgi bulunmadı.';
+}
 
 const JIRA_SUMMARY_MAX = 255;
 
@@ -72,9 +67,10 @@ export function formatStandardMarkdown(draft: BugDraft): string {
     '',
     `- **Bulgu Türü:** ${FINDING_CATEGORY_LABELS[draft.findingCategory]}`,
     `- **Ortam:** ${escapeMarkdownInline(draft.environmentSummary)}`,
-    `- **Önem Derecesi:** ${SEVERITY_LABEL_TR[draft.severity]}`,
-    `- **Ön Triyaj:** ${LAYER_LABEL_TR[draft.suspectedLayer]} — ${escapeMarkdownInline(draft.triageReasoning)}`,
-    `- **Gizlilik:** Yerel PII maskeleme uygulandı (${draft.redactionsApplied} öğe temizlendi)`,
+    // Adım 3 ve Jira ile aynı sade adlar: S1–S4, "triyaj", "Frontend/Backend" yok
+    `- **Önem:** ${SEVERITY_PLAIN_TR[draft.severity]}`,
+    `- **Olası kaynak:** ${LAYER_PLAIN_TR[draft.suspectedLayer]} — ${escapeMarkdownInline(draft.triageReasoning)}`,
+    `- **Gizlilik:** ${privacySentence(draft.redactionsApplied)}`,
     '',
   ];
 
@@ -125,9 +121,9 @@ export function formatPlainText(draft: BugDraft): string {
     '='.repeat(Math.min(72, draft.title.length)),
     `Bulgu Türü: ${FINDING_CATEGORY_LABELS[draft.findingCategory]}`,
     `Ortam: ${draft.environmentSummary}`,
-    `Önem: ${SEVERITY_LABEL_TR[draft.severity]}`,
-    `Ön Triyaj: ${LAYER_LABEL_TR[draft.suspectedLayer]} — ${draft.triageReasoning}`,
-    `Gizlilik: ${draft.redactionsApplied} hassas öğe yerelde maskelendi`,
+    `Önem: ${SEVERITY_PLAIN_TR[draft.severity]}`,
+    `Olası kaynak: ${LAYER_PLAIN_TR[draft.suspectedLayer]} — ${draft.triageReasoning}`,
+    `Gizlilik: ${privacySentence(draft.redactionsApplied)}`,
     '',
   ];
 
@@ -165,16 +161,16 @@ export function formatFindingJson(draft: BugDraft): string {
   return JSON.stringify(draft, null, 2);
 }
 
-/** Jira açıklamasında önem: kısaltma (S1–S4) olmadan, herkesin anlayacağı sözcük. */
-const SEVERITY_PLAIN_TR: Record<BugDraft['severity'], string> = {
+/** Jira açıklamasında ve Adım 3'te önem: kısaltma (S1–S4) olmadan, herkesin anlayacağı sözcük. */
+export const SEVERITY_PLAIN_TR: Record<BugDraft['severity'], string> = {
   critical: 'Kritik',
   high: 'Yüksek',
   medium: 'Orta',
   low: 'Düşük',
 };
 
-/** Jira açıklamasında olası kaynak: "Frontend/Backend" gibi terimler yerine sade karşılık. */
-const LAYER_PLAIN_TR: Record<BugDraft['suspectedLayer'], string> = {
+/** Jira açıklamasında ve Adım 3'te olası kaynak: "Frontend/Backend" gibi terimler yerine sade karşılık. */
+export const LAYER_PLAIN_TR: Record<BugDraft['suspectedLayer'], string> = {
   frontend: 'Arayüz (tarayıcıda çalışan kod)',
   backend: 'Sunucu veya API',
   mobile: 'Mobil uygulama',
@@ -267,10 +263,7 @@ function buildJiraDescriptionModel(draft: BugDraft): JiraDescriptionModel {
     ...(technical ? { technicalJson: technical } : {}),
     environment,
     triage,
-    privacyNote:
-      draft.redactionsApplied > 0
-        ? `Gizlilik: ${draft.redactionsApplied} kişisel bilgi paylaşılmadan önce gizlendi.`
-        : 'Gizlilik: Paylaşılan metinde gizlenecek kişisel bilgi bulunmadı.',
+    privacyNote: `Gizlilik: ${privacySentence(draft.redactionsApplied)}`,
   };
 }
 

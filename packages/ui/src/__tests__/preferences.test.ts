@@ -64,5 +64,27 @@ describe('sanitizePreferences — AI zaman aşımı (llmTimeoutSec)', () => {
       expect(sanitizePreferences({ llmTimeoutSec: bad }).llmTimeoutSec, String(bad)).toBe(0);
     }
   });
-});
 
+  it('eski sürümden kalan şablon AI adresi (https://<kaynak>…) boşaltılır; gerçek adres korunur', () => {
+    expect(sanitizePreferences({ llmEndpoint: 'https://<kaynak>.openai.azure.com' }).llmEndpoint).toBe('');
+    expect(sanitizePreferences({ llmEndpoint: 'https://ekip.openai.azure.com' }).llmEndpoint).toBe('https://ekip.openai.azure.com');
+  });
+
+  it('eski sürümün önceden doldurduğu Claude varsayılanları güncel Sonnet 5.5 kimliğine taşınır', () => {
+    expect(sanitizePreferences({ llmProvider: 'azure-claude', llmModel: 'claude-sonnet-4-5' }).llmModel).toBe('claude-sonnet-5-5');
+    expect(sanitizePreferences({ llmProvider: 'openai-compatible', llmModel: 'anthropic/claude-3.7-sonnet' }).llmModel).toBe(
+      'anthropic/claude-sonnet-5.5',
+    );
+  });
+
+  it('negatif: başka dağıtım adı ya da başka sağlayıcıdaki aynı ad değiştirilmez', () => {
+    expect(sanitizePreferences({ llmProvider: 'azure-claude', llmModel: 'ekip-claude' }).llmModel).toBe('ekip-claude');
+    expect(sanitizePreferences({ llmProvider: 'azure-claude', llmModel: 'claude-sonnet-4-5-ekip' }).llmModel).toBe(
+      'claude-sonnet-4-5-ekip',
+    );
+    expect(sanitizePreferences({ llmProvider: 'anthropic', llmModel: 'claude-sonnet-4-5' }).llmModel).toBe('claude-sonnet-4-5');
+    expect(sanitizePreferences({ llmProvider: 'openai-compatible', llmModel: 'anthropic/claude-3.7-sonnet:beta' }).llmModel).toBe(
+      'anthropic/claude-3.7-sonnet:beta',
+    );
+  });
+});

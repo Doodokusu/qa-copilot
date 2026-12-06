@@ -1,6 +1,7 @@
 import type { BugDraft } from '@qa-copilot/jira-kit';
 import { buildSessionSummaryPrompt, type SessionReport } from '@qa-copilot/prompts';
 import { assertNotTruncated, fetchWithResilience } from '../http-utils.js';
+import { rejectsSamplingParams } from '../claude-models.js';
 import { throwIfNotOk } from '../errors.js';
 import { parseJsonBugDraft, parseJsonSessionReport } from '../json-guard.js';
 import type {
@@ -71,6 +72,11 @@ export class OpenAiCompatibleProvider implements LlmProvider {
     return headers;
   }
 
+  /** OpenRouter/LiteLLM üzerinden Sonnet 5.5 gibi yeni Claude'lar `temperature` değerini 400 ile reddeder. */
+  private sampling(): Record<string, number> {
+    return rejectsSamplingParams(this.cfg.model) ? {} : { temperature: 0.1 };
+  }
+
   private resilienceOptions(req: LlmRequestControlOptions) {
     return {
       fetchImpl: this.cfg.fetchImpl,
@@ -100,7 +106,7 @@ export class OpenAiCompatibleProvider implements LlmProvider {
         headers: this.buildHeaders(),
         body: JSON.stringify({
           model: this.cfg.model,
-          temperature: 0.1,
+          ...this.sampling(),
           response_format: { type: 'json_object' },
           messages: [
             { role: 'system', content: req.prompt.systemPrompt },
@@ -129,7 +135,7 @@ export class OpenAiCompatibleProvider implements LlmProvider {
         headers: this.buildHeaders(),
         body: JSON.stringify({
           model: this.cfg.model,
-          temperature: 0.1,
+          ...this.sampling(),
           response_format: { type: 'json_object' },
           messages: [
             { role: 'system', content: built.systemPrompt },

@@ -900,6 +900,9 @@ test.describe('Başlık simgesi metne yapışmaz (320px, 1280px)', () => {
  * iç içe kutu (.qc-subbox) kaldırıldı ve çıta ≤ 1600 px olarak güncellendi. Ön değerlendirme içerik kadar büyüdüğü
  * için (en fazla 4 satır; tek satıra gizlenmez) ölçüm ~1585 px. Boş listeyi katlamak 1500'e indirirdi ama ek bir
  * "+ ekle" düğmesi ≤ 5 düğme bütçesini aşıyor (Zero-Confusion önceliği); alan görünür kalır.
+ * Güncelleme (6 Aralık 2026, pilot sonrası tarama): kanıttan tahmin edilen önem ve olası kaynak Jira'ya gidiyor ama
+ * görünmüyor ve değiştirilemiyordu (P6 ile aynı sınıf). Önem, Bulgu türünün yanına (aynı satır, +0 px); olası kaynak
+ * Ön değerlendirme içine tek satır seçim olarak eklendi (+46 px) → ölçüm ~1631 px, çıta ≤ 1640 px. Düğme sayısı değişmedi.
  */
 test.describe('Adım 3 odaklı düzen: yükseklik ve kontrol sayısı (420×900)', () => {
   test('kanıt bölümü kapalı açılır, sayfa çıtanın altında kalır, gizlilik uyarısı görünür kalır', async ({ page }) => {
@@ -921,7 +924,7 @@ test.describe('Adım 3 odaklı düzen: yükseklik ve kontrol sayısı (420×900)
       );
       return { height: document.scrollingElement!.scrollHeight, buttons: buttons.length };
     });
-    expect(m.height, 'Adım 3 sayfa yüksekliği (px)').toBeLessThanOrEqual(1600);
+    expect(m.height, 'Adım 3 sayfa yüksekliği (px)').toBeLessThanOrEqual(1640);
     expect(m.buttons, 'Adım 3 ana alandaki düğme sayısı').toBeLessThanOrEqual(5);
   });
 });

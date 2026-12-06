@@ -122,6 +122,124 @@ describe('SettingsView — Jira bölümü', () => {
   });
 });
 
+describe('SettingsView — ara sunucu (gateway) adresi sade ve gizli', () => {
+  it('başlıkta "isteğe bağlı" yok; webde alan kapalı bir "Gelişmiş bağlantı ayarı" altında, yer tutucusuz', async () => {
+    const { onChangePrefs } = setup({ showJiraExport: true });
+    expect(screen.getByRole('heading', { name: 'Jira bağlantısı' })).toBeInTheDocument();
+    expect(screen.queryByText(/gateway/i)).toBeNull();
+    expect(screen.queryByLabelText('Ara sunucu adresi')).toBeNull();
+
+    const toggle = screen.getByRole('button', { name: 'Gelişmiş bağlantı ayarı' });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await userEvent.click(toggle);
+    expect(screen.getByRole('button', { name: 'Gelişmiş bağlantı ayarını gizle' })).toHaveAttribute('aria-expanded', 'true');
+    const input = screen.getByLabelText('Ara sunucu adresi');
+    expect(input).not.toHaveAttribute('placeholder');
+    expect(input).toHaveAccessibleDescription('Yalnızca ekibin verdiyse doldur; bilmiyorsan boş bırak.');
+    fireEvent.change(input, { target: { value: 'https://jira-gw.kurum.test' } });
+    expect(onChangePrefs).toHaveBeenCalledWith(expect.objectContaining({ jiraGatewayUrl: 'https://jira-gw.kurum.test' }));
+  });
+
+  it('negatif: eklentide (doğrudan bağlanır) değer yoksa ayar hiç görünmez', () => {
+    const { bridge } = makeBridge();
+    const extBridge = { ...bridge, mode: 'extension' } as HostBridge;
+    render(
+      <SettingsView
+        bridge={extBridge}
+        prefs={{ ...DEFAULT_UI_PREFERENCES, showJiraExport: true }}
+        onChangePrefs={vi.fn()}
+        onBack={vi.fn()}
+        onNotify={vi.fn()}
+        onDownloadConfig={vi.fn()}
+        onImportConfig={vi.fn()}
+      />,
+    );
+    expect(screen.queryByRole('button', { name: /Gelişmiş bağlantı ayarı/ })).toBeNull();
+    expect(screen.queryByLabelText('Ara sunucu adresi')).toBeNull();
+  });
+
+  it('eklentide ekip ayarından değer geldiyse açık gösterilir, böylece görülüp temizlenebilir', () => {
+    const { bridge } = makeBridge();
+    const extBridge = { ...bridge, mode: 'extension' } as HostBridge;
+    render(
+      <SettingsView
+        bridge={extBridge}
+        prefs={{ ...DEFAULT_UI_PREFERENCES, showJiraExport: true, jiraGatewayUrl: 'https://jira-gw.kurum.test' }}
+        onChangePrefs={vi.fn()}
+        onBack={vi.fn()}
+        onNotify={vi.fn()}
+        onDownloadConfig={vi.fn()}
+        onImportConfig={vi.fn()}
+      />,
+    );
+    expect(screen.getByLabelText('Ara sunucu adresi')).toHaveValue('https://jira-gw.kurum.test');
+  });
+});
+
+describe('SettingsView — AI sunucu adresinde örnek/şablon adres yok', () => {
+  it('sağlayıcı değişince adres boşalır (boş = varsayılan); şablon adres değer olarak yazılmaz', async () => {
+    const { onChangePrefs } = setup({ llmProvider: 'openai', llmEndpoint: 'https://ozel.example.test/v1' });
+    await userEvent.selectOptions(screen.getByLabelText('AI sağlayıcı profili'), 'azure-openai');
+    expect(onChangePrefs).toHaveBeenLastCalledWith(expect.objectContaining({ llmProvider: 'azure-openai', llmEndpoint: '' }));
+  });
+
+  it('kişiye özel adres isteyen Azure: alan zorunlu, yer tutucusuz; adresin nereden alınacağını söyler', () => {
+    setup({ llmProvider: 'azure-openai', llmEndpoint: '' });
+    const input = screen.getByLabelText(/Sunucu adresi/);
+    expect(input).not.toHaveAttribute('placeholder');
+    expect(input).toHaveAttribute('aria-required', 'true');
+    expect(input).toHaveAccessibleDescription('Zorunlu. Azure portalındaki kaynağının uç nokta adresini yapıştır.');
+    expect(document.body.textContent).not.toContain('<kaynak>');
+    expect(screen.queryByText(/gateway/i)).toBeNull();
+  });
+
+  it('sabit adresli sağlayıcı: alan boş kalabilir; boşken kullanılacak gerçek adres yazılır', () => {
+    setup({ llmProvider: 'ollama', llmEndpoint: '' });
+    const input = screen.getByLabelText('Sunucu adresi');
+    expect(input).toHaveValue('');
+    expect(input).not.toHaveAttribute('placeholder');
+    expect(input).toHaveAttribute('aria-required', 'false');
+    expect(input).toHaveAccessibleDescription('Boş bırakırsan varsayılan kullanılır: http://localhost:11434/v1');
+  });
+});
+
+describe('SettingsView — Azure dağıtım adı tahmin edilmez', () => {
+  it('Azure OpenAI seçilince model boşalır; alan "Dağıtım adı", zorunlu ve nereden alınacağını söyler', async () => {
+    const { onChangePrefs } = setup({ llmProvider: 'openai', llmModel: 'gpt-4.1-mini' });
+    await userEvent.selectOptions(screen.getByLabelText('AI sağlayıcı profili'), 'azure-openai');
+    expect(onChangePrefs).toHaveBeenLastCalledWith(expect.objectContaining({ llmProvider: 'azure-openai', llmModel: '' }));
+    cleanup();
+    setup({ llmProvider: 'azure-openai', llmModel: '' });
+    const input = screen.getByLabelText(/Dağıtım adı/);
+    expect(input).toHaveValue('');
+    expect(input).not.toHaveAttribute('placeholder');
+    expect(input).toHaveAttribute('aria-required', 'true');
+    expect(input).toHaveAccessibleDescription("Zorunlu. Azure'da modele verdiğin dağıtım adını yaz.");
+  });
+
+  it('Foundry Claude seçilince güncel model (Sonnet 5.5) gelir; alan isteğe bağlı, farklı adı yazdırır', async () => {
+    const { onChangePrefs } = setup({ llmProvider: 'openai', llmModel: 'gpt-4.1-mini' });
+    await userEvent.selectOptions(screen.getByLabelText('AI sağlayıcı profili'), 'azure-claude');
+    expect(onChangePrefs).toHaveBeenLastCalledWith(
+      expect.objectContaining({ llmProvider: 'azure-claude', llmModel: 'claude-sonnet-5-5' }),
+    );
+    cleanup();
+    setup({ llmProvider: 'azure-claude', llmModel: '' });
+    const input = screen.getByLabelText('Dağıtım adı');
+    expect(input).toHaveAttribute('aria-required', 'false');
+    expect(input).toHaveAccessibleDescription('Boş bırakırsan kullanılır: claude-sonnet-5-5. Dağıtım adın farklıysa onu yaz.');
+    expect(document.body.textContent).not.toMatch(/sonnet-4-5/);
+  });
+
+  it('negatif: sabit modelli sağlayıcıda alan "Model", isteğe bağlı ve boşken kullanılacak gerçek adı yazar', () => {
+    setup({ llmProvider: 'ollama', llmModel: '' });
+    const input = screen.getByLabelText('Model');
+    expect(input).toHaveAttribute('aria-required', 'false');
+    expect(input).toHaveAccessibleDescription('Boş bırakırsan varsayılan kullanılır: qwen2.5:14b');
+    expect(screen.queryByLabelText(/Dağıtım adı/)).toBeNull();
+  });
+});
+
 describe('SettingsView — ekip ayar dosyası içe aktarma', () => {
   function pickFile(container: HTMLElement, content: string, name = 'team.json') {
     const input = container.querySelector('input[type="file"]') as HTMLInputElement;

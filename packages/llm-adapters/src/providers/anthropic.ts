@@ -1,6 +1,14 @@
 import type { BugDraft } from '@qa-copilot/jira-kit';
 import { buildSessionSummaryPrompt, type SessionReport } from '@qa-copilot/prompts';
-import { DRAFT_MAX_OUTPUT_TOKENS, SUMMARY_MAX_OUTPUT_TOKENS, assertNotTruncated, fetchWithResilience } from '../http-utils.js';
+import {
+  ADAPTIVE_DRAFT_MAX_OUTPUT_TOKENS,
+  ADAPTIVE_SUMMARY_MAX_OUTPUT_TOKENS,
+  DRAFT_MAX_OUTPUT_TOKENS,
+  SUMMARY_MAX_OUTPUT_TOKENS,
+  assertNotTruncated,
+  fetchWithResilience,
+} from '../http-utils.js';
+import { isAdaptiveThinkingClaude } from '../claude-models.js';
 import { throwIfNotOk } from '../errors.js';
 import { extractBase64FromDataUrl, parseJsonBugDraft, parseJsonSessionReport } from '../json-guard.js';
 import type {
@@ -65,6 +73,19 @@ export class AnthropicMessagesProvider implements LlmProvider {
     };
   }
 
+  /**
+   * Neden `temperature` yok: Sonnet 5/5.5 varsayılan dışı örnekleme değerini, Opus 4.7+ her değeri 400 ile
+   * reddeder; eski modellerde alanı göndermemek zararsızdır. Yapısal JSON çıkarımı için düşük düşünme
+   * düzeyi yeterlidir; yanıt süresi ve token harcaması düşer.
+   */
+  private get adaptive(): boolean {
+    return isAdaptiveThinkingClaude(this.cfg.model);
+  }
+
+  private outputConfig(): Record<string, unknown> {
+    return this.adaptive ? { output_config: { effort: 'low' } } : {};
+  }
+
   private buildHeaders(): Record<string, string> {
     const headers: Record<string, string> = {
       'Content-Type': 'application/json',
@@ -107,8 +128,8 @@ export class AnthropicMessagesProvider implements LlmProvider {
         headers: this.buildHeaders(),
         body: JSON.stringify({
           model: this.cfg.model,
-          max_tokens: DRAFT_MAX_OUTPUT_TOKENS,
-          temperature: 0.1,
+          max_tokens: this.adaptive ? ADAPTIVE_DRAFT_MAX_OUTPUT_TOKENS : DRAFT_MAX_OUTPUT_TOKENS,
+          ...this.outputConfig(),
           system: req.prompt.systemPrompt,
           messages: [{ role: 'user', content }],
         }),
@@ -133,8 +154,8 @@ export class AnthropicMessagesProvider implements LlmProvider {
         headers: this.buildHeaders(),
         body: JSON.stringify({
           model: this.cfg.model,
-          max_tokens: SUMMARY_MAX_OUTPUT_TOKENS,
-          temperature: 0.1,
+          max_tokens: this.adaptive ? ADAPTIVE_SUMMARY_MAX_OUTPUT_TOKENS : SUMMARY_MAX_OUTPUT_TOKENS,
+          ...this.outputConfig(),
           system: built.systemPrompt,
           messages: [{ role: 'user', content: built.userPrompt }],
         }),

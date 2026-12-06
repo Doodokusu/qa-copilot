@@ -1,6 +1,14 @@
 import type { BugDraft } from '@qa-copilot/jira-kit';
 import { buildSessionSummaryPrompt, type SessionReport } from '@qa-copilot/prompts';
-import { DRAFT_MAX_OUTPUT_TOKENS, SUMMARY_MAX_OUTPUT_TOKENS, assertNotTruncated, fetchWithResilience } from '../http-utils.js';
+import {
+  ADAPTIVE_DRAFT_MAX_OUTPUT_TOKENS,
+  ADAPTIVE_SUMMARY_MAX_OUTPUT_TOKENS,
+  DRAFT_MAX_OUTPUT_TOKENS,
+  SUMMARY_MAX_OUTPUT_TOKENS,
+  assertNotTruncated,
+  fetchWithResilience,
+} from '../http-utils.js';
+import { isAdaptiveThinkingClaude, rejectsSamplingParams } from '../claude-models.js';
 import { throwIfNotOk } from '../errors.js';
 import { parseJsonBugDraft, parseJsonSessionReport } from '../json-guard.js';
 import type {
@@ -14,7 +22,7 @@ import type {
 
 export interface AwsBedrockConfig {
   region: string; // ör. eu-central-1
-  modelId: string; // ör. anthropic.claude-3-7-sonnet-20250219-v1:0 veya amazon.nova-pro-v1:0
+  modelId: string; // ör. global.anthropic.claude-sonnet-5-5 (çıkarım profili) veya amazon.nova-pro-v1:0
   gatewayUrl: string; // Mod 2 BFF proxy (AWS SigV4 imzalama sunucuda yapılır — tarayıcıda IAM secret tutulmaz!)
   gatewayAuthToken?: string;
   fetchImpl?: FetchLike;
@@ -48,6 +56,18 @@ export class AwsBedrockProvider implements LlmProvider {
     return `${this.cfg.gatewayUrl.replace(/\/+$/, '')}/api/llm/bedrock/converse`;
   }
 
+  /**
+   * Sonnet 5.5 gibi yeni Claude'lar `temperature` değerini reddeder ve düşünme payı ister; Nova ve eski
+   * Claude'lar önceki ayarla devam eder.
+   */
+  private inferenceConfig(maxTokens: number, adaptiveMaxTokens: number): Record<string, number> {
+    const modelId = this.cfg.modelId;
+    return {
+      ...(rejectsSamplingParams(modelId) ? {} : { temperature: 0.1 }),
+      maxTokens: isAdaptiveThinkingClaude(modelId) ? adaptiveMaxTokens : maxTokens,
+    };
+  }
+
   private resilienceOptions(req: LlmRequestControlOptions) {
     return {
       fetchImpl: this.cfg.fetchImpl,
@@ -77,7 +97,7 @@ export class AwsBedrockProvider implements LlmProvider {
               content: [{ text: req.prompt.userPrompt }],
             },
           ],
-          inferenceConfig: { temperature: 0.1, maxTokens: DRAFT_MAX_OUTPUT_TOKENS },
+          inferenceConfig: this.inferenceConfig(DRAFT_MAX_OUTPUT_TOKENS, ADAPTIVE_DRAFT_MAX_OUTPUT_TOKENS),
         }),
       },
       this.resilienceOptions(req),
@@ -106,7 +126,7 @@ export class AwsBedrockProvider implements LlmProvider {
           modelId: this.cfg.modelId,
           system: [{ text: built.systemPrompt }],
           messages: [{ role: 'user', content: [{ text: built.userPrompt }] }],
-          inferenceConfig: { temperature: 0.1, maxTokens: SUMMARY_MAX_OUTPUT_TOKENS },
+          inferenceConfig: this.inferenceConfig(SUMMARY_MAX_OUTPUT_TOKENS, ADAPTIVE_SUMMARY_MAX_OUTPUT_TOKENS),
         }),
       },
       this.resilienceOptions(req),

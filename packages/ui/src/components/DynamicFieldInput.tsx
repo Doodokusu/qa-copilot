@@ -1,5 +1,50 @@
+import { useState } from 'react';
 import type { JiraFieldValue } from '@qa-copilot/core';
 import type { ResolvedJiraField } from '@qa-copilot/jira-kit';
+
+/** Virgülle ayrılmış metni boşluksuz, boş öğesiz listeye çevirir. */
+export function parseCommaList(text: string): string[] {
+  return text
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
+interface CommaListInputProps {
+  id: string;
+  required: boolean;
+  invalid: boolean;
+  describedBy: string | undefined;
+  placeholder: string;
+  values: readonly string[];
+  onChange: (value: string[]) => void;
+}
+
+/**
+ * Virgülle ayrılmış liste kutusu (sürüm, bileşen, etiket). Yazılan ham metin yerelde tutulur: değer her tuşta
+ * listeye çevrilip geri yazılsaydı "1.0," yazılır yazılmaz virgül silinir, ikinci değer hiç girilemezdi
+ * (pilot sonrası tarama). Dışarıdan farklı bir liste gelirse (ör. ekip kuralı değeri değiştirdi) metin ona uyar.
+ */
+function CommaListInput({ id, required, invalid, describedBy, placeholder, values, onChange }: CommaListInputProps) {
+  const [text, setText] = useState(() => values.join(', '));
+  const shown = parseCommaList(text).join('\u0000') === values.join('\u0000') ? text : values.join(', ');
+  return (
+    <input
+      id={id}
+      type="text"
+      className="qc-input"
+      aria-required={required}
+      aria-invalid={invalid}
+      aria-describedby={describedBy}
+      placeholder={placeholder}
+      value={shown}
+      onChange={(e) => {
+        setText(e.target.value);
+        onChange(parseCommaList(e.target.value));
+      }}
+    />
+  );
+}
 
 export interface DynamicFieldInputProps {
   field: ResolvedJiraField;
@@ -131,23 +176,14 @@ export function DynamicFieldInput({ field, value, error, onChange }: DynamicFiel
           );
         }
         return (
-          <input
+          <CommaListInput
             id={inputId}
-            type="text"
-            className="qc-input"
-            aria-required={field.required}
-            aria-invalid={hasErr}
-            aria-describedby={hasErr ? errId : undefined}
+            required={field.required}
+            invalid={hasErr}
+            describedBy={hasErr ? errId : undefined}
             placeholder={field.placeholder ?? 'Virgülle ayırarak yazın'}
-            value={selectedArr.join(', ')}
-            onChange={(e) =>
-              onChange(
-                e.target.value
-                  .split(',')
-                  .map((s) => s.trim())
-                  .filter(Boolean),
-              )
-            }
+            values={selectedArr}
+            onChange={onChange}
           />
         );
       }
@@ -210,23 +246,14 @@ export function DynamicFieldInput({ field, value, error, onChange }: DynamicFiel
       case 'labels': {
         const arr = Array.isArray(value) ? value : typeof value === 'string' && value ? [value] : [];
         return (
-          <input
+          <CommaListInput
             id={inputId}
-            type="text"
-            className="qc-input"
-            aria-required={field.required}
-            aria-invalid={hasErr}
-            aria-describedby={hasErr ? errId : undefined}
+            required={field.required}
+            invalid={hasErr}
+            describedBy={hasErr ? errId : undefined}
             placeholder={field.placeholder ?? 'Virgülle ayırarak yazın'}
-            value={arr.join(', ')}
-            onChange={(e) =>
-              onChange(
-                e.target.value
-                  .split(',')
-                  .map((s) => s.trim())
-                  .filter(Boolean),
-              )
-            }
+            values={arr}
+            onChange={onChange}
           />
         );
       }

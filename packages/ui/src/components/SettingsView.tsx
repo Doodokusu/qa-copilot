@@ -37,6 +37,48 @@ function parseTimeoutText(raw: string): number {
   return raw.trim() !== '' && Number.isFinite(n) && n >= 5 && n <= 600 ? n : 0;
 }
 
+/**
+ * AI sunucu adresi alanının yönlendirmesi. Örnek/şablon adres (ör. https://<kaynak>…) ne değer ne yer tutucu
+ * olarak gösterilir; kişiye özel adres isteyen sağlayıcıda nereden alınacağı, sabit adresli olanda boş
+ * bırakılınca hangi adresin kullanılacağı yazılır.
+ */
+export function describeLlmEndpoint(defaultEndpoint: string | undefined): { required: boolean; hint: string } {
+  if (!defaultEndpoint || /[<>]/.test(defaultEndpoint)) {
+    const hint = defaultEndpoint?.includes('azure.com')
+      ? 'Zorunlu. Azure portalındaki kaynağının uç nokta adresini yapıştır.'
+      : 'Zorunlu. Servisin sana verdiği adresi yapıştır.';
+    return { required: true, hint };
+  }
+  return { required: false, hint: `Boş bırakırsan varsayılan kullanılır: ${defaultEndpoint}` };
+}
+
+/**
+ * AI model alanının etiketi ve yönlendirmesi. Azure OpenAI'da model, kurumun verdiği dağıtım adıdır: tahmin
+ * edilip önceden doldurulmaz, zorunludur. Foundry Claude'da dağıtım adı varsayılan olarak model adıdır: güncel
+ * model önceden gelir, farklı ad verildiyse değiştirilir. Diğer sağlayıcılarda boşken kullanılacak ad yazılır.
+ */
+export function describeLlmModel(preset: { modelIsDeploymentName?: boolean; defaultModel?: string }): {
+  label: string;
+  required: boolean;
+  hint: string;
+} {
+  if (preset.modelIsDeploymentName && preset.defaultModel) {
+    return {
+      label: 'Dağıtım adı',
+      required: false,
+      hint: `Boş bırakırsan kullanılır: ${preset.defaultModel}. Dağıtım adın farklıysa onu yaz.`,
+    };
+  }
+  if (preset.modelIsDeploymentName) {
+    return { label: 'Dağıtım adı', required: true, hint: "Zorunlu. Azure'da modele verdiğin dağıtım adını yaz." };
+  }
+  return {
+    label: 'Model',
+    required: false,
+    hint: preset.defaultModel ? `Boş bırakırsan varsayılan kullanılır: ${preset.defaultModel}` : 'Sağlayıcının model adını yaz.',
+  };
+}
+
 export function SettingsView({
   bridge,
   prefs,
@@ -57,6 +99,11 @@ export function SettingsView({
   const [llmKeyInput, setLlmKeyInput] = useState('');
   const [hasLlmKey, setHasLlmKey] = useState(false);
   const [jiraTest, setJiraTest] = useState<ConnTestState>(CONN_IDLE);
+  const endpointGuide = describeLlmEndpoint(PROVIDER_PRESETS[prefs.llmProvider].defaultEndpoint);
+  const modelGuide = describeLlmModel(PROVIDER_PRESETS[prefs.llmProvider]);
+  const hasGatewayValue = prefs.jiraGatewayUrl.trim() !== '';
+  const showGatewayField = bridge.mode === 'web' || hasGatewayValue;
+  const [gatewayOpen, setGatewayOpen] = useState(hasGatewayValue);
   const jiraTestRun = useRef(0);
   // Yazarken "9" → "90" gibi ara değerler kıstırılmasın diye ham metin yerelde tutulur; geçerli değer anında,
   // geçersiz değer odak çıkınca (blur) kıstırılarak tercihe yazılır.
@@ -395,7 +442,8 @@ export function SettingsView({
               onChangePrefs({
                 ...prefs,
                 llmProvider: nextId,
-                llmEndpoint: preset.defaultEndpoint ?? '',
+                // Adres boş kalır: boş = sağlayıcının varsayılanı; şablon adres (<kaynak>) değer gibi görünmesin
+                llmEndpoint: '',
                 llmModel: preset.defaultModel ?? '',
               });
             }}
@@ -431,27 +479,47 @@ export function SettingsView({
           <div className="qc-two-col">
             <div>
               <label className="qc-label" htmlFor="pref-llm-endpoint">
-                Sunucu / gateway adresi
+                Sunucu adresi
+                {endpointGuide.required && (
+                  <span className="qc-req-mark" aria-hidden="true">
+                    {' '}
+                    *
+                  </span>
+                )}
               </label>
               <input
                 id="pref-llm-endpoint"
                 className="qc-input qc-mono"
-                placeholder={PROVIDER_PRESETS[prefs.llmProvider].defaultEndpoint ?? 'https://…'}
+                aria-required={endpointGuide.required}
+                aria-describedby="pref-llm-endpoint-hint"
                 value={prefs.llmEndpoint}
                 onChange={(e) => onChangePrefs({ ...prefs, llmEndpoint: e.target.value })}
               />
+              <div id="pref-llm-endpoint-hint" className="qc-row-meta qc-mt-1">
+                {endpointGuide.hint}
+              </div>
             </div>
             <div>
               <label className="qc-label" htmlFor="pref-llm-model">
-                Model / dağıtım adı
+                {modelGuide.label}
+                {modelGuide.required && (
+                  <span className="qc-req-mark" aria-hidden="true">
+                    {' '}
+                    *
+                  </span>
+                )}
               </label>
               <input
                 id="pref-llm-model"
                 className="qc-input qc-mono"
-                placeholder={PROVIDER_PRESETS[prefs.llmProvider].defaultModel ?? 'model-adi'}
+                aria-required={modelGuide.required}
+                aria-describedby="pref-llm-model-hint"
                 value={prefs.llmModel}
                 onChange={(e) => onChangePrefs({ ...prefs, llmModel: e.target.value })}
               />
+              <div id="pref-llm-model-hint" className="qc-row-meta qc-mt-1">
+                {modelGuide.hint}
+              </div>
             </div>
           </div>
         )}
@@ -548,7 +616,7 @@ export function SettingsView({
       {prefs.showJiraExport && (
         <div className="qc-card qc-card-pad qc-stack" style={{ gap: 12 }}>
           <h2 className="qc-section-kicker qc-m-0">
-            Jira bağlantısı (isteğe bağlı)
+            Jira bağlantısı
           </h2>
 
           <div className="qc-two-col">
@@ -588,21 +656,8 @@ export function SettingsView({
             </div>
           </div>
 
-          <div className="qc-two-col">
-            <div>
-              <label className="qc-label" htmlFor="pref-jira-gw">
-                Kurumsal gateway adresi (isteğe bağlı)
-              </label>
-              <input
-                id="pref-jira-gw"
-                className="qc-input qc-mono"
-                placeholder="http://localhost:8787"
-                value={prefs.jiraGatewayUrl}
-                onChange={(e) => onChangePrefs({ ...prefs, jiraGatewayUrl: e.target.value })}
-              />
-            </div>
-
-            {prefs.jiraTarget === 'cloud' && (
+          {prefs.jiraTarget === 'cloud' && (
+            <div className="qc-two-col">
               <div>
                 <label className="qc-label" htmlFor="pref-jira-email">
                   Jira Cloud E-posta
@@ -621,8 +676,8 @@ export function SettingsView({
                   onChange={(e) => onChangePrefs({ ...prefs, jiraEmail: e.target.value })}
                 />
               </div>
-            )}
-          </div>
+            </div>
+          )}
 
           {bridge.jira && (
             <div>
@@ -667,6 +722,39 @@ export function SettingsView({
                     </button>
                   </div>
                   <ConnTestResult state={jiraTest} />
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Ara sunucu: eklenti Jira'ya doğrudan bağlanır, bu yüzden yalnızca web panelinde (CORS) veya
+              ekip ayarından/önceden bir değer geldiyse gösterilir; varsayılan kapalı, yer tutucu yok. */}
+          {showGatewayField && (
+            <div>
+              <button
+                type="button"
+                className="qc-link-btn"
+                aria-expanded={gatewayOpen}
+                aria-controls="pref-jira-gw-group"
+                onClick={() => setGatewayOpen((v) => !v)}
+              >
+                {gatewayOpen ? 'Gelişmiş bağlantı ayarını gizle' : 'Gelişmiş bağlantı ayarı'}
+              </button>
+              {gatewayOpen && (
+                <div id="pref-jira-gw-group" className="qc-mt-3">
+                  <label className="qc-label" htmlFor="pref-jira-gw">
+                    Ara sunucu adresi
+                  </label>
+                  <input
+                    id="pref-jira-gw"
+                    className="qc-input qc-mono"
+                    aria-describedby="pref-jira-gw-hint"
+                    value={prefs.jiraGatewayUrl}
+                    onChange={(e) => onChangePrefs({ ...prefs, jiraGatewayUrl: e.target.value })}
+                  />
+                  <div id="pref-jira-gw-hint" className="qc-row-meta qc-mt-1">
+                    Yalnızca ekibin verdiyse doldur; bilmiyorsan boş bırak.
+                  </div>
                 </div>
               )}
             </div>

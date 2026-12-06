@@ -3,6 +3,7 @@ import '@testing-library/jest-dom/vitest';
 import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { FindingReviewSchema } from '@qa-copilot/core';
 import { AppShell } from '../AppShell.js';
 import { DEFAULT_UI_PREFERENCES, type HostBridge, type UiPreferences } from '../host-bridge.js';
 import { createSampleEvidenceBundle } from '../sample-data.js';
@@ -276,5 +277,42 @@ describe('AppShell — Beklenen / Gerçekleşen düzenlenebilir', () => {
     expect(triage.value).toBe('');
     await userEvent.tab();
     expect((screen.getByLabelText('Ön değerlendirme') as HTMLTextAreaElement).value).toBe(automatic);
+  });
+});
+
+describe('AppShell — önem ve olası kaynak görünür ve değiştirilebilir (pilot sonrası tarama)', () => {
+  it('kanıttan tahmin edilen değerler Adım 3’te görünür; değiştirilen değer rapora gider', async () => {
+    const { bridge, copyText } = makeBridge();
+    await openStep3(bridge);
+    const severity = screen.getByLabelText('Önem') as HTMLSelectElement;
+    const layer = screen.getByLabelText('Olası kaynak') as HTMLSelectElement;
+    // Örnek vaka HTTP 500 → Yüksek / Sunucu veya API (tahmin, kullanıcıya açık)
+    expect(severity).toHaveDisplayValue('Yüksek');
+    expect(layer).toHaveDisplayValue('Sunucu veya API');
+
+    await userEvent.selectOptions(severity, 'low');
+    await userEvent.selectOptions(layer, 'frontend');
+    expect(severity).toHaveDisplayValue('Düşük');
+    expect(layer).toHaveDisplayValue('Arayüz (tarayıcıda çalışan kod)');
+    const md = await copiedMarkdown(copyText);
+    // Kopyalanan rapor ekrandaki sözcükleri kullanır (S1–S4, "triyaj", "Frontend" yok)
+    expect(md).toContain('- **Önem:** Düşük');
+    expect(md).not.toContain('Yüksek');
+    expect(md).toContain('- **Olası kaynak:** Arayüz (tarayıcıda çalışan kod) — ');
+  });
+
+  it('seçim kaydedilen incelemeye (şema geçerli) yazılır', async () => {
+    const saveFindingReview = vi.fn().mockResolvedValue(undefined);
+    const { bridge } = makeBridge();
+    bridge.saveFindingReview = saveFindingReview;
+    await openStep3(bridge);
+    await userEvent.selectOptions(screen.getByLabelText('Önem'), 'critical');
+    await userEvent.selectOptions(screen.getByLabelText('Olası kaynak'), 'data');
+    await vi.waitFor(() =>
+      expect(saveFindingReview).toHaveBeenLastCalledWith(
+        expect.objectContaining({ severity: 'critical', suspectedLayer: 'data' }),
+      ),
+    );
+    expect(FindingReviewSchema.safeParse(saveFindingReview.mock.calls.at(-1)![0]).success).toBe(true);
   });
 });

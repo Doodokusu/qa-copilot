@@ -445,6 +445,10 @@ select:focus-visible,
   margin-top: var(--space-3);
 }
 
+.qc-mt-1 {
+  margin-top: var(--space-1);
+}
+
 .qc-report-tools .qc-section-kicker {
   margin: 0;
 }
@@ -1145,6 +1149,26 @@ select:focus-visible,
   padding-left: 18px;
   gap: 4px;
   font-size: var(--fs-sm);
+}
+
+/* Etiketi solda, seçimi sağda tek satır (Ön değerlendirme › Olası kaynak) */
+.qc-inline-field {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-2);
+  margin-bottom: var(--space-2);
+}
+
+/* Her genişlikte yan yana iki kısa seçim (Bulgu türü · Önem): 320px'te de sığar, satır eklemez */
+.qc-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.qc-pair > * {
+  min-width: 0;
 }
 
 .qc-two-col {

@@ -65,7 +65,7 @@ function createDirectJiraClient(conn: JiraConnectionSettings, pat: string): Jira
 function wrapDirectNetworkError(err: unknown): Error {
   if (err instanceof TypeError) {
     return new Error(
-      'Tarayıcı CORS nedeniyle Jira sunucusuna doğrudan erişemedi. Ayarlar\'dan Gateway URL girin veya Chrome/Edge Eklentisini kullanın.',
+      "Tarayıcı Jira'ya doğrudan ulaşamadı. Chrome/Edge eklentisini kullan ya da ekibinin verdiği ara sunucu adresini Ayarlar'da Gelişmiş bağlantı ayarına gir.",
     );
   }
   return err instanceof Error ? err : new Error(String(err));

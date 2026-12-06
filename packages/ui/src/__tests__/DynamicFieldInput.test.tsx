@@ -4,7 +4,8 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ResolvedJiraField } from '@qa-copilot/jira-kit';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { DynamicFieldInput } from '../components/DynamicFieldInput.js';
+import { useState } from 'react';
+import { DynamicFieldInput, parseCommaList } from '../components/DynamicFieldInput.js';
 
 afterEach(cleanup);
 
@@ -178,5 +179,51 @@ describe('DynamicFieldInput — tüm Jira alan tipleri ve erişilebilirlik sözl
     const input = screen.getByLabelText(/Öncelik/);
     expect(input).toHaveAttribute('aria-invalid', 'true');
     expect(screen.getByRole('alert')).toHaveTextContent('Bu alan zorunludur');
+  });
+});
+
+describe('DynamicFieldInput — virgülle ayrılmış liste alanları (pilot sonrası tarama)', () => {
+  function Host({ type, initial = [] as string[] }: { type: ResolvedJiraField['type']; initial?: string[] }) {
+    const [value, setValue] = useState<string[]>(initial);
+    return (
+      <>
+        <DynamicFieldInput
+          field={makeField({ id: `f_${type}`, label: 'Liste', type })}
+          value={value}
+          onChange={(v) => setValue(v as string[])}
+        />
+        <output data-testid="parsed">{JSON.stringify(value)}</output>
+      </>
+    );
+  }
+
+  for (const type of ['multi-version', 'multi-component', 'labels'] as const) {
+    it(`pozitif (${type}): virgül yazıldığı anda silinmez; ikinci değer girilebilir`, async () => {
+      render(<Host type={type} />);
+      const input = screen.getByLabelText('Liste') as HTMLInputElement;
+      await userEvent.type(input, '1.0, 2.0');
+      expect(input.value).toBe('1.0, 2.0');
+      expect(screen.getByTestId('parsed')).toHaveTextContent('["1.0","2.0"]');
+    });
+  }
+
+  it('seçeneksiz çok seçimli alanda da virgülle iki değer girilir', async () => {
+    render(<Host type="multi-select" />);
+    const input = screen.getByLabelText('Liste') as HTMLInputElement;
+    await userEvent.type(input, 'Ödeme, Sepet');
+    expect(screen.getByTestId('parsed')).toHaveTextContent('["Ödeme","Sepet"]');
+  });
+
+  it('negatif: boş ve yalnızca virgül olan öğeler listeye girmez; dışarıdan gelen değer gösterilir', async () => {
+    render(<Host type="labels" initial={['kupon']} />);
+    const input = screen.getByLabelText('Liste') as HTMLInputElement;
+    expect(input.value).toBe('kupon');
+    await userEvent.type(input, ', , ');
+    expect(screen.getByTestId('parsed')).toHaveTextContent('["kupon"]');
+  });
+
+  it('parseCommaList boşlukları kırpar, boş öğeleri atar', () => {
+    expect(parseCommaList(' a , ,b,')).toEqual(['a', 'b']);
+    expect(parseCommaList('')).toEqual([]);
   });
 });

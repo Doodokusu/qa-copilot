@@ -41,10 +41,11 @@ describe('createLlmProvider — sağlayıcı fabrikası', () => {
       { providerId: 'anthropic' as const, apiKey: FAKE_KEY },
       { providerId: 'gemini-api' as const, apiKey: FAKE_KEY },
       { providerId: 'openai-compatible' as const, endpoint: 'https://llm.example.test/v1', apiKey: FAKE_KEY },
-      { providerId: 'azure-openai' as const, endpoint: 'https://qa.openai.azure.com', apiKey: FAKE_KEY },
+      { providerId: 'azure-openai' as const, endpoint: 'https://qa.openai.azure.com', model: 'qa-gpt', apiKey: FAKE_KEY },
       {
         providerId: 'azure-claude' as const,
         endpoint: 'https://qa.services.ai.azure.com/anthropic/v1/messages',
+        model: 'qa-claude',
         apiKey: FAKE_KEY,
       },
     ];
@@ -53,6 +54,32 @@ describe('createLlmProvider — sağlayıcı fabrikası', () => {
       expect(provider.id).toBe(cfg.providerId);
       expect((await provider.healthCheck()).ok).toBe(true);
     }
+  });
+
+  it('Azure OpenAI: dağıtım adı kuruma özeldir; boşsa tahmin edilmez, açık hata verir (pozitif + negatif)', () => {
+    const providerId = 'azure-openai' as const;
+    expect(PROVIDER_PRESETS[providerId].defaultModel).toBeUndefined();
+    expect(PROVIDER_PRESETS[providerId].modelIsDeploymentName).toBe(true);
+    const endpoint = 'https://qa.openai.azure.com';
+    expect(() => createLlmProvider({ providerId, endpoint, apiKey: FAKE_KEY })).toThrow(/dağıtım adı girilmelidir/);
+    expect(() => createLlmProvider({ providerId, endpoint, model: '  ', apiKey: FAKE_KEY })).toThrow(/dağıtım adı/);
+    expect(createLlmProvider({ providerId, endpoint, model: 'ekip-dagitim', apiKey: FAKE_KEY }).id).toBe(providerId);
+  });
+
+  it('Foundry Claude: dağıtım adı boşsa güncel Sonnet (5.5) gider; verilen ad olduğu gibi kullanılır', async () => {
+    expect(PROVIDER_PRESETS['azure-claude'].defaultModel).toBe('claude-sonnet-5-5');
+    expect(PROVIDER_PRESETS['azure-claude'].modelIsDeploymentName).toBe(true);
+    const sent: string[] = [];
+    const fetchImpl: FetchLike = async (_url, init) => {
+      sent.push(String((JSON.parse(String(init?.body)) as { model: string }).model));
+      return new Response('{}', { status: 200 });
+    };
+    const endpoint = 'https://qa.services.ai.azure.com/anthropic/v1/messages';
+    for (const model of [undefined, '  ', 'ekip-dagitim']) {
+      await createLlmProvider({ providerId: 'azure-claude', endpoint, model, apiKey: FAKE_KEY, fetchImpl }).ping?.();
+    }
+    expect(sent).toEqual(['claude-sonnet-5-5', 'claude-sonnet-5-5', 'ekip-dagitim']);
+    expect(sent.join(' ')).not.toMatch(/4-5/);
   });
 
   it('Vertex AI ve AWS Bedrock doğrudan tarayıcıda açık hata ile engellenir', () => {
@@ -179,7 +206,7 @@ describe('Anthropic Messages uç noktası tamamlama (Foundry 405 hatası)', () =
       urls.push(String(url));
       return new Response(JSON.stringify({ content: [{ type: 'text', text: 'OK' }] }), { status: 200 });
     };
-    await testLlmConnection(createLlmProvider({ providerId: 'azure-claude', endpoint: FOUNDRY, apiKey: FAKE_KEY, fetchImpl: f }));
+    await testLlmConnection(createLlmProvider({ providerId: 'azure-claude', endpoint: FOUNDRY, model: 'qa-claude', apiKey: FAKE_KEY, fetchImpl: f }));
     expect(urls[0]).toBe(FULL);
   });
 });

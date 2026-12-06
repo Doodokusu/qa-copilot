@@ -13,6 +13,14 @@ const MAX_RETRY_AFTER_MS = 5_000;
  */
 export const DRAFT_MAX_OUTPUT_TOKENS = 4096;
 export const SUMMARY_MAX_OUTPUT_TOKENS = 2048;
+/**
+ * Uyarlanabilir düşünmeli Claude (Sonnet/Opus 4.6+, Haiku 5+, Fable/Mythos): düşünme varsayılan açıktır ve
+ * `max_tokens` düşünme + yanıtı birlikte sınırlar; yeni tokenizer aynı metni ~%30 daha çok token sayar.
+ * 4096 bu modellerde taslağı kesebiliyordu. 6144, Foundry'nin dakikada ~8.000 çıktı token'lık varsayılan
+ * kotasına tek çağrıda hâlâ sığar.
+ */
+export const ADAPTIVE_DRAFT_MAX_OUTPUT_TOKENS = 6144;
+export const ADAPTIVE_SUMMARY_MAX_OUTPUT_TOKENS = 4096;
 
 export interface ResilientFetchOptions {
   timeoutMs?: number | undefined;

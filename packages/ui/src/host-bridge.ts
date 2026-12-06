@@ -292,6 +292,15 @@ const PREFERENCE_ENUMS: Partial<Record<keyof UiPreferences, readonly string[]>> 
 };
 const PREFERENCE_MAX_TEXT = 2000;
 
+/**
+ * v0.3.15 ve öncesinin sağlayıcı seçilince önceden doldurduğu, artık çağrılamayan varsayılan modeller. Yalnızca
+ * bu tam değerler güncel varsayılana taşınır; testçinin kendi yazdığı ad korunur.
+ */
+const LEGACY_DEFAULT_MODELS: Partial<Record<LlmProviderId, string>> = {
+  'azure-claude': 'claude-sonnet-4-5',
+  'openai-compatible': 'anthropic/claude-3.7-sonnet',
+};
+
 /** 0 (otomatik) ya da 5–600 tam sayı saniye. */
 function isValidTimeoutSec(v: number): boolean {
   return v === 0 || (Number.isInteger(v) && v >= 5 && v <= 600);
@@ -317,7 +326,14 @@ export function sanitizePreferences(raw: unknown): UiPreferences {
     if (allowed && !allowed.includes(value as string)) continue;
     if (typeof value === 'string' && value.length > PREFERENCE_MAX_TEXT) continue;
     if (key === 'llmTimeoutSec' && !isValidTimeoutSec(value as number)) continue;
+    // Eski sürümler sağlayıcı seçilince şablon adresi (https://<kaynak>…) değer olarak yazıyordu; boş = varsayılan
+    if (key === 'llmEndpoint' && /[<>]/.test(value as string)) continue;
     out[key] = value;
+  }
+  // Eski varsayılan (ör. Foundry'de `claude-sonnet-4-5`) çoğu kaynakta yok ve ilk istek başarısız oluyordu
+  const provider = out['llmProvider'] as LlmProviderId;
+  if (LEGACY_DEFAULT_MODELS[provider] !== undefined && out['llmModel'] === LEGACY_DEFAULT_MODELS[provider]) {
+    out['llmModel'] = PROVIDER_PRESETS[provider].defaultModel ?? '';
   }
   return out as unknown as UiPreferences;
 }

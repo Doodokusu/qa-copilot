@@ -1,5 +1,6 @@
 export * from './types.js';
 export * from './http-utils.js';
+export * from './claude-models.js';
 export * from './errors.js';
 export * from './connection-test.js';
 export * from './request-schemas.js';

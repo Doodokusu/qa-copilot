@@ -16,8 +16,11 @@ import {
   formatFindingJson,
   formatPlainText,
   formatStandardMarkdown,
+  SEVERITY_PLAIN_TR,
   type BugDraft,
+  type BugSeverity,
   type DraftTone,
+  type SuspectedLayer,
 } from '@qa-copilot/jira-kit';
 import {
   MockLlmProvider,
@@ -139,6 +142,8 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
   const [showCopyText, setShowCopyText] = useState(false);
   const [customTitle, setCustomTitle] = useState<string | null>(null);
   const [customCategory, setCustomCategory] = useState<FindingCategory | null>(null);
+  const [customSeverity, setCustomSeverity] = useState<BugSeverity | null>(null);
+  const [customLayer, setCustomLayer] = useState<SuspectedLayer | null>(null);
   // Testçinin yazdığı Beklenen/Gerçekleşen/Ön değerlendirme/Doğrulama noktaları (null = otomatik üretilen metin)
   const [customExpected, setCustomExpected] = useState<string | null>(null);
   const [customActual, setCustomActual] = useState<string | null>(null);
@@ -179,6 +184,8 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
     setPrimaryNetworkErrorIndex(undefined);
     setCustomTitle(null);
     setCustomCategory(null);
+    setCustomSeverity(null);
+    setCustomLayer(null);
     setCustomExpected(null);
     setCustomActual(null);
     setCustomTriageReasoning(null);
@@ -226,9 +233,11 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
     actual: customActual,
     triageReasoning: customTriageReasoning,
     missingInformation: customMissingInfo,
+    severity: customSeverity,
+    suspectedLayer: customLayer,
     ...(primaryNetworkErrorIndex !== undefined ? { primaryNetworkErrorIndex } : {}),
     ...(reviewedKey ? { reviewedKey } : {}),
-  } : null, [bundleId, step, selected, customTitle, customCategory, customExpected, customActual, customTriageReasoning, customMissingInfo, primaryNetworkErrorIndex, reviewedKey]);
+  } : null, [bundleId, step, selected, customTitle, customCategory, customSeverity, customLayer, customExpected, customActual, customTriageReasoning, customMissingInfo, primaryNetworkErrorIndex, reviewedKey]);
 
   // Canlı eklenti kayıt oturumu (yalnızca extension modunda aktiftir)
   const {
@@ -256,6 +265,8 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
       setPrimaryNetworkErrorIndex(review.primaryNetworkErrorIndex);
       setCustomTitle(review.title);
       setCustomCategory(review.category);
+      setCustomSeverity(review.severity ?? null);
+      setCustomLayer(review.suspectedLayer ?? null);
       setCustomExpected(review.expected);
       setCustomActual(review.actual);
       setCustomTriageReasoning(review.triageReasoning ?? null);
@@ -378,12 +389,14 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
       ...base,
       ...(title !== null ? { title } : {}),
       ...(customCategory !== null ? { findingCategory: customCategory } : {}),
+      ...(customSeverity !== null ? { severity: customSeverity } : {}),
+      ...(customLayer !== null ? { suspectedLayer: customLayer } : {}),
       ...(expected !== null ? { expectedResult: expected } : {}),
       ...(actual !== null ? { actualResult: actual } : {}),
       ...(triageReasoning !== null ? { triageReasoning } : {}),
       ...(missingInformation !== null ? { missingInformation } : {}),
     };
-  }, [externalDraft, redactionResult, tone, primaryNetworkErrorIndex, customTitle, customCategory, customExpected, customActual, customTriageReasoning, customMissingInfo, redactionOptions]);
+  }, [externalDraft, redactionResult, tone, primaryNetworkErrorIndex, customTitle, customCategory, customSeverity, customLayer, customExpected, customActual, customTriageReasoning, customMissingInfo, redactionOptions]);
 
   const screenshotFiles = useMemo(
     () => bundle?.files.filter((f) => f.kind === 'screenshot') ?? [],
@@ -940,24 +953,45 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
                           onChange={(e) => setCustomTitle(e.target.value)}
                         />
                       </div>
-                      <div>
-                        <label className="qc-label" htmlFor="draft-category">
-                          Bulgu türü
-                        </label>
-                        <select
-                          id="draft-category"
-                          className="qc-select"
-                          value={draft.findingCategory}
-                          onChange={(e) => setCustomCategory(e.target.value as FindingCategory)}
-                        >
-                          {(Object.entries(FINDING_CATEGORY_LABELS) as [FindingCategory, string][]).map(
-                            ([catKey, catLabel]) => (
-                              <option key={catKey} value={catKey}>
-                                {catLabel}
+                      {/* Önem kanıttan tahmin edilir (ör. HTTP 500 → Yüksek) ve Jira'ya gider; testçi görür ve
+                          değiştirir. Bulgu türüyle aynı satırda: dar ekranda da yükseklik eklemez. */}
+                      <div className="qc-pair">
+                        <div>
+                          <label className="qc-label" htmlFor="draft-category">
+                            Bulgu türü
+                          </label>
+                          <select
+                            id="draft-category"
+                            className="qc-select"
+                            value={draft.findingCategory}
+                            onChange={(e) => setCustomCategory(e.target.value as FindingCategory)}
+                          >
+                            {(Object.entries(FINDING_CATEGORY_LABELS) as [FindingCategory, string][]).map(
+                              ([catKey, catLabel]) => (
+                                <option key={catKey} value={catKey}>
+                                  {catLabel}
+                                </option>
+                              ),
+                            )}
+                          </select>
+                        </div>
+                        <div>
+                          <label className="qc-label" htmlFor="draft-severity">
+                            Önem
+                          </label>
+                          <select
+                            id="draft-severity"
+                            className="qc-select"
+                            value={draft.severity}
+                            onChange={(e) => setCustomSeverity(e.target.value as BugSeverity)}
+                          >
+                            {(Object.entries(SEVERITY_PLAIN_TR) as [BugSeverity, string][]).map(([key, label]) => (
+                              <option key={key} value={key}>
+                                {label}
                               </option>
-                            ),
-                          )}
-                        </select>
+                            ))}
+                          </select>
+                        </div>
                       </div>
                       <div className="qc-handoff-row">
                         <div className="qc-minw-0">
@@ -1086,6 +1120,7 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
                         onChangeActual={setCustomActual}
                         onChangeTriage={setCustomTriageReasoning}
                         onChangeMissingInfo={setCustomMissingInfo}
+                        onChangeLayer={setCustomLayer}
                         baselineIsAi={externalDraft !== null}
                         expectedMeta={{
                           source: fieldSource(customExpected, externalDraft !== null),

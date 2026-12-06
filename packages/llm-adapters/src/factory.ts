@@ -32,7 +32,7 @@ function resolveEndpoint(providerId: LlmProviderId, custom?: string): string {
   const value = (custom?.trim() || PROVIDER_PRESETS[providerId].defaultEndpoint || '').trim();
   if (!value || isPlaceholderUrl(value)) {
     throw new Error(
-      `${PROVIDER_PRESETS[providerId].label} için geçerli bir sunucu adresi (endpoint) girilmelidir.`,
+      `${PROVIDER_PRESETS[providerId].label} için geçerli bir sunucu adresi girilmelidir; Ayarlar’daki Sunucu adresi alanını doldur.`,
     );
   }
   let parsed: URL;
@@ -83,6 +83,17 @@ export function completeAnthropicEndpoint(providerId: 'anthropic' | 'azure-claud
   if (next === undefined) return endpoint;
   url.pathname = next;
   return url.toString();
+}
+
+/** Dağıtım adı: boşsa yalnızca profilde güvenilir bir varsayılan (Foundry Claude) varsa ona düşülür. */
+function requireDeploymentName(providerId: LlmProviderId, model: string): string {
+  if (!model && PROVIDER_PRESETS[providerId].defaultModel) return PROVIDER_PRESETS[providerId].defaultModel!;
+  if (!model) {
+    throw new Error(
+      `${PROVIDER_PRESETS[providerId].label} için dağıtım adı girilmelidir; Ayarlar’daki Dağıtım adı alanını doldur.`,
+    );
+  }
+  return model;
 }
 
 function requireApiKey(providerId: LlmProviderId, apiKey?: string): string {
@@ -143,7 +154,7 @@ export function createLlmProvider(config: CreateLlmProviderConfig): LlmProvider 
     case 'azure-openai':
       return new AzureOpenAiProvider({
         endpoint: resolveEndpoint('azure-openai', config.endpoint),
-        deploymentName: model || preset.defaultModel || 'gpt-4o',
+        deploymentName: requireDeploymentName('azure-openai', model),
         apiKey: requireApiKey('azure-openai', config.apiKey),
         ...shared,
       });
@@ -153,7 +164,10 @@ export function createLlmProvider(config: CreateLlmProviderConfig): LlmProvider 
       return new AnthropicMessagesProvider({
         providerId: config.providerId,
         endpoint: completeAnthropicEndpoint(config.providerId, resolveEndpoint(config.providerId, config.endpoint)),
-        model: model || preset.defaultModel || 'claude-sonnet-4-5',
+        model:
+          config.providerId === 'azure-claude'
+            ? requireDeploymentName('azure-claude', model)
+            : model || preset.defaultModel || 'claude-sonnet-5-5',
         apiKey: requireApiKey(config.providerId, config.apiKey),
         ...shared,
       });

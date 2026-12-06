@@ -4,6 +4,9 @@ import {
   formatJiraCloudAdf,
   formatJiraCloudMarkdown,
   formatJiraWikiMarkup,
+  formatPlainText,
+  formatStandardMarkdown,
+  privacySentence,
   splitEnvironmentSummary,
   type FindingReport,
 } from '../index.js';
@@ -94,5 +97,42 @@ describe('Jira açıklama düzeni (Wiki, Cloud Markdown, ADF)', () => {
     expect(formatJiraWikiMarkup(draft({ redactionsApplied: 0 }))).toContain(
       '_Gizlilik: Paylaşılan metinde gizlenecek kişisel bilgi bulunmadı._',
     );
+  });
+});
+
+describe('Adım 3 önem/olası kaynak seçimi ile taslak şeması aynı değerleri kullanır', () => {
+  it('çekirdek inceleme şeması jira-kit değer kümeleriyle eşit; etiketler her değeri kapsar', async () => {
+    const { FindingReviewSchema } = await import('@qa-copilot/core');
+    const { BugSeveritySchema, SuspectedLayerSchema, SEVERITY_PLAIN_TR, LAYER_PLAIN_TR } = await import('../index.js');
+    const shape = FindingReviewSchema.shape;
+    expect(shape.severity.unwrap().unwrap().options).toEqual(BugSeveritySchema.options);
+    expect(shape.suspectedLayer.unwrap().unwrap().options).toEqual(SuspectedLayerSchema.options);
+    expect(Object.keys(SEVERITY_PLAIN_TR).sort()).toEqual([...BugSeveritySchema.options].sort());
+    expect(Object.keys(LAYER_PLAIN_TR).sort()).toEqual([...SuspectedLayerSchema.options].sort());
+  });
+});
+
+describe('Kopyalanan rapor (Markdown, düz metin) Adım 3 ve Jira ile aynı sade dili kullanır', () => {
+  it('pozitif: önem, olası kaynak ve gizlilik satırları sade sözcüklerle yazılır', () => {
+    const md = formatStandardMarkdown(draft());
+    expect(md).toContain('- **Önem:** Yüksek');
+    expect(md).toContain('- **Olası kaynak:** Sunucu veya API — POST /api/pay isteği HTTP 500 döndü.');
+    expect(md).toContain('- **Gizlilik:** 2 kişisel bilgi paylaşılmadan önce gizlendi.');
+    const txt = formatPlainText(draft());
+    expect(txt).toContain('Önem: Yüksek');
+    expect(txt).toContain('Olası kaynak: Sunucu veya API — POST /api/pay isteği HTTP 500 döndü.');
+    expect(txt).toContain('Gizlilik: 2 kişisel bilgi paylaşılmadan önce gizlendi.');
+  });
+
+  it('negatif: hiçbir önem/kaynak değerinde kısaltma veya teknik terim kalmaz; gizlenen yoksa sayı uydurulmaz', () => {
+    for (const severity of ['critical', 'high', 'medium', 'low'] as const) {
+      for (const layer of ['frontend', 'backend', 'mobile', 'data', 'unknown'] as const) {
+        for (const out of [formatStandardMarkdown(draft({ severity, suspectedLayer: layer })), formatPlainText(draft({ severity, suspectedLayer: layer }))]) {
+          expect(out).not.toMatch(/\(S[1-4]\)|PII|[Tt]riyaj|Frontend|Backend|İnceleme Gerekli|Önem Derecesi/);
+        }
+      }
+    }
+    expect(privacySentence(0)).toBe('Paylaşılan metinde gizlenecek kişisel bilgi bulunmadı.');
+    expect(formatPlainText(draft({ redactionsApplied: 0 }))).toContain('Gizlilik: Paylaşılan metinde gizlenecek kişisel bilgi bulunmadı.');
   });
 });

@@ -123,6 +123,12 @@ export const FindingReviewSchema = z.object({
   /** Testçinin düzenlediği ön değerlendirme ve doğrulama maddeleri (isteğe bağlı, eski kayıtlarla uyumlu). */
   triageReasoning: z.string().max(4000).nullable().optional(),
   missingInformation: z.string().max(FINDING_REVIEW_MISSING_INFO_MAX).nullable().optional(),
+  /**
+   * Testçinin değiştirdiği önem ve olası kaynak (null/yok = kanıttan çıkarılan değer). Değer kümeleri
+   * jira-kit `BugSeveritySchema` / `SuspectedLayerSchema` ile aynıdır (çekirdek jira-kit'e bağımlı olamaz; test eşitler).
+   */
+  severity: z.enum(['critical', 'high', 'medium', 'low']).nullable().optional(),
+  suspectedLayer: z.enum(['frontend', 'backend', 'mobile', 'data', 'unknown']).nullable().optional(),
   /** Maskelenmiş ağ hatası dizisindeki yerel taslak tercihi. */
   primaryNetworkErrorIndex: z.number().int().nonnegative().optional(),
   /** Gizlilik kontrolünün yapıldığı kapsamın parmak izi (UI `reviewScopeKey`); yoksa kontrol yapılmadı. */

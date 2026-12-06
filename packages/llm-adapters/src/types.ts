@@ -34,6 +34,12 @@ export interface ProviderPreset {
   group: 'offline' | 'corporate' | 'personal-local';
   defaultEndpoint?: string;
   defaultModel?: string;
+  /**
+   * Model alanı kurumun kendi verdiği dağıtım adıdır (Azure). `defaultModel` yoksa (Azure OpenAI: ad tamamen
+   * kuruma özel) önceden doldurulmaz ve boşsa tahmine düşülmez. Varsa (Foundry Claude: dağıtım adı varsayılan
+   * olarak model adıdır) güncel model adı önerilir; testçi farklı ad verdiyse değiştirir.
+   */
+  modelIsDeploymentName?: boolean;
   requiresApiKey: boolean;
   supportsDirectBrowserCall: boolean;
   hint: string;
@@ -65,20 +71,22 @@ export const PROVIDER_PRESETS: Record<LlmProviderId, ProviderPreset> = {
     label: 'Azure OpenAI (Kurumsal)',
     group: 'corporate',
     defaultEndpoint: 'https://<kaynak>.openai.azure.com',
-    defaultModel: 'gpt-4o',
+    modelIsDeploymentName: true,
     requiresApiKey: true,
     supportsDirectBrowserCall: true,
-    hint: 'Kurumsal Azure OpenAI deployment endpoint ve anahtarı ile.',
+    hint: 'Kurumunun Azure OpenAI kaynağındaki adres ve anahtarla çalışır.',
   },
   'azure-claude': {
     id: 'azure-claude',
     label: 'Azure Claude (Azure AI Foundry)',
     group: 'corporate',
     defaultEndpoint: 'https://<kaynak>.services.ai.azure.com/anthropic/v1/messages',
-    defaultModel: 'claude-sonnet-4-5',
+    // Foundry'de dağıtım adı varsayılan olarak model adıdır; güncel Sonnet (eski 4.5 dağıtımı çoğu kaynakta yok)
+    defaultModel: 'claude-sonnet-5-5',
+    modelIsDeploymentName: true,
     requiresApiKey: true,
     supportsDirectBrowserCall: true,
-    hint: 'Azure AI Foundry üzerinde barındırılan Anthropic Claude endpointi ile.',
+    hint: 'Kurumunun Azure AI Foundry kaynağındaki Claude adresi ve anahtarıyla çalışır.',
   },
   'vertex-ai': {
     id: 'vertex-ai',
@@ -93,7 +101,8 @@ export const PROVIDER_PRESETS: Record<LlmProviderId, ProviderPreset> = {
     id: 'aws-bedrock',
     label: 'AWS Bedrock — Converse API (Kurumsal)',
     group: 'corporate',
-    defaultModel: 'anthropic.claude-3-7-sonnet-20250219-v1:0',
+    // Sonnet 5.5 Bedrock'ta yalnızca çıkarım profiliyle çağrılır (taban kimlik isteğe açık değil)
+    defaultModel: 'global.anthropic.claude-sonnet-5-5',
     requiresApiKey: false,
     supportsDirectBrowserCall: false,
     hint: 'AWS IAM / SigV4 imzalaması için Gateway üzerinden çalışır.',
@@ -113,7 +122,7 @@ export const PROVIDER_PRESETS: Record<LlmProviderId, ProviderPreset> = {
     label: 'Anthropic Claude API',
     group: 'personal-local',
     defaultEndpoint: 'https://api.anthropic.com/v1/messages',
-    defaultModel: 'claude-sonnet-4-5',
+    defaultModel: 'claude-sonnet-5-5',
     requiresApiKey: true,
     supportsDirectBrowserCall: false,
     hint: 'Kişisel veya ekip Anthropic API anahtarı (Gateway veya Extension üzerinden).',
@@ -153,7 +162,7 @@ export const PROVIDER_PRESETS: Record<LlmProviderId, ProviderPreset> = {
     label: 'Özel OpenAI-Uyumlu Endpoint (OpenRouter / vLLM / LiteLLM)',
     group: 'personal-local',
     defaultEndpoint: 'https://openrouter.ai/api/v1',
-    defaultModel: 'anthropic/claude-3.7-sonnet',
+    defaultModel: 'anthropic/claude-sonnet-5.5',
     requiresApiKey: true,
     supportsDirectBrowserCall: true,
     hint: 'OpenAI /v1/chat/completions standardını destekleyen herhangi bir servis.',

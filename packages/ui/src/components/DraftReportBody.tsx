@@ -1,6 +1,6 @@
 import { AlertCircle, CheckCircle2, Copy } from 'lucide-react';
 import { FINDING_REVIEW_MISSING_INFO_MAX } from '@qa-copilot/core';
-import type { BugDraft } from '@qa-copilot/jira-kit';
+import { LAYER_PLAIN_TR, type BugDraft, type SuspectedLayer } from '@qa-copilot/jira-kit';
 import type { FieldSource } from '../field-state.js';
 import { FieldMeta } from './FieldMeta.js';
 
@@ -22,6 +22,8 @@ export interface DraftReportBodyProps {
   onChangeActual: (value: string) => void;
   onChangeTriage: (value: string) => void;
   onChangeMissingInfo: (value: string) => void;
+  /** Olası kaynak (kanıttan tahmin; Jira'da "Olası kaynak" satırı). Verilmezse seçim gösterilmez. */
+  onChangeLayer?: (value: SuspectedLayer) => void;
   /** Alan durumları: kaynak, yazılan değerden maskelenecek veri sayısı ve otomatik/öneri metne dönüş. */
   expectedMeta: { source: FieldSource; maskedCount: number; onReset: () => void };
   actualMeta: { source: FieldSource; maskedCount: number; onReset: () => void };
@@ -47,6 +49,7 @@ export function DraftReportBody({
   onChangeActual,
   onChangeTriage,
   onChangeMissingInfo,
+  onChangeLayer,
   expectedMeta,
   actualMeta,
   triageMeta,
@@ -139,6 +142,25 @@ export function DraftReportBody({
               {...triageMeta}
             />
           </div>
+          {onChangeLayer && (
+            <div className="qc-inline-field">
+              <label className="qc-label qc-m-0" htmlFor="draft-layer">
+                Olası kaynak
+              </label>
+              <select
+                id="draft-layer"
+                className="qc-select"
+                value={draft.suspectedLayer}
+                onChange={(e) => onChangeLayer(e.target.value as SuspectedLayer)}
+              >
+                {(Object.entries(LAYER_PLAIN_TR) as [SuspectedLayer, string][]).map(([key, label]) => (
+                  <option key={key} value={key}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
           <textarea
             id="draft-triage"
             className="qc-textarea qc-textarea-compact"
