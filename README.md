@@ -25,7 +25,7 @@
 
 ## Kurulum yapmadan dene
 
-Web demosunda **Örnek vakayla dene** düğmesini seç. **Kontrol et** adımında maskelenen verileri gör, ardından **Bulgu kaydını hazırla** ve **Raporu kopyala** düğmelerini kullan.
+Web demosunda **Örnek vakayla dene** düğmesini seç. Tüm veriler kendi tarayıcında işlenir; dışarı çıkmaz. **Kontrol et** adımında maskelenen verileri gör, ardından **Bulgu kaydını hazırla** ve **Raporu kopyala** düğmelerini kullan.
 
 ## Chrome veya Edge eklentisini kur
 
@@ -45,7 +45,7 @@ QA Co-Pilot bunları senin yerine toplar, hassas verileri bilgisayarında maskel
 
 ![Üç adım: kanıtları yakala, hassas verileri kontrol et, bulgu kaydını paylaş](docs/assets/akis.png)
 
-1. **Yakala.** Eklenti, test ettiğin sekmede tıklama adımlarını, hatalı istekleri ve konsol hatalarını kaydeder; `Alt+Shift+B` (macOS'ta `⌥⇧B`) ile ekran görüntüsü alırsın. Web panelinde ekran görüntüsü, HAR, cURL ya da mobil log dosyasını bırakman yeter.
+1. **Yakala.** Eklenti, test ettiğin sekmede tıklama adımlarını, hatalı istekleri ve konsol hatalarını kaydeder; `Alt+Shift+B` (macOS'ta `⌥⇧B`) ile ekran görüntüsü alırsın. Web panelinde ise ekran görüntüsü, HAR, cURL, Android Logcat veya iOS crash dosyasını bırakabilir ya da panodan (`⌘V` / `Ctrl+V`) doğrudan yapıştırabilirsin.
 2. **Kontrol et.** TCKN, IBAN, kart numarası, e-posta ve erişim anahtarları otomatik maskelenir. Neyin maskelendiğini görürsün; ekran görüntüsündeki kişisel bilgiyi kalıcı olarak gizlersin.
 3. **Paylaş.** Başlık, adımlar, beklenen ve gerçekleşen sonuç hazır gelir. Düzenler, raporu kopyalar ya da maskelenmiş `.zip` paketini indirirsin. Göndermeden önce neyin gideceği tek kartta yazar.
 
@@ -91,9 +91,10 @@ Node.js 22+ ve pnpm 10+ gerekir.
 pnpm install
 pnpm dev:web     # web paneli: http://localhost:4173
 pnpm build:ext   # eklenti: apps/extension/dist
+pnpm test        # birim, PII ve bileşen testleri
 ```
 
-[Katkı rehberi](CONTRIBUTING.md) hata bildirme, değişiklik hazırlama ve test adımlarını anlatır. Kalite kapıları, Jira ağ geçidi, proje yapısı ve yetenekler [geliştirici rehberinde](docs/gelistirici-rehberi.md) yer alır. Tasarım sistemi [DESIGN.md](DESIGN.md) içinde, proje kararlarının geçmişi ise [öğrenme günlüğünde](docs/learning-log.md) bulunur.
+[Katkı rehberi](CONTRIBUTING.md) hata bildirme, değişiklik hazırlama ve test adımlarını anlatır; güvenlik açıklarını özel bildirmek için [güvenlik politikasına](SECURITY.md) bak. Kalite kapıları, Jira ağ geçidi, proje yapısı ve yetenekler [geliştirici rehberinde](docs/gelistirici-rehberi.md) yer alır. Tasarım sistemi [DESIGN.md](DESIGN.md) içinde, proje kararlarının geçmişi ise [öğrenme günlüğünde](docs/learning-log.md) bulunur.
 
 ## Lisans
 
