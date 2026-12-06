@@ -45,8 +45,8 @@ QA Co-Pilot bunları senin yerine toplar, hassas verileri bilgisayarında maskel
 
 ![Üç adım: kanıtları yakala, hassas verileri kontrol et, bulgu kaydını paylaş](docs/assets/akis.png)
 
-1. **Yakala.** Eklenti, test ettiğin sekmede tıklama adımlarını, hatalı istekleri ve konsol hatalarını kaydeder; `Alt+Shift+B` (macOS'ta `⌥⇧B`) ile ekran görüntüsü alırsın. Web panelinde ise ekran görüntüsü, HAR, cURL, Android Logcat veya iOS crash dosyasını bırakabilir ya da panodan (`⌘V` / `Ctrl+V`) doğrudan yapıştırabilirsin.
-2. **Kontrol et.** TCKN, IBAN, kart numarası, e-posta ve erişim anahtarları otomatik maskelenir. Neyin maskelendiğini görürsün; ekran görüntüsündeki kişisel bilgiyi kalıcı olarak gizlersin.
+1. **Yakala.** Eklenti, test ettiğin sekmede tıklama adımlarını, API isteklerini ve konsol hatalarını kaydeder. Eklentide `Alt+Shift+B` (macOS'ta `⌥⇧B`) ile ekran görüntüsü alabilirsin. Web paneline ekran görüntüsü, HAR, cURL, Android Logcat veya iOS crash dosyası bırakabilir ya da panodaki içeriği (`⌘V` / `Ctrl+V`) yapıştırabilirsin. Ağ hatası olmasa da **Ağ istekleri → İncele** bölümünden canlı kayıttaki veya HAR dosyasındaki başarılı istekleri tek tek bulguya ekleyebilirsin.
+2. **Kontrol et.** TCKN, IBAN, kart numarası, e-posta ve erişim anahtarları otomatik maskelenir. Ekran görüntüsünün yanındaki **Gizle veya vurgula** düğmesiyle düzenleyiciyi aç. **Gizle** ile hassas alanları kalıcı olarak kapat, **Vurgula** ile dikkat çekmek istediğin alana çerçeve çiz ve **Kaydet**'e bas.
 3. **Paylaş.** Başlık, adımlar, beklenen ve gerçekleşen sonuç hazır gelir. Düzenler, raporu kopyalar ya da maskelenmiş `.zip` paketini indirirsin. Göndermeden önce neyin gideceği tek kartta yazar.
 
 <p align="center">
@@ -77,11 +77,11 @@ Bulgu kaydını Jira'ya tek adımda gönderebilirsin. Jira Data Center ve Jira C
 
 Eklenti Jira'ya doğrudan bağlanır. Web panelinden göndermek için küçük bir yerel ağ geçidi gerekir. Kurulum adımları: [Kullanım kılavuzu](docs/kullanim-kilavuzu.md#4-opsiyonel-jira-aktarımı-data-center--cloud).
 
-![Görselde kalıcı gizle ve vurgula düzenleyicisi; koyu temada kanıt kartı ve olay zaman çizgisi](docs/assets/vitrin.png)
+![Düzenleyicide Gizle ve Vurgula araçları. Kanıt kartında Gizle veya vurgula düğmesi ve olay zaman çizgisi.](docs/assets/vitrin.png)
 
 ## Durum
 
-Pilot öncesi aşamada. Her değişiklik otomatik testlerden, erişilebilirlik ve gizlilik kapılarından geçer. Henüz canlı ortamda denenmeyenler: gerçek bir Jira sunucusu ve Google Gemini dışındaki bulut AI sağlayıcıları. Ekran görüntüsündeki yazı otomatik okunmaz; onu **Alan gizle** aracıyla sen kapatırsın. Tam liste: [Bilinen sınırlar](docs/gelistirici-rehberi.md#bilinen-sınırlar).
+Pilot öncesi aşamada. Her değişiklik otomatik testlerden, erişilebilirlik ve gizlilik kapılarından geçer. Henüz canlı ortamda denenmeyenler: gerçek bir Jira sunucusu ve Google Gemini dışındaki bulut AI sağlayıcıları. Ekran görüntüsündeki yazı otomatik okunmaz. Tam liste: [Bilinen sınırlar](docs/gelistirici-rehberi.md#bilinen-sınırlar).
 
 ## Geliştirmek istersen
 
