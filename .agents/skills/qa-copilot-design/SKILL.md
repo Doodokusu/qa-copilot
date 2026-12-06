@@ -11,6 +11,33 @@ Bu skill, açık kaynak tasarım mühendisliği pratiklerinden (`impeccable` ve 
 
 ## 1. Tasarım Felsefesi: Zero-Confusion (Sakin Çalışma Alanı)
 
+### İki temel (kullanıcı kararı, 6 Ara 2026)
+
+Her tasarım kararı bu iki temelden birine hizmet eder ve aşağıdaki ölçütlerden biriyle kanıtlanır. Ölçülemeyen bir iddia "bitti" sayılmaz.
+
+**Temel 1 — İlk kez kullanan biri kafası karışmadan işini bitirir.**
+
+| Ölçüt | Nasıl ölçülür |
+| :--- | :--- |
+| Boş ekrandan kopyalanmış rapora örnek vakayla **≤ 4 tıklama, 0 zorunlu karar** | e2e tıklama bütçesi (gerileme bekçisi) |
+| Her ekranda **tek birincil eylem** | `ui-layout.spec.ts` alt çubuk ve ekran taraması |
+| Boş ve hata durumlarında **çıkmaz yok**: her biri bir sonraki adımı söyleyen bir eylem ya da cümle taşır | Durum galerisi + bileşen testi |
+| Akış ekranlarında **teknik terim ve İngilizce kelime yok** (sağlayıcı/marka adı, şema, uç nokta…) | Metin taraması (`qa-copilot-tr-copy`) ve e2e görünür metin kontrolü |
+| Bir seçim **kullanıcının yazdığı alanı gizlemez** (biçim, sekme, ton değişince düzenleme yüzeyi yerinde kalır) | Bileşen testi + e2e |
+
+**Temel 2 — Ürün özenle yapılmış görünür; aceleyle çıkarılmış izlenimi vermez.**
+
+| Ölçüt | Nasıl ölçülür |
+| :--- | :--- |
+| Kontrast: metin **≥ 4,5:1**; durum göstergesi (canlı nokta, dönen gösterge, seçim, checkbox/switch kenarı) **≥ 3:1** (açık ve koyu tema). Bilgi taşımayan yüzey/çerçeve çiftleri gerekçesiyle muaf listesinde durur | `contrast-pairs.test.ts` (beyan edilmiş çiftler) + axe |
+| Hizalama ve geometri: aynı sıradaki öğeler aynı `top`/`height`; **kutu içinde kutu ≤ 2** | `ui-layout.spec.ts` ölçümleri |
+| Her kontrolün **üzerine gelme, odak, devre dışı, yükleniyor** durumu tasarlanmış | Bileşen testi + durum galerisi |
+| **Düzen kayması yok**; metin kesilmesi, taşma ve beklenmedik satır kırılması yok (320 / 420 / 1280 px) | `ui-layout.spec.ts` |
+| Açık ve koyu tema **eşit özende** | Aynı ölçümler iki temada |
+| **Metin tutarlılığı**: cümle düzeni, `…` (üç nokta değil), tek terim tek anlam | Metin taraması (`qa-copilot-tr-copy`) |
+
+Ölçüt "durum var mı?" değil, **"durum görünüyor mu?"** sorusudur: bitti demeden önce gerçek çıktıya bakılır (`qa-copilot-release-verify` §4).
+
 * **İlk 3 Saniye Kuralı:** Uygulamayı hayatında ilk kez açan bir QA uzmanı 3 saniye içinde şu 3 sorunun cevabını zahmetsizce görmelidir:
   1. *Şu an ne oluyor / hangi aşamadayım?*
   2. *Sistem hangi bilgileri ve dosyaları topladı?*
