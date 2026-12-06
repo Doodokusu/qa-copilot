@@ -5,8 +5,8 @@
 <h1 align="center">QA Co-Pilot</h1>
 
 <p align="center">
-  <b>Test ederken gördüğün hatayı tek tıkla yakala.<br>
-  Kişisel veriler bilgisayarından çıkmadan maskelensin, paylaşılabilir bulgu kaydı hazır olsun.</b>
+  <b>Keşifsel testte hata adımlarını ve teknik kanıtları yakala.<br>
+  Hassas metni tarayıcıda maskele, paylaşılabilir bir bulgu kaydı hazırla.</b>
 </p>
 
 <p align="center">
@@ -16,14 +16,24 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/muhomerucar/qa-copilot/releases/latest"><b>⬇ Son sürümü indir</b></a>
+  <a href="https://muhomerucar.github.io/qa-copilot/"><b>Web demosunu aç</b></a>
+  &nbsp;&nbsp;&nbsp;
+  <a href="https://github.com/muhomerucar/qa-copilot/releases/latest">Eklentiyi indir</a>
   &nbsp;&nbsp;&nbsp;
   <a href="docs/kullanim-kilavuzu.md">Kullanım kılavuzu</a>
-  &nbsp;&nbsp;&nbsp;
-  <a href="docs/pilot-rehberi.md">Pilot rehberi</a>
 </p>
 
-![Üç adım: kanıtları yakala, hassas verileri kontrol et, bulgu kaydını paylaş](docs/assets/akis.png)
+## Kurulum yapmadan dene
+
+Web demosunda **Örnek vakayla dene** düğmesini seç. **Kontrol et** adımında maskelenen verileri gör, ardından **Bulgu kaydını hazırla** ve **Raporu kopyala** düğmelerini kullan.
+
+## Chrome veya Edge eklentisini kur
+
+1. [Son sürümden](https://github.com/muhomerucar/qa-copilot/releases/latest) `qa-copilot-extension-v<sürüm>.zip` dosyasını indir ve kalıcı bir klasöre aç.
+2. Chrome'da `chrome://extensions` (Edge'de `edge://extensions`) adresini aç, **Geliştirici modu**'nu aç, **Paketlenmemiş öğe yükle** ile açtığın klasörü seç.
+3. Araç çubuğundan QA Co-Pilot'u sabitle, aç ve **Örnek vakayla dene**.
+
+Kurumsal bilgisayarlarda Geliştirici modu kapalı olabilir. Windows/macOS farkları ve geri bildirim için [pilot rehberine](docs/pilot-rehberi.md) bak.
 
 ## Ne işe yarar?
 
@@ -32,6 +42,8 @@ Bir hata bulduğunda onu anlatmak çoğu zaman bulmaktan uzun sürer: ekran gör
 QA Co-Pilot bunları senin yerine toplar, hassas verileri bilgisayarında maskeler ve yapıştırmaya hazır bir bulgu kaydı çıkarır. Chrome ve Edge için bir yan panel eklentisi olarak, ya da kurulum gerektirmeyen bir web paneli olarak çalışır.
 
 ## Nasıl çalışır?
+
+![Üç adım: kanıtları yakala, hassas verileri kontrol et, bulgu kaydını paylaş](docs/assets/akis.png)
 
 1. **Yakala.** Eklenti, test ettiğin sekmede tıklama adımlarını, hatalı istekleri ve konsol hatalarını kaydeder; `Alt+Shift+B` (macOS'ta `⌥⇧B`) ile ekran görüntüsü alırsın. Web panelinde ekran görüntüsü, HAR, cURL ya da mobil log dosyasını bırakman yeter.
 2. **Kontrol et.** TCKN, IBAN, kart numarası, e-posta ve erişim anahtarları otomatik maskelenir. Neyin maskelendiğini görürsün; ekran görüntüsündeki kişisel bilgiyi kalıcı olarak gizlersin.
@@ -65,14 +77,6 @@ Bulgu kaydını Jira'ya tek adımda gönderebilirsin. Jira Data Center ve Jira C
 
 Eklenti Jira'ya doğrudan bağlanır. Web panelinden göndermek için küçük bir yerel ağ geçidi gerekir. Kurulum adımları: [Kullanım kılavuzu](docs/kullanim-kilavuzu.md#4-opsiyonel-jira-aktarımı-data-center--cloud).
 
-## Kur (2 dakika, Node gerekmez)
-
-1. [Son sürümden](https://github.com/muhomerucar/qa-copilot/releases/latest) `qa-copilot-extension-v<sürüm>.zip` dosyasını indir ve kalıcı bir klasöre aç.
-2. Chrome'da `chrome://extensions` (Edge'de `edge://extensions`) adresini aç, **Geliştirici modu**'nu aç, **Paketlenmemiş öğe yükle** ile açtığın klasörü seç.
-3. Araç çubuğundan QA Co-Pilot'u sabitle, aç ve **Örnek vakayla dene**.
-
-Kurumsal bilgisayarlarda Geliştirici modu kapalı olabilir. Windows/macOS farkları ve geri bildirim için: [Pilot rehberi](docs/pilot-rehberi.md).
-
 ![Görselde kalıcı gizle ve vurgula düzenleyicisi; koyu temada kanıt kartı ve olay zaman çizgisi](docs/assets/vitrin.png)
 
 ## Durum
@@ -89,7 +93,7 @@ pnpm dev:web     # web paneli: http://localhost:4173
 pnpm build:ext   # eklenti: apps/extension/dist
 ```
 
-Kalite kapıları, Jira ağ geçidi, proje yapısı ve ayrıntılı yetenek listesi [Geliştirici rehberi](docs/gelistirici-rehberi.md)nde. Katkı kuralları [AGENTS.md](AGENTS.md), tasarım dili [DESIGN.md](DESIGN.md) içinde. Projenin nasıl geliştiğini [Öğrenme günlüğü](docs/learning-log.md) anlatır.
+[Katkı rehberi](CONTRIBUTING.md) hata bildirme, değişiklik hazırlama ve test adımlarını anlatır. Kalite kapıları, Jira ağ geçidi, proje yapısı ve yetenekler [geliştirici rehberinde](docs/gelistirici-rehberi.md) yer alır. Tasarım sistemi [DESIGN.md](DESIGN.md) içinde, proje kararlarının geçmişi ise [öğrenme günlüğünde](docs/learning-log.md) bulunur.
 
 ## Lisans
 

@@ -12,7 +12,7 @@ Bu rehber, **QA Exploratory Co-Pilot** aracını günlük manuel ve keşifsel te
 | :--- | :--- | :--- |
 | **Web uygulaması testi — Hazır `.zip` (Node gerekmez)** | **Chrome / Edge Side Panel Eklentisi** | 1. [GitHub Releases](https://github.com/muhomerucar/qa-copilot/releases/latest) sayfasından `qa-copilot-extension-v0.3.14.zip` dosyasını indir ve kalıcı bir klasöre aç<br>2. Chrome/Edge'de `chrome://extensions` (Edge: `edge://extensions`) → **Geliştirici Modu**'nu aç<br>3. **Paketlenmemiş öğe yükle** → açılan `qa-copilot-extension` klasörünü seç<br>4. Araç çubuğundaki yapboz simgesinden **QA Co-Pilot**'u sabitleyip yan paneli aç *(Windows/macOS farkları ve güncelleme için: [Pilot Katılımcı Rehberi](pilot-rehberi.md))* |
 | **Web uygulaması testi — Kaynaktan derleme** | **Chrome / Edge Side Panel Eklentisi** | `pnpm build:ext` → `chrome://extensions` → **Paketlenmemiş öğe yükle** → `apps/extension/dist` klasörünü seç |
-| **Mobil / API testi veya kurulumsuz kullanım** (ekran görüntüsü, HAR, cURL, Logcat, iOS crash) | **Standalone Web Paneli** | `pnpm dev:web` → Tarayıcıda `http://localhost:4173` aç |
+| **Mobil / API testi veya kurulumsuz kullanım** (ekran görüntüsü, HAR, cURL, Logcat, iOS crash) | **Web paneli** | [Web panelini aç](https://muhomerucar.github.io/qa-copilot/). Yerel çalıştırmak için `pnpm dev:web` komutuyla başlatıp `http://localhost:4173` adresini aç. |
 
 > **İpucu:** Uygulama içindeyken üst çubuktaki **`? Kılavuz`** düğmesine (veya `Ayarlar → Kullanım kılavuzu`) tıklayarak kısa özet penceresini her an açabilirsin.
 
