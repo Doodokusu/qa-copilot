@@ -81,8 +81,8 @@ describe('Adım modeli: konum ile tamamlanma ayrıdır (T1)', () => {
     expect(stepBtn(/Bulgu Kaydı/)).toHaveAttribute('aria-current', 'step');
     // Dar ekranda da görünen satır içi uyarı + kontrole dönüş
     expect(notice(/Gizlilik kontrolü yapılmadı/)).toBeInTheDocument();
-    // Özet paneli hazır iddiası kurmaz
-    expect(screen.getByLabelText('Paket Özeti')).toHaveTextContent('Gizlilik kontrolü yapılmadı');
+    // Özet paneli hazır iddiası kurmaz; uyarıyı yinelemek yerine sıradaki adımı söyler
+    expect(screen.getByLabelText('Paket Özeti')).toHaveTextContent('Sıradaki: Gizlilik kontrolü');
     expect(screen.getByLabelText('Paket Özeti')).not.toHaveTextContent('Kopyalamaya veya .zip indirmeye hazır');
   });
 
@@ -180,4 +180,22 @@ describe('Tek mesaj, tek yer (SKILL §1 Temel 2)', () => {
     expect(screen.queryByText('Örnek vaka yüklendi')).toBeNull();
   });
 
+  it('gizlilik kontrolü yapılmadıysa Adım 3 bunu bir kez, eylemiyle söyler; özet paneli sıradakini gösterir', async () => {
+    render(<AppShell bridge={makeBridge()} initialBundle={createSampleEvidenceBundle()} />);
+    await userEvent.click(stepBtn(/Bulgu Kaydı/));
+    expect(screen.getAllByText(/Gizlilik kontrolü yapılmadı/, { ignore: 'script, style, .qc-sr-only' })).toHaveLength(1);
+    expect(within(notice(/Gizlilik kontrolü yapılmadı/)).getByRole('button', { name: /Kontrol Et/ })).toBeInTheDocument();
+    expect(screen.getByLabelText('Paket Özeti')).toHaveTextContent('Sıradaki: Gizlilik kontrolü');
+  });
+
+  it('kapsam değiştiyse de tek uyarı: "kapsam değişti" bir kez geçer', async () => {
+    render(<AppShell bridge={makeBridge()} initialBundle={createSampleEvidenceBundle()} />);
+    await userEvent.click(stepBtn(/Kontrol Et/));
+    await userEvent.click(screen.getByRole('button', { name: /Bulgu Kaydını Hazırla/ }));
+    await userEvent.click(stepBtn(/Yakala/));
+    await userEvent.click(screen.getByRole('checkbox', { name: /Kullanıcı Adımları/ }));
+    await userEvent.click(stepBtn(/Bulgu Kaydı/));
+    // Adım çubuğunun ekran okuyucu notu adımın durumudur (görünür metin değil); görünür uyarı bir kez geçer
+    expect(screen.getAllByText(/[Kk]apsam değişti/, { ignore: 'script, style, .qc-sr-only' })).toHaveLength(1);
+  });
 });

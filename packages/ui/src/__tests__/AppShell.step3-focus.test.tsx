@@ -61,9 +61,12 @@ describe('Adım 3 odaklı düzen: kanıt ve zaman çizgisi katlanır', () => {
     expect(screen.queryByRole('heading', { name: 'Neler yaşandı' })).toBeNull();
   });
 
-  it('gizlilik durumu katlanmaz: Paylaşılacaklar kontrolün yapılıp yapılmadığını kapalı bölüm olmadan söyler', async () => {
+  it('gizlilik durumu katlanmaz: kontrol yapılmadıysa uyarı kapalı bölüm olmadan görünür, Paylaşılacaklar yinelemez', async () => {
     await openStep3();
-    expect(screen.getByRole('region', { name: 'Paylaşılacaklar' })).toHaveTextContent('Gizlilik kontrolü yapılmadı');
+    const alert = screen.getAllByRole('status').find((el) => /Gizlilik kontrolü yapılmadı/.test(el.textContent ?? ''));
+    expect(alert).toBeDefined();
+    expect(alert!.closest('[hidden]')).toBeNull();
+    expect(screen.getByRole('region', { name: 'Paylaşılacaklar' })).not.toHaveTextContent('Gizlilik kontrolü yapılmadı');
   });
 });
 

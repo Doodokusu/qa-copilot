@@ -52,13 +52,13 @@ describe('BundleSummaryAside — ürün vaadi vitrini ve başarı anı', () => {
     expect(copied.queryByText('Kopyalamaya veya .zip indirmeye hazır')).toBeNull();
   });
 
-  it('Adım 3\'te gizlilik kontrolü yapılmadıysa "hazır" denmez; kapsam değiştiyse bunu söyler', () => {
+  it('Adım 3\'te gizlilik kontrolü yapılmadıysa "hazır" denmez; uyarıyı yinelemeden sıradaki adımı söyler', () => {
     const pending = renderAside({ step: 3, privacyReview: 'pending' });
-    expect(pending.getByText('Gizlilik kontrolü yapılmadı')).toBeInTheDocument();
+    expect(pending.getByText('Sıradaki: Gizlilik kontrolü')).toBeInTheDocument();
     expect(pending.queryByText('Kopyalamaya veya .zip indirmeye hazır')).toBeNull();
     cleanup();
     const stale = renderAside({ step: 3, privacyReview: 'stale' });
-    expect(stale.getByText('Kapsam değişti, gizlilik kontrolünü yenile')).toBeInTheDocument();
+    expect(stale.getByText('Sıradaki: Gizlilik kontrolünü yenile')).toBeInTheDocument();
   });
 
   it('kopyalama mesajı yalnızca Adım 3\'te geçerlidir (eski bayrak başka adımda sızmaz)', () => {

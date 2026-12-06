@@ -97,9 +97,10 @@ export function BundleSummaryAside({
                   ? 'Rapor panoya kopyalandı'
                   : privacyReview === 'done'
                     ? 'Kopyalamaya veya .zip indirmeye hazır'
-                    : privacyReview === 'stale'
-                      ? 'Kapsam değişti, gizlilik kontrolünü yenile'
-                      : 'Gizlilik kontrolü yapılmadı'}
+                    : // Uyarıyı Adım 3'ün kendisi söyler; özet yalnızca sıradaki adımı gösterir (hazır iddiası yok)
+                      privacyReview === 'stale'
+                      ? 'Sıradaki: Gizlilik kontrolünü yenile'
+                      : 'Sıradaki: Gizlilik kontrolü'}
           </span>
         </div>
       </div>

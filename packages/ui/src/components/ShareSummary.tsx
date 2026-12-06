@@ -21,7 +21,8 @@ export interface ShareSummaryProps {
 /**
  * "Paylaşılacaklar": kopyala/.zip/Jira öncesi gerçekten gidecek olanın kısa özeti (gerçek paket sayıları).
  * Gidecek her kategori bir çip; çıkarılan kategori "dahil değil" diye yine görünür. Tek "Değiştir" kapsam
- * seçimine (Adım 1) döner. Gizlilik satırları katlanmaz ve yanlış güvence vermez: alan gizlenmediyse bunu söyler.
+ * seçimine (Adım 1) döner. Gizlilik satırları katlanmaz ve yanlış güvence vermez: alan gizlenmediyse bunu söyler; kontrol yalnızca
+ * yapıldıysa yazılır (yapılmadığını Adım 3'ün uyarısı söyler, iki kez söylenmez).
  */
 export function ShareSummary({
   selected,
@@ -68,13 +69,8 @@ export function ShareSummary({
             {blurredAreas > 0 ? `Görselde ${blurredAreas} alan gizlendi.` : 'Görselde alan gizlenmedi.'}
           </div>
         )}
-        <div>
-          {privacyReview === 'done'
-            ? 'Gizlilik kontrolü yapıldı.'
-            : privacyReview === 'stale'
-              ? 'Gizlilik kontrolü: kapsam değişti.'
-              : 'Gizlilik kontrolü yapılmadı.'}
-        </div>
+        {/* Yapılmadıysa ya da kapsam değiştiyse bunu Adım 3'ün uyarısı eylemiyle birlikte bir kez söyler */}
+        {privacyReview === 'done' && <div>Gizlilik kontrolü yapıldı.</div>}
         <div>Sayfa adresi: {pageUrl ?? 'yok'}</div>
       </div>
     </section>

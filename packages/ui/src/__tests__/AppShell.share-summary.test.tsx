@@ -110,10 +110,10 @@ describe('Paylaşılacaklar özeti (T4): gerçekten gidecek olanı gösterir', (
     expect(stepBtn(/Yakala/)).toHaveAttribute('aria-current', 'step');
   });
 
-  it('gizlilik kontrolü satırı durumu söyler: yapılmadı → yapıldı → kapsam değişti', async () => {
+  it('gizlilik kontrolü satırı yalnızca kontrol yapıldıysa görünür; yapılmadığını Adım 3 uyarısı bir kez söyler', async () => {
     render(<AppShell bridge={makeBridge()} initialBundle={createSampleEvidenceBundle()} />);
     await userEvent.click(stepBtn(/Bulgu Kaydı/)); // Adım 2 atlandı
-    expect(summary()).toHaveTextContent('Gizlilik kontrolü yapılmadı.');
+    expect(summary()).not.toHaveTextContent('Gizlilik kontrolü');
 
     await userEvent.click(stepBtn(/Kontrol Et/));
     await userEvent.click(screen.getByRole('button', { name: /Bulgu Kaydını Hazırla/ }));
@@ -122,7 +122,7 @@ describe('Paylaşılacaklar özeti (T4): gerçekten gidecek olanı gösterir', (
     await userEvent.click(stepBtn(/Yakala/));
     await userEvent.click(screen.getByRole('checkbox', { name: /Kullanıcı Adımları/ }));
     await userEvent.click(stepBtn(/Bulgu Kaydı/));
-    expect(summary()).toHaveTextContent('Gizlilik kontrolü: kapsam değişti.');
+    expect(summary()).not.toHaveTextContent('Gizlilik kontrolü');
   });
 });
 
