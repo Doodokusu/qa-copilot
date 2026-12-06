@@ -5,6 +5,7 @@ import {
   type ConsoleError,
   type EvidenceBundle,
   type HarLimits,
+  type HarSourceEnvironment,
   type NetworkError,
   type NoiseFilterOptions,
 } from '@qa-copilot/core';
@@ -31,6 +32,8 @@ export interface IngestResult {
   consoleErrors: ConsoleError[];
   files: EvidenceFile[];
   noiseFilteredCount: number;
+  /** İçe aktarılan kaydın kendi kaynak ortamı (yalnızca HAR); boş paket bu ortamla kurulur. */
+  environment?: HarSourceEnvironment;
   /** Kullanıcıya gösterilecek tek satırlık sonuç. */
   notice: string;
   level: 'ok' | 'warn';
@@ -126,6 +129,7 @@ export function ingestEvidenceText(
       return {
         ...empty,
         networkErrors: har.errors,
+        environment: har.sourceEnvironment,
         noiseFilteredCount: har.filteredCount,
         files: [asFile('har', 'trace.har', 'application/json')],
         notice: `HAR ayrıştırıldı (${har.errors.length} hata, ${har.filteredCount} normal istek elendi${extras.length ? `; ${extras.join('; ')}` : ''})`,

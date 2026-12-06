@@ -3,16 +3,23 @@ import { MAX_BUNDLE_SCREENSHOTS, effectiveTrackedEndpoints, resolveCaptureSettin
 import { stripImageMetadataFromDataUrl } from '@qa-copilot/jira-kit';
 import type { EvidenceSelection, FlowStep } from '../flow-types.js';
 import { panelBrowserEnvironment } from '../platform.js';
-import { MAX_TEXT_INGEST_BYTES, ingestEvidenceText, mergeIngestResult, newEvidenceId } from '../ingest.js';
+import { MAX_TEXT_INGEST_BYTES, ingestEvidenceText, mergeIngestResult, newEvidenceId, type IngestResult } from '../ingest.js';
 
-function createEmptyBundle(channel: 'web' | 'mobile' | 'api' = 'api'): EvidenceBundle {
+/**
+ * Boş paket. Ortam varsayılan olarak paneli açan tarayıcıdır; içe aktarılan kayıt (HAR) kendi kaynağını
+ * taşıyorsa o kullanılır: HAR başka bir makinede, başka bir tarayıcıda kaydedilmiş olabilir.
+ */
+function createEmptyBundle(
+  channel: 'web' | 'mobile' | 'api' = 'api',
+  sourceEnvironment?: IngestResult['environment'],
+): EvidenceBundle {
   return {
     id: newEvidenceId('bundle'),
     createdAt: new Date().toISOString(),
     channel,
     environment: {
       platform: channel,
-      ...panelBrowserEnvironment(),
+      ...(sourceEnvironment ?? panelBrowserEnvironment()),
     },
     steps: [],
     networkErrors: [],
@@ -146,7 +153,8 @@ export function useEvidenceIngest({
     const defaultChannel = result.files.some((f) => f.kind === 'logcat') ? 'mobile' : 'api';
     setBundle((prev) => {
       // İkinci HAR/log aynı `har-1`/`log-1` kimliğini üretir; birleştirme çakışanı yeniden adlar
-      return mergeIngestResult(prev ?? createEmptyBundle(defaultChannel), result);
+      // Var olan paketin (canlı kayıt) yakalanan ortamı korunur; HAR yalnızca kanıt ekler
+      return mergeIngestResult(prev ?? createEmptyBundle(defaultChannel, result.environment), result);
     });
     if (result.level === 'warn') {
       setInlineAlert({ text: result.notice, tone: 'warn' });

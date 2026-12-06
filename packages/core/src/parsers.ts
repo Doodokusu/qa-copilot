@@ -1,4 +1,5 @@
 import { filterNetworkRequests, hasGraphQlErrors, type NoiseFilterOptions } from './noise-filter.js';
+import { describeBrowserEnvironment } from './browser-env.js';
 import type { ConsoleError, NetworkError } from './schemas.js';
 
 /** ANSI-C ($'...') kaçış dizisini çözer; i, ters eğik çizginin indeksidir. Çözülen metin ve yeni indeksi döner. */
@@ -364,8 +365,17 @@ export interface HarLimits {
   maxBodyChars?: number;
 }
 
+/** HAR'ı kaydeden tarayıcı ve sayfa: panelin değil, kaydın kaynağının ortamı. Bulunamayan alan yoktur. */
+export interface HarSourceEnvironment {
+  browser?: string;
+  os?: string;
+  url?: string;
+}
+
 export interface HarParseResult {
   errors: NetworkError[];
+  /** HAR'ın kendisinden okunan kaynak ortam (User-Agent, istemci ipuçları, log.browser, sayfa adresi). */
+  sourceEnvironment: HarSourceEnvironment;
   filteredCount: number;
   /** Sınır yüzünden dışarıda bırakılan hata sayısı. */
   truncatedErrors: number;
@@ -386,7 +396,7 @@ export function parseHar(
   const maxErrors = limits.maxErrors ?? 100;
   const maxBodyChars = limits.maxBodyChars ?? 50_000;
 
-  let parsed: { log?: { entries?: HarEntry[] } };
+  let parsed: { log?: HarLog };
   try {
     parsed = JSON.parse(rawJson) as typeof parsed;
   } catch {
@@ -454,7 +464,63 @@ export function parseHar(
   const { kept, filteredCount } = filterNetworkRequests(normalized, options);
   const truncatedErrors = Math.max(0, kept.length - maxErrors);
   const errors = truncatedErrors > 0 ? kept.slice(kept.length - maxErrors) : kept;
-  return { errors, filteredCount, truncatedErrors, skippedEntries };
+  const sourceEnvironment = harSourceEnvironment(parsed.log ?? {}, valid.map(({ entry }) => entry));
+  return { errors, sourceEnvironment, filteredCount, truncatedErrors, skippedEntries };
+}
+
+interface HarLog {
+  entries?: HarEntry[];
+  browser?: { name?: unknown; version?: unknown };
+  pages?: Array<{ title?: unknown }>;
+}
+
+const HTTP_URL_RE = /^https?:\/\/\S+$/i;
+/** Dosyadan gelen kısa metin: denetim karakteri yok, uzunluk sınırlı (ortam satırına girer). */
+const cleanShort = (v: unknown, max = 60): string | undefined => {
+  if (typeof v !== 'string') return undefined;
+  const t = v.replace(/[\u0000-\u001f\u007f]/g, '').trim();
+  return t.length > 0 ? t.slice(0, max) : undefined;
+};
+
+/**
+ * HAR'ı kaydeden ortam: tarayıcı ve işletim sistemi istek başlıklarındaki `User-Agent` ile `sec-ch-ua*`
+ * istemci ipuçlarından (Chromium), yoksa `log.browser`dan (Firefox); adres sayfa başlığından (Chrome başlığa
+ * adresi yazar), yoksa ilk isteğin adresinden. Uydurma yok: bulunamayan alan boş kalır.
+ */
+function harSourceEnvironment(log: HarLog, entries: HarEntry[]): HarSourceEnvironment {
+  const header = (name: string): string | undefined => {
+    for (const entry of entries) {
+      const hit = entry.request?.headers?.find(
+        (h) => typeof h?.name === 'string' && h.name.toLowerCase() === name && typeof h.value === 'string',
+      );
+      if (hit) return hit.value;
+    }
+    return undefined;
+  };
+  const unquote = (v: string | undefined) => v?.trim().replace(/^"(.*)"$/, '$1');
+  const brands = [...(header('sec-ch-ua') ?? '').matchAll(/"([^"]+)"\s*;\s*v="([^"]+)"/g)].map((m) => ({
+    brand: m[1]!,
+    version: m[2]!,
+  }));
+  const env = describeBrowserEnvironment({
+    userAgent: header('user-agent') ?? '',
+    ...(brands.length > 0 ? { brands } : {}),
+    platform: unquote(header('sec-ch-ua-platform')),
+    platformVersion: unquote(header('sec-ch-ua-platform-version')),
+  });
+
+  const out: HarSourceEnvironment = {};
+  const browserName = cleanShort(log.browser?.name);
+  const browserMajor = /^(\d+)/.exec(cleanShort(log.browser?.version) ?? '')?.[1];
+  const browser = env.browser ?? (browserName ? [browserName, browserMajor].filter(Boolean).join(' ') : undefined);
+  if (browser) out.browser = browser;
+  if (env.os) out.os = env.os;
+
+  const pageTitle = cleanShort(log.pages?.[0]?.title, 2000);
+  const firstUrl = entries[0]?.request?.url;
+  const url = pageTitle && HTTP_URL_RE.test(pageTitle) ? pageTitle : firstUrl && HTTP_URL_RE.test(firstUrl) ? firstUrl : undefined;
+  if (url) out.url = url;
+  return out;
 }
 
 /**
