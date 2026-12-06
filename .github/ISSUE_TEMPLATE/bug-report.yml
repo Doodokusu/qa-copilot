@@ -1,0 +1,38 @@
+name: Hata bildir
+description: QA Co-Pilot’ta karşılaştığın bir kullanım hatasını bildir.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Bu kayıt herkese açıktır. Güvenlik açıklarını [GitHub üzerinden özel olarak bildir](https://github.com/muhomerucar/qa-copilot/security/advisories).
+        Kanıt ekleyeceksen sentetik veri veya maskelenmiş dosya kullan. Ekran görüntülerindeki hassas alanları ayrıca gizle.
+
+  - type: input
+    id: environment
+    attributes:
+      label: Sürüm ve ortam
+      description: QA Co-Pilot sürümünü veya commit’i, tarayıcıyı, işletim sistemini ve eklentiyi mi web panelini mi kullandığını yaz.
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Yeniden üretme adımları
+      description: Hatayı gösteren en kısa adımları yaz.
+    validations:
+      required: true
+
+  - type: textarea
+    id: outcome
+    attributes:
+      label: Beklenen ve gerçekleşen sonuç
+      description: Ne olmasını beklediğini ve ne gördüğünü yaz.
+    validations:
+      required: true
+
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Örnek kanıt
+      description: Varsa sentetik bir örnek veya maskelenmiş kanıt ekle.

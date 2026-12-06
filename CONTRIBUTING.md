@@ -4,9 +4,11 @@ Hata bildirimlerine, dokümantasyon düzeltmelerine ve kod katkılarına açığ
 
 ## Hata bildir
 
-Önce [açık kayıtlara](https://github.com/muhomerucar/qa-copilot/issues) bak. Yeni kayda kullandığın QA Co-Pilot sürümünü, tarayıcıyı ve işletim sistemini ekle. Hatayı yeniden üretme adımlarını, beklenen sonucu ve gözlemlediğin sonucu yaz.
+Önce açık kayıtları kontrol et. Yeni bir kullanım hatası için GitHub’daki hata formunu doldur. [Açık kayıtlar](https://github.com/muhomerucar/qa-copilot/issues) · [Hata formu](https://github.com/muhomerucar/qa-copilot/issues/new?template=bug-report.yml)
 
 Kanıt gerekiyorsa sentetik bir örnek kullan ya da dosyayı paylaşmadan önce maskele. Ekran görüntüsündeki hassas alanları ayrıca gizle.
+
+Güvenlik açıklarını özel kanaldan bildir. [Güvenlik politikası](SECURITY.md)
 
 ## Değişiklik gönder
 
