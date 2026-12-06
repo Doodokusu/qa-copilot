@@ -2466,6 +2466,19 @@ select:focus-visible,
   width: 420px;
 }
 
+/* AI beklemesi: önce ne olduğu (durum), satırın sonunda nasıl durdurulacağı (İptal) */
+.qc-ai-waiting {
+  flex-wrap: nowrap;
+  justify-content: space-between;
+  align-items: flex-start;
+}
+
+/* Taban 0: dar panelde (320px) metin kırılır, İptal alt satıra düşmez */
+.qc-ai-waiting > [role='status'] {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
 /* ============================================================================
    KAYIT ANI (Dalga B): iz şeridi + sayaç tıkı. Hareket ≤ --dur-base, yalnızca transform/opacity/renk;
    prefers-reduced-motion kuralı (yukarıda) süreleri sıfırlar, tıklar hareketsiz belirir.

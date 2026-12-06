@@ -955,6 +955,13 @@ test.describe('Bekleme göstergesi: yuvarlak ve satırla ortalı (320px, 420px, 
       expect(m.w, 'gösterge genişliği').toBe(16);
       expect(m.h, 'gösterge yüksekliği (esnek satırda uzamamalı)').toBe(16);
       expect(m.centerDelta, 'gösterge ile metin aynı dikey eksende').toBeLessThanOrEqual(2);
+
+      // İptal durumun önünde değil, aynı satırın sonunda: önce ne olduğu, sonra nasıl durdurulacağı
+      const cancel = await page.getByRole('button', { name: 'İptal' }).boundingBox();
+      const label = await waiting.getByText('AI yanıtı bekleniyor').boundingBox();
+      expect(cancel!.y, 'İptal durum satırının üstünde değil').toBeGreaterThanOrEqual(label!.y - cancel!.height);
+      expect(cancel!.x, 'İptal durum metninin sağında').toBeGreaterThan(label!.x + label!.width);
+      expect(Math.abs(cancel!.y + cancel!.height / 2 - (label!.y + label!.height / 2)), 'İptal durum metniyle aynı satırda').toBeLessThanOrEqual(8);
     });
   }
 });

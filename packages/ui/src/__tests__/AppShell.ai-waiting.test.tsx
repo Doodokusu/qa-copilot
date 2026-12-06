@@ -108,6 +108,24 @@ describe('AI ile Geliştir: ne yapacağı ve beklerken ne olduğu belli', () => 
     expect(document.querySelector('.qc-report')).not.toHaveAttribute('aria-busy', 'true');
   });
 
+  it('İptal durum satırının sonunda durur; odak İptal\'e geçer ve yanıt gelince "AI ile Geliştir"e döner', async () => {
+    const { bridge, finish } = setup();
+    const user = await openStep3(bridge);
+    await user.click(screen.getByRole('button', { name: 'AI ile Geliştir' }));
+
+    const status = screen.getByRole('status', { name: 'AI yanıtı bekleniyor' });
+    const cancel = screen.getByRole('button', { name: 'İptal' });
+    // Okuma sırası: önce ne olduğu, sonra nasıl durdurulacağı; ikisi aynı satırda
+    expect(status.compareDocumentPosition(cancel) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(cancel.parentElement).toBe(status.parentElement);
+    expect(within(status).queryByRole('button')).toBeNull(); // canlı bölge düğme metnini duyurmaz
+    expect(cancel).toHaveFocus();
+
+    finish();
+    await waitFor(() => expect(screen.queryByRole('status', { name: 'AI yanıtı bekleniyor' })).toBeNull());
+    expect(screen.getByRole('button', { name: 'AI ile Geliştir' })).toHaveFocus();
+  });
+
   it('elle düzenlenen başlık AI yanıtıyla silinmez; "Öneriye dön" AI başlığını getirir', async () => {
     const { bridge, finish } = setup();
     const user = await openStep3(bridge);

@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { Sparkles, X } from 'lucide-react';
+import { useEffect, useRef, useState } from "react";
+import { Sparkles, X } from "lucide-react";
 
 export interface AiAssistPanelProps {
   /** Bulut sağlayıcı için oturum anahtarı yok: üretim yerine Ayarlar bağlantısı gösterilir. */
@@ -53,20 +53,41 @@ export function AiAssistPanel({
     if (!generatingAi) return;
     setElapsed(0);
     const started = Date.now();
-    const timer = setInterval(() => setElapsed(Math.floor((Date.now() - started) / 1000)), 1000);
+    const timer = setInterval(
+      () => setElapsed(Math.floor((Date.now() - started) / 1000)),
+      1000,
+    );
     return () => clearInterval(timer);
+  }, [generatingAi]);
+
+  // Tıklanan düğme yerini İptal'e (ve geri) bırakır: odak kaybolmasın. Kullanıcı odağı başka yere taşıdıysa çalınmaz.
+  const generateRef = useRef<HTMLButtonElement>(null);
+  const cancelRef = useRef<HTMLButtonElement>(null);
+  const keepFocus = useRef(false);
+  useEffect(() => {
+    if (!keepFocus.current) return;
+    const lost =
+      !document.activeElement || document.activeElement === document.body;
+    if (generatingAi) {
+      if (lost) cancelRef.current?.focus();
+    } else {
+      if (lost) generateRef.current?.focus();
+      keepFocus.current = false;
+    }
   }, [generatingAi]);
 
   return (
     <div
       style={{
         paddingTop: 10,
-        borderTop: '1px solid var(--border-subtle)',
-        display: 'flex',
-        flexDirection: 'column',
+        borderTop: "1px solid var(--border-subtle)",
+        display: "flex",
+        flexDirection: "column",
         gap: 10,
       }}
     >
+      {/* Beklerken bu satır yerini durum satırına bırakır; İptal orada, durumun sonunda durur */}
+      {!generatingAi && (
         <div className="qc-wrap-row">
           {needsKey ? (
             <button
@@ -76,24 +97,20 @@ export function AiAssistPanel({
             >
               Ayarlar&apos;dan API anahtarı gir
             </button>
-          ) : generatingAi ? (
-            <button
-              type="button"
-              className="qc-btn qc-btn-sm qc-btn-ghost"
-              onClick={() => onCancel()}
-            >
-              <X size={13} aria-hidden="true" /> İptal
-            </button>
           ) : (
             <button
+              ref={generateRef}
               type="button"
               className="qc-btn qc-btn-sm"
-              onClick={() => onGenerate()}
+              onClick={() => {
+                keepFocus.current = true;
+                onGenerate();
+              }}
             >
               <Sparkles size={13} aria-hidden="true" /> AI ile Geliştir
             </button>
           )}
-          {hasExternalDraft && !generatingAi && (
+          {hasExternalDraft && (
             <button
               type="button"
               className="qc-link-btn"
@@ -103,6 +120,7 @@ export function AiAssistPanel({
             </button>
           )}
         </div>
+      )}
       {canSendScreenshot && (
         <div className="qc-stack" style={{ gap: 6 }}>
           <label className="qc-check-chip" htmlFor="ai-send-shot">
@@ -116,7 +134,7 @@ export function AiAssistPanel({
             <span>
               {sanitizedImageCount > 1
                 ? `Ekran görüntülerini de gönder (${Math.min(sanitizedImageCount, 3)})`
-                : 'Ekran görüntüsünü de gönder'}
+                : "Ekran görüntüsünü de gönder"}
             </span>
           </label>
           {sendScreenshot && sanitizedImageCount > 3 && (
@@ -129,8 +147,8 @@ export function AiAssistPanel({
               <span>
                 {sanitizedImageCount > 1
                   ? `${unblurredImageCount} görselde gizlenen alan yok; okunur veriler gönderilebilir.`
-                  : 'Görselde gizlenen alan yok; okunur veriler gönderilebilir.'}
-              </span>{' '}
+                  : "Görselde gizlenen alan yok; okunur veriler gönderilebilir."}
+              </span>{" "}
               {firstUnblurredImageId && (
                 <button
                   type="button"
@@ -146,25 +164,40 @@ export function AiAssistPanel({
         </div>
       )}
       {generatingAi ? (
-        <div role="status" aria-label="AI yanıtı bekleniyor">
-          <div className="qc-wrap-row">
-            <span className="qc-spin" aria-hidden="true" />
-            <span className="qc-text-1 qc-fw-600">AI yanıtı bekleniyor</span>
-            {/* Süre ekran okuyucuya her saniye okunmaz */}
-            <span className="qc-row-meta qc-mt-0 qc-tabular" aria-hidden="true">
-              {elapsed} sn
-            </span>
+        <div className="qc-wrap-row qc-ai-waiting">
+          <div role="status" aria-label="AI yanıtı bekleniyor">
+            <div className="qc-wrap-row">
+              <span className="qc-spin" aria-hidden="true" />
+              <span className="qc-text-1 qc-fw-600">AI yanıtı bekleniyor</span>
+              {/* Süre ekran okuyucuya her saniye okunmaz */}
+              <span
+                className="qc-row-meta qc-mt-0 qc-tabular"
+                aria-hidden="true"
+              >
+                {elapsed} sn
+              </span>
+            </div>
+            <div className="qc-row-meta">
+              {sendsScreenshot
+                ? "Maskelenmiş kanıt ve ekran görüntüsü gönderildi."
+                : "Yalnızca maskelenmiş kanıt gönderildi."}
+            </div>
           </div>
-          <div className="qc-row-meta">
-            {sendsScreenshot
-              ? 'Maskelenmiş kanıt ve ekran görüntüsü gönderildi.'
-              : 'Yalnızca maskelenmiş kanıt gönderildi.'}
-          </div>
+          {/* Canlı bölgenin dışında: durum güncellenirken düğme metni duyurulmaz */}
+          <button
+            ref={cancelRef}
+            type="button"
+            className="qc-btn qc-btn-sm qc-btn-ghost"
+            onClick={() => onCancel()}
+          >
+            <X size={13} aria-hidden="true" /> İptal
+          </button>
         </div>
       ) : (
         !needsKey && (
           <div className="qc-row-meta qc-mt-0">
-            Maskelenmiş kanıtla taslağı yeniden yazar; düzenlediğin alanlar korunur.
+            Maskelenmiş kanıtla taslağı yeniden yazar; düzenlediğin alanlar
+            korunur.
           </div>
         )
       )}
