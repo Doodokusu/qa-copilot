@@ -948,9 +948,12 @@ test.describe('Bekleme göstergesi: yuvarlak ve satırla ortalı (320px, 420px, 
       const waiting = page.getByRole('status', { name: 'AI yanıtı bekleniyor' });
       await expect(waiting).toBeVisible();
       const m = await waiting.evaluate((el) => {
-        const spin = el.querySelector('.qc-spin')!.getBoundingClientRect();
+        const spinEl = el.querySelector<HTMLElement>('.qc-spin')!;
+        const spin = spinEl.getBoundingClientRect();
         const label = [...el.querySelectorAll('span')].find((s) => s.textContent === 'AI yanıtı bekleniyor')!.getBoundingClientRect();
-        return { w: spin.width, h: spin.height, centerDelta: Math.abs(spin.top + spin.height / 2 - (label.top + label.height / 2)) };
+        // Gösterge sürekli döner: dış kutusu (getBoundingClientRect) dönüş açısına göre büyür. Boyut yerleşimden
+        // (offset) okunur; dönüş merkezi değiştirmediği için merkez dış kutudan doğru ölçülür.
+        return { w: spinEl.offsetWidth, h: spinEl.offsetHeight, centerDelta: Math.abs(spin.top + spin.height / 2 - (label.top + label.height / 2)) };
       });
       expect(m.w, 'gösterge genişliği').toBe(16);
       expect(m.h, 'gösterge yüksekliği (esnek satırda uzamamalı)').toBe(16);
