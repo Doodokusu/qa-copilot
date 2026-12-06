@@ -76,6 +76,19 @@ describe('AI ile Geliştir: ne yapacağı ve beklerken ne olduğu belli', () => 
     expect(screen.getByText('Maskelenmiş kanıtla taslağı yeniden yazar; düzenlediğin alanlar korunur.')).toBeInTheDocument();
   });
 
+  it('günlük akışta sağlayıcı adı yoktur (teknik yapılandırma Ayarlar\'da yaşar; SKILL §2.3, Temel 1)', async () => {
+    const { bridge } = setup();
+    const user = await openStep3(bridge);
+    const main = screen.getByRole('main');
+    expect(within(main).getByRole('button', { name: /AI ile Geliştir/ })).toBeInTheDocument();
+    expect(within(main).queryByText(/Ollama|LM Studio|Offline/)).toBeNull();
+    // Kanıt bölümündeki keşif oturumu özeti de sağlayıcıyı yazmaz
+    await user.click(screen.getByRole('button', { name: 'Kanıtı göster' }));
+    await user.click(screen.getByRole('button', { name: 'Oturum Özeti' }));
+    expect(within(main).getByRole('button', { name: /Özet Oluştur/ })).toBeInTheDocument();
+    expect(within(main).queryByText(/Sağlayıcı:|Ollama|LM Studio/)).toBeNull();
+  });
+
   it('istek sürerken: dönen gösterge, "AI yanıtı bekleniyor", geçen süre ve İptal; rapor meşgul işaretlidir', async () => {
     const { bridge, finish } = setup();
     const user = await openStep3(bridge);

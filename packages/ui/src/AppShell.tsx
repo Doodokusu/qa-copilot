@@ -1018,7 +1018,6 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
                         prefs.llmProvider !== 'mock' &&
                         prefs.llmProvider !== 'byo-chat' && (
                         <AiAssistPanel
-                          providerLabel={PROVIDER_PRESETS[prefs.llmProvider].label}
                           needsKey={llmNeedsKey}
                           generating={generatingAi}
                           hasExternalDraft={externalDraft !== null}
@@ -1134,7 +1133,6 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
                     {/* İsteğe Bağlı Keşif Oturumu Özeti (SessionReport — varsayılan kapalı) */}
                     <SessionSummaryCard
                       defaultCharter={draft.title}
-                      providerLabel={PROVIDER_PRESETS[prefs.llmProvider].label}
                       onGenerate={handleGenerateSessionSummary}
                       onCopyMarkdown={(md) => handleCopySnippet(md, 'Keşif oturumu özeti kopyalandı')}
                     />

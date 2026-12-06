@@ -983,3 +983,26 @@ test.describe('Adım 3: kopyalama biçimi görünümü değiştirmez (320px, 420
     });
   }
 });
+
+/**
+ * Temel 1: teknik yapılandırma (sağlayıcı adı) günlük akışta görünmez, Ayarlar'da yaşar. Eskiden
+ * "Ollama / LM Studio (Yerel %100 Offline)" yazısı 320 px'te "AI ile Geliştir" düğmesini ikinci satıra itiyordu.
+ */
+test.describe('AI paneli: sağlayıcı adı akışta yok (320px, 420px, 1280px)', () => {
+  for (const width of [320, 420, 1280]) {
+    test(`${width}px: akışta sağlayıcı adı görünmez, AI düğmesi satırını tek başına taşır; Ayarlar sağlayıcıyı gösterir`, async ({ page }) => {
+      await openStep3WithOllama(page, width);
+      const main = page.getByRole('main');
+      const ai = main.getByRole('button', { name: 'AI ile Geliştir' });
+      await expect(ai).toBeVisible();
+      await expect(main.getByText(/Ollama|LM Studio|Offline/)).toHaveCount(0);
+      const row = await ai.evaluate((btn) => {
+        const r = btn.parentElement!.getBoundingClientRect();
+        return { rowH: r.height, btnH: btn.getBoundingClientRect().height };
+      });
+      expect(row.rowH, 'AI satırı kırılmaz').toBeLessThanOrEqual(row.btnH + 1);
+      await page.getByRole('button', { name: 'Ayarlar' }).click();
+      await expect(page.getByLabel('AI Sağlayıcı Profili')).toHaveValue('ollama');
+    });
+  }
+});

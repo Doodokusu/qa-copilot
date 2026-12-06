@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react';
 import { Sparkles, X } from 'lucide-react';
 
 export interface AiAssistPanelProps {
-  providerLabel: string;
   /** Bulut sağlayıcı için oturum anahtarı yok: üretim yerine Ayarlar bağlantısı gösterilir. */
   needsKey: boolean;
   generating: boolean;
@@ -26,11 +25,10 @@ export interface AiAssistPanelProps {
 }
 
 /**
- * Canlı AI sağlayıcısıyla "AI ile Geliştir" paneli. Ekran görüntüsü yalnızca açık rıza (onay kutusu) ile gider;
+ * Canlı AI sağlayıcısıyla "AI ile Geliştir" paneli. Sağlayıcı adı akışta yazmaz: teknik yapılandırma Ayarlar'dadır. Ekran görüntüsü yalnızca açık rıza (onay kutusu) ile gider;
  * gizlenen alan yoksa uyarı gösterilir (AGENTS.md §3).
  */
 export function AiAssistPanel({
-  providerLabel,
   needsKey,
   generating: generatingAi,
   hasExternalDraft,
@@ -69,19 +67,7 @@ export function AiAssistPanel({
         gap: 10,
       }}
     >
-      <div
-        style={{
-          display: 'flex',
-          flexWrap: 'wrap',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: 8,
-        }}
-      >
-        <span style={{ fontSize: 'var(--fs-sm)', color: 'var(--text-secondary)' }}>
-          {providerLabel}
-        </span>
-        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
+        <div className="qc-wrap-row">
           {needsKey ? (
             <button
               type="button"
@@ -117,7 +103,6 @@ export function AiAssistPanel({
             </button>
           )}
         </div>
-      </div>
       {canSendScreenshot && (
         <div className="qc-stack" style={{ gap: 6 }}>
           <label className="qc-check-chip" htmlFor="ai-send-shot">

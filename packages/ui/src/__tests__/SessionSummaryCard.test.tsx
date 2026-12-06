@@ -28,7 +28,6 @@ describe('SessionSummaryCard — Keşif Oturumu Özeti (Aşama 3)', () => {
     render(
       <SessionSummaryCard
         defaultCharter="Sepet kupon akışı"
-        providerLabel="Yerel Taslak (Mock / Çevrimdışı)"
         onGenerate={onGenerate}
         onCopyMarkdown={onCopy}
       />,
@@ -56,7 +55,6 @@ describe('SessionSummaryCard — Keşif Oturumu Özeti (Aşama 3)', () => {
     render(
       <SessionSummaryCard
         defaultCharter="Sepet kupon akışı"
-        providerLabel="OpenAI API"
         onGenerate={onGenerate}
         onCopyMarkdown={async () => true}
       />,
@@ -75,7 +73,6 @@ describe('SessionSummaryCard — Keşif Oturumu Özeti (Aşama 3)', () => {
     render(
       <SessionSummaryCard
         defaultCharter="Sepet kupon akışı"
-        providerLabel="OpenAI API"
         onGenerate={onGenerate}
         onCopyMarkdown={async () => true}
       />,
@@ -100,7 +97,6 @@ describe('SessionSummaryCard — Keşif Oturumu Özeti (Aşama 3)', () => {
     render(
       <SessionSummaryCard
         defaultCharter="Sepet kupon akışı"
-        providerLabel="Ollama"
         onGenerate={onGenerate}
         onCopyMarkdown={async () => true}
       />,

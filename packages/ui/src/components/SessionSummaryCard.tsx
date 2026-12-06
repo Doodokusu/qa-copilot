@@ -33,7 +33,6 @@ export function formatSessionReportMarkdown(report: SessionReport): string {
 
 export interface SessionSummaryCardProps {
   defaultCharter: string;
-  providerLabel: string;
   onGenerate: (
     charterTitle: string,
     signal: AbortSignal,
@@ -47,7 +46,6 @@ export interface SessionSummaryCardProps {
  */
 export function SessionSummaryCard({
   defaultCharter,
-  providerLabel,
   onGenerate,
   onCopyMarkdown,
 }: SessionSummaryCardProps) {
@@ -151,27 +149,23 @@ export function SessionSummaryCard({
             />
           </div>
 
-          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-            <span className="qc-row-meta qc-mt-0">
-              Sağlayıcı: {providerLabel}
-            </span>
-            <div className="qc-wrap-row">
-              {loading ? (
-                <button type="button" className="qc-btn qc-btn-sm qc-btn-ghost" onClick={handleCancel}>
-                  <X size={13} aria-hidden="true" /> İptal
-                </button>
-              ) : (
-                <button type="button" className="qc-btn qc-btn-sm" onClick={() => void handleRun()}>
-                  <Sparkles size={13} aria-hidden="true" /> Özet Oluştur
-                </button>
-              )}
-              {report && !loading && (
-                <button type="button" className="qc-btn qc-btn-sm" onClick={() => void handleCopy()}>
-                  {copied ? <Check size={13} aria-hidden="true" /> : <Copy size={13} aria-hidden="true" />}{' '}
-                  {copied ? 'Kopyalandı' : 'Özeti Kopyala'}
-                </button>
-              )}
-            </div>
+          {/* Sağlayıcı adı akışta yazmaz: teknik yapılandırma Ayarlar'dadır */}
+          <div className="qc-wrap-row">
+            {loading ? (
+              <button type="button" className="qc-btn qc-btn-sm qc-btn-ghost" onClick={handleCancel}>
+                <X size={13} aria-hidden="true" /> İptal
+              </button>
+            ) : (
+              <button type="button" className="qc-btn qc-btn-sm" onClick={() => void handleRun()}>
+                <Sparkles size={13} aria-hidden="true" /> Özet Oluştur
+              </button>
+            )}
+            {report && !loading && (
+              <button type="button" className="qc-btn qc-btn-sm" onClick={() => void handleCopy()}>
+                {copied ? <Check size={13} aria-hidden="true" /> : <Copy size={13} aria-hidden="true" />}{' '}
+                {copied ? 'Kopyalandı' : 'Özeti Kopyala'}
+              </button>
+            )}
           </div>
 
           {loading && (
