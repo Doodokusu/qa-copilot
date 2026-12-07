@@ -1,4 +1,5 @@
 import type { JiraFieldDefinition, JiraFieldOption, JiraFieldType } from '@qa-copilot/core';
+import { z } from 'zod';
 import { JiraCreateMetaSnapshotSchema, type JiraCreateMetaSnapshot } from './schemas.js';
 
 /** İstenen Jira kayıt tipi (issuetype) projede bulunamadığında fırlatılır (sessiz fallback yok). */
@@ -31,31 +32,50 @@ const SYSTEM_MANAGED_FIELDS = new Set([
   'issuelinks',
   'reporter',
 ]);
+const TEMPO_TEAM_KEY = 'io.tempo.jira__team';
 
-interface RawJiraSchema {
-  type?: string;
-  items?: string;
-  system?: string;
-  custom?: string;
-  customId?: number;
-}
+const RawJiraSchema = z.object({
+  type: z.string().max(255).optional(),
+  items: z.string().max(255).optional(),
+  system: z.string().max(255).optional(),
+  custom: z.string().max(255).optional(),
+  customId: z.number().int().optional(),
+});
+type RawJiraSchema = z.infer<typeof RawJiraSchema>;
 
-interface RawJiraAllowedValue {
-  id?: string | number;
-  value?: string;
-  name?: string;
-  children?: RawJiraAllowedValue[];
-}
+const RawJiraOptionSchema = z.object({
+  id: z.union([z.string().max(255), z.number().int()]).optional(),
+  value: z.string().max(500).optional(),
+  name: z.string().max(500).optional(),
+});
+const RawJiraAllowedValueSchema = RawJiraOptionSchema.extend({
+  children: RawJiraOptionSchema.array().max(2000).optional(),
+});
+type RawJiraAllowedValue = z.infer<typeof RawJiraAllowedValueSchema>;
 
-export interface RawCreateMetaField {
-  fieldId?: string;
-  key?: string;
-  name?: string;
-  required?: boolean;
-  schema?: RawJiraSchema;
-  allowedValues?: RawJiraAllowedValue[];
-  hasDefaultValue?: boolean;
-}
+export const RawCreateMetaFieldSchema = z.object({
+  fieldId: z.string().max(255).optional(),
+  key: z.string().max(255).optional(),
+  name: z.string().max(500).optional(),
+  required: z.boolean().optional(),
+  schema: RawJiraSchema.optional(),
+  allowedValues: RawJiraAllowedValueSchema.array().max(10000).optional(),
+  hasDefaultValue: z.boolean().optional(),
+  autoCompleteUrl: z.string().max(2048).nullish(),
+  operations: z.string().max(100).array().max(20).optional(),
+});
+export type RawCreateMetaField = z.infer<typeof RawCreateMetaFieldSchema>;
+
+export const LegacyCreateMetaSchema = z.object({
+  projects: z.array(z.object({
+    key: z.string().optional(),
+    issuetypes: z.array(z.object({
+      id: z.string().optional(),
+      name: z.string().optional(),
+      fields: z.record(RawCreateMetaFieldSchema).optional(),
+    })).optional(),
+  })).optional(),
+});
 
 function mapJiraSchemaToFieldType(
   schema: RawJiraSchema | undefined,
@@ -83,9 +103,26 @@ function mapJiraSchemaToFieldType(
   if (custom.endsWith(':multiversion')) return 'multi-version';
   if (custom.endsWith(':version')) return 'version';
   if (custom.endsWith(':labels')) return 'labels';
+  if (custom.endsWith(':multiuserpicker') || (type === 'array' && items === 'user')) return 'multi-user';
   if (custom.endsWith(':userpicker')) return 'user';
   if (custom.endsWith(':gh-sprint')) return 'sprint';
   if (custom.endsWith(':gh-epic-link')) return 'epic-link';
+  if (
+    custom.endsWith(':multi-issue-picker') ||
+    (type === 'array' && items === 'issue')
+  ) {
+    return 'multi-issue-picker';
+  }
+  if (custom.endsWith(':issue-picker') || type === 'issuelink' || type === 'issue') {
+    return 'issue-picker';
+  }
+  if (
+    custom.endsWith(':rm-teams-custom-field-team') ||
+    custom.endsWith(':team.customfield') || custom.endsWith(TEMPO_TEAM_KEY) ||
+    type === 'team'
+  ) {
+    return 'team';
+  }
 
   // 2. Bilinen sistem ve standart Jira şema tipleri
   if (system === 'labels') return 'labels';
@@ -98,7 +135,7 @@ function mapJiraSchemaToFieldType(
     return 'multi-component';
   }
   if (type === 'array' && items === 'option') return 'multi-select';
-  if (type === 'array' && items === 'string') return 'labels';
+  if (type === 'array' && items === 'string' && !custom) return 'labels';
   if (type === 'number') return 'number';
   if (type === 'date') return 'date';
   if (type === 'datetime') return 'datetime';
@@ -152,9 +189,19 @@ function normalizeOptions(raw?: RawJiraAllowedValue[]): JiraFieldOption[] | unde
 
 function normalizeFieldEntry(id: string, raw: RawCreateMetaField, index: number): JiraFieldDefinition | null {
   if (!id || SYSTEM_MANAGED_FIELDS.has(id.toLowerCase())) return null;
+  const schema = raw.key === TEMPO_TEAM_KEY && !raw.schema?.custom?.includes('tempo')
+    ? { ...raw.schema, custom: TEMPO_TEAM_KEY }
+    : raw.schema;
   const options = normalizeOptions(raw.allowedValues);
-  const fieldType = mapJiraSchemaToFieldType(raw.schema, Boolean(options));
+  const autoCompleteUrl =
+    typeof raw.autoCompleteUrl === 'string' && raw.autoCompleteUrl.trim().length > 0
+      ? raw.autoCompleteUrl.trim()
+      : undefined;
+  const fieldType = id === 'parent' ? 'issue-picker' : mapJiraSchemaToFieldType(schema, Boolean(options));
   const required = Boolean(raw.required);
+  const operations = Array.isArray(raw.operations)
+    ? raw.operations.filter((op): op is string => typeof op === 'string' && op.length > 0)
+    : undefined;
 
   const def: JiraFieldDefinition = {
     id,
@@ -162,17 +209,19 @@ function normalizeFieldEntry(id: string, raw: RawCreateMetaField, index: number)
     type: fieldType,
     required,
     ...(typeof raw.hasDefaultValue === 'boolean' ? { hasDefaultValue: raw.hasDefaultValue } : {}),
+    ...(autoCompleteUrl ? { autoCompleteUrl } : {}),
+    ...(operations && operations.length > 0 ? { operations } : {}),
     visibility: required ? 'always' : 'optional',
     order: 100 + index,
   };
   if (options) def.options = options;
-  if (raw.schema?.type || raw.schema?.custom) {
+  if (schema?.type || schema?.custom) {
     def.jiraSchema = {
-      type: raw.schema.type || 'unknown',
-      ...(raw.schema.items ? { items: raw.schema.items } : {}),
-      ...(raw.schema.system ? { system: raw.schema.system } : {}),
-      ...(raw.schema.custom ? { custom: raw.schema.custom } : {}),
-      ...(typeof raw.schema.customId === 'number' ? { customId: raw.schema.customId } : {}),
+      type: schema.type || 'unknown',
+      ...(schema.items ? { items: schema.items } : {}),
+      ...(schema.system ? { system: schema.system } : {}),
+      ...(schema.custom ? { custom: schema.custom } : {}),
+      ...(typeof schema.customId === 'number' ? { customId: schema.customId } : {}),
     };
   }
   return def;
@@ -181,6 +230,7 @@ function normalizeFieldEntry(id: string, raw: RawCreateMetaField, index: number)
 export interface ParseCreateMetaOptions {
   apiFlavor?: 'dc-9x' | 'cloud-v3' | undefined;
   availableIssueTypes?: string[] | undefined;
+  hierarchyLevel?: number | undefined;
 }
 
 /** Jira DC 9.x / Cloud v3: /rest/api/{2|3}/issue/createmeta/{projectKey}/issuetypes/{issueTypeId} */
@@ -204,6 +254,7 @@ export function parseCreateMetaDc9(
     projectKey,
     issueTypeId,
     issueTypeName,
+    ...(options?.hierarchyLevel !== undefined ? { hierarchyLevel: options.hierarchyLevel } : {}),
     ...(options?.availableIssueTypes ? { availableIssueTypes: options.availableIssueTypes } : {}),
     fields,
   });
@@ -213,16 +264,7 @@ export function parseCreateMetaDc9(
 export function parseCreateMetaLegacy8(
   projectKey: string,
   issueTypeName: string,
-  legacyResponse: {
-    projects?: Array<{
-      key?: string;
-      issuetypes?: Array<{
-        id?: string;
-        name?: string;
-        fields?: Record<string, RawCreateMetaField>;
-      }>;
-    }>;
-  },
+  legacyResponse: z.infer<typeof LegacyCreateMetaSchema>,
 ): JiraCreateMetaSnapshot {
   const proj =
     legacyResponse.projects?.find((p) => p.key?.toUpperCase() === projectKey.toUpperCase()) ??

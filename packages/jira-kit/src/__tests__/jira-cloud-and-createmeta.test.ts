@@ -255,7 +255,7 @@ describe('Madde 5.4 — Atlassian Document Format (ADF v1) üreticisi', () => {
 });
 
 describe('Madde 5.4 — Jira Cloud REST API v3 uçtan uca akış (mock fetch)', () => {
-  it('pozitif: Cloud v3 verifyConnection, sayfalamalı createmeta ve ADF + ek + link + proje kapsamlı JQL ile submit', async () => {
+  it('pozitif: Cloud v3 verifyConnection, sayfalamalı createmeta ve ADF + ek + link ile submit', async () => {
     const seenUrls: string[] = [];
     const fetchMock = vi.fn<JiraFetchLike>(async (url, init) => {
       const u = String(url);
@@ -264,7 +264,7 @@ describe('Madde 5.4 — Jira Cloud REST API v3 uçtan uca akış (mock fetch)', 
       expect(headers.Authorization).toBe(`Basic ${btoa(`${SYNTHETIC_EMAIL}:${SYNTHETIC_TOKEN}`)}`);
 
       if (u === `${CLOUD_BASE}/rest/api/3/myself`) {
-        return jsonRes({ displayName: 'Cloud QA', emailAddress: SYNTHETIC_EMAIL });
+        return jsonRes({ displayName: 'Cloud QA', accountId: 'cloud-qa-id' });
       }
       if (u.includes('/rest/api/3/issue/createmeta/PAY/issuetypes?startAt=0&maxResults=50')) {
         return jsonRes({
@@ -305,19 +305,10 @@ describe('Madde 5.4 — Jira Cloud REST API v3 uçtan uca akış (mock fetch)', 
           ],
         });
       }
-      if (u.startsWith(`${CLOUD_BASE}/rest/api/3/search/jql?`)) {
-        const parsedUrl = new URL(u);
-        expect(parsedUrl.searchParams.get('jql')).toBe(
-          'project = "PAY" AND labels = "qacp-bundle-cloud-1" ORDER BY created ASC',
-        );
-        expect(parsedUrl.searchParams.get('maxResults')).toBe('1');
-        expect(parsedUrl.searchParams.get('fields')).toBe('key');
-        return jsonRes({ issues: [] });
-      }
       if (u === `${CLOUD_BASE}/rest/api/3/issue` && init?.method === 'POST') {
         const body = JSON.parse(String(init.body));
         expect(body.fields.description).toMatchObject({ version: 1, type: 'doc' });
-        expect(body.fields.labels).toEqual(['qacp-bundle-cloud-1']);
+        expect(body.fields.labels).toBeUndefined();
         return jsonRes({ key: 'PAY-301' }, 201);
       }
       if (u === `${CLOUD_BASE}/rest/api/3/issue/PAY-301?fields=attachment,issuelinks`) {
@@ -342,7 +333,7 @@ describe('Madde 5.4 — Jira Cloud REST API v3 uçtan uca akış (mock fetch)', 
     });
 
     const me = await client.verifyConnection();
-    expect(me.displayName).toBe('Cloud QA');
+    expect(me).toMatchObject({ displayName: 'Cloud QA', username: 'cloud-qa-id' });
 
     const meta = await client.fetchCreateMeta('PAY', 'bug');
     expect(meta.apiFlavor).toBe('cloud-v3');
@@ -387,47 +378,12 @@ describe('Madde 5.4 — Jira Cloud REST API v3 uçtan uca akış (mock fetch)', 
     expect(seenUrls.some((u) => u.includes('/rest/api/2/'))).toBe(false);
   });
 
-  it('pozitif: Cloud /rest/api/3/search/jql 404/405 döndüğünde /rest/api/3/search fallback kullanır', async () => {
-    const fetchMock = vi.fn<JiraFetchLike>(async (url) => {
-      const u = String(url);
-      if (u.includes('/rest/api/3/search/jql')) {
-        return new Response('Not Found', { status: 404 });
-      }
-      if (u.includes('/rest/api/3/search?')) {
-        const parsed = new URL(u);
-        expect(parsed.searchParams.get('jql')).toContain('project = "PAY" AND labels = "qacp-dup-1"');
-        return jsonRes({ issues: [{ key: 'PAY-555' }] });
-      }
-      if (u.includes('/rest/api/3/issue/PAY-555?fields=')) {
-        return jsonRes({ fields: { attachment: [], issuelinks: [] } });
-      }
-      return jsonRes({});
-    });
-
+  it('Cloud bağlantı testi tanımlı hesap kimliği bulunmadan başarılı olmaz', async () => {
+    const fetchMock = vi.fn<JiraFetchLike>(async () => jsonRes({ displayName: 'Cloud QA' }));
     const client = new JiraRestClient({
-      target: 'cloud',
-      baseUrl: CLOUD_BASE,
-      pat: SYNTHETIC_TOKEN,
-      email: SYNTHETIC_EMAIL,
-      fetchImpl: fetchMock,
+      target: 'cloud', baseUrl: CLOUD_BASE, pat: SYNTHETIC_TOKEN, email: SYNTHETIC_EMAIL, fetchImpl: fetchMock,
     });
-
-    const payload = JiraSubmissionPayloadSchema.parse({
-      target: 'cloud',
-      projectKey: 'PAY',
-      issueTypeName: 'Bug',
-      idempotencyKey: 'dup-1',
-      issueBody: { fields: { project: { key: 'PAY' }, summary: 'test' } },
-      attachments: [],
-      issueLinks: [],
-      redactionsApplied: 0,
-    });
-
-    const res = await client.submitIssue(payload);
-    expect(res.status).toBe('created');
-    expect(res.issueKey).toBe('PAY-555');
-    expect(fetchMock.mock.calls.some(([u]) => String(u).includes('/rest/api/3/search/jql'))).toBe(true);
-    expect(fetchMock.mock.calls.some(([u]) => String(u).includes('/rest/api/3/search?'))).toBe(true);
+    await expect(client.verifyConnection()).rejects.toThrow();
   });
 
   it('negatif: Cloud createmeta 404 aldığında DC 8.x fallback çağırmaz, hata fırlatır', async () => {
@@ -444,44 +400,6 @@ describe('Madde 5.4 — Jira Cloud REST API v3 uçtan uca akış (mock fetch)', 
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
-  it('pozitif: Data Center idempotency JQL araması proje ile sınırlandırılır', async () => {
-    const fetchMock = vi.fn<JiraFetchLike>(async (url, init) => {
-      const u = String(url);
-      if (u.includes('/rest/api/2/search')) {
-        const parsed = new URL(u);
-        expect(parsed.searchParams.get('jql')).toBe(
-          'project = "MOB" AND labels = "qacp-b99" ORDER BY created ASC',
-        );
-        return jsonRes({ issues: [] });
-      }
-      if (u.endsWith('/rest/api/2/issue') && init?.method === 'POST') {
-        return jsonRes({ key: 'MOB-12' }, 201);
-      }
-      return jsonRes({});
-    });
-
-    const client = new JiraRestClient({
-      target: 'data-center',
-      baseUrl: DC_BASE,
-      pat: SYNTHETIC_DC_PAT,
-      fetchImpl: fetchMock,
-    });
-
-    const payload = JiraSubmissionPayloadSchema.parse({
-      target: 'data-center',
-      projectKey: 'MOB',
-      issueTypeName: 'Bug',
-      idempotencyKey: 'b99',
-      issueBody: { fields: { project: { key: 'MOB' }, summary: 'mobil hata' } },
-      attachments: [],
-      issueLinks: [],
-      redactionsApplied: 0,
-    });
-
-    const res = await client.submitIssue(payload);
-    expect(res.status).toBe('created');
-    expect(res.issueKey).toBe('MOB-12');
-  });
 });
 
 describe('Madde 5.3 — createmeta issuetype sayfalama ve sessiz fallback engeli', () => {
@@ -590,27 +508,16 @@ describe('Madde 5.3 — createmeta issuetype sayfalama ve sessiz fallback engeli
     expect(snap.availableIssueTypes).toEqual(['Story', 'Bug']);
   });
 
-  it('negatif: bozuk sunucu sürekli isLast=false dönse de sayfalama en fazla 10 sayfada durur', async () => {
+  it('eksik kayıt tipi sayfalarını tamamlanmış liste olarak sunmaz', async () => {
+    let id = 0;
     const fetchMock = vi.fn<JiraFetchLike>(async () =>
-      jsonRes({
-        isLast: false,
-        total: 9999,
-        values: [{ id: '1', name: 'Story' }],
-      }),
+      jsonRes({ isLast: false, total: 9999, values: [{ id: String(++id), name: 'Story' }] }),
     );
-
-    const client = new JiraRestClient({
-      target: 'data-center',
-      baseUrl: DC_BASE,
-      pat: SYNTHETIC_DC_PAT,
-      fetchImpl: fetchMock,
-    });
-
-    await expect(client.fetchCreateMeta('PAY', 'Bug')).rejects.toBeInstanceOf(
-      JiraIssueTypeNotFoundError,
-    );
+    const client = new JiraRestClient({ target: 'data-center', baseUrl: DC_BASE, pat: SYNTHETIC_DC_PAT, fetchImpl: fetchMock });
+    await expect(client.fetchCreateMeta('PAY', 'Bug')).rejects.toThrow('tamamı');
     expect(fetchMock).toHaveBeenCalledTimes(10);
   });
+
 });
 
 describe('Madde 5.3 — hasDefaultValue ve bilinmeyen şema tipleri (unsupported)', () => {
@@ -747,6 +654,15 @@ describe('Madde 5.3 — hasDefaultValue ve bilinmeyen şema tipleri (unsupported
         name: 'Varsayılanlı Desteklenmeyen',
         required: true,
         hasDefaultValue: true,
+        schema: {
+          type: 'any',
+          custom: 'com.riadalabs.jira.plugins.insight:rlabs-customfield-object',
+        },
+      },
+      {
+        fieldId: 'customfield_team',
+        name: 'Ekip',
+        required: false,
         schema: { type: 'team', custom: 'com.atlassian.teams:rm-teams-custom-field-team' },
       },
     ]);
@@ -755,7 +671,8 @@ describe('Madde 5.3 — hasDefaultValue ve bilinmeyen şema tipleri (unsupported
     expect(byId.get('customfield_assets')?.type).toBe('unsupported');
     expect(byId.get('customfield_unknown_str')?.type).toBe('unsupported');
     expect(byId.get('timetracking')?.type).toBe('unsupported');
-    expect(byId.get('customfield_multi_user')?.type).toBe('unsupported');
+    expect(byId.get('customfield_multi_user')?.type).toBe('multi-user');
+    expect(byId.get('customfield_team')?.type).toBe('team');
     expect(byId.get('customfield_unsupported_default')?.type).toBe('unsupported');
 
     // Negatif doğrulama: standart string, şemasız alan ve allowedValues taşıyan alanlar desteklenmeye devam eder
@@ -846,7 +763,7 @@ describe('Madde 5.4 — HTTP 400 labels fallback temizliği', () => {
     expect(res.status).toBe('created');
     expect(res.issueKey).toBe('PAY-901');
     expect(sentBodies).toHaveLength(2);
-    expect(sentBodies[0]?.labels).toEqual(['mobil', 'regression', 'qacp-lbl-test-1']);
+    expect(sentBodies[0]?.labels).toEqual(['mobil', 'regression']);
     expect('labels' in (sentBodies[1] ?? {})).toBe(false);
     // Orijinal payload bozulmamış olmalı
     expect(payload.issueBody.fields.labels).toEqual(['mobil', 'regression']);
@@ -904,7 +821,7 @@ describe('Madde 5.4 — HTTP 400 labels fallback temizliği', () => {
       if (String(url).includes('/search')) return jsonRes({ issues: [] });
       if (String(url).endsWith('/rest/api/2/issue') && init?.method === 'POST') {
         attempts++;
-        return jsonRes({ errors: { labels: 'rejected' } }, 400);
+        return jsonRes({ errors: { labels: 'Field cannot be set.' } }, 400);
       }
       return jsonRes({});
     });

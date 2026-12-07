@@ -1,14 +1,22 @@
+import { z } from 'zod';
 import type { JiraTarget } from '@qa-copilot/core';
 import {
   JiraIssueTypeNotFoundError,
+  LegacyCreateMetaSchema,
+  RawCreateMetaFieldSchema,
   parseCreateMetaDc9,
   parseCreateMetaLegacy8,
-  type RawCreateMetaField,
 } from './createmeta-parser.js';
 import {
+  JiraFieldSearchOptionsSchema,
+  JiraIssueKeySchema,
   JiraIssueTypeSummarySchema,
   JiraProjectSummarySchema,
   JiraSubmissionResultSchema,
+  JiraUserIdentitySchema,
+  type JiraFieldSearchOption,
+  type JiraUserIdentity,
+  type JiraTeamProvider,
   type JiraAttachmentInput,
   type JiraIssueTypeSummary,
   type JiraProjectSummary,
@@ -19,9 +27,17 @@ import {
 } from './schemas.js';
 import { foldProjectSearchText, projectMatchesFoldedQuery } from './project-search.js';
 
+import { normalizeJiraBaseUrl, resolveSameOriginRestUrl } from './jira-url.js';
+
 export { JiraIssueTypeNotFoundError };
 
 export type JiraFetchLike = typeof fetch;
+
+export class JiraHttpError extends Error {
+  constructor(message: string, readonly status: number) {
+    super(`${message} (HTTP ${status}).`);
+  }
+}
 
 export interface JiraClientConfig {
   target: JiraTarget;
@@ -29,13 +45,111 @@ export interface JiraClientConfig {
   pat: string; // Data Center: PAT | Cloud: API Token
   email?: string | undefined; // Jira Cloud Basic Auth için zorunlu
   fetchImpl?: JiraFetchLike | undefined;
+  allowInsecureHttp?: boolean | undefined;
   /** Her istek için zaman aşımı (varsayılan 30 sn). */
   timeoutMs?: number | undefined;
 }
 
-export interface JiraUserIdentity {
-  displayName: string;
-  username: string;
+const JiraUserResponseSchema = z.object({
+  accountId: z.string().max(255).nullish(),
+  name: z.string().max(255).nullish(),
+  displayName: z.string().max(255).nullish(),
+  active: z.boolean().optional(),
+});
+const JiraCreateResponseSchema = z.object({ key: JiraIssueKeySchema });
+const JiraErrorResponseSchema = z.object({
+  errors: z.record(z.string().max(150), z.string().max(1500)).optional(),
+  errorMessages: z.array(z.string().max(1500)).max(30).optional(),
+});
+
+const JiraIssueTypeResponseSchema = JiraIssueTypeSummarySchema.extend({
+  id: z.union([z.string().min(1).max(32), z.number().int().nonnegative()]).transform(String),
+  untranslatedName: z.string().max(255).optional(),
+});
+const JiraMetaPageSchema = z.object({
+  startAt: z.number().int().nonnegative().optional(),
+  start: z.number().int().nonnegative().optional(),
+  total: z.number().int().nonnegative().optional(),
+  isLast: z.boolean().optional(),
+  last: z.boolean().optional(),
+  values: z.array(z.unknown()).optional(),
+  issueTypes: z.array(z.unknown()).optional(),
+  fields: z.array(z.unknown()).optional(),
+});
+const META_PAGE_SIZE = 50;
+const MAX_META_PAGES = 10;
+
+const JiraProjectResponseSchema = JiraProjectSummarySchema.extend({
+  key: z.string().min(1).max(255).optional(), name: z.string().default(''),
+});
+const IssuePickerIssueSchema = z.object({
+  key: JiraIssueKeySchema,
+  summary: z.string().max(500).optional(),
+  summaryText: z.string().max(500).optional(),
+});
+const IssuePickerResponseSchema = z.object({
+  sections: z.array(z.object({
+    issues: IssuePickerIssueSchema.array().max(1000).optional(),
+  })).max(20),
+});
+const JiraSearchResponseSchema = z.object({
+  issues: z.array(z.object({
+    key: JiraIssueKeySchema,
+    fields: z.object({ summary: z.string().max(300).optional() }).optional(),
+  })).max(1000),
+});
+const GreenHopperResponseSchema = z.object({
+  epicLists: z.array(z.object({
+    epicNames: z.array(z.object({
+      key: JiraIssueKeySchema,
+      name: z.string().max(300).optional(),
+      summary: z.string().max(300).optional(),
+      done: z.boolean().optional(),
+    })).max(1000),
+  })).max(20),
+});
+const JiraTeamListSchema = z.array(z.object({
+  id: z.union([z.string().max(255), z.number().int()]),
+  name: z.string().max(500).optional(),
+  title: z.string().max(500).optional(),
+})).max(10000);
+const SearchOptionText = z.string().max(500).nullish();
+const AutoCompleteListSchema = z.array(z.union([z.string().max(500), z.object({
+  value: z.union([z.string().max(500), z.number()]).nullish(),
+  id: z.union([z.string().max(500), z.number()]).nullish(),
+  key: SearchOptionText,
+  accountId: SearchOptionText,
+  name: SearchOptionText,
+  label: SearchOptionText,
+  displayName: SearchOptionText,
+  html: SearchOptionText,
+  summary: SearchOptionText,
+})])).max(2000);
+const AutoCompleteResponseSchema = z.object({
+  suggestions: AutoCompleteListSchema.optional(),
+  values: AutoCompleteListSchema.optional(),
+  items: AutoCompleteListSchema.optional(),
+  results: AutoCompleteListSchema.optional(),
+  users: AutoCompleteListSchema.optional(),
+});
+const ExistingArtifactsSchema = z.object({
+  fields: z.object({
+    attachment: z.array(z.object({ filename: z.string(), size: z.number().nonnegative() })).optional(),
+    issuelinks: z.array(z.object({
+      type: z.object({ name: z.string() }),
+      inwardIssue: JiraCreateResponseSchema.optional(),
+      outwardIssue: JiraCreateResponseSchema.optional(),
+    })).optional(),
+  }),
+});
+
+function unconfirmedCreation(): JiraSubmissionResult {
+  return {
+    status: 'unknown',
+    attachmentResults: [],
+    linkResults: [],
+    errorMessage: "Kaydın oluştuğu doğrulanamadı. Yeniden göndermeden önce Jira’da kontrol et.",
+  };
 }
 
 function encodeBasicAuth(email: string, token: string): string {
@@ -94,18 +208,35 @@ export function describeJiraFieldErrors(
   return `Jira kaydı kabul etmedi. ${parts.join(' | ')}`;
 }
 
-function idempotencyLabel(key: string): string {
-  return `qacp-${key.replace(/[^A-Za-z0-9_.-]/g, '_').slice(0, 100)}`;
+function escapeJqlString(value: string): string {
+  return value.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
 }
 
-function withLabel(
-  issueBody: JiraSubmissionPayload['issueBody'],
-  label: string,
-): JiraSubmissionPayload['issueBody'] {
-  const existing = issueBody.fields['labels'];
-  const labels = Array.isArray(existing) ? existing.filter((l): l is string => typeof l === 'string') : [];
-  if (!labels.includes(label)) labels.push(label);
-  return { fields: { ...issueBody.fields, labels } };
+function stripHtmlTags(raw: string): string {
+  return raw.replace(/<[^<>]*>/g, '').trim();
+}
+
+function issueOption(key: string, summary?: string): JiraFieldSearchOption {
+  const label = summary && stripHtmlTags(summary);
+  return { value: key, label: label ? (key + ' — ' + label).slice(0, 500) : key };
+}
+
+function pickerOptions(data: z.infer<typeof IssuePickerResponseSchema>): JiraFieldSearchOption[] {
+  return data.sections.flatMap(({ issues }) => (issues ?? []).map((issue) =>
+    issueOption(issue.key, issue.summaryText ?? issue.summary)));
+}
+
+function uniqueOptions(options: JiraFieldSearchOption[], limit: number): JiraFieldSearchOption[] {
+  const seen = new Set<string>();
+  const out: JiraFieldSearchOption[] = [];
+  for (const option of options) {
+    const value = option.value.trim();
+    if (!value || value.length > 255 || seen.has(value)) continue;
+    seen.add(value);
+    out.push({ ...option, value, label: option.label.trim() || value });
+    if (out.length === limit) break;
+  }
+  return JiraFieldSearchOptionsSchema.parse(out);
 }
 
 /**
@@ -114,7 +245,7 @@ function withLabel(
  * Özellikler:
  * - Authorization: Bearer <PAT> (Data Center) / Basic <email:token> (Cloud — e-posta zorunlu)
  * - createmeta DC 9.x / Cloud v3 (issuetypes + fields sayfalamalı) + DC 8.x otomatik fallback
- * - 3 fazlı idempotent aktarım: Issue -> Attachments (X-Atlassian-Token: no-check) -> IssueLinks
+ * - Doğrulanmış oluşturma yanıtından sonra ek ve kayıt bağlantılarını gönderir.
  * - Kısmi hata durumunda yeni kayıt açmadan yalnızca başarısız ek/link tekrar denemesi
  * - HTTP 400 sunucu alan hatalarını (ScriptRunner dahil) alan bazlı ayrıştırma
  */
@@ -125,7 +256,7 @@ export class JiraRestClient {
   private readonly authHeader: string;
 
   constructor(private readonly cfg: JiraClientConfig) {
-    this.baseUrl = cfg.baseUrl.replace(/\/+$/, '');
+    this.baseUrl = normalizeJiraBaseUrl(cfg.baseUrl, cfg.allowInsecureHttp);
     this.apiBase = cfg.target === 'cloud' ? '/rest/api/3' : '/rest/api/2';
     const baseFetch = cfg.fetchImpl ?? fetch;
     const timeoutMs = cfg.timeoutMs ?? 30_000;
@@ -135,6 +266,7 @@ export class JiraRestClient {
       baseFetch(input, {
         credentials: 'omit',
         ...init,
+        redirect: 'manual',
         signal: init?.signal ?? AbortSignal.timeout(timeoutMs),
       });
     if (cfg.target === 'cloud') {
@@ -163,18 +295,12 @@ export class JiraRestClient {
       headers: this.jsonHeaders(),
     });
     if (!res.ok) {
-      throw new Error(`Jira bağlantı hatası (HTTP ${res.status}). PAT ve sunucu adresini kontrol edin.`);
+      throw new JiraHttpError('Jira bağlantısı doğrulanamadı', res.status);
     }
-    const data = (await res.json()) as {
-      displayName?: string;
-      name?: string;
-      emailAddress?: string;
-      accountId?: string;
-    };
-    return {
-      displayName: data.displayName ?? data.name ?? 'Jira Kullanıcısı',
-      username: data.name ?? data.emailAddress ?? data.accountId ?? 'unknown',
-    };
+    const data = JiraUserResponseSchema.parse(await res.json());
+    const username = (this.cfg.target === 'cloud' ? data.accountId : data.name)?.trim();
+    if (!username || data.active === false) throw new Error('Jira hesap kimliği doğrulanamadı.');
+    return JiraUserIdentitySchema.parse({ displayName: data.displayName?.trim() || username, username });
   }
 
   /** Kullanıcının görebildiği projeler (anahtara göre sıralı; isteğe bağlı query ile daraltılabilir). */
@@ -189,10 +315,12 @@ export class JiraRestClient {
           `${this.baseUrl}/rest/api/3/project/search?startAt=${startAt}&maxResults=50&orderBy=key${queryParam}`,
           { method: 'GET', headers: this.jsonHeaders() },
         );
-        if (!res.ok) throw new Error(`Jira proje listesi alınamadı (HTTP ${res.status}).`);
-        const json = (await res.json()) as { values?: Array<{ key?: string; name?: string }>; isLast?: boolean };
-        const batch = json.values ?? [];
-        for (const p of batch) if (p.key) out.push({ key: p.key, name: p.name ?? '' });
+        if (!res.ok) throw new JiraHttpError('Jira proje listesi alınamadı', res.status);
+        const json = z.object({
+          values: JiraProjectResponseSchema.array(), isLast: z.boolean().optional(),
+        }).parse(await res.json());
+        const batch = json.values;
+        for (const project of batch) if (project.key) out.push({ key: project.key, name: project.name });
         if (batch.length === 0 || json.isLast !== false) break;
         startAt += batch.length;
       }
@@ -201,11 +329,12 @@ export class JiraRestClient {
         method: 'GET',
         headers: this.jsonHeaders(),
       });
-      if (!res.ok) throw new Error(`Jira proje listesi alınamadı (HTTP ${res.status}).`);
-      const json = (await res.json()) as Array<{ key?: string; name?: string }>;
-      for (const p of Array.isArray(json) ? json : []) if (p.key) out.push({ key: p.key, name: p.name ?? '' });
+      if (!res.ok) throw new JiraHttpError('Jira proje listesi alınamadı', res.status);
+      for (const project of JiraProjectResponseSchema.array().parse(await res.json())) {
+        if (project.key) out.push({ key: project.key, name: project.name });
+      }
     }
-    // Türkçe/İngilizce i-varyantları katlanır: "tci" araması "TCI - Inflight" adını bulur
+    // Türkçe noktalı ve noktasız i harfleri proje aramasında eşdeğer sayılır.
     const folded = trimmedQuery ? foldProjectSearchText(trimmedQuery) : '';
     const filtered = folded ? out.filter((p) => projectMatchesFoldedQuery(p, folded)) : out;
     return filtered
@@ -214,160 +343,279 @@ export class JiraRestClient {
       .slice(0, MAX_PROJECTS);
   }
 
-  /** Projede oluşturulabilen kayıt tipleri (createmeta; DC 8.x'te proje kaydından). */
-  async listIssueTypes(projectKey: string): Promise<JiraIssueTypeSummary[]> {
-    const key = encodeURIComponent(projectKey);
-    const toSummary = (t: { id?: string | number; name?: string; subtask?: boolean }) =>
-      t.id !== undefined && t.name
-        ? [JiraIssueTypeSummarySchema.parse({ id: String(t.id), name: t.name, subtask: Boolean(t.subtask) })]
-        : [];
-
-    const res = await this.fetchImpl(
-      `${this.baseUrl}${this.apiBase}/issue/createmeta/${key}/issuetypes?startAt=0&maxResults=100`,
-      { method: 'GET', headers: this.jsonHeaders() },
-    );
-    if (res.ok) {
-      const json = (await res.json()) as {
-        values?: Array<{ id?: string; name?: string; subtask?: boolean }>;
-        issueTypes?: Array<{ id?: string; name?: string; subtask?: boolean }>;
-      };
-      return (json.values ?? json.issueTypes ?? []).flatMap(toSummary);
+  private async readMetaPages<T>(
+    path: string,
+    listKey: 'fields' | 'issueTypes',
+    rowsSchema: z.ZodType<T[], z.ZodTypeDef, unknown>,
+    rowId: (row: T) => string,
+    first?: Response,
+  ): Promise<T[]> {
+    const rows: T[] = [];
+    const seen = new Set<string>();
+    for (let pageNumber = 0; pageNumber < MAX_META_PAGES; pageNumber++) {
+      const offset = rows.length;
+      const res = pageNumber === 0 && first ? first : await this.fetchMetaPage(path, offset);
+      if (!res.ok) throw new Error(`Jira alan listesi alınamadı (HTTP ${res.status}).`);
+      const page = JiraMetaPageSchema.parse(await res.json());
+      const batch = rowsSchema.parse(page.values ?? page[listKey]);
+      const last = page.isLast ?? page.last;
+      const receivedOffset = page.startAt ?? page.start;
+      if (receivedOffset !== undefined && receivedOffset !== offset) {
+        throw new Error('Jira alan listesi beklenen sayfayı döndürmedi.');
+      }
+      if (batch.length === 0) {
+        if (last === false || (page.total !== undefined && offset < page.total)) break;
+        return rows;
+      }
+      for (const row of batch) {
+        const id = rowId(row);
+        if (!id || seen.has(id)) throw new Error('Jira alan listesinde yinelenen veya eksik kimlik bulundu.');
+        seen.add(id);
+        rows.push(row);
+      }
+      if (last === true || (page.total !== undefined && rows.length >= page.total)) return rows;
     }
-    if (this.cfg.target === 'data-center' && (res.status === 404 || res.status === 405)) {
-      const legacy = await this.fetchImpl(`${this.baseUrl}/rest/api/2/project/${key}`, {
-        method: 'GET',
-        headers: this.jsonHeaders(),
-      });
-      if (!legacy.ok) throw new Error(`"${projectKey}" projesi okunamadı (HTTP ${legacy.status}).`);
-      const json = (await legacy.json()) as { issueTypes?: Array<{ id?: string; name?: string; subtask?: boolean }> };
-      return (json.issueTypes ?? []).flatMap(toSummary);
-    }
-    if (res.status === 404) throw new Error(`"${projectKey}" projesi bulunamadı ya da erişim yetkin yok.`);
-    throw new Error(`"${projectKey}" kayıt tipleri alınamadı (HTTP ${res.status}).`);
+    throw new Error('Jira alan listesi tamamı alınmadan sona erdi.');
   }
 
-  /** Jira DC 9.x / Cloud v3 createmeta/{projectKey}/issuetypes (sayfalamalı) + DC 8.x otomatik fallback */
-  async fetchCreateMeta(projectKey: string, issueTypeName = 'Bug'): Promise<JiraCreateMetaSnapshot> {
-    const allIssueTypes: Array<{ id?: string; name?: string }> = [];
-    let typeStartAt = 0;
-    const typeMaxResults = 50;
-
-    for (let page = 0; page < 10; page++) {
-      const typesUrl = `${this.baseUrl}${this.apiBase}/issue/createmeta/${encodeURIComponent(projectKey)}/issuetypes?startAt=${typeStartAt}&maxResults=${typeMaxResults}`;
-      const typesRes = await this.fetchImpl(typesUrl, { method: 'GET', headers: this.jsonHeaders() });
-
-      // DC 8.x fallback yalnızca Data Center hedefinde ve ilk sayfada 404/405 alınırsa devreye girer
-      if (
-        page === 0 &&
-        this.cfg.target === 'data-center' &&
-        (typesRes.status === 404 || typesRes.status === 405)
-      ) {
-        const legacyUrl = `${this.baseUrl}/rest/api/2/issue/createmeta?projectKeys=${encodeURIComponent(projectKey)}&expand=projects.issuetypes.fields`;
-        const legacyRes = await this.fetchImpl(legacyUrl, { method: 'GET', headers: this.jsonHeaders() });
-        if (!legacyRes.ok) {
-          throw new Error(`Jira createmeta (8.x fallback) başarısız: HTTP ${legacyRes.status}`);
-        }
-        const legacyJson = (await legacyRes.json()) as Parameters<typeof parseCreateMetaLegacy8>[2];
-        return parseCreateMetaLegacy8(projectKey, issueTypeName, legacyJson);
-      }
-
-      if (!typesRes.ok) {
-        const label = this.cfg.target === 'cloud' ? 'Cloud v3' : '9.x';
-        throw new Error(`Jira createmeta (${label}) başarısız: HTTP ${typesRes.status}`);
-      }
-
-      const pageJson = (await typesRes.json()) as {
-        values?: Array<{ id?: string; name?: string }>;
-        issueTypes?: Array<{ id?: string; name?: string }>;
-        isLast?: boolean;
-        total?: number;
-      };
-      const batch = pageJson.values ?? pageJson.issueTypes ?? [];
-      allIssueTypes.push(...batch);
-
-      if (batch.length === 0) break;
-      if (pageJson.isLast === true) break;
-      typeStartAt += batch.length;
-      if (typeof pageJson.total === 'number' && typeStartAt >= pageJson.total) break;
-      if (pageJson.isLast === undefined && typeof pageJson.total !== 'number' && batch.length < typeMaxResults) {
-        break;
-      }
-    }
-
-    const availableIssueTypes = Array.from(
-      new Set(
-        allIssueTypes
-          .map((t) => t.name?.trim())
-          .filter((n): n is string => Boolean(n)),
-      ),
-    );
-    const normalizedTarget = issueTypeName.trim().toLowerCase();
-    const foundType = allIssueTypes.find(
-      (t) => t.name?.trim().toLowerCase() === normalizedTarget,
-    );
-
-    if (!foundType?.id) {
-      throw new JiraIssueTypeNotFoundError(projectKey, issueTypeName, availableIssueTypes);
-    }
-
-    const allFields: RawCreateMetaField[] = [];
-    let startAt = 0;
-    const maxResults = 100;
-
-    for (let page = 0; page < 10; page++) {
-      const fieldsUrl = `${this.baseUrl}${this.apiBase}/issue/createmeta/${encodeURIComponent(projectKey)}/issuetypes/${encodeURIComponent(foundType.id)}?startAt=${startAt}&maxResults=${maxResults}`;
-      const fieldsRes = await this.fetchImpl(fieldsUrl, { method: 'GET', headers: this.jsonHeaders() });
-      if (!fieldsRes.ok) {
-        throw new Error(`Jira alan şeması okunamadı: HTTP ${fieldsRes.status}`);
-      }
-      const pageJson = (await fieldsRes.json()) as {
-        values?: RawCreateMetaField[];
-        fields?: RawCreateMetaField[];
-        isLast?: boolean;
-        total?: number;
-      };
-      const batch = pageJson.values ?? pageJson.fields ?? [];
-      allFields.push(...batch);
-      if (batch.length === 0) break;
-      if (pageJson.isLast === true) break;
-      startAt += batch.length;
-      if (typeof pageJson.total === 'number' && startAt >= pageJson.total) break;
-      if (pageJson.isLast === undefined && typeof pageJson.total !== 'number' && batch.length < maxResults) {
-        break;
-      }
-    }
-
-    return parseCreateMetaDc9(projectKey, foundType.id, foundType.name ?? issueTypeName, allFields, {
-      apiFlavor: this.cfg.target === 'cloud' ? 'cloud-v3' : 'dc-9x',
-      availableIssueTypes,
+  private fetchMetaPage(path: string, startAt: number): Promise<Response> {
+    return this.fetchImpl(`${path}?startAt=${startAt}&maxResults=${META_PAGE_SIZE}`, {
+      method: 'GET', headers: this.jsonHeaders(),
     });
   }
 
-  /**
-   * 3 Fazlı aktarım: Issue oluştur -> Ekleri yükle -> Kayıtları bağla.
-   *
-   * Çift issue önleme (idempotencyKey verilmişse): kayıt `qacp-<anahtar>` etiketiyle damgalanır;
-   * oluşturmadan önce aynı etiketli kayıt aranır, bağlantı koparsa/belirsiz 5xx gelirse yine JQL ile
-   * kurtarılır. Kontrol de yapılamazsa status=unknown döner (körlemesine tekrar denenmemeli).
-   */
-  async submitIssue(payload: JiraSubmissionPayload): Promise<JiraSubmissionResult> {
-    const label = payload.idempotencyKey ? idempotencyLabel(payload.idempotencyKey) : undefined;
+  private issueTypesUrl(projectKey: string): string {
+    return `${this.baseUrl}${this.apiBase}/issue/createmeta/${encodeURIComponent(projectKey)}/issuetypes`;
+  }
 
-    if (label) {
-      const found = await this.findIssueByLabel(payload.projectKey, label);
-      if (found.kind === 'found') {
-        return this.retryArtifacts(found.key, payload.attachments, payload.issueLinks);
+  private canUseLegacyMeta(res: Response): boolean {
+    return this.cfg.target === 'data-center' && (res.status === 404 || res.status === 405);
+  }
+
+  async listIssueTypes(projectKey: string): Promise<JiraIssueTypeSummary[]> {
+    const path = this.issueTypesUrl(projectKey);
+    const first = await this.fetchMetaPage(path, 0);
+    if (this.canUseLegacyMeta(first)) {
+      const legacy = await this.fetchImpl(`${this.baseUrl}/rest/api/2/project/${encodeURIComponent(projectKey)}`, {
+        method: 'GET', headers: this.jsonHeaders(),
+      });
+      if (!legacy.ok) throw new Error(`Jira kayıt tipleri alınamadı (HTTP ${legacy.status}).`);
+      return z.object({ issueTypes: JiraIssueTypeResponseSchema.array() }).parse(await legacy.json()).issueTypes;
+    }
+    if (first.status === 404) throw new Error(`Jira’da "${projectKey}" projesi bulunamadı (HTTP 404).`);
+    return this.readMetaPages(path, 'issueTypes', JiraIssueTypeResponseSchema.array().max(1000), (type) => type.id, first);
+  }
+
+  /** DC 8 eski uç, DC modern sayfalar ve Cloud v3 aynı alan sözleşmesine dönüştürülür. */
+  async fetchCreateMeta(projectKey: string, issueTypeName = 'Bug'): Promise<JiraCreateMetaSnapshot> {
+    const path = this.issueTypesUrl(projectKey);
+    const first = await this.fetchMetaPage(path, 0);
+    if (this.canUseLegacyMeta(first)) {
+      const legacy = await this.fetchImpl(
+        `${this.baseUrl}/rest/api/2/issue/createmeta?projectKeys=${encodeURIComponent(projectKey)}&expand=projects.issuetypes.fields`,
+        { method: 'GET', headers: this.jsonHeaders() },
+      );
+      if (!legacy.ok) throw new Error(`Jira alan listesi alınamadı (HTTP ${legacy.status}).`);
+      return parseCreateMetaLegacy8(projectKey, issueTypeName, LegacyCreateMetaSchema.parse(await legacy.json()));
+    }
+    if (!first.ok) {
+      const target = this.cfg.target === 'cloud' ? 'Cloud v3' : 'Data Center';
+      throw new Error(`Jira alan listesi (${target}) alınamadı (HTTP ${first.status}).`);
+    }
+    const types = await this.readMetaPages(path, 'issueTypes', JiraIssueTypeResponseSchema.array().max(1000), (type) => type.id, first);
+    const availableIssueTypes = Array.from(new Set(types.map((type) => type.name)));
+    const normalizedName = issueTypeName.trim().toLowerCase();
+    const foundType = types.find((type) => type.name.trim().toLowerCase() === normalizedName);
+    if (!foundType) throw new JiraIssueTypeNotFoundError(projectKey, issueTypeName, availableIssueTypes);
+
+    const fields = await this.readMetaPages(
+      `${path}/${encodeURIComponent(foundType.id)}`,
+      'fields',
+      RawCreateMetaFieldSchema.array().max(1000),
+      (field) => field.fieldId ?? field.key ?? '',
+    );
+    return parseCreateMetaDc9(projectKey, foundType.id, foundType.name, fields, {
+      apiFlavor: this.cfg.target === 'cloud' ? 'cloud-v3' : 'dc-9x',
+      availableIssueTypes,
+      hierarchyLevel: foundType.hierarchyLevel,
+    });
+  }
+
+  async searchUsers(opts: {
+    query: string;
+    projectKey?: string;
+    issueKey?: string;
+    mode?: 'assignable' | 'all';
+    maxResults?: number;
+  }): Promise<JiraFieldSearchOption[]> {
+    const isCloud = this.cfg.target === 'cloud';
+    const query = opts.query.trim();
+    const maxResults = Math.min(Math.max(opts.maxResults ?? 20, 1), 50);
+    const assignable = opts.mode !== 'all';
+    if (assignable && !opts.projectKey && !opts.issueKey) return [];
+
+    const params = new URLSearchParams({ [isCloud ? 'query' : 'username']: query });
+    const endpoint = `${this.baseUrl}${this.apiBase}/user/${assignable ? 'assignable/search' : 'search'}`;
+    if (assignable && opts.projectKey) params.set('project', opts.projectKey);
+    if (assignable && opts.issueKey) params.set('issueKey', opts.issueKey);
+
+    // Cloud önce kullanıcı aralığını alır, sonra yetkiyi ve sorguyu uygular. Kısa bir yanıt son sayfa sayılmaz.
+    const pageSize = isCloud && assignable && query ? 100 : maxResults;
+    const searchLimit = isCloud && assignable && query ? 1000 : pageSize;
+    const signal = AbortSignal.timeout(this.cfg.timeoutMs ?? 30_000);
+    params.set('maxResults', String(pageSize));
+    const seen = new Set<string>();
+    const options: JiraFieldSearchOption[] = [];
+    for (let startAt = 0; startAt < searchLimit && options.length < maxResults; startAt += pageSize) {
+      if (isCloud) params.set('startAt', String(startAt));
+      const res = await this.fetchImpl(`${endpoint}?${params}`, { method: 'GET', headers: this.jsonHeaders(), signal });
+      if (!res.ok) throw new Error(`Kullanıcı araması başarısız (HTTP ${res.status}).`);
+      const raw = JiraUserResponseSchema.array().max(1000).parse(await res.json());
+      for (const user of raw) {
+        if (user.active === false) continue;
+        const value = (isCloud ? user.accountId : user.name)?.trim();
+        if (!value || seen.has(value)) continue;
+        seen.add(value);
+        const label = user.displayName?.trim() || value;
+        const name = user.name?.trim();
+        options.push(name && name !== label ? { value, label, sublabel: '@' + name } : { value, label });
       }
     }
-    return this.createAndAttach(payload, label);
+    return JiraFieldSearchOptionsSchema.parse(options.slice(0, maxResults));
+  }
+
+  async searchEpics(opts: {
+    query: string;
+    projectKey?: string;
+    includeAllProjects?: boolean;
+    maxResults?: number;
+    parentLevel?: number;
+    childIssueTypeId?: string;
+  }): Promise<JiraFieldSearchOption[]> {
+    const query = opts.query.trim();
+    const maxResults = Math.min(Math.max(opts.maxResults ?? 20, 1), 50);
+    const projectKey = opts.includeAllProjects ? undefined : opts.projectKey;
+    const headers = this.jsonHeaders();
+
+    if (this.cfg.target === 'data-center') {
+      const params = new URLSearchParams({ searchQuery: query, maxResults: String(maxResults), hideDone: 'true' });
+      if (projectKey) params.set('projectKey', projectKey);
+      const gh = await this.fetchImpl(`${this.baseUrl}/rest/greenhopper/1.0/epics?${params}`, { headers }).catch(() => null);
+      if (gh?.status === 401 || gh?.status === 403) throw new Error('Üst kayıtları arama yetkisi yok.');
+      if (gh?.ok) {
+        const catalog = GreenHopperResponseSchema.safeParse(await gh.json().catch(() => null));
+        if (catalog.success) {
+          const options = catalog.data.epicLists.flatMap((list) => list.epicNames)
+            .filter((epic) => !epic.done && (!projectKey || epic.key.startsWith(projectKey.toUpperCase() + '-')))
+            .map((epic) => issueOption(epic.key, epic.name || epic.summary));
+          if (options.length) return uniqueOptions(options, maxResults);
+        }
+      }
+    }
+
+    // Tip kimliği kullanılır. Sunucunun hiyerarşi bilgisi yoksa DC'nin standart Epic adı yalnız açık eşleşmede kullanılır.
+    const types = await this.fetchImpl(`${this.baseUrl}${this.apiBase}/issuetype`, { headers });
+    if (!types.ok) throw new Error(`Üst kayıt türleri alınamadı (HTTP ${types.status}).`);
+    const issueTypes = JiraIssueTypeResponseSchema.array().max(2000).parse(await types.json());
+    const level = opts.parentLevel ?? (opts.childIssueTypeId
+      ? issueTypes.find((type) => type.id === opts.childIssueTypeId)?.hierarchyLevel
+      : 1);
+    if (level === undefined) return [];
+    const expectedLevel = opts.childIssueTypeId && opts.parentLevel === undefined ? level + 1 : level;
+    const allowedIds = issueTypes
+      .filter((type) => type.hierarchyLevel === expectedLevel ||
+        (this.cfg.target === 'data-center' && expectedLevel === 1 && type.hierarchyLevel === undefined &&
+          (type.untranslatedName ?? type.name).trim().toLowerCase() === 'epic'))
+      .map((type) => type.id)
+      .filter((id) => /^\d+$/.test(id));
+    if (!allowedIds.length) return [];
+    const clauses = [`issuetype in (${allowedIds.join(',')})`];
+    if (projectKey) clauses.unshift(`project = "${escapeJqlString(projectKey)}"`);
+    if (query) {
+      const key = JiraIssueKeySchema.safeParse(query.toUpperCase());
+      clauses.push(key.success ? `key = "${key.data}"` : `summary ~ "${escapeJqlString(query)}"`);
+    }
+    const path = this.cfg.target === 'cloud' ? '/search/jql' : '/search';
+    const params = new URLSearchParams({
+      jql: clauses.join(' AND ') + ' ORDER BY updated DESC',
+      maxResults: String(maxResults),
+      fields: 'summary',
+    });
+    const res = await this.fetchImpl(`${this.baseUrl}${this.apiBase}${path}?${params}`, { headers });
+    if (!res.ok) throw new Error(`Üst kayıtlar alınamadı (HTTP ${res.status}).`);
+    const { issues } = JiraSearchResponseSchema.parse(await res.json());
+    return uniqueOptions(issues.map((issue) => issueOption(issue.key, issue.fields?.summary)), maxResults);
+  }
+
+  async searchIssues(opts: {
+    query: string;
+    projectKey?: string;
+    currentJql?: string;
+    maxResults?: number;
+  }): Promise<JiraFieldSearchOption[]> {
+    const maxResults = Math.min(Math.max(opts.maxResults ?? 20, 1), 50);
+    const params = new URLSearchParams({ query: opts.query.trim(), showSubTasks: 'true', showSubTaskParent: 'true' });
+    const project = opts.projectKey ? `project = "${escapeJqlString(opts.projectKey)}" ORDER BY updated DESC` : '';
+    const jql = opts.currentJql?.trim() || project;
+    if (jql) params.set('currentJQL', jql);
+
+    const res = await this.fetchImpl(`${this.baseUrl}${this.apiBase}/issue/picker?${params}`, {
+      headers: this.jsonHeaders(),
+    });
+    if (!res.ok) throw new Error(`Kayıt araması başarısız (HTTP ${res.status}).`);
+    const options = pickerOptions(IssuePickerResponseSchema.parse(await res.json()));
+    const prefix = opts.projectKey?.toUpperCase();
+    return uniqueOptions(prefix ? options.filter((option) => option.value.startsWith(prefix + '-')) : options, maxResults);
+  }
+
+  async searchTeams(opts: { query: string; maxResults?: number; provider?: JiraTeamProvider }): Promise<JiraFieldSearchOption[]> {
+    // Cloud liste API'leri kuruluş ve site kapsamı ya da ayrı Tempo kimliği ister.
+    if (this.cfg.target === 'cloud') return [];
+    const query = opts.query.trim().toLowerCase();
+    const maxResults = Math.min(Math.max(opts.maxResults ?? 25, 1), 100);
+    const path = opts.provider === 'tempo' ? '/rest/tempo-teams/2/team' : '/rest/teams-api/1.0/team';
+    const res = await this.fetchImpl(this.baseUrl + path, { headers: this.jsonHeaders() });
+    if (res.status === 404) return [];
+    if (!res.ok) throw new Error(`Ekip listesi alınamadı (HTTP ${res.status}).`);
+    const teams = JiraTeamListSchema.parse(await res.json()).map((team) => ({
+      value: String(team.id).trim(),
+      label: (team.title || team.name || String(team.id)).trim(),
+    }));
+    return uniqueOptions(teams.filter((team) => team.label.toLowerCase().includes(query)), maxResults);
+  }
+
+  async queryAutoCompleteUrl(autoCompleteUrl: string, query: string): Promise<JiraFieldSearchOption[]> {
+    const resolvedUrl = resolveSameOriginRestUrl(this.baseUrl, autoCompleteUrl, query);
+    const res = await this.fetchImpl(resolvedUrl.href, { headers: this.jsonHeaders() });
+    if (!res.ok) throw new Error(`Alan araması başarısız (HTTP ${res.status}).`);
+
+    const payload: unknown = await res.json();
+    const picker = IssuePickerResponseSchema.safeParse(payload);
+    if (picker.success) return uniqueOptions(pickerOptions(picker.data), 100);
+    const direct = AutoCompleteListSchema.safeParse(payload);
+    const envelope = direct.success ? undefined : AutoCompleteResponseSchema.parse(payload);
+    const rows = direct.success ? direct.data :
+      envelope?.suggestions ?? envelope?.values ?? envelope?.items ?? envelope?.results ?? envelope?.users;
+    if (!rows) throw new Error('Jira alan arama yanıtı doğrulanamadı.');
+    return uniqueOptions(rows.flatMap((row) => {
+      if (typeof row === 'string') return [{ value: row, label: row }];
+      const value = row.value ?? row.key ?? row.accountId ?? row.id ?? row.name;
+      if (value == null) return [];
+      const label = row.label || row.displayName || row.name || row.html || row.summary;
+      return [{ value: String(value), label: (label && stripHtmlTags(label)) || String(value) }];
+    }), 100);
+  }
+
+  /** Başlığı benzer kayıtları mutasyona uğratmamak için yalnız Jira'nın oluşturma yanıtını kullanır. */
+  async submitIssue(payload: JiraSubmissionPayload): Promise<JiraSubmissionResult> {
+    return this.createAndAttach(payload);
   }
 
   private async createAndAttach(
     payload: JiraSubmissionPayload,
-    label: string | undefined,
     labelsStripped = false,
   ): Promise<JiraSubmissionResult> {
-    const body = label ? withLabel(payload.issueBody, label) : payload.issueBody;
+    const body = payload.issueBody;
 
     let createRes: Response;
     try {
@@ -377,27 +625,30 @@ export class JiraRestClient {
         body: JSON.stringify(body),
       });
     } catch {
-      return this.recoverAfterAmbiguousCreate(payload, label);
+      return unconfirmedCreation();
     }
 
     // 5xx: sunucu/proxy kaydı oluşturduktan sonra da hata dönmüş olabilir
-    if (createRes.status >= 500) {
-      return this.recoverAfterAmbiguousCreate(payload, label);
+    if (createRes.status >= 500 || createRes.status < 200 || (createRes.status >= 300 && createRes.status < 400)) {
+      return unconfirmedCreation();
     }
 
     if (!createRes.ok) {
       let fieldErrors: Record<string, string> | undefined;
       let errorMessage = `Jira kayıt oluşturma hatası (HTTP ${createRes.status})`;
       try {
-        const errBody = (await createRes.json()) as {
-          errors?: Record<string, string>;
-          errorMessages?: string[];
+        const errBody = JiraErrorResponseSchema.parse(await createRes.json());
+        const stripCredentials = (message: string) => {
+          const pat = this.cfg.pat.trim();
+          const clean = message.replaceAll(this.authHeader, '[gizli]');
+          return pat ? clean.replaceAll(pat, '[gizli]') : clean;
         };
         if (errBody.errors && Object.keys(errBody.errors).length > 0) {
-          fieldErrors = errBody.errors;
+          fieldErrors = Object.fromEntries(Object.entries(errBody.errors).map(([id, message]) =>
+            [stripCredentials(id), stripCredentials(message)]));
         }
         if (errBody.errorMessages && errBody.errorMessages.length > 0) {
-          errorMessage = errBody.errorMessages.join(' | ');
+          errorMessage = errBody.errorMessages.map(stripCredentials).join(' | ');
         } else if (fieldErrors) {
           // Yalnızca alan hataları geldiyse "HTTP 400" yerine Jira'nın kendi açıklaması gösterilir
           errorMessage = describeJiraFieldErrors(fieldErrors);
@@ -411,7 +662,7 @@ export class JiraRestClient {
         !labelsStripped &&
         createRes.status === 400 &&
         fieldErrors &&
-        'labels' in fieldErrors &&
+        /cannot be set|not on the appropriate screen|ekran.*alan|ekran.*etiket/i.test(fieldErrors.labels ?? '') &&
         'labels' in body.fields
       ) {
         const retryFields = { ...payload.issueBody.fields };
@@ -420,7 +671,7 @@ export class JiraRestClient {
           ...payload,
           issueBody: { fields: retryFields },
         };
-        const retryResult = await this.createAndAttach(retryPayload, undefined, true);
+        const retryResult = await this.createAndAttach(retryPayload, true);
         const warning =
           'Jira oluşturma ekranı "labels" alanına izin vermediği için etiketler çıkarılarak kayıt yeniden denendi.';
         return JiraSubmissionResultSchema.parse({
@@ -438,115 +689,26 @@ export class JiraRestClient {
       });
     }
 
-    const created = (await createRes.json()) as { key?: string };
-    const issueKey = created.key;
-    if (!issueKey) {
-      return JiraSubmissionResultSchema.parse({
-        status: 'failed',
-        attachmentResults: [],
-        linkResults: [],
-        errorMessage: 'Jira yanıtında kayıt anahtarı (key) dönmedi.',
-      });
-    }
-
-    return this.retryArtifacts(issueKey, payload.attachments, payload.issueLinks);
+    const created = JiraCreateResponseSchema.safeParse(await createRes.json().catch(() => null));
+    if (!created.success) return unconfirmedCreation();
+    return this.uploadArtifacts(created.data.key, payload.attachments, payload.issueLinks);
   }
 
-  private async recoverAfterAmbiguousCreate(
-    payload: JiraSubmissionPayload,
-    label: string | undefined,
-  ): Promise<JiraSubmissionResult> {
-    const unknown = (): JiraSubmissionResult =>
-      JiraSubmissionResultSchema.parse({
-        status: 'unknown',
-        attachmentResults: [],
-        linkResults: [],
-        errorMessage:
-          "Bağlantı koptu; kaydın Jira'da oluşup oluşmadığı kontrol edilemedi. Tekrar göndermeden önce Jira'da kontrol edin.",
-      });
-
-    if (!label) return unknown();
-
-    const found = await this.findIssueByLabel(payload.projectKey, label);
-    if (found.kind === 'found') {
-      return this.retryArtifacts(found.key, payload.attachments, payload.issueLinks);
-    }
-    if (found.kind === 'none') {
-      return JiraSubmissionResultSchema.parse({
-        status: 'failed',
-        attachmentResults: [],
-        linkResults: [],
-        errorMessage: 'Jira kaydı oluşturulamadı (bağlantı hatası). Güvenle tekrar deneyebilirsiniz.',
-      });
-    }
-    return unknown();
-  }
-
-  /**
-   * Proje kapsamlı `project = "…" AND labels = "qacp-…"` JQL araması;
-   * proje anahtarı ve etiket yalnızca güvenli karakterler içerdiğinden JQL enjeksiyonu yoktur.
-   */
-  private async findIssueByLabel(
-    projectKey: string,
-    label: string,
-  ): Promise<{ kind: 'found'; key: string } | { kind: 'none' } | { kind: 'error' }> {
-    try {
-      const safeProjectKey = projectKey.replace(/[^A-Za-z0-9_]/g, '');
-      const safeLabel = label.replace(/[^A-Za-z0-9_.-]/g, '');
-      const rawJql = safeProjectKey
-        ? `project = "${safeProjectKey}" AND labels = "${safeLabel}" ORDER BY created ASC`
-        : `labels = "${safeLabel}" ORDER BY created ASC`;
-      const jql = encodeURIComponent(rawJql);
-
-      let res: Response;
-      if (this.cfg.target === 'cloud') {
-        res = await this.fetchImpl(
-          `${this.baseUrl}/rest/api/3/search/jql?jql=${jql}&maxResults=1&fields=key`,
-          { method: 'GET', headers: this.jsonHeaders() },
-        );
-        if (res.status === 404 || res.status === 405) {
-          res = await this.fetchImpl(
-            `${this.baseUrl}/rest/api/3/search?jql=${jql}&maxResults=1&fields=key`,
-            { method: 'GET', headers: this.jsonHeaders() },
-          );
-        }
-      } else {
-        res = await this.fetchImpl(
-          `${this.baseUrl}/rest/api/2/search?jql=${jql}&fields=key&maxResults=1`,
-          { method: 'GET', headers: this.jsonHeaders() },
-        );
-      }
-
-      if (!res.ok) return { kind: 'error' };
-      const data = (await res.json()) as { issues?: Array<{ key?: string }> };
-      const key = data.issues?.[0]?.key;
-      return key ? { kind: 'found', key } : { kind: 'none' };
-    } catch {
-      return { kind: 'error' };
-    }
-  }
-
-  /** Issue üzerindeki mevcut ek (ad+boyut) ve link (tür+hedef) bilgisi; başarısız olursa boş döner (en iyi çaba). */
+  /** Tekrar denemeden önce mevcut dosya ve bağlantıları doğrula. */
   private async fetchExistingArtifacts(
     issueKey: string,
-  ): Promise<{ attachments: Map<string, Set<number>>; links: Set<string> }> {
+    requireAttachments: boolean,
+    requireLinks: boolean,
+  ): Promise<{ attachments: Map<string, Set<number>>; links: Set<string> } | null> {
     const empty = { attachments: new Map<string, Set<number>>(), links: new Set<string>() };
     try {
       const res = await this.fetchImpl(
         `${this.baseUrl}${this.apiBase}/issue/${encodeURIComponent(issueKey)}?fields=attachment,issuelinks`,
         { method: 'GET', headers: this.jsonHeaders() },
       );
-      if (!res.ok) return empty;
-      const data = (await res.json()) as {
-        fields?: {
-          attachment?: Array<{ filename?: string; size?: number }>;
-          issuelinks?: Array<{
-            type?: { name?: string };
-            inwardIssue?: { key?: string };
-            outwardIssue?: { key?: string };
-          }>;
-        };
-      };
+      if (!res.ok) return null;
+      const data = ExistingArtifactsSchema.parse(await res.json());
+      if ((requireAttachments && !data.fields.attachment) || (requireLinks && !data.fields.issuelinks)) return null;
       for (const a of data.fields?.attachment ?? []) {
         if (!a.filename || typeof a.size !== 'number') continue;
         const sizes = empty.attachments.get(a.filename) ?? new Set<number>();
@@ -559,7 +721,7 @@ export class JiraRestClient {
       }
       return empty;
     } catch {
-      return empty;
+      return null;
     }
   }
 
@@ -572,16 +734,40 @@ export class JiraRestClient {
     attachments: JiraAttachmentInput[],
     issueLinks: JiraIssueLinkInput[],
   ): Promise<JiraSubmissionResult> {
+    if (attachments.length === 0 && issueLinks.length === 0) return this.uploadArtifacts(issueKey, attachments, issueLinks);
+    const existing = await this.fetchExistingArtifacts(issueKey, attachments.length > 0, issueLinks.length > 0);
+    if (existing === null) {
+      const error = 'Jira’daki mevcut ek ve bağlantılar doğrulanamadı.';
+      return JiraSubmissionResultSchema.parse({
+        status: 'partial',
+        issueKey,
+        issueUrl: this.issueUrl(issueKey),
+        attachmentResults: attachments.map(({ filename }) => ({ filename, ok: false, error })),
+        linkResults: issueLinks.map(({ targetIssueKey, linkTypeName }) => ({ targetIssueKey, linkTypeName, ok: false, error })),
+        errorMessage: error,
+      });
+    }
+    return this.uploadArtifacts(issueKey, attachments, issueLinks, existing);
+  }
+
+  private issueUrl(issueKey: string): string {
+    return `${this.baseUrl}/browse/${encodeURIComponent(issueKey)}`;
+  }
+
+  private async uploadArtifacts(
+    issueKey: string,
+    attachments: JiraAttachmentInput[],
+    issueLinks: JiraIssueLinkInput[],
+    existing?: { attachments: Map<string, Set<number>>; links: Set<string> },
+  ): Promise<JiraSubmissionResult> {
     const attachmentResults: JiraSubmissionResult['attachmentResults'] = [];
     const linkResults: JiraSubmissionResult['linkResults'] = [];
-
-    const existing = await this.fetchExistingArtifacts(issueKey);
 
     for (const att of attachments) {
       try {
         const bytes = decodeBase64ToBytes(att.base64Content);
         // Aynı ad ve aynı boyutlu ek Jira'da zaten varsa tekrar yüklenmez (yinelenen ek yok)
-        if (existing.attachments.get(att.filename)?.has(bytes.byteLength)) {
+        if (existing?.attachments.get(att.filename)?.has(bytes.byteLength)) {
           attachmentResults.push({ filename: att.filename, ok: true });
           continue;
         }
@@ -606,17 +792,17 @@ export class JiraRestClient {
         } else {
           attachmentResults.push({ filename: att.filename, ok: false, error: `HTTP ${res.status}` });
         }
-      } catch (err) {
+      } catch {
         attachmentResults.push({
           filename: att.filename,
           ok: false,
-          error: err instanceof Error ? err.message : String(err),
+          error: 'Jira yanıtı alınamadı.',
         });
       }
     }
 
     for (const link of issueLinks) {
-      if (existing.links.has(`${link.linkTypeName}|${link.targetIssueKey}`)) {
+      if (existing?.links.has(`${link.linkTypeName}|${link.targetIssueKey}`)) {
         linkResults.push({ targetIssueKey: link.targetIssueKey, linkTypeName: link.linkTypeName, ok: true });
         continue;
       }
@@ -653,12 +839,12 @@ export class JiraRestClient {
             error: `HTTP ${res.status}`,
           });
         }
-      } catch (err) {
+      } catch {
         linkResults.push({
           targetIssueKey: link.targetIssueKey,
           linkTypeName: link.linkTypeName,
           ok: false,
-          error: err instanceof Error ? err.message : String(err),
+          error: 'Jira yanıtı alınamadı.',
         });
       }
     }
@@ -669,7 +855,7 @@ export class JiraRestClient {
     return JiraSubmissionResultSchema.parse({
       status: anyFailed ? 'partial' : 'created',
       issueKey,
-      issueUrl: `${this.baseUrl}/browse/${encodeURIComponent(issueKey)}`,
+      issueUrl: this.issueUrl(issueKey),
       attachmentResults,
       linkResults,
     });

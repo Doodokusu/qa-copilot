@@ -1,6 +1,6 @@
 /**
- * Jira proje arama metni katlama. `toLocaleLowerCase('tr')` büyük `I`'yı noktasız `ı` yapar: "TCI - Inflight"
- * adı "tcı - ınflight" olur ve kullanıcının yazdığı "tci" / "inflight" eşleşmez. Burada Türkçe ve İngilizce
+ * Jira proje arama metni katlama. `toLocaleLowerCase('tr')` büyük `I`'yı noktasız `ı` yapar: "DPI - Inventory"
+ * adı "tcı - ınflight" olur ve kullanıcının yazdığı "dpi" / "inventory" eşleşmez. Burada Türkçe ve İngilizce
  * i-varyantlarının hepsi (`I`, `İ`, `ı`, `i`) tek `i`'ye katlanır; diğer harfler yerel ayardan bağımsız küçültülür.
  */
 export function foldProjectSearchText(value: string): string {

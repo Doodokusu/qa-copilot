@@ -34,6 +34,8 @@ export interface ResolveJiraFieldsInput {
   createMeta?: JiraCreateMetaSnapshot | undefined;
   currentValues?: Record<string, JiraFieldValue>;
   touchedFieldIds?: ReadonlySet<string>;
+  promotedRequiredFieldIds?: ReadonlySet<string>;
+  pinnedFieldIds?: ReadonlySet<string>;
 }
 
 export interface ResolvedJiraFormState {
@@ -338,11 +340,32 @@ export function resolveJiraFields(input: ResolveJiraFieldsInput): ResolvedJiraFo
     if (!changed) break;
   }
 
+  if (input.promotedRequiredFieldIds) {
+    for (const id of input.promotedRequiredFieldIds) {
+      const f = fieldMap.get(id);
+      if (f) {
+        f.required = true;
+        if (f.visibility === 'optional' || f.visibility === 'hidden') {
+          f.visibility = 'always';
+        }
+      }
+    }
+  }
+  if (input.pinnedFieldIds) {
+    for (const id of input.pinnedFieldIds) {
+      const f = fieldMap.get(id);
+      if (f && f.visibility === 'optional') {
+        f.visibility = 'always';
+      }
+    }
+  }
+
   const allFields = [...fieldMap.values()].sort((a, b) => a.order - b.order);
-  const visibleRequiredFields = allFields.filter((f) => f.required && f.visibility !== 'hidden');
+  const visibleFields = allFields.filter((field) => field.visibility !== 'hidden' && (!createMeta || field.source !== 'config'));
+  const visibleRequiredFields = visibleFields.filter((field) => field.required);
   // Öne çıkarılan (always) alanlar önce, sonra isteğe bağlılar; her grup kendi sırasında
-  const visibleOptionalFields = allFields
-    .filter((f) => !f.required && f.visibility !== 'hidden')
+  const visibleOptionalFields = visibleFields
+    .filter((field) => !field.required)
     .sort((a, b) => Number(b.visibility === 'always') - Number(a.visibility === 'always'));
 
   const issueTypeName =
@@ -401,7 +424,7 @@ export function validateResolvedFields(
       errors.push({
         fieldId: `link:${link.label}`,
         label: link.label,
-        message: 'Geçerli Jira kayıt anahtarı girin (ör. PAY-1420).',
+        message: 'Geçerli Jira kayıt anahtarı girin (ör. DEMO-42).',
       });
     }
   }
@@ -511,12 +534,60 @@ export function serializeJiraFieldValue(
 
     case 'user': {
       const u = String(rawValue).trim();
-      return target === 'cloud' ? { accountId: u } : { name: u };
+      return u ? (target === 'cloud' ? { accountId: u } : { name: u }) : undefined;
+    }
+
+    case 'multi-user': {
+      const rawList = Array.isArray(rawValue)
+        ? rawValue
+        : String(rawValue)
+            .split(',')
+            .map((v) => v.trim())
+            .filter(Boolean);
+      const users = rawList.map((v) => String(v).trim()).filter(Boolean);
+      if (users.length === 0) return undefined;
+      return users.map((u) => (target === 'cloud' ? { accountId: u } : { name: u }));
+    }
+
+    case 'issue-picker': {
+      const k = String(rawValue).trim();
+      if (!k) return undefined;
+      return field.id === 'parent' || field.jiraSchema?.type === 'issuelink' ? { key: k } : k;
+    }
+
+    case 'multi-issue-picker': {
+      const rawList = Array.isArray(rawValue)
+        ? rawValue
+        : String(rawValue)
+            .split(',')
+            .map((v) => v.trim())
+            .filter(Boolean);
+      const keys = rawList.map((v) => String(v).trim()).filter(Boolean);
+      if (keys.length === 0) return undefined;
+      return field.jiraSchema?.items === 'issue' || field.jiraSchema?.type === 'issuelink'
+        ? keys.map((k) => ({ key: k }))
+        : keys;
+    }
+
+    case 'team': {
+      const t = String(rawValue).trim();
+      if (!t) return undefined;
+      if (jiraTeamProvider(field) === 'tempo') {
+        if (!/^\d+$/.test(t)) return undefined;
+        const numeric = Number(t);
+        if (!Number.isSafeInteger(numeric) || numeric <= 0) return undefined;
+        return field.jiraSchema?.type === 'number' ? numeric : String(numeric);
+      }
+      return t;
     }
 
     case 'unsupported':
       return undefined;
   }
+}
+
+export function jiraTeamProvider(field: JiraFieldDefinition): 'tempo' | 'atlassian' {
+  return field.jiraSchema?.custom?.toLowerCase().includes('tempo') ? 'tempo' : 'atlassian';
 }
 
 export interface BuildSubmissionPayloadInput {

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { JiraRestClient, JiraSubmissionPayloadSchema, type JiraFetchLike } from '../index.js';
 
-const BASE = 'https://jira.kurum.internal';
+const BASE = 'https://jira.example.test';
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 
 function payload(overrides: Record<string, unknown> = {}) {
@@ -25,77 +25,35 @@ const isSearch = (u: string) => u.includes('/rest/api/2/search');
 const createCalls = (m: ReturnType<typeof vi.fn<JiraFetchLike>>) =>
   m.mock.calls.filter(([u, i]) => isCreate(String(u), i));
 
-describe('Jira idempotentlik — etiket, ön kontrol ve kurtarma', () => {
-  it('pozitif: oluşturma gövdesine qacp-<id> etiketi eklenir ve mevcut etiketler korunur', async () => {
+describe('Jira idempotentlik — sıfır sentetik etiket, doğrulanmış Jira kaydına aktarım', () => {
+  it('pozitif: oluşturma gövdesine qacp-* sentetik etiketi eklenmez, kullanıcı etiketleri korunur', async () => {
     const f = vi.fn<JiraFetchLike>(async (u, init) => {
-      if (isSearch(String(u))) return json({ issues: [] });
       if (isCreate(String(u), init)) return json({ key: 'PAY-1' }, 201);
       return json({});
     });
     const res = await client(f).submitIssue(payload());
     expect(res.status).toBe('created');
     const body = JSON.parse(String(createCalls(f)[0]![1]!.body));
-    expect(body.fields.labels).toEqual(['mobil', 'qacp-bundle-1']);
+    expect(body.fields.labels).toEqual(['mobil']);
+    expect(f.mock.calls.some(([u]) => isSearch(String(u)))).toBe(false);
   });
 
-  it('pozitif: aynı etiketli kayıt zaten varsa yeni issue açılmaz, mevcut kayıt kullanılır', async () => {
-    const f = vi.fn<JiraFetchLike>(async (u) => (isSearch(String(u)) ? json({ issues: [{ key: 'PAY-77' }] }) : json({})));
-    const res = await client(f).submitIssue(payload());
-    expect(res.issueKey).toBe('PAY-77');
-    expect(createCalls(f)).toHaveLength(0);
-  });
-
-  it('pozitif: oluşturma sırasında bağlantı koparsa JQL ile kurtarır, çift issue açmaz', async () => {
-    let searches = 0;
-    const f = vi.fn<JiraFetchLike>(async (u, init) => {
-      if (isSearch(String(u))) return ++searches === 1 ? json({ issues: [] }) : json({ issues: [{ key: 'PAY-5' }] });
-      if (isCreate(String(u), init)) throw new TypeError('fetch failed');
-      return json({});
-    });
-    const res = await client(f).submitIssue(payload());
-    expect(res.status).toBe('created');
-    expect(res.issueKey).toBe('PAY-5');
+  it.each([502, 504, 201])('doğrulanmış kayıt anahtarı yoksa işlem belirsiz kalır (HTTP %s)', async (status) => {
+    const f = vi.fn<JiraFetchLike>(async () => json({}, status));
+    const result = await client(f).submitIssue(payload({
+      attachments: [{ id: 'a', filename: 'a.txt', mimeType: 'text/plain', base64Content: 'eA==', sizeBytes: 1 }],
+    }));
+    expect(result).toMatchObject({ status: 'unknown', attachmentResults: [], linkResults: [] });
+    expect(result.issueKey).toBeUndefined();
     expect(createCalls(f)).toHaveLength(1);
+    expect(f).toHaveBeenCalledTimes(1);
   });
 
-  it('pozitif: 504 gibi belirsiz sunucu hatasında da kurtarma denenir', async () => {
-    let searches = 0;
-    const f = vi.fn<JiraFetchLike>(async (u, init) => {
-      if (isSearch(String(u))) return ++searches === 1 ? json({ issues: [] }) : json({ issues: [{ key: 'PAY-6' }] });
-      if (isCreate(String(u), init)) return new Response('gateway timeout', { status: 504 });
-      return json({});
-    });
-    expect((await client(f).submitIssue(payload())).issueKey).toBe('PAY-6');
-  });
-
-  it('negatif: bağlantı koptu ve kayıt gerçekten yoksa status=failed (güvenle tekrar denenebilir)', async () => {
-    const f = vi.fn<JiraFetchLike>(async (u, init) => {
-      if (isSearch(String(u))) return json({ issues: [] });
-      if (isCreate(String(u), init)) throw new TypeError('fetch failed');
-      return json({});
-    });
-    const res = await client(f).submitIssue(payload());
-    expect(res.status).toBe('failed');
-    expect(res.issueKey).toBeUndefined();
-  });
-
-  it('negatif: bağlantı koptu ve kontrol de yapılamıyorsa status=unknown (körlemesine tekrar denenmez)', async () => {
-    const f = vi.fn<JiraFetchLike>(async (u, init) => {
-      if (isSearch(String(u))) throw new TypeError('fetch failed');
-      if (isCreate(String(u), init)) throw new TypeError('fetch failed');
-      return json({});
-    });
-    const res = await client(f).submitIssue(payload());
-    expect(res.status).toBe('unknown');
-    expect(res.errorMessage).toMatch(/kontrol/i);
-  });
-
-  it('negatif: idempotencyKey yoksa ve bağlantı koparsa status=unknown (fırlatmaz)', async () => {
-    const f = vi.fn<JiraFetchLike>(async () => {
-      throw new TypeError('fetch failed');
-    });
-    const res = await client(f).submitIssue(payload({ idempotencyKey: undefined }));
-    expect(res.status).toBe('unknown');
+  it('ağ kesintisinde yeni kayıt veya arama isteği atmaz', async () => {
+    const f = vi.fn<JiraFetchLike>(async () => { throw new TypeError('fetch failed'); });
+    expect(await client(f).submitIssue(payload())).toMatchObject({ status: 'unknown' });
+    expect(createCalls(f)).toHaveLength(1);
+    expect(f).toHaveBeenCalledTimes(1);
   });
 
   it('labels alanı oluşturma ekranında yoksa (400) etiketsiz bir kez daha dener', async () => {
@@ -103,7 +61,7 @@ describe('Jira idempotentlik — etiket, ön kontrol ve kurtarma', () => {
       if (isSearch(String(u))) return json({ issues: [] });
       if (isCreate(String(u), init)) {
         const sent = JSON.parse(String(init!.body));
-        return sent.fields.labels?.includes('qacp-bundle-1')
+        return sent.fields.labels?.includes('mobil')
           ? json({ errors: { labels: "Field 'labels' cannot be set." } }, 400)
           : json({ key: 'PAY-9' }, 201);
       }
@@ -127,10 +85,13 @@ describe('Jira idempotentlik — etiket, ön kontrol ve kurtarma', () => {
     expect(createCalls(f)).toHaveLength(1);
   });
 
-  it('her Jira isteği zaman aşımı sinyali taşır', async () => {
+  it('her Jira isteği zaman aşımı sinyali taşır ve yönlendirme izlemez', async () => {
     const f = vi.fn<JiraFetchLike>(async (u, init) => (isCreate(String(u), init) ? json({ key: 'PAY-1' }, 201) : json({ issues: [] })));
     await client(f).submitIssue(payload());
-    for (const [, init] of f.mock.calls) expect(init?.signal).toBeInstanceOf(AbortSignal);
+    for (const [, init] of f.mock.calls) {
+      expect(init?.signal).toBeInstanceOf(AbortSignal);
+      expect(init?.redirect).toBe('manual');
+    }
   });
 });
 
@@ -175,14 +136,15 @@ describe('retryArtifacts — var olan ek ve linkleri tekrar yüklemez', () => {
     expect(uploads(f)).toHaveLength(1);
   });
 
-  it('negatif: mevcut ek sorgusu başarısız olursa her şey yüklenir (en iyi çaba)', async () => {
+  it('mevcut ekler doğrulanamıyorsa yeniden yüklemeyi bekletir', async () => {
     const f = vi.fn<JiraFetchLike>(async (u) => {
       const url = String(u);
       if (url.includes('?fields=')) return new Response('boom', { status: 500 });
       if (url.endsWith('/attachments')) return json([{ id: '1' }]);
       return json({});
     });
-    await client(f).retryArtifacts('PAY-1', [att('a.png')], []);
-    expect(uploads(f as ReturnType<typeof mk>)).toHaveLength(1);
+    const result = await client(f).retryArtifacts('PAY-1', [att('a.png')], []);
+    expect(result).toMatchObject({ status: 'partial', attachmentResults: [{ filename: 'a.png', ok: false }] });
+    expect(uploads(f as ReturnType<typeof mk>)).toHaveLength(0);
   });
 });

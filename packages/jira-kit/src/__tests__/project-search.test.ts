@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { foldProjectSearchText, projectMatchesFoldedQuery } from '../project-search.js';
 
-const TCI = { key: 'TKP2371', name: 'TCI - Inflight Entertainment' };
+const DPI = { key: 'DEMO2371', name: 'DPI - Inventory Demo' };
 
 describe('foldProjectSearchText / projectMatchesFoldedQuery (Türkçe i-varyantı katlama)', () => {
-  it('küçük harfle yazılan "tci" ve "inflight" büyük I içeren proje adını bulur', () => {
-    for (const q of ['tci', 'TCI', 'inflight', 'Inflight', 'tci - inflight entertainment', 'TKP', 'tkp2371']) {
-      expect(projectMatchesFoldedQuery(TCI, foldProjectSearchText(q)), q).toBe(true);
+  it('küçük harfle yazılan "dpi" ve "inventory" büyük I içeren proje adını bulur', () => {
+    for (const q of ['dpi', 'DPI', 'inventory', 'Inventory', 'dpi - inventory demo', 'DEMO', 'demo2371']) {
+      expect(projectMatchesFoldedQuery(DPI, foldProjectSearchText(q)), q).toBe(true);
     }
   });
 
@@ -19,7 +19,7 @@ describe('foldProjectSearchText / projectMatchesFoldedQuery (Türkçe i-varyant�
   });
 
   it('negatif: ilgisiz sorgu eşleşmez; diğer Türkçe harfler katlanmaz (ö ≠ o)', () => {
-    expect(projectMatchesFoldedQuery(TCI, foldProjectSearchText('kalite'))).toBe(false);
+    expect(projectMatchesFoldedQuery(DPI, foldProjectSearchText('kalite'))).toBe(false);
     expect(projectMatchesFoldedQuery({ key: 'OD', name: 'Ödeme' }, foldProjectSearchText('odeme'))).toBe(false);
   });
 });

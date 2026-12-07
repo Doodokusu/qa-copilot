@@ -43,8 +43,12 @@ export const JiraFieldTypeSchema = z.enum([
   'multi-component',
   'labels',
   'user',
+  'multi-user',
   'sprint',
   'epic-link',
+  'issue-picker',
+  'multi-issue-picker',
+  'team',
   'unsupported',
 ]);
 export type JiraFieldType = z.infer<typeof JiraFieldTypeSchema>;
@@ -118,6 +122,8 @@ export const JiraFieldDefinitionSchema = z.object({
       customId: z.number().int().optional(),
     })
     .optional(),
+  autoCompleteUrl: z.string().max(2048).optional(),
+  operations: z.array(z.string()).optional(),
   order: z.number().int().default(100),
 });
 export type JiraFieldDefinition = z.infer<typeof JiraFieldDefinitionSchema>;

@@ -48,6 +48,7 @@ export const JiraCreateMetaSnapshotSchema = z.object({
   projectKey: z.string().min(1),
   issueTypeId: z.string().min(1),
   issueTypeName: z.string().min(1),
+  hierarchyLevel: z.number().int().optional(),
   availableIssueTypes: z.array(z.string()).optional(),
   fields: z.array(JiraFieldDefinitionSchema),
 });
@@ -65,14 +66,30 @@ export const JiraIssueTypeSummarySchema = z.object({
   id: z.string().min(1),
   name: z.string().min(1),
   subtask: z.boolean().default(false),
+  hierarchyLevel: z.number().int().optional(),
 });
 export type JiraIssueTypeSummary = z.infer<typeof JiraIssueTypeSummarySchema>;
 
+export const JiraUserIdentitySchema = z.object({
+  displayName: z.string().trim().min(1).max(255),
+  username: z.string().trim().min(1).max(255),
+});
+export type JiraUserIdentity = z.infer<typeof JiraUserIdentitySchema>;
+
+export const JiraFieldSearchOptionsSchema = z.array(z.object({
+  value: z.string().trim().min(1).max(255),
+  label: z.string().trim().min(1).max(500),
+  sublabel: z.string().trim().min(1).max(320).optional(),
+})).max(100);
+export type JiraFieldSearchOption = z.infer<typeof JiraFieldSearchOptionsSchema>[number];
+
+export const JiraTeamProviderSchema = z.enum(['atlassian', 'tempo']);
+export type JiraTeamProvider = z.infer<typeof JiraTeamProviderSchema>;
+
+export const JiraIssueKeySchema = z.string().trim().max(255).regex(/^[A-Z][A-Z0-9_]*-\d+$/);
+
 export const JiraIssueLinkInputSchema = z.object({
-  targetIssueKey: z
-    .string()
-    .trim()
-    .regex(/^[A-Z][A-Z0-9_]+-\d+$/, 'Geçerli Jira kayıt anahtarı girin (ör. PAY-1420)'),
+  targetIssueKey: JiraIssueKeySchema,
   linkTypeName: z.string().min(1),
   direction: z.enum(['inward', 'outward']).default('outward'),
 });
@@ -92,7 +109,7 @@ export const JiraSubmissionPayloadSchema = z.object({
   projectKey: z.string().min(1),
   issueTypeName: z.string().min(1),
   findingRuleId: z.string().optional(),
-  /** Çift issue önleme anahtarı (ör. bundle id); Jira'da `qacp-<anahtar>` etiketi olarak damgalanır. */
+  /** İstemcinin işlem kimliği. Jira kayıt alanlarına eklenmez. */
   idempotencyKey: z.string().min(1).max(200).optional(),
   issueBody: z.object({
     fields: z.record(z.string(), z.unknown()),
@@ -106,7 +123,7 @@ export type JiraSubmissionPayload = z.infer<typeof JiraSubmissionPayloadSchema>;
 export const JiraSubmissionResultSchema = z.object({
   /** unknown: bağlantı koptu ve kaydın oluşup oluşmadığı doğrulanamadı; körlemesine tekrar denenmemeli. */
   status: z.enum(['created', 'partial', 'failed', 'unknown']),
-  issueKey: z.string().optional(),
+  issueKey: JiraIssueKeySchema.optional(),
   issueUrl: z.string().url().optional(),
   attachmentResults: z.array(
     z.object({
@@ -126,5 +143,8 @@ export const JiraSubmissionResultSchema = z.object({
   fieldErrors: z.record(z.string(), z.string()).optional(),
   errorMessage: z.string().optional(),
   warnings: z.array(z.string()).optional(),
+}).refine((result) => (result.status !== 'created' && result.status !== 'partial') || Boolean(result.issueKey), {
+  path: ['issueKey'],
+  message: 'Jira kayıt anahtarı eksik.',
 });
 export type JiraSubmissionResult = z.infer<typeof JiraSubmissionResultSchema>;

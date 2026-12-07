@@ -6,4 +6,6 @@ export * from './zip-builder.js';
 export * from './createmeta-parser.js';
 export * from './field-resolver.js';
 export * from './jira-client.js';
+export * from './jira-url.js';
+export * from './jira-session.js';
 export * from './project-search.js';

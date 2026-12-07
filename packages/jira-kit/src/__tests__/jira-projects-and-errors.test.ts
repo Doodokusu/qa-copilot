@@ -106,39 +106,39 @@ describe('proje ve kayıt tipi Jira’dan gelir', () => {
     expect(String(fetchImpl.mock.calls[0]![0])).toBe(`${DC_BASE}/rest/api/2/project`);
   });
 
-  it('Data Center: 1.000’den fazla proje varsa TKP2371 gibi sondaki projeler sıralama öncesi kesilmez', async () => {
+  it('Data Center: 1.000’den fazla proje varsa DEMO2371 gibi sondaki projeler sıralama öncesi kesilmez', async () => {
     const many = Array.from({ length: 1200 }, (_, i) => ({
       key: `PRJ${String(i).padStart(4, '0')}`,
       name: `Proje ${i}`,
     }));
-    many.push({ key: 'TKP2371', name: 'TCI - Inflight Entertainment' });
+    many.push({ key: 'DEMO2371', name: 'DPI - Inventory Demo' });
     const fetchImpl = vi.fn<JiraFetchLike>(async () => jsonRes(many));
     const client = new JiraRestClient({ target: 'data-center', baseUrl: DC_BASE, pat: PAT, fetchImpl });
     const list = await client.listProjects();
-    expect(list).toContainEqual({ key: 'TKP2371', name: 'TCI - Inflight Entertainment' });
+    expect(list).toContainEqual({ key: 'DEMO2371', name: 'DPI - Inventory Demo' });
     expect(list).toHaveLength(1201);
   });
 
   it('Cloud: 1.000’i aşan projeleri okumaya devam eder ve query araması destekler', async () => {
     const fetchImpl = vi.fn<JiraFetchLike>(async (url) => {
       const u = String(url);
-      if (u.includes('query=TKP2371')) {
-        return jsonRes({ values: [{ key: 'TKP2371', name: 'TCI - Inflight Entertainment' }], isLast: true });
+      if (u.includes('query=DEMO2371')) {
+        return jsonRes({ values: [{ key: 'DEMO2371', name: 'DPI - Inventory Demo' }], isLast: true });
       }
       const startAt = Number(/startAt=(\d+)/.exec(u)?.[1] ?? '0');
       const batch = Array.from({ length: 50 }, (_, idx) => {
         const n = startAt + idx;
         return n === 1049
-          ? { key: 'TKP2371', name: 'TCI - Inflight Entertainment' }
+          ? { key: 'DEMO2371', name: 'DPI - Inventory Demo' }
           : { key: `C${String(n).padStart(4, '0')}`, name: `Cloud ${n}` };
       });
       return jsonRes({ values: batch, isLast: startAt + 50 >= 1050 });
     });
     const client = new JiraRestClient({ target: 'cloud', baseUrl: CLOUD_BASE, pat: PAT, email: EMAIL, fetchImpl });
     const all = await client.listProjects();
-    expect(all.some((p) => p.key === 'TKP2371')).toBe(true);
-    const searched = await client.listProjects('TKP2371');
-    expect(searched).toEqual([{ key: 'TKP2371', name: 'TCI - Inflight Entertainment' }]);
+    expect(all.some((p) => p.key === 'DEMO2371')).toBe(true);
+    const searched = await client.listProjects('DEMO2371');
+    expect(searched).toEqual([{ key: 'DEMO2371', name: 'DPI - Inventory Demo' }]);
   });
 
   it('tüm Jira REST çağrıları tarayıcı çerezlerini karıştırmamak için credentials: "omit" ve X-Atlassian-Token kullanır', async () => {
@@ -174,7 +174,7 @@ describe('proje ve kayıt tipi Jira’dan gelir', () => {
 
   it('kayıt tiplerini createmeta’dan okur; DC 8.x’te proje kaydına düşer', async () => {
     const modern = vi.fn<JiraFetchLike>(async () =>
-      jsonRes({ values: [{ id: '10', name: 'Hata' }, { id: '11', name: 'Alt Görev', subtask: true }] }),
+      jsonRes({ values: [{ id: '10', name: 'Hata' }, { id: '11', name: 'Alt Görev', subtask: true }], isLast: true }),
     );
     const dc = new JiraRestClient({ target: 'data-center', baseUrl: DC_BASE, pat: PAT, fetchImpl: modern });
     expect(await dc.listIssueTypes('QA')).toEqual([

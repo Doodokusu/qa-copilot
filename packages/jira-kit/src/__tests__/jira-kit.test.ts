@@ -212,8 +212,8 @@ describe('Yerel ön değerlendirme metni dahili kanıt kimliği taşımaz', () =
 
 describe('@qa-copilot/jira-kit — Dinamik Proje & Bulgu Türü Customfield Motoru', () => {
   const cfg = TeamConfigSchema.parse(exampleTeamConfig);
-  const payProject = cfg.jira!.projects.find((p) => p.projectKey === 'PAY')!;
-  const mobProject = cfg.jira!.projects.find((p) => p.projectKey === 'MOB')!;
+  const payProject = cfg.jira!.projects.find((p) => p.projectKey === 'DEMO')!;
+  const mobProject = cfg.jira!.projects.find((p) => p.projectKey === 'MOBILE')!;
 
   it('ekip profili/kuralı/koşulu alanı zorunlu yapmaz: yalnızca öne çıkarır, gönderimi engellemez', () => {
     const { sanitized, report } = redactEvidenceBundle(createSampleBundle());
@@ -411,6 +411,7 @@ describe('@qa-copilot/jira-kit — JiraRestClient (DC 9.x/8.x createmeta + 3 Faz
       if (u.endsWith('/rest/api/2/issueLink')) {
         return new Response('', { status: 201 });
       }
+      if (u.includes('?fields=')) return new Response(JSON.stringify({ fields: { attachment: [] } }));
       return new Response('OK', { status: 200 });
     });
 

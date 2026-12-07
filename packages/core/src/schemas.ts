@@ -97,6 +97,9 @@ export const EnvironmentInfoSchema = z.object({
   appVersion: z.string().optional(),
   url: z.string().optional(),
   viewport: z.string().optional(),
+  pageTitle: z.string().max(200).optional(),
+  moduleName: z.string().max(200).optional(),
+  dialogTitle: z.string().max(200).optional(),
 });
 export type EnvironmentInfo = z.infer<typeof EnvironmentInfoSchema>;
 
