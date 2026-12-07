@@ -32,7 +32,7 @@ test('gerçek eklenti: hatasız çağrılar tek tek seçilir ve önceki sekme ka
       if (pathname.startsWith('/api/')) {
         return route.fulfill({ status: pathname === '/api/stock' ? 201 : 200, json: { available: false } });
       }
-      return route.fulfill({ contentType: 'text/html', body: '<!doctype html><title>Stok akışı</title>' });
+      return route.fulfill({ contentType: 'text/html; charset=utf-8', body: '<!doctype html><title>Dinamik başlık</title><main data-qa-context="Stok-Akışı"><h1>Örnek stok ekranı</h1></main>' });
     });
     const worker = context.serviceWorkers()[0] ?? await context.waitForEvent('serviceworker');
     const panel = await context.newPage();
@@ -51,6 +51,7 @@ test('gerçek eklenti: hatasız çağrılar tek tek seçilir ve önceki sekme ka
     await panel.getByRole('button', { name: 'Kaydı durdur' }).click();
     await expect(panel.getByRole('button', { name: 'Kaydı başlat', exact: true })).toBeVisible();
     const active = await openRecordedTab('stock');
+    await expect(active.locator('main')).toHaveAttribute('data-qa-context', 'Stok-Akışı');
 
     await first.bringToFront();
     await first.evaluate(async () => {
@@ -77,6 +78,8 @@ test('gerçek eklenti: hatasız çağrılar tek tek seçilir ve önceki sekme ka
 
     await panel.bringToFront();
     await panel.getByRole('button', { name: 'Kaydı durdur' }).click();
+    await expect.poll(async () => (await rpc('GET_PENDING_BUNDLE'))?.bundle?.environment?.moduleName)
+      .toBe('Stok Akışı');
     await expect(panel.getByRole('checkbox', { name: 'Ağ & konsol hataları' })).toBeDisabled();
     await panel.getByRole('button', { name: 'Ağ isteklerini incele' }).click();
     const list = panel.getByRole('list', { name: 'Ağ istekleri', exact: true });

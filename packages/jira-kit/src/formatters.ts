@@ -11,17 +11,36 @@ export function privacySentence(redactionsApplied: number): string {
     : 'Paylaşılan metinde gizlenecek kişisel bilgi bulunmadı.';
 }
 
-const JIRA_SUMMARY_MAX = 255;
+export const JIRA_SUMMARY_MAX = 255;
+const graphemes = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
 
 /** Satır sonlarını tek boşluğa indirir (tablo hücresi, başlık ve liste öğesi tek satır kalsın). */
 function flattenLines(text: string): string {
   return text.replace(/\s*[\r\n]+\s*/g, ' ').trim();
 }
 
+/** Metni kelime sınırında (mümkünse) en fazla maxLen karaktere kısaltır; yarıda kelime kesmez. */
+export function truncateAtWordBoundary(text: string, maxLen: number): string {
+  const clean = text.trim();
+  if (clean.length <= maxLen) return clean;
+  if (maxLen <= 0) return '';
+  const limit = maxLen - 1;
+  let end = 0;
+  let lastSpace = -1;
+  for (const { segment, index } of graphemes.segment(clean)) {
+    if (index + segment.length > limit) break;
+    if (/^\s+$/u.test(segment)) lastSpace = index;
+    end = index + segment.length;
+  }
+  const slice = clean.slice(0, end);
+  const cut = lastSpace >= Math.floor(limit * 0.5) ? slice.slice(0, lastSpace).trimEnd() : slice.trimEnd();
+  return `${cut}…`;
+}
+
 /** Jira summary kuralları: tek satır, en fazla 255 karakter. */
 export function normalizeSummary(text: string): string {
-  const flat = flattenLines(text).replace(/[ \t]{2,}/g, ' ');
-  return flat.length > JIRA_SUMMARY_MAX ? `${flat.slice(0, JIRA_SUMMARY_MAX - 1)}…` : flat;
+  const flat = flattenLines(text).replace(/[ \t]{2,}/g, ' ').trim();
+  return truncateAtWordBoundary(flat, JIRA_SUMMARY_MAX);
 }
 
 /**

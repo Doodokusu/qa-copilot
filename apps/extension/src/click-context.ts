@@ -3,9 +3,8 @@ import type { ClickContext } from './capture-guard.js';
 /**
  * Tıklanan öğenin YAPISAL bağlamını DOM'dan toplar (bkz. `describeClickStep`).
  *
- * Kayıt anı okuma yasağı burada da geçerlidir: bu modül hiçbir öğenin görünen metnini ya da alan DEĞERİNİ
- * okumaz. Yalnızca geliştiricinin koyduğu adlar (data-testid, aria-label, <label>, placeholder), rol/etiket,
- * kardeşler arasındaki sıra ve odaktaki alanın ETİKETİ kullanılır.
+ * Alan değerleri, tablo hücreleri ve hassas alt ağaçlar okunmaz. Etkileşim adımı güvenli etiketleri,
+ * sayfa bağlamı yalnız geliştiricinin paylaşım için işaretlediği yapısal kimlikleri kullanır.
  */
 
 const TEST_ID_ATTRS = ['data-testid', 'data-test', 'data-test-id', 'data-qa', 'data-cy'] as const;
@@ -77,8 +76,8 @@ export function fieldDisplayName(field: Element): string | undefined {
   if (aria) return aria;
   const labels = (field as HTMLInputElement).labels;
   const labelText = labels
-    ? Array.from(labels)
-        .map((l) => l.textContent ?? '')
+    ? Array.from(labels).slice(0, 4)
+        .map((label) => readInteractionLabel(label) ?? '')
         .join(' ')
         .replace(/\s+/g, ' ')
         .trim()
@@ -210,4 +209,68 @@ export function collectClickContext(
     if (name) ctx.fieldLabel = name;
   }
   return { target, interactive: interactive !== null, ctx };
+}
+
+export interface DomContextSnapshot {
+  pageTitle?: string | undefined;
+  moduleName?: string | undefined;
+  dialogTitle?: string | undefined;
+}
+
+const PRIVATE_TREE = [
+  'input', 'textarea', 'select', 'option', 'table', 'td', 'th',
+  '[role="table"]', '[role="grid"]', '[role="treegrid"]', '[role="row"]', '[role="cell"]', '[role="gridcell"]',
+  '[contenteditable]', '[data-sensitive]', '[data-private]', '[hidden]', '[inert]', '[aria-hidden="true"]',
+  'script', 'style', 'template',
+].join(',');
+
+function isPrivateElement(el: Element): boolean {
+  if (el.matches(PRIVATE_TREE)) return true;
+  const style = el.ownerDocument.defaultView?.getComputedStyle(el);
+  return style?.display === 'none' || style?.visibility === 'hidden' || style?.visibility === 'collapse';
+}
+
+function hasPrivateAncestor(el: Element): boolean {
+  let current: Element | null | undefined = el;
+  for (let depth = 0; current && depth < 32; depth++) {
+    if (isPrivateElement(current)) return true;
+    current = current.parentElement ?? (current.getRootNode() as ShadowRoot).host;
+  }
+  return Boolean(current);
+}
+
+/** Küçük bir etkileşim etiketi okur. Alt ağaç metnini topluca okumaz. */
+export function readInteractionLabel(el: Element): string | undefined {
+  if (hasPrivateAncestor(el)) return undefined;
+  let remainingNodes = 32;
+  let label = '';
+  function collect(container: Element) {
+    for (let node = container.firstChild; node && remainingNodes > 0 && label.length < 120; node = node.nextSibling) {
+      remainingNodes--;
+      if (node.nodeType === Node.TEXT_NODE) {
+        label += (node.nodeValue ?? '').slice(0, 120 - label.length);
+      } else if (node instanceof Element && !isPrivateElement(node)) {
+        collect(node);
+      }
+    }
+  }
+  collect(el);
+  return label.replace(/\s+/g, ' ').trim() || undefined;
+}
+
+function contextLabel(el: Element | null): string | undefined {
+  if (!el || hasPrivateAncestor(el)) return undefined;
+  const id = el.getAttribute('data-qa-context');
+  if (!id || id.length > 80 || !/^\p{L}[\p{L}\p{M}]*(?:[-_][\p{L}\p{M}]+)*$/u.test(id)) return undefined;
+  return id.replace(/[-_]/g, ' ');
+}
+
+/** Genel DOM metni kişisel veri taşıyabilir. Yalnızca açıkça işaretlenmiş yapısal bağlamı kullan. */
+export function collectDomContext(doc: Document = document): DomContextSnapshot {
+  const pageTitle = contextLabel(doc.body);
+  const moduleName = contextLabel(doc.querySelector('main[data-qa-context], [role="main"][data-qa-context]'));
+  const dialogTitle = contextLabel(doc.querySelector(
+    'dialog[open][data-qa-context], [role="dialog"][data-qa-context], [role="alertdialog"][data-qa-context]',
+  ));
+  return { ...(pageTitle ? { pageTitle } : {}), ...(moduleName ? { moduleName } : {}), ...(dialogTitle ? { dialogTitle } : {}) };
 }

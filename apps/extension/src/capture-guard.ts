@@ -310,6 +310,9 @@ export function buildBundleFromSession(input: {
   /** Güncel sekme URL'i; yoksa oturumun tabUrl'i kullanılır. */
   url?: string | undefined;
   viewport?: string | undefined;
+  pageTitle?: string | undefined;
+  moduleName?: string | undefined;
+  dialogTitle?: string | undefined;
   files: EvidenceBundle['files'];
   now: Date;
   idSuffix: string;
@@ -325,6 +328,9 @@ export function buildBundleFromSession(input: {
       ...(input.os ? { os: input.os } : {}),
       ...(url ? { url } : {}),
       ...(input.viewport ? { viewport: input.viewport } : {}),
+      ...(input.pageTitle ? { pageTitle: input.pageTitle } : {}),
+      ...(input.moduleName ? { moduleName: input.moduleName } : {}),
+      ...(input.dialogTitle ? { dialogTitle: input.dialogTitle } : {}),
     },
     steps: [...input.session.steps],
     networkErrors: [...input.session.networkErrors],

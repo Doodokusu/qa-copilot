@@ -703,7 +703,16 @@ export function redactEvidenceBundle(
   if (options.reportPreviouslyMasked) vault.reportExisting(bundle);
 
   const sanitizedEnv = { ...bundle.environment };
-  for (const key of ['os', 'browser', 'device', 'appVersion', 'viewport'] as const) {
+  for (const key of [
+    'os',
+    'browser',
+    'device',
+    'appVersion',
+    'viewport',
+    'pageTitle',
+    'moduleName',
+    'dialogTitle',
+  ] as const) {
     const value = sanitizedEnv[key];
     if (value) sanitizedEnv[key] = redactTextInternal(value, vault, options, `environment.${key}`);
   }

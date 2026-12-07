@@ -1,4 +1,4 @@
-import { collectClickContext, type RecentField } from './click-context.js';
+import { collectClickContext, collectDomContext, readInteractionLabel, type RecentField } from './click-context.js';
 import {
   describeClickStep,
   describeFormTarget,
@@ -57,8 +57,7 @@ import { createShadowInputTracker } from './shadow-input.js';
       editable,
       ariaLabel: el.getAttribute('aria-label') ?? undefined,
       title: el.getAttribute('title') ?? undefined,
-      // innerText yalnızca etkileşimli, düzenlenemez öğe için toplanır
-      text: interactive && !editable ? el.innerText || el.textContent || undefined : undefined,
+      text: interactive && !editable ? readInteractionLabel(el) : undefined,
       placeholder: el.getAttribute('placeholder') ?? undefined,
       name: el.getAttribute('name') ?? undefined,
       id: el.id || undefined,
@@ -82,8 +81,8 @@ import { createShadowInputTracker } from './shadow-input.js';
   }
 
   function extractInputMeta(el: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement) {
-    const labelText = Array.from(el.labels ?? [])
-      .map((l) => l.textContent ?? '')
+    const labelText = Array.from(el.labels ?? []).slice(0, 4)
+      .map((label) => readInteractionLabel(label) ?? '')
       .join(' ')
       .slice(0, 120);
     return {
@@ -273,6 +272,14 @@ import { createShadowInputTracker } from './shadow-input.js';
       recordNavigation(msg.payload);
     } else if (msg.kind === 'NOISE_FILTERED') {
       sendToBackground({ type: 'INCREMENT_NOISE', count: Number(msg.payload) || 1 });
+    }
+  });
+
+  chrome.runtime?.onMessage?.addListener((msg: unknown, sender, sendResponse) => {
+    if (sender.id !== chrome.runtime.id || sender.tab) return;
+    if (msg && typeof msg === 'object' && Object.keys(msg).length === 1 &&
+        (msg as { type?: unknown }).type === 'GET_DOM_CONTEXT') {
+      sendResponse(collectDomContext(document));
     }
   });
 })();

@@ -1,4 +1,4 @@
-import { normalizeSummary } from './formatters.js';
+import { JIRA_SUMMARY_MAX, normalizeSummary, truncateAtWordBoundary } from './formatters.js';
 import { extractCorrelationIds, type EvidenceBundle, type FindingCategory, type NetworkError } from '@qa-copilot/core';
 import type { RedactionReport } from '@qa-copilot/redaction';
 import {
@@ -109,13 +109,24 @@ export function buildDraftFromBundle(
     ...sanitizedBundle.files.map((f) => f.id),
   ];
 
+  const channelTag = `[${sanitizedBundle.channel.toUpperCase()}]`;
+  const env = sanitizedBundle.environment;
+  const rawContext = env.dialogTitle?.trim() || env.moduleName?.trim() || env.pageTitle?.trim() || '';
+  const contextLabel = rawContext ? truncateAtWordBoundary(rawContext, 36) : '';
+  const titlePrefix = contextLabel ? `${channelTag} ${contextLabel} — ` : `${channelTag} `;
+  const withContext = (coreText: string): string => titlePrefix + coreText;
+
   const baseTitle = primaryNetworkError
-    ? `[${sanitizedBundle.channel.toUpperCase()}] ${primaryNetworkError.method} ${safePath(primaryNetworkError.url)} ${primaryNetworkError.status === 0 ? 'yanıt alınamadı' : `HTTP ${primaryNetworkError.status} hatası`}`
+    ? withContext(
+        networkTitle(primaryNetworkError, JIRA_SUMMARY_MAX - titlePrefix.length),
+      )
     : firstCon
-      ? `[${sanitizedBundle.channel.toUpperCase()}] ${firstCon.message.slice(0, 72)}`
+      ? withContext(truncateAtWordBoundary(firstCon.message, 72))
       : sanitizedBundle.userNote?.trim()
-        ? `[${sanitizedBundle.channel.toUpperCase()}] ${sanitizedBundle.userNote.trim().slice(0, 72)}`
-        : `[${sanitizedBundle.channel.toUpperCase()}] Keşifsel test sırasında gözlemlenen bulgu`;
+        ? withContext(truncateAtWordBoundary(sanitizedBundle.userNote.trim(), 72))
+        : rawContext
+          ? `${channelTag} ${truncateAtWordBoundary(rawContext, 48)} ekranında gözlemlenen bulgu`
+          : `${channelTag} Keşifsel test sırasında gözlemlenen bulgu`;
 
   const rawSteps =
     sanitizedBundle.steps.length > 0
@@ -224,4 +235,10 @@ function safePath(url: string): string {
   } catch {
     return url;
   }
+}
+
+function networkTitle(error: NetworkError, maxLength: number): string {
+  const status = error.status === 0 ? 'yanıt alınamadı' : `HTTP ${error.status} hatası`;
+  const path = truncateAtWordBoundary(safePath(error.url), maxLength - error.method.length - status.length - 2);
+  return `${error.method} ${path} ${status}`;
 }
