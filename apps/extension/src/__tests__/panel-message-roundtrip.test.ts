@@ -74,7 +74,7 @@ describe('Panel köprüsü → mesaj sınırı: köprünün ürettiği her mesaj
       () => jira.retryArtifacts(conn, 'QA-12', [attachment], [link]),
       () => jira.saveExecutionEvidence!({ ...conn, target: 'data-center' }, {
         executionId: 'QA-12', scenarioId: 'QA-13', outcome: 'FAIL',
-        screenshots: [{ filename: 'qa-evidence-12345678-1234-1234-1234-123456789012.png', data: PNG.split(',')[1]! }],
+        screenshots: [{ filename: 'qa-evidence-12345678-1234-1234-1234-123456789012.png', capturedOn: '2026-12-08', data: PNG.split(',')[1]! }],
       }),
       () => jira.getSessionUser!(conn),
       () => jira.searchUsers!(conn, { query: 'omer', projectKey: 'PAY' }),

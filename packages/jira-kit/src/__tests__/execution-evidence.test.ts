@@ -58,10 +58,42 @@ describe('Xray koşum kanıtı', () => {
     expect(fetchImpl).toHaveBeenCalledTimes(3);
   });
 
+  it('aynı günün görüntülerini koşumda boş olan sıra numaralarıyla adlandırır', async () => {
+    const existingName = 'qa-copilot-evidence 2026-12-08 (1).png';
+    const fetchImpl = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(Response.json({ ...run, id: 410, evidences: [{ fileName: existingName }] }))
+      .mockResolvedValueOnce(new Response(null, { status: 200 }));
+    await client(fetchImpl).saveExecutionEvidence({ ...input, screenshots: [
+      { ...shot, capturedOn: '2026-12-08' },
+      { ...shot, capturedOn: '2026-12-08', filename: 'qa-evidence-12345678-1234-1234-1234-123456789013.png' },
+      { ...shot, capturedOn: '2026-12-09', filename: 'qa-evidence-12345678-1234-1234-1234-123456789014.png' },
+    ] });
+    const { evidences } = JSON.parse(fetchImpl.mock.calls[1]![1]!.body as string);
+    expect(evidences.add.map(({ filename }: { filename: string }) => filename)).toEqual([
+      'qa-copilot-evidence 2026-12-08 (2).png',
+      'qa-copilot-evidence 2026-12-08 (3).png',
+      'qa-copilot-evidence 2026-12-09 (1).png',
+    ]);
+  });
+
+  it('tarihli adla eklenen görüntüyü yeniden denemede ikinci kez yüklemez', async () => {
+    const filename = 'qa-copilot-evidence 2026-12-08 (1).png';
+    const dated = { ...input, screenshots: [{ ...shot, capturedOn: '2026-12-08' }] };
+    const fetchImpl = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(Response.json({ ...run, id: 411 }))
+      .mockRejectedValueOnce(new Error('timeout'))
+      .mockResolvedValueOnce(Response.json({ ...run, id: 411, status: 'PASS', evidences: [{ fileName: filename }] }));
+    await expect(client(fetchImpl).saveExecutionEvidence(dated)).rejects.toThrow('doğrulanamadı');
+    await expect(client(fetchImpl).saveExecutionEvidence(dated)).resolves.toMatchObject({ outcome: 'PASS' });
+    expect(fetchImpl).toHaveBeenCalledTimes(3);
+    expect(JSON.parse(fetchImpl.mock.calls[1]![1]!.body as string).evidences.add[0].filename).toBe(filename);
+  });
+
   it('girdi olarak Jira anahtarı ve PNG bekler', () => {
     expect(ExecutionEvidenceInputSchema.parse({ ...input, scenarioId: ' qa-20 ' }).scenarioId).toBe('QA-20');
     expect(ExecutionEvidenceInputSchema.safeParse({ ...input, executionId: '../../QA-10' }).success).toBe(false);
     expect(ExecutionEvidenceInputSchema.safeParse({ ...input, screenshots: [{ ...shot, data: 'PHN2Zz4=' }] }).success).toBe(false);
+    expect(ExecutionEvidenceInputSchema.safeParse({ ...input, screenshots: [{ ...shot, capturedOn: '2026-02-30' }] }).success).toBe(false);
     expect(ExecutionEvidenceInputSchema.safeParse({ ...input, screenshots: [shot, shot] }).success).toBe(false);
   });
 });

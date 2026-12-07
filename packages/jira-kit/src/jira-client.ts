@@ -31,6 +31,8 @@ import { normalizeJiraBaseUrl, resolveJiraRestUrl } from './jira-url.js';
 import {
   ExecutionEvidenceError,
   ExecutionEvidenceInputSchema,
+  assignExecutionEvidenceNames,
+  writeExecutionEvidenceInOrder,
   type ExecutionEvidenceInput,
   type ExecutionEvidenceResult,
 } from './execution-evidence.js';
@@ -310,10 +312,19 @@ export class JiraRestClient {
     }
     const parsed = ExecutionEvidenceInputSchema.safeParse(input);
     if (!parsed.success) throw new ExecutionEvidenceError('Koşum kimliklerini ve ekran görüntülerini kontrol et.');
-    const { executionId, scenarioId, outcome, screenshots } = parsed.data;
+    const { executionId, scenarioId } = parsed.data;
     const [executionKey, scenarioKey] = await Promise.all([
       this.executionIssueKey(executionId), this.executionIssueKey(scenarioId),
     ]);
+    const key = JSON.stringify([this.baseUrl, executionKey, scenarioKey]);
+    return writeExecutionEvidenceInOrder(key, () => this.updateExecutionRun(executionKey, scenarioKey, parsed.data));
+  }
+
+  private async updateExecutionRun(
+    executionKey: string,
+    scenarioKey: string,
+    { outcome, screenshots }: ExecutionEvidenceInput,
+  ): Promise<ExecutionEvidenceResult> {
     const endpoint = `${this.baseUrl}/rest/raven/1.0/api/testrun`;
     const query = new URLSearchParams({ testExecIssueKey: executionKey, testIssueKey: scenarioKey });
     const headers = this.jsonHeaders();
@@ -331,7 +342,8 @@ export class JiraRestClient {
 
     // Yazma yanıtı kaybolduysa aynı adla eklenen görüntüler tekrar gönderilmez.
     const existing = new Set(run.data.evidences?.map(({ fileName }) => fileName));
-    const add = screenshots.filter(({ filename }) => !existing.has(filename)).map(({ filename, data }) => ({
+    const filenames = assignExecutionEvidenceNames(JSON.stringify([this.baseUrl, run.data.id]), screenshots, existing);
+    const add = filenames.filter(({ filename }) => !existing.has(filename)).map(({ filename, data }) => ({
       filename,
       contentType: 'image/png',
       data: stripImageMetadataFromDataUrl(`data:image/png;base64,${data}`).slice('data:image/png;base64,'.length),

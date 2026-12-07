@@ -17,6 +17,7 @@ export const ExecutionEvidenceInputSchema = z.object({
   outcome: ExecutionOutcomeSchema,
   screenshots: z.array(z.object({
     filename: ExecutionEvidenceFilenameSchema,
+    capturedOn: z.string().date().optional(),
     data: z.string().min(12).max(MAX_BASE64_CHARS).refine((data) =>
       data.length % 4 === 0 && /^iVBORw0KGgo[A-Za-z0-9+/]*={0,2}$/.test(data),
     ),
@@ -35,3 +36,48 @@ export const ExecutionEvidenceResultSchema = z.object({
 export type ExecutionEvidenceResult = z.infer<typeof ExecutionEvidenceResultSchema>;
 
 export class ExecutionEvidenceError extends Error {}
+
+const pendingWrites = new Map<string, Promise<void>>();
+const assignedNames = new Map<string, Map<string, string>>();
+
+/** Aynı süreçte bir koşumun kanıtları okunup yazılırken sıra numaraları paylaşılır. */
+export async function writeExecutionEvidenceInOrder<T>(key: string, write: () => Promise<T>): Promise<T> {
+  const result = (pendingWrites.get(key) ?? Promise.resolve()).then(write);
+  const done = result.then(() => undefined, () => undefined);
+  pendingWrites.set(key, done);
+  try {
+    return await result;
+  } finally {
+    if (pendingWrites.get(key) === done) pendingWrites.delete(key);
+  }
+}
+
+/** Taslaktaki benzersiz kimlik, aynı görüntünün yeniden gönderiminde Jira adını bulur. */
+export function assignExecutionEvidenceNames(
+  key: string,
+  screenshots: ExecutionEvidenceInput['screenshots'],
+  existing: ReadonlySet<string>,
+) {
+  const assigned = assignedNames.get(key) ?? new Map<string, string>();
+  assignedNames.delete(key);
+  assignedNames.set(key, assigned);
+  if (assignedNames.size > 128) assignedNames.delete(assignedNames.keys().next().value!);
+
+  const used = new Set([...existing, ...assigned.values()]);
+  return screenshots.map(({ filename, capturedOn, data }) => {
+    if (!capturedOn) return { filename, data };
+    const previous = assigned.get(filename);
+    if (previous) return { filename: previous, data };
+
+    let number = 1;
+    let name = `qa-copilot-evidence ${capturedOn} (${number}).png`;
+    while (used.has(name)) {
+      number++;
+      name = `qa-copilot-evidence ${capturedOn} (${number}).png`;
+    }
+    used.add(name);
+    assigned.set(filename, name);
+    if (assigned.size > 128) assigned.delete(assigned.keys().next().value!);
+    return { filename: name, data };
+  });
+}

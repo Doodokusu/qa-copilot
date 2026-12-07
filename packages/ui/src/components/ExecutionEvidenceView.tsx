@@ -8,6 +8,9 @@ import { EvidenceCard } from './EvidenceCard.js';
 import { ScreenshotEditorModal } from './ScreenshotEditorModal.js';
 
 const PNG_PREFIX = 'data:image/png;base64,';
+const evidenceDate = new Intl.DateTimeFormat('sv-SE', { year: 'numeric', month: '2-digit', day: '2-digit' });
+
+type ExecutionScreenshot = EvidenceFile & { capturedOn: string };
 
 interface ExecutionEvidenceViewProps {
   bridge: HostBridge;
@@ -20,7 +23,7 @@ export function ExecutionEvidenceView({ bridge, prefs, notify }: ExecutionEviden
   const [executionId, setExecutionId] = useState('');
   const [scenarioId, setScenarioId] = useState('');
   const [outcome, setOutcome] = useState<ExecutionOutcome>('keep');
-  const [screenshots, setScreenshots] = useState<EvidenceFile[]>([]);
+  const [screenshots, setScreenshots] = useState<ExecutionScreenshot[]>([]);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [busy, setBusy] = useState<'capture' | 'save' | null>(null);
   const [permissionNeeded, setPermissionNeeded] = useState(false);
@@ -51,7 +54,8 @@ export function ExecutionEvidenceView({ bridge, prefs, notify }: ExecutionEviden
         return;
       }
       const id = crypto.randomUUID();
-      setScreenshots((current) => [...current, { ...file, id, name: `qa-evidence-${id}.png` }]);
+      const capturedOn = evidenceDate.format(new Date());
+      setScreenshots((current) => [...current, { ...file, id, name: `qa-evidence-${id}.png`, capturedOn }]);
     } catch {
       setError(screenshotIssueMessage('capture-failed'));
     } finally {
@@ -67,7 +71,9 @@ export function ExecutionEvidenceView({ bridge, prefs, notify }: ExecutionEviden
       executionId,
       scenarioId,
       outcome,
-      screenshots: screenshots.map((shot) => ({ filename: shot.name, data: shot.dataUrl?.slice(PNG_PREFIX.length) })),
+      screenshots: screenshots.map((shot) => ({
+        filename: shot.name, capturedOn: shot.capturedOn, data: shot.dataUrl?.slice(PNG_PREFIX.length),
+      })),
     });
     if (!payload.success) {
       setError('Görüntüler gönderilemedi. Birkaç görüntüyü kaldırıp tekrar dene.');
@@ -170,7 +176,9 @@ export function ExecutionEvidenceView({ bridge, prefs, notify }: ExecutionEviden
           file={{ ...editing, dataUrl: editing.dataUrl }}
           onSave={(updated) => {
             const filename = `qa-evidence-${crypto.randomUUID()}.png`;
-            setScreenshots((current) => current.map((shot) => shot.id === updated.id ? { ...updated, name: filename } : shot));
+            setScreenshots((current) => current.map((shot) => shot.id === updated.id
+              ? { ...updated, name: filename, capturedOn: shot.capturedOn }
+              : shot));
           }}
           onClose={() => setEditingId(null)}
           notify={notify}

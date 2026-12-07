@@ -63,7 +63,11 @@ it('sekme değişiminde koşum taslağını korur ve yalnız düzenlenen görün
   await user.click(screen.getByRole('button', { name: 'Koşuma kaydet' }));
   await waitFor(() => expect(saveExecutionEvidence).toHaveBeenCalledWith({ target: 'data-center', baseUrl: 'https://jira.example.test' }, {
     executionId: 'QA-10', scenarioId: 'QA-20', outcome: 'FAIL',
-    screenshots: [{ filename: expect.stringMatching(/^qa-evidence-.*\.png$/), data: editedPng }],
+    screenshots: [{
+      filename: expect.stringMatching(/^qa-evidence-.*\.png$/),
+      capturedOn: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
+      data: editedPng,
+    }],
   }));
   expect(await screen.findByText('QA-10 / QA-20 koşumuna 1 görüntü eklendi. Sonuç Fail olarak kaydedildi.')).toBeVisible();
   expect(startSession).not.toHaveBeenCalled();
