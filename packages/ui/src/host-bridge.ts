@@ -10,6 +10,8 @@ import type {
 import type {
   BugDraft,
   DraftTone,
+  ExecutionEvidenceInput,
+  ExecutionEvidenceResult,
   JiraAttachmentInput,
   JiraCreateMetaSnapshot,
   JiraFieldSearchOption,
@@ -105,6 +107,7 @@ export interface JiraHostBridge {
     attachments: JiraAttachmentInput[],
     issueLinks: JiraIssueLinkInput[],
   ): Promise<JiraSubmissionResult>;
+  saveExecutionEvidence?(conn: JiraConnectionSettings, payload: ExecutionEvidenceInput): Promise<ExecutionEvidenceResult>;
   searchUsers?(
     conn: JiraConnectionSettings,
     opts: {
@@ -244,6 +247,8 @@ export interface HostBridge {
   stopSession?(): Promise<LiveSessionSnapshot>;
   /** Kayıtlı sekmeden tek kare ekran görüntüsü çeker; addToSession=true ise oturum tamponuna ekler. */
   captureScreenshot?(options?: { addToSession?: boolean }): Promise<CaptureScreenshotResult>;
+  /** Aktif sekmeden, bulgu kaydından bağımsız bir kanıt görüntüsü çeker. */
+  captureExecutionScreenshot?(): Promise<CaptureScreenshotResult>;
   /** Canlı oturumda biriktirilmiş ekran görüntülerini IndexedDB'den yükler. */
   loadSessionScreenshots?(): Promise<EvidenceFile[]>;
   /** Canlı oturumdaki belirli bir ekran görüntüsünü kaldırır ve güncel listeyi döner. */
@@ -256,7 +261,7 @@ export interface HostBridge {
   /** Kayıtlı sekmeyi öne getirir (arka plandaysa "Sekmeye dön"). */
   focusRecordedTab?(): Promise<void>;
   /** Ekran görüntüsü ve yakalama için site erişim iznini (kullanıcı tıklamasıyla) ister, enjeksiyonu yeniler. */
-  requestSitePermission?(): Promise<boolean>;
+  requestSitePermission?(options?: { refreshRecording?: boolean }): Promise<boolean>;
   /** Panel kapalıyken (kısayol) veya önceki oturumda yakalanan SON bulgu; yoksa null. */
   loadPendingBundle?(): Promise<PendingFinding | null>;
   /** Açık paketteki yerel düzenlemeleri (yeni görsel, silme, blur) IndexedDB'ye yansıtır. */

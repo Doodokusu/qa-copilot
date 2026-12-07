@@ -1,0 +1,90 @@
+// @vitest-environment happy-dom
+import '@testing-library/jest-dom/vitest';
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, expect, it, vi } from 'vitest';
+import { AppShell } from '../AppShell.js';
+import { DEFAULT_UI_PREFERENCES, type HostBridge, type JiraHostBridge } from '../host-bridge.js';
+
+const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+const editedPng = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jB10AAAAASUVORK5CYII=';
+
+vi.mock('../components/BlurModal.js', () => ({
+  BlurModal: ({ onSave }: { onSave: (url: string, count: number) => void }) => (
+    <button type="button" onClick={() => onSave(`data:image/png;base64,${editedPng}`, 1)}>Gizlemeyi uygula</button>
+  ),
+}));
+
+const captureResult = {
+  file: { id: 'shot-1', name: 'shot.png', kind: 'screenshot' as const, mimeType: 'image/png', sizeBytes: 68, dataUrl: `data:image/png;base64,${png}` },
+};
+
+function setup() {
+  const captureExecutionScreenshot = vi.fn<NonNullable<HostBridge['captureExecutionScreenshot']>>().mockResolvedValue(captureResult);
+  const saveExecutionEvidence = vi.fn<NonNullable<JiraHostBridge['saveExecutionEvidence']>>()
+    .mockResolvedValue({ executionKey: 'QA-10', scenarioKey: 'QA-20', outcome: 'FAIL' });
+  const requestSitePermission = vi.fn().mockResolvedValue(true);
+  const startSession = vi.fn();
+  render(<AppShell bridge={{
+    mode: 'extension',
+    startSession,
+    captureExecutionScreenshot,
+    requestSitePermission,
+    loadPreferences: () => ({ ...DEFAULT_UI_PREFERENCES, jiraBaseUrl: 'https://jira.example.test' }),
+    copyText: vi.fn(), downloadBinary: vi.fn(), savePreferences: vi.fn(),
+    jira: { saveExecutionEvidence, hasSessionPat: vi.fn(), setSessionPat: vi.fn(), clearSessionPat: vi.fn(),
+      testConnection: vi.fn(), fetchCreateMeta: vi.fn(), submitIssue: vi.fn(), retryArtifacts: vi.fn() },
+  }} />);
+  return { captureExecutionScreenshot, saveExecutionEvidence, requestSitePermission, startSession };
+}
+
+afterEach(cleanup);
+
+it('sekme değişiminde koşum taslağını korur ve yalnız düzenlenen görüntüyü gönderir', async () => {
+  const { captureExecutionScreenshot, saveExecutionEvidence, startSession } = setup();
+  const user = userEvent.setup();
+  const finding = screen.getByRole('tab', { name: 'Bulgu kaydı' });
+  const execution = screen.getByRole('tab', { name: 'Koşum kanıtı' });
+  expect(finding).toHaveAttribute('aria-selected', 'true');
+  finding.focus();
+  await user.keyboard('{ArrowRight}');
+  expect(execution).toHaveFocus();
+  await user.type(screen.getByLabelText('Koşum kimliği'), 'qa-10');
+  await user.type(screen.getByLabelText('Senaryo kimliği'), 'QA-20');
+  await user.selectOptions(screen.getByLabelText('Koşum sonucu'), 'FAIL');
+  await user.click(screen.getByRole('button', { name: 'Ekran görüntüsü al' }));
+  await user.click(await screen.findByRole('button', { name: 'Gizle veya vurgula' }));
+  await user.click(screen.getByRole('button', { name: 'Gizlemeyi uygula' }));
+  expect(screen.getByText('1 alan gizlendi', { exact: true })).toBeVisible();
+  await user.click(finding);
+  expect(screen.getByRole('button', { name: 'Kaydı başlat' })).toBeVisible();
+  await user.click(execution);
+  expect(screen.getByLabelText('Koşum kimliği')).toHaveValue('qa-10');
+  await user.click(screen.getByRole('button', { name: 'Koşuma kaydet' }));
+  await waitFor(() => expect(saveExecutionEvidence).toHaveBeenCalledWith({ target: 'data-center', baseUrl: 'https://jira.example.test' }, {
+    executionId: 'QA-10', scenarioId: 'QA-20', outcome: 'FAIL',
+    screenshots: [{ filename: expect.stringMatching(/^qa-evidence-.*\.png$/), data: editedPng }],
+  }));
+  expect(await screen.findByText('QA-10 / QA-20 koşumuna 1 görüntü eklendi. Sonuç Fail olarak kaydedildi.')).toBeVisible();
+  expect(startSession).not.toHaveBeenCalled();
+  expect(captureExecutionScreenshot).toHaveBeenCalledOnce();
+});
+
+it('izin ve gönderim hatasından sonra taslakla yeniden dener', async () => {
+  const { captureExecutionScreenshot, saveExecutionEvidence, requestSitePermission } = setup();
+  captureExecutionScreenshot.mockResolvedValueOnce({ file: null, issue: 'permission-required' });
+  saveExecutionEvidence.mockRejectedValueOnce(new Error('Koşum bulunamadı.'));
+  const user = userEvent.setup();
+  await user.click(screen.getByRole('tab', { name: 'Koşum kanıtı' }));
+  await user.click(screen.getByRole('button', { name: 'Ekran görüntüsü al' }));
+  await user.click(await screen.findByRole('button', { name: 'Site izni ver' }));
+  expect(requestSitePermission).toHaveBeenCalledWith({ refreshRecording: false });
+  await user.type(screen.getByLabelText('Koşum kimliği'), 'QA-10');
+  await user.type(screen.getByLabelText('Senaryo kimliği'), 'QA-20');
+  const submit = screen.getByRole('button', { name: 'Koşuma kaydet' });
+  await user.click(submit);
+  expect(await screen.findByRole('alert')).toHaveTextContent('Koşum bulunamadı.');
+  expect(screen.getByRole('img', { name: 'Yakalanan ekran görüntüsü' })).toBeVisible();
+  await user.click(submit);
+  expect(saveExecutionEvidence.mock.calls[1]).toEqual(saveExecutionEvidence.mock.calls[0]);
+});

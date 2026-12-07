@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type SetStateAction } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type SetStateAction } from 'react';
 import { ArrowRight } from 'lucide-react';
 import {
   DEFAULT_CAPTURE_SETTINGS,
@@ -31,7 +31,9 @@ import {
 import type { HostBridge, UiPreferences } from './host-bridge.js';
 import { isMacPlatform } from './platform.js';
 import { createSampleEvidenceBundle, generateSampleScreenshotDataUrl } from './sample-data.js';
-import { BlurTargetModal } from './components/BlurTargetModal.js';
+import { ScreenshotEditorModal } from './components/ScreenshotEditorModal.js';
+import { ExecutionEvidenceView } from './components/ExecutionEvidenceView.js';
+import { ViewTabs, tabPanelProps } from './components/ViewTabs.js';
 import { BundleSummaryAside } from './components/BundleSummaryAside.js';
 import { AiAssistPanel } from './components/AiAssistPanel.js';
 import { ByoChatPanel } from './components/ByoChatPanel.js';
@@ -87,6 +89,8 @@ const TONES = [
   ['technical', 'Teknik'],
 ] as const;
 const DEFAULT_SELECTION: EvidenceSelection = { screenshot: true, errors: true, steps: true, files: true };
+const WORK_VIEWS = [['finding', 'Bulgu kaydı'], ['execution', 'Koşum kanıtı']] as const;
+type WorkView = (typeof WORK_VIEWS)[number][0];
 
 export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = false }: AppShellProps) {
   const [prefs, setPrefs] = useState<UiPreferences>(() => {
@@ -99,6 +103,11 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
   const [teamConfig, setTeamConfig] = useState<TeamConfig | null>(() => bridge.loadTeamConfig?.() ?? null);
   const [showSettings, setShowSettings] = useState(false);
   const [showJiraExportView, setShowJiraExportView] = useState(false);
+  const workTabsId = useId();
+  const [workView, setWorkView] = useState<WorkView>('finding');
+  const [executionVisited, setExecutionVisited] = useState(false);
+  const showWorkTabs = bridge.mode === 'extension' && !!bridge.captureExecutionScreenshot && !!bridge.jira?.saveExecutionEvidence && !showSettings;
+  const showExecutionView = showWorkTabs && workView === 'execution';
   const [bundle, setBundleUnchecked] = useState<EvidenceBundle | null>(initialBundle);
   const [inlineAlert, setInlineAlert] = useState<InlineAlertState | null>(null);
   const [copiedDraft, setCopiedDraft] = useState(false);
@@ -533,7 +542,7 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
     notify,
     teamConfig,
     // Ayarlar, Jira, blur ve kılavuz ekranlarında global yapıştırma yok sayılır
-    pasteBlocked: showSettings || showJiraExportView || blurTargetId !== null || showGuide,
+    pasteBlocked: showSettings || showJiraExportView || showExecutionView || blurTargetId !== null || showGuide,
   });
 
   const {
@@ -778,9 +787,10 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
 
       {/* 1. YALIN ÜST ÇUBUK — marka mührü + aynı hiza rayı */}
       <AppHeader
-        hasBundle={bundle !== null}
+        hasBundle={bundle !== null && !showExecutionView}
         showSettings={showSettings}
-        showJiraExportView={showJiraExportView}
+        showJiraExportView={showJiraExportView && !showExecutionView}
+        showExecutionView={showExecutionView}
         extensionRecording={bridge.mode === 'extension' && liveSession.recording}
         liveStartedAt={liveSession.startedAt}
         onStopLive={handleStopLiveSession}
@@ -789,6 +799,15 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
         onToggleSettings={() => setShowSettings((prev) => !prev)}
         appVersion={bridge.appVersion}
       />
+
+      {showWorkTabs && (
+        <ViewTabs label="Çalışma alanı" idBase={workTabsId} value={workView} options={WORK_VIEWS}
+          onChange={(view) => {
+            setWorkView(view);
+            if (view === 'execution') setExecutionVisited(true);
+          }}
+        />
+      )}
 
       {confirmNewRecord && (
         <ConfirmNewRecordDialog
@@ -801,12 +820,13 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
       )}
 
       {/* 2. SAKİN 3 ADIMLI İLERLEME ÇUBUĞU (Semantik <ol> listesi — Dalga 4.8) */}
-      {bundle && !showSettings && !showJiraExportView && (
+      {bundle && !showSettings && !showJiraExportView && !showExecutionView && (
         <FlowStepper step={step} onStepChange={goToStep} privacyReview={privacyReview} />
       )}
 
       {/* 3. ANA İÇERİK */}
       <main className="qc-main">
+        <div {...(showWorkTabs ? tabPanelProps(workTabsId, 'finding') : {})} hidden={showExecutionView}>
         {inlineAlert && !showSettings && !showJiraExportView && (
           <div
             className={`qc-inline-alert ${inlineAlert.tone === 'danger' ? 'is-danger' : ''}`}
@@ -1340,10 +1360,16 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
             />
           </div>
         )}
+        </div>
+        {(showWorkTabs || executionVisited) && (
+          <div {...tabPanelProps(workTabsId, 'execution')} hidden={!showExecutionView}>
+            {executionVisited && <ExecutionEvidenceView bridge={bridge} prefs={prefs} notify={notify} />}
+          </div>
+        )}
       </main>
 
       {/* 4. YAPIŞKAN ALT ÇUBUK — Her adımda en fazla 1 birincil + 1 ikincil aksiyon */}
-      {bundle && !showSettings && !showJiraExportView && (
+      {bundle && !showSettings && !showJiraExportView && !showExecutionView && (
         <FlowFooter
           step={step}
           selectedCount={selectedCount}
@@ -1356,11 +1382,13 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
       )}
 
       {/* ODAKLI GÖRSEL BLUR MODALI */}
-      {blurTargetId && blurTargetFile?.dataUrl && (
-        <BlurTargetModal
-          targetId={blurTargetId}
-          imageDataUrl={blurTargetFile.dataUrl}
-          setBundle={setBundle}
+      {!showExecutionView && blurTargetFile?.dataUrl && (
+        <ScreenshotEditorModal
+          file={{ ...blurTargetFile, dataUrl: blurTargetFile.dataUrl }}
+          onSave={(updated) => setBundle((prev) => prev ? {
+            ...prev,
+            files: prev.files.map((file) => file.id === updated.id ? updated : file),
+          } : prev)}
           onClose={() => setBlurTargetId(null)}
           notify={notify}
         />
