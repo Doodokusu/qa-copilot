@@ -96,8 +96,8 @@ export function ExecutionEvidenceView({ bridge, prefs, notify }: ExecutionEviden
   }
 
   const ids = [
-    { key: 'execution', label: 'Koşum kimliği', value: executionId, setValue: setExecutionId, valid: validExecution },
-    { key: 'scenario', label: 'Senaryo kimliği', value: scenarioId, setValue: setScenarioId, valid: validScenario },
+    { key: 'execution', label: 'Execution ID', value: executionId, setValue: setExecutionId, valid: validExecution },
+    { key: 'scenario', label: 'Senaryo ID', value: scenarioId, setValue: setScenarioId, valid: validScenario },
   ];
 
   return (
@@ -141,7 +141,7 @@ export function ExecutionEvidenceView({ bridge, prefs, notify }: ExecutionEviden
           onRemoveScreenshot={busy ? undefined : (id) => setScreenshots((current) => current.filter((shot) => shot.id !== id))}
         />
       )}
-      {!connectionReady && <p className="qc-row-meta qc-m-0">Göndermek için Ayarlar’da Jira Data Center bağlantısını kur.</p>}
+      {!connectionReady && <p className="qc-row-meta qc-m-0">Ayarlar bölümünde Jira Data Center bağlantısını kur.</p>}
       {error && <p className="qc-field-error qc-m-0" role="alert">{error}</p>}
       <div className="qc-wrap-row">
         <button

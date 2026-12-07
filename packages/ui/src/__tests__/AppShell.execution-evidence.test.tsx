@@ -49,8 +49,8 @@ it('sekme değişiminde koşum taslağını korur ve yalnız düzenlenen görün
   finding.focus();
   await user.keyboard('{ArrowRight}');
   expect(execution).toHaveFocus();
-  await user.type(screen.getByLabelText('Koşum kimliği'), 'qa-10');
-  await user.type(screen.getByLabelText('Senaryo kimliği'), 'QA-20');
+  await user.type(screen.getByLabelText('Execution ID'), 'qa-10');
+  await user.type(screen.getByLabelText('Senaryo ID'), 'QA-20');
   await user.selectOptions(screen.getByLabelText('Koşum sonucu'), 'FAIL');
   await user.click(screen.getByRole('button', { name: 'Ekran görüntüsü al' }));
   await user.click(await screen.findByRole('button', { name: 'Gizle veya vurgula' }));
@@ -59,7 +59,7 @@ it('sekme değişiminde koşum taslağını korur ve yalnız düzenlenen görün
   await user.click(finding);
   expect(screen.getByRole('button', { name: 'Kaydı başlat' })).toBeVisible();
   await user.click(execution);
-  expect(screen.getByLabelText('Koşum kimliği')).toHaveValue('qa-10');
+  expect(screen.getByLabelText('Execution ID')).toHaveValue('qa-10');
   await user.click(screen.getByRole('button', { name: 'Koşuma kaydet' }));
   await waitFor(() => expect(saveExecutionEvidence).toHaveBeenCalledWith({ target: 'data-center', baseUrl: 'https://jira.example.test' }, {
     executionId: 'QA-10', scenarioId: 'QA-20', outcome: 'FAIL',
@@ -79,8 +79,8 @@ it('izin ve gönderim hatasından sonra taslakla yeniden dener', async () => {
   await user.click(screen.getByRole('button', { name: 'Ekran görüntüsü al' }));
   await user.click(await screen.findByRole('button', { name: 'Site izni ver' }));
   expect(requestSitePermission).toHaveBeenCalledWith({ refreshRecording: false });
-  await user.type(screen.getByLabelText('Koşum kimliği'), 'QA-10');
-  await user.type(screen.getByLabelText('Senaryo kimliği'), 'QA-20');
+  await user.type(screen.getByLabelText('Execution ID'), 'QA-10');
+  await user.type(screen.getByLabelText('Senaryo ID'), 'QA-20');
   const submit = screen.getByRole('button', { name: 'Koşuma kaydet' });
   await user.click(submit);
   expect(await screen.findByRole('alert')).toHaveTextContent('Koşum bulunamadı.');

@@ -304,15 +304,20 @@ select:focus-visible,
 }
 
 /* Sakin 3 Adım Çubuğu: bağlayıcı çizgi üzerinde noktalar (iz) */
-.qc-stepper {
+.qc-stepper,
+.qc-view-tabs {
   background: var(--bg-surface);
   border-bottom: 1px solid var(--border-subtle);
   padding: 0 var(--space-4);
 }
 
-.qc-stepper-inner {
+.qc-stepper-inner,
+.qc-view-tabs-inner {
   max-width: var(--container-max);
   margin: 0 auto;
+}
+
+.qc-stepper-inner {
   padding: 0;
   list-style: none;
   display: grid;
@@ -408,35 +413,8 @@ select:focus-visible,
   padding: var(--space-5) var(--space-4) 96px;
 }
 
-.qc-view-tabs {
-  display: flex;
-  gap: var(--space-3);
-  padding: 0 var(--space-4);
-  border-bottom: 1px solid var(--border-subtle);
-  width: 100%;
-  max-width: calc(var(--container-max) + var(--space-4) * 2);
-  margin-inline: auto;
-}
-
-.qc-view-tab {
-  min-height: 36px;
-  padding: 0 var(--space-2);
-  border: 0;
-  border-bottom: 2px solid transparent;
-  background: transparent;
-  color: var(--text-secondary);
-  font: inherit;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.qc-view-tab:hover {
-  background: var(--bg-hover);
-}
-
-.qc-view-tab[aria-selected='true'] {
-  color: var(--accent-strong);
-  border-bottom-color: var(--accent-strong);
+.qc-view-tabs-inner {
+  padding-block: var(--space-1);
 }
 
 .qc-execution-form {
@@ -471,9 +449,6 @@ select:focus-visible,
   .qc-main {
     max-width: calc(var(--container-max) + var(--space-6) * 2);
     padding: var(--space-6) var(--space-6) 96px;
-  }
-  .qc-view-tabs {
-    max-width: calc(var(--container-max) + var(--space-6) * 2);
   }
   .qc-grid.has-aside {
     grid-template-columns: minmax(0, 1fr) 320px;
@@ -1090,7 +1065,7 @@ select:focus-visible,
   cursor: pointer;
 }
 
-.qc-seg button[aria-pressed='true'] {
+.qc-seg button:is([aria-pressed='true'], [aria-selected='true']) {
   color: var(--accent-strong);
   background: var(--accent-soft);
   box-shadow: inset 0 0 0 1px var(--accent-border);
@@ -2618,14 +2593,14 @@ select:focus-visible,
     width: 28px;
     height: 28px;
   }
-  .qc-stepper {
+  .qc-stepper,
+  .qc-view-tabs {
     padding: 0 var(--space-3);
   }
   .qc-step-item {
     font-size: var(--fs-xs);
   }
-  .qc-main,
-  .qc-view-tabs {
+  .qc-main {
     padding-left: var(--space-3);
     padding-right: var(--space-3);
   }

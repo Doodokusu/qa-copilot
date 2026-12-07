@@ -38,8 +38,8 @@ test('koşum kanıtı sekmesi klavyeyle açılır ve 320–1280px aralığında 
     await finding.press('ArrowRight');
     await expect(execution).toBeFocused();
     const form = panel.getByRole('tabpanel', { name: 'Koşum kanıtı' });
-    const executionId = form.getByLabel('Koşum kimliği');
-    const scenarioId = form.getByLabel('Senaryo kimliği');
+    const executionId = form.getByLabel('Execution ID');
+    const scenarioId = form.getByLabel('Senaryo ID');
     await executionId.fill('QA-100');
     await scenarioId.fill('QA-101');
     await form.getByLabel('Koşum sonucu').selectOption('PASS');
