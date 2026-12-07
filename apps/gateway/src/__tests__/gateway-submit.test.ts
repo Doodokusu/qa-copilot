@@ -34,17 +34,16 @@ describe('Gateway — aktarımda belirsiz sonuç ve beklenmeyen hata', () => {
     expect(JSON.stringify(audits)).not.toContain('sample-pat');
   });
 
-  it('pozitif: başarılı aktarım 200 döner ve idempotencyKey etiketi Jira’ya gider', async () => {
+  it('pozitif: başarılı aktarım 200 döner ve Jira’ya sentetik qacp-* etiketi eklenmez', async () => {
     const fetchMock = vi.fn<JiraFetchLike>(async (u, init) => {
       const url = String(u);
-      if (url.includes('/search')) return new Response(JSON.stringify({ issues: [] }), { status: 200 });
       if (url.endsWith('/rest/api/2/issue') && init?.method === 'POST') return new Response(JSON.stringify({ key: 'PAY-1' }), { status: 201 });
       return new Response('{}', { status: 200 });
     });
     const res = await submit(createGatewayApp({ allowedJiraOrigins: ['https://jira.corp'], fetchImpl: fetchMock }));
     expect(res.status).toBe(200);
     const create = fetchMock.mock.calls.find(([u, i]) => String(u).endsWith('/rest/api/2/issue') && i?.method === 'POST')!;
-    expect(String(create[1]!.body)).toContain('qacp-bundle-1');
+    expect(String(create[1]!.body)).not.toContain('qacp-bundle-1');
   });
 
   it('beklenmeyen (senkron) istisna yakalanır: ham 500 değil, yapılandırılmış 502 unknown döner', async () => {

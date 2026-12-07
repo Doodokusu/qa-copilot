@@ -30,7 +30,7 @@ describe('Gateway — proje ve kayıt tipi listesi', () => {
 
   it('kayıt tiplerini döner; proje anahtarı audit’e yazılır', async () => {
     const events: GatewayAuditEvent[] = [];
-    const fetchImpl = vi.fn<JiraFetchLike>(async () => json({ values: [{ id: '1', name: 'Hata' }] }));
+    const fetchImpl = vi.fn<JiraFetchLike>(async () => json({ values: [{ id: '1', name: 'Hata' }], isLast: true }));
     const app = createGatewayApp({ allowedJiraOrigins: ['https://jira.corp'], fetchImpl, onAudit: (e) => events.push(e) });
 
     const res = await post(app, '/api/v1/jira/issuetypes', { baseUrl: 'https://jira.corp', projectKey: 'QA' });

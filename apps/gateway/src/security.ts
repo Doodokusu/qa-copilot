@@ -6,6 +6,8 @@
  * - Denetim günlüğüne ASLA PAT, API key veya ham bug metni yazılmaz (yalnızca metadata).
  */
 
+import { normalizeJiraBaseUrl } from '@qa-copilot/jira-kit';
+
 const IPV4_LITERAL_RE = /^\d{1,3}(?:\.\d{1,3}){3}$/;
 
 export interface JiraUrlCheckOptions {
@@ -17,9 +19,9 @@ export type JiraUrlCheckResult =
   | { ok: true; normalizedOrigin: string; normalizedBaseUrl: string }
   | { ok: false; reason: string };
 
-function safeOrigin(raw: string): string | null {
+function safeOrigin(raw: string, allowInsecureHttp: boolean): string | null {
   try {
-    return new URL(raw).origin;
+    return new URL(normalizeJiraBaseUrl(raw, allowInsecureHttp)).origin;
   } catch {
     return null;
   }
@@ -39,21 +41,14 @@ export function isAllowedJiraBaseUrl(
     return { ok: false, reason: 'JIRA_ALLOWED_ORIGINS tanımlı değil; gateway hiçbir Jira adresine istek atmaz.' };
   }
 
-  let parsed: URL;
+  const insecure = options.allowInsecureHttp === true;
+  let normalizedBaseUrl: string;
   try {
-    parsed = new URL(rawUrl);
+    normalizedBaseUrl = normalizeJiraBaseUrl(rawUrl, insecure);
   } catch {
     return { ok: false, reason: 'Geçersiz Jira URL biçimi.' };
   }
-
-  if (parsed.username || parsed.password) {
-    return { ok: false, reason: 'Jira URL içinde kullanıcı bilgisi (user:pass@) olamaz.' };
-  }
-  if (parsed.search || parsed.hash) {
-    return { ok: false, reason: 'Jira URL sorgu (?) veya parça (#) içeremez.' };
-  }
-
-  const insecure = options.allowInsecureHttp === true;
+  const parsed = new URL(normalizedBaseUrl);
   if (parsed.protocol !== 'https:' && !(insecure && parsed.protocol === 'http:')) {
     return { ok: false, reason: 'Yalnızca HTTPS Jira adreslerine izin verilir.' };
   }
@@ -61,13 +56,12 @@ export function isAllowedJiraBaseUrl(
     return { ok: false, reason: 'Ham IP adreslerine (IPv4/IPv6) SSRF koruması gereği izin verilmez.' };
   }
 
-  const allowed = allowedOrigins.map(safeOrigin).filter((o): o is string => o !== null);
+  const allowed = allowedOrigins.map((origin) => safeOrigin(origin, insecure));
   if (!allowed.includes(parsed.origin)) {
     return { ok: false, reason: `"${parsed.origin}" izinli Jira host listesinde (JIRA_ALLOWED_ORIGINS) değil.` };
   }
 
-  const path = parsed.pathname.replace(/\/+$/, '');
-  return { ok: true, normalizedOrigin: parsed.origin, normalizedBaseUrl: `${parsed.origin}${path}` };
+  return { ok: true, normalizedOrigin: parsed.origin, normalizedBaseUrl };
 }
 
 export interface GatewayAuditEvent {
@@ -78,7 +72,12 @@ export interface GatewayAuditEvent {
     | 'jira.issuetypes'
     | 'jira.createmeta'
     | 'jira.submit'
-    | 'jira.retry-artifacts';
+    | 'jira.retry-artifacts'
+    | 'jira.search-users'
+    | 'jira.search-epics'
+    | 'jira.search-issues'
+    | 'jira.search-teams'
+    | 'jira.field-autocomplete';
   targetOrigin: string;
   projectKey?: string;
   issueKey?: string;

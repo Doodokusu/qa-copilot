@@ -1,12 +1,17 @@
 import { TeamConfigSchema, interpretGatewayResponse, type TeamConfig } from '@qa-copilot/core';
 import {
   JiraCreateMetaSnapshotSchema,
+  JiraFieldSearchOptionsSchema,
+  createJiraSessionCredentials,
+  normalizeJiraBaseUrl,
+  type JiraSessionCredential,
   JiraIssueTypeSummarySchema,
   JiraProjectSummarySchema,
   JiraRestClient,
   JiraSubmissionResultSchema,
   type JiraAttachmentInput,
   type JiraCreateMetaSnapshot,
+  type JiraFieldSearchOption,
   type JiraIssueLinkInput,
   type JiraIssueTypeSummary,
   type JiraProjectSummary,
@@ -40,9 +45,12 @@ async function callGatewayJson<T>(
   body: Record<string, unknown>,
   allowStructuredStatuses: readonly number[] = [],
 ): Promise<T> {
-  const base = gatewayUrl.replace(/\/+$/, '');
+  const base = normalizeJiraBaseUrl(gatewayUrl);
   const res = await fetch(`${base}${path}`, {
     method: 'POST',
+    credentials: 'omit',
+    redirect: 'manual',
+    signal: AbortSignal.timeout(30_000),
     headers: {
       'Content-Type': 'application/json',
       'X-Jira-Pat': pat,
@@ -77,50 +85,35 @@ function wrapDirectNetworkError(err: unknown): Error {
  * Güvenlik: Jira PAT yalnızca bellek içi (RAM) closure değişkeninde tutulur; diske/localStorage'a yazılmaz.
  */
 export function createWebHostBridge(): HostBridge {
-  let sessionPat: string | null = null;
-  // Güvenlik: LLM API anahtarı yalnızca bellek içi (RAM) closure'da tutulur; diske/localStorage'a yazılmaz.
+  let jiraCredential: JiraSessionCredential | null = null;
+  const credentials = createJiraSessionCredentials(
+    async () => jiraCredential,
+    async (credential) => { jiraCredential = credential; },
+  );
   let sessionLlmApiKey: string | null = null;
 
-  function requirePat(): string {
-    if (!sessionPat) {
-      throw new Error("Jira PAT / API token oturumda tanımlı değil. Ayarlar'dan girin.");
-    }
-    return sessionPat;
-  }
-
   const jira: JiraHostBridge = {
-    async hasSessionPat(): Promise<boolean> {
-      return Boolean(sessionPat);
-    },
+    hasSessionPat: credentials.has,
+    setSessionPat: credentials.replace,
+    clearSessionPat: credentials.clear,
+    getSessionUser: credentials.getUser,
 
-    async setSessionPat(pat: string): Promise<void> {
-      const cleaned = pat.trim();
-      sessionPat = cleaned.length > 0 ? cleaned : null;
-    },
-
-    async clearSessionPat(): Promise<void> {
-      sessionPat = null;
-    },
-
-    async testConnection(conn: JiraConnectionSettings): Promise<JiraUserIdentity> {
-      const pat = requirePat();
-      const gw = conn.gatewayUrl?.trim();
-      if (gw) {
-        return callGatewayJson<JiraUserIdentity>(gw, '/api/v1/jira/myself', pat, {
-          baseUrl: conn.baseUrl,
-          target: conn.target,
-          ...(conn.email ? { email: conn.email } : {}),
-        });
-      }
-      try {
-        return await createDirectJiraClient(conn, pat).verifyConnection();
-      } catch (err) {
-        throw wrapDirectNetworkError(err);
-      }
+    async testConnection(conn, candidatePat) {
+      return credentials.test(conn, async (pat) => {
+        const gateway = conn.gatewayUrl?.trim();
+        if (gateway) {
+          return callGatewayJson<JiraUserIdentity>(gateway, '/api/v1/jira/myself', pat, {
+            baseUrl: conn.baseUrl,
+            target: conn.target,
+            ...(conn.email ? { email: conn.email } : {}),
+          });
+        }
+        return createDirectJiraClient(conn, pat).verifyConnection().catch((err) => { throw wrapDirectNetworkError(err); });
+      }, candidatePat);
     },
 
     async listProjects(conn: JiraConnectionSettings): Promise<JiraProjectSummary[]> {
-      const pat = requirePat();
+      const pat = await credentials.requireFor(conn);
       const gw = conn.gatewayUrl?.trim();
       if (gw) {
         const raw = await callGatewayJson<unknown>(gw, '/api/v1/jira/projects', pat, {
@@ -138,7 +131,7 @@ export function createWebHostBridge(): HostBridge {
     },
 
     async listIssueTypes(conn: JiraConnectionSettings, projectKey: string): Promise<JiraIssueTypeSummary[]> {
-      const pat = requirePat();
+      const pat = await credentials.requireFor(conn);
       const gw = conn.gatewayUrl?.trim();
       if (gw) {
         const raw = await callGatewayJson<unknown>(gw, '/api/v1/jira/issuetypes', pat, {
@@ -161,7 +154,7 @@ export function createWebHostBridge(): HostBridge {
       projectKey: string,
       issueTypeName: string,
     ): Promise<JiraCreateMetaSnapshot> {
-      const pat = requirePat();
+      const pat = await credentials.requireFor(conn);
       const gw = conn.gatewayUrl?.trim();
       if (gw) {
         const raw = await callGatewayJson<unknown>(gw, '/api/v1/jira/createmeta', pat, {
@@ -184,7 +177,7 @@ export function createWebHostBridge(): HostBridge {
       conn: JiraConnectionSettings,
       payload: JiraSubmissionPayload,
     ): Promise<JiraSubmissionResult> {
-      const pat = requirePat();
+      const pat = await credentials.requireFor(conn);
       const gw = conn.gatewayUrl?.trim();
       if (gw) {
         const raw = await callGatewayJson<unknown>(
@@ -214,7 +207,7 @@ export function createWebHostBridge(): HostBridge {
       attachments: JiraAttachmentInput[],
       issueLinks: JiraIssueLinkInput[],
     ): Promise<JiraSubmissionResult> {
-      const pat = requirePat();
+      const pat = await credentials.requireFor(conn);
       const gw = conn.gatewayUrl?.trim();
       if (gw) {
         const raw = await callGatewayJson<unknown>(
@@ -239,6 +232,97 @@ export function createWebHostBridge(): HostBridge {
           attachments,
           issueLinks,
         );
+      } catch (err) {
+        throw wrapDirectNetworkError(err);
+      }
+    },
+
+    async searchUsers(conn, opts): Promise<JiraFieldSearchOption[]> {
+      const pat = await credentials.requireFor(conn);
+      const gw = conn.gatewayUrl?.trim();
+      if (gw) {
+        return JiraFieldSearchOptionsSchema.parse(await callGatewayJson<unknown>(gw, '/api/v1/jira/search-users', pat, {
+          baseUrl: conn.baseUrl,
+          target: conn.target,
+          ...(conn.email ? { email: conn.email } : {}),
+          ...opts,
+        }));
+      }
+      try {
+        return await createDirectJiraClient(conn, pat).searchUsers(opts);
+      } catch (err) {
+        throw wrapDirectNetworkError(err);
+      }
+    },
+
+    async searchEpics(conn, opts): Promise<JiraFieldSearchOption[]> {
+      const pat = await credentials.requireFor(conn);
+      const gw = conn.gatewayUrl?.trim();
+      if (gw) {
+        return JiraFieldSearchOptionsSchema.parse(await callGatewayJson<unknown>(gw, '/api/v1/jira/search-epics', pat, {
+          baseUrl: conn.baseUrl,
+          target: conn.target,
+          ...(conn.email ? { email: conn.email } : {}),
+          ...opts,
+        }));
+      }
+      try {
+        return await createDirectJiraClient(conn, pat).searchEpics(opts);
+      } catch (err) {
+        throw wrapDirectNetworkError(err);
+      }
+    },
+
+    async searchIssues(conn, opts): Promise<JiraFieldSearchOption[]> {
+      const pat = await credentials.requireFor(conn);
+      const gw = conn.gatewayUrl?.trim();
+      if (gw) {
+        return JiraFieldSearchOptionsSchema.parse(await callGatewayJson<unknown>(gw, '/api/v1/jira/search-issues', pat, {
+          baseUrl: conn.baseUrl,
+          target: conn.target,
+          ...(conn.email ? { email: conn.email } : {}),
+          ...opts,
+        }));
+      }
+      try {
+        return await createDirectJiraClient(conn, pat).searchIssues(opts);
+      } catch (err) {
+        throw wrapDirectNetworkError(err);
+      }
+    },
+
+    async searchTeams(conn, opts): Promise<JiraFieldSearchOption[]> {
+      const pat = await credentials.requireFor(conn);
+      const gw = conn.gatewayUrl?.trim();
+      if (gw) {
+        return JiraFieldSearchOptionsSchema.parse(await callGatewayJson<unknown>(gw, '/api/v1/jira/search-teams', pat, {
+          baseUrl: conn.baseUrl,
+          target: conn.target,
+          ...(conn.email ? { email: conn.email } : {}),
+          ...opts,
+        }));
+      }
+      try {
+        return await createDirectJiraClient(conn, pat).searchTeams(opts);
+      } catch (err) {
+        throw wrapDirectNetworkError(err);
+      }
+    },
+
+    async queryFieldAutoComplete(conn, autoCompleteUrl, query): Promise<JiraFieldSearchOption[]> {
+      const pat = await credentials.requireFor(conn);
+      const gw = conn.gatewayUrl?.trim();
+      if (gw) {
+        return JiraFieldSearchOptionsSchema.parse(await callGatewayJson<unknown>(gw, '/api/v1/jira/field-autocomplete', pat, {
+          baseUrl: conn.baseUrl,
+          target: conn.target,
+          ...(conn.email ? { email: conn.email } : {}),
+          autoCompleteUrl,
+          query,
+        }));
+      }
+      try {
+        return await createDirectJiraClient(conn, pat).queryAutoCompleteUrl(autoCompleteUrl, query);
       } catch (err) {
         throw wrapDirectNetworkError(err);
       }

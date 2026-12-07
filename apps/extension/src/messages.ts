@@ -3,6 +3,7 @@ import type {
   JiraAttachmentInput,
   JiraIssueLinkInput,
   JiraSubmissionPayload,
+  JiraTeamProvider,
 } from '@qa-copilot/jira-kit';
 import type {
   JiraConnectionSettings,
@@ -31,10 +32,11 @@ export type ExtensionRequestMessage =
   | { type: 'PUSH_NETWORK_ERROR'; payload: NetworkError }
   | { type: 'PUSH_NETWORK_REQUEST'; payload: Omit<NetworkRequest, 'id' | 'responsePreview'> }
   | { type: 'INCREMENT_NOISE'; count: number }
-  | { type: 'JIRA_HAS_PAT' }
-  | { type: 'JIRA_SET_PAT'; pat: string }
+  | { type: 'JIRA_HAS_PAT'; conn?: JiraConnectionSettings | undefined }
+  | { type: 'JIRA_SET_PAT'; pat: string; conn?: JiraConnectionSettings | undefined }
   | { type: 'JIRA_CLEAR_PAT' }
-  | { type: 'JIRA_TEST_CONNECTION'; conn: JiraConnectionSettings }
+  | { type: 'JIRA_GET_SESSION_USER'; conn?: JiraConnectionSettings | undefined }
+  | { type: 'JIRA_TEST_CONNECTION'; conn: JiraConnectionSettings; candidatePat?: string | undefined }
   | { type: 'JIRA_LIST_PROJECTS'; conn: JiraConnectionSettings }
   | { type: 'JIRA_LIST_ISSUE_TYPES'; conn: JiraConnectionSettings; projectKey: string }
   | {
@@ -54,6 +56,45 @@ export type ExtensionRequestMessage =
       issueKey: string;
       attachments: JiraAttachmentInput[];
       issueLinks: JiraIssueLinkInput[];
+    }
+  | {
+      type: 'JIRA_SEARCH_USERS';
+      conn: JiraConnectionSettings;
+      query: string;
+      projectKey?: string | undefined;
+      issueKey?: string | undefined;
+      mode?: 'assignable' | 'all' | undefined;
+      maxResults?: number | undefined;
+    }
+  | {
+      type: 'JIRA_SEARCH_EPICS';
+      conn: JiraConnectionSettings;
+      query: string;
+      projectKey?: string | undefined;
+      includeAllProjects?: boolean | undefined;
+      parentLevel?: number | undefined;
+      childIssueTypeId?: string | undefined;
+      maxResults?: number | undefined;
+    }
+  | {
+      type: 'JIRA_SEARCH_ISSUES';
+      conn: JiraConnectionSettings;
+      query: string;
+      projectKey?: string | undefined;
+      maxResults?: number | undefined;
+    }
+  | {
+      type: 'JIRA_SEARCH_TEAMS';
+      conn: JiraConnectionSettings;
+      query: string;
+      provider?: JiraTeamProvider | undefined;
+      maxResults?: number | undefined;
+    }
+  | {
+      type: 'JIRA_FIELD_AUTOCOMPLETE';
+      conn: JiraConnectionSettings;
+      autoCompleteUrl: string;
+      query: string;
     }
   | { type: 'LLM_HAS_KEY' }
   | { type: 'LLM_SET_KEY'; apiKey: string }

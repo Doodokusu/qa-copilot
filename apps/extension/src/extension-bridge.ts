@@ -19,6 +19,7 @@ import { STORAGE_REDACTION_RULES_KEY } from './bundle-store.js';
 import type {
   JiraAttachmentInput,
   JiraCreateMetaSnapshot,
+  JiraFieldSearchOption,
   JiraIssueLinkInput,
   JiraIssueTypeSummary,
   JiraProjectSummary,
@@ -146,25 +147,36 @@ async function ensureHostPermission(): Promise<void> {
 
 export function createExtensionHostBridge(): HostBridge {
   const jira: JiraHostBridge = {
-    async hasSessionPat(): Promise<boolean> {
+    async hasSessionPat(conn?: JiraConnectionSettings): Promise<boolean> {
       try {
-        return await sendJiraRpc<boolean>({ type: 'JIRA_HAS_PAT' });
+        return await sendJiraRpc<boolean>({ type: 'JIRA_HAS_PAT', ...(conn ? { conn } : {}) });
       } catch {
         return false;
       }
     },
 
-    async setSessionPat(pat: string): Promise<void> {
-      await sendJiraRpc<boolean>({ type: 'JIRA_SET_PAT', pat });
+    async setSessionPat(pat: string, conn?: JiraConnectionSettings): Promise<void> {
+      await sendJiraRpc<boolean>({ type: 'JIRA_SET_PAT', pat, ...(conn ? { conn } : {}) });
     },
 
     async clearSessionPat(): Promise<void> {
       await sendJiraRpc<boolean>({ type: 'JIRA_CLEAR_PAT' });
     },
 
-    async testConnection(conn: JiraConnectionSettings): Promise<JiraUserIdentity> {
+    async getSessionUser(conn?: JiraConnectionSettings): Promise<JiraUserIdentity | null> {
+      try {
+        return await sendJiraRpc<JiraUserIdentity | null>({
+          type: 'JIRA_GET_SESSION_USER',
+          ...(conn ? { conn } : {}),
+        });
+      } catch {
+        return null;
+      }
+    },
+
+    async testConnection(conn: JiraConnectionSettings, candidatePat?: string): Promise<JiraUserIdentity> {
       await ensureHostOriginPermission(conn.gatewayUrl?.trim() || conn.baseUrl);
-      return sendJiraRpc<JiraUserIdentity>({ type: 'JIRA_TEST_CONNECTION', conn });
+      return sendJiraRpc<JiraUserIdentity>({ type: 'JIRA_TEST_CONNECTION', conn, ...(candidatePat ? { candidatePat } : {}) });
     },
 
     async listProjects(conn: JiraConnectionSettings): Promise<JiraProjectSummary[]> {
@@ -216,6 +228,65 @@ export function createExtensionHostBridge(): HostBridge {
         issueKey,
         attachments,
         issueLinks,
+      });
+    },
+
+    async searchUsers(conn, opts): Promise<JiraFieldSearchOption[]> {
+      await ensureHostOriginPermission(conn.gatewayUrl?.trim() || conn.baseUrl);
+      return sendJiraRpc<JiraFieldSearchOption[]>({
+        type: 'JIRA_SEARCH_USERS',
+        conn,
+        query: opts.query,
+        ...(opts.projectKey ? { projectKey: opts.projectKey } : {}),
+        ...(opts.issueKey ? { issueKey: opts.issueKey } : {}),
+        ...(opts.mode ? { mode: opts.mode } : {}),
+        ...(opts.maxResults !== undefined ? { maxResults: opts.maxResults } : {}),
+      });
+    },
+
+    async searchEpics(conn, opts): Promise<JiraFieldSearchOption[]> {
+      await ensureHostOriginPermission(conn.gatewayUrl?.trim() || conn.baseUrl);
+      return sendJiraRpc<JiraFieldSearchOption[]>({
+        type: 'JIRA_SEARCH_EPICS',
+        conn,
+        query: opts.query,
+        ...(opts.projectKey ? { projectKey: opts.projectKey } : {}),
+        ...(opts.includeAllProjects !== undefined ? { includeAllProjects: opts.includeAllProjects } : {}),
+        ...(opts.parentLevel !== undefined ? { parentLevel: opts.parentLevel } : {}),
+        ...(opts.childIssueTypeId ? { childIssueTypeId: opts.childIssueTypeId } : {}),
+        ...(opts.maxResults !== undefined ? { maxResults: opts.maxResults } : {}),
+      });
+    },
+
+    async searchIssues(conn, opts): Promise<JiraFieldSearchOption[]> {
+      await ensureHostOriginPermission(conn.gatewayUrl?.trim() || conn.baseUrl);
+      return sendJiraRpc<JiraFieldSearchOption[]>({
+        type: 'JIRA_SEARCH_ISSUES',
+        conn,
+        query: opts.query,
+        ...(opts.projectKey ? { projectKey: opts.projectKey } : {}),
+        ...(opts.maxResults !== undefined ? { maxResults: opts.maxResults } : {}),
+      });
+    },
+
+    async searchTeams(conn, opts): Promise<JiraFieldSearchOption[]> {
+      await ensureHostOriginPermission(conn.gatewayUrl?.trim() || conn.baseUrl);
+      return sendJiraRpc<JiraFieldSearchOption[]>({
+        type: 'JIRA_SEARCH_TEAMS',
+        conn,
+        ...(opts.provider ? { provider: opts.provider } : {}),
+        query: opts.query,
+        ...(opts.maxResults !== undefined ? { maxResults: opts.maxResults } : {}),
+      });
+    },
+
+    async queryFieldAutoComplete(conn, autoCompleteUrl, query): Promise<JiraFieldSearchOption[]> {
+      await ensureHostOriginPermission(conn.gatewayUrl?.trim() || conn.baseUrl);
+      return sendJiraRpc<JiraFieldSearchOption[]>({
+        type: 'JIRA_FIELD_AUTOCOMPLETE',
+        conn,
+        autoCompleteUrl,
+        query,
       });
     },
   };

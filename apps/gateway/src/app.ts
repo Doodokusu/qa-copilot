@@ -4,10 +4,16 @@ import { cors } from 'hono/cors';
 import { z } from 'zod';
 import {
   JiraAttachmentInputSchema,
+  JiraFieldSearchOptionsSchema,
+  JiraHttpError,
+  JiraIssueKeySchema,
   JiraIssueLinkInputSchema,
   JiraIssueTypeNotFoundError,
   JiraRestClient,
   JiraSubmissionPayloadSchema,
+  JiraTeamProviderSchema,
+  JiraUrlError,
+  JiraUserIdentitySchema,
   type JiraFetchLike,
   type JiraSubmissionResult,
 } from '@qa-copilot/jira-kit';
@@ -29,9 +35,9 @@ export interface GatewayAppOptions {
 }
 
 const BaseJiraBodySchema = z.object({
-  baseUrl: z.string().url(),
+  baseUrl: z.string().max(2048).url(),
   target: JiraTargetSchema.default('data-center'),
-  email: z.string().optional(),
+  email: z.string().max(320).optional(),
 });
 
 const IssueTypesBodySchema = BaseJiraBodySchema.extend({
@@ -48,9 +54,43 @@ const SubmitIssueBodySchema = BaseJiraBodySchema.extend({
 });
 
 const RetryArtifactsBodySchema = BaseJiraBodySchema.extend({
-  issueKey: z.string().min(1),
+  issueKey: JiraIssueKeySchema,
   attachments: z.array(JiraAttachmentInputSchema).default([]),
   issueLinks: z.array(JiraIssueLinkInputSchema).default([]),
+});
+
+const SearchUsersBodySchema = BaseJiraBodySchema.extend({
+  query: z.string().max(120).default(''),
+  projectKey: z.string().trim().min(1).max(32).optional(),
+  issueKey: JiraIssueKeySchema.optional(),
+  mode: z.enum(['assignable', 'all']).optional(),
+  maxResults: z.number().int().min(1).max(50).optional(),
+});
+
+const SearchEpicsBodySchema = BaseJiraBodySchema.extend({
+  query: z.string().max(120).default(''),
+  projectKey: z.string().trim().min(1).max(32).optional(),
+  includeAllProjects: z.boolean().optional(),
+  parentLevel: z.number().int().min(0).max(30).optional(),
+  childIssueTypeId: z.string().regex(/^\d{1,32}$/).optional(),
+  maxResults: z.number().int().min(1).max(50).optional(),
+});
+
+const SearchIssuesBodySchema = BaseJiraBodySchema.extend({
+  query: z.string().max(120).default(''),
+  projectKey: z.string().trim().min(1).max(32).optional(),
+  maxResults: z.number().int().min(1).max(50).optional(),
+});
+
+const SearchTeamsBodySchema = BaseJiraBodySchema.extend({
+  query: z.string().max(120).default(''),
+  provider: JiraTeamProviderSchema.optional(),
+  maxResults: z.number().int().min(1).max(100).optional(),
+});
+
+const FieldAutoCompleteBodySchema = BaseJiraBodySchema.extend({
+  autoCompleteUrl: z.string().min(1).max(2048),
+  query: z.string().max(120).default(''),
 });
 
 function unknownResult(): JiraSubmissionResult {
@@ -74,8 +114,11 @@ export function createGatewayApp(options: GatewayAppOptions = {}) {
   const timeoutMs = options.requestTimeoutMs ?? 30_000;
   const baseFetch: JiraFetchLike = options.fetchImpl ?? fetch;
   /** Redirect takip edilmez (SSRF atlatma) ve her istek zaman aşımına bağlıdır. */
-  const guardedFetch: JiraFetchLike = (input, init) =>
-    baseFetch(input, { ...init, redirect: 'manual', signal: AbortSignal.timeout(timeoutMs) });
+  const guardedFetch: JiraFetchLike = (input, init) => {
+    const timeout = AbortSignal.timeout(timeoutMs);
+    const signal = init?.signal ? AbortSignal.any([init.signal, timeout]) : timeout;
+    return baseFetch(input, { ...init, redirect: 'manual', signal });
+  };
   const urlOptions = options.allowInsecureHttp ? { allowInsecureHttp: true } : {};
 
   if (options.corsOrigin) {
@@ -112,6 +155,7 @@ export function createGatewayApp(options: GatewayAppOptions = {}) {
       target,
       pat,
       ...(email ? { email } : {}),
+      allowInsecureHttp: options.allowInsecureHttp,
       fetchImpl: guardedFetch,
     });
   }
@@ -146,7 +190,7 @@ export function createGatewayApp(options: GatewayAppOptions = {}) {
         status: 'ok',
         durationMs: Date.now() - started,
       });
-      return c.json(user);
+      return c.json(JiraUserIdentitySchema.parse(user));
     } catch (err) {
       audit({
         timestamp: new Date().toISOString(),
@@ -155,7 +199,10 @@ export function createGatewayApp(options: GatewayAppOptions = {}) {
         status: 'error',
         durationMs: Date.now() - started,
       });
-      return c.json({ error: err instanceof Error ? err.message : 'Jira bağlantı hatası' }, 502);
+      if (err instanceof JiraHttpError && (err.status === 401 || err.status === 403)) {
+        return c.json({ error: err.message }, err.status);
+      }
+      return c.json({ error: 'Jira bağlantısı doğrulanamadı. Adresi ve erişim anahtarını kontrol et.' }, 502);
     }
   });
 
@@ -179,7 +226,7 @@ export function createGatewayApp(options: GatewayAppOptions = {}) {
       return c.json(projects);
     } catch (err) {
       audit({ timestamp: new Date().toISOString(), action: 'jira.projects', targetOrigin: check.normalizedOrigin, status: 'error', durationMs: Date.now() - started });
-      return c.json({ error: err instanceof Error ? err.message : 'Jira proje listesi alınamadı' }, 502);
+      return c.json({ error: err instanceof JiraHttpError ? err.message : 'Jira proje listesi alınamadı.' }, 502);
     }
   });
 
@@ -203,9 +250,9 @@ export function createGatewayApp(options: GatewayAppOptions = {}) {
       );
       audit({ timestamp: new Date().toISOString(), action: 'jira.issuetypes', targetOrigin: check.normalizedOrigin, projectKey: parsed.data.projectKey, status: 'ok', durationMs: Date.now() - started });
       return c.json(types);
-    } catch (err) {
+    } catch {
       audit({ timestamp: new Date().toISOString(), action: 'jira.issuetypes', targetOrigin: check.normalizedOrigin, projectKey: parsed.data.projectKey, status: 'error', durationMs: Date.now() - started });
-      return c.json({ error: err instanceof Error ? err.message : 'Kayıt tipleri alınamadı' }, 502);
+      return c.json({ error: 'Jira kayıt tipleri alınamadı.' }, 502);
     }
   });
 
@@ -250,7 +297,7 @@ export function createGatewayApp(options: GatewayAppOptions = {}) {
       if (err instanceof JiraIssueTypeNotFoundError) {
         return c.json({ error: err.message, availableIssueTypes: err.availableIssueTypes }, 422);
       }
-      return c.json({ error: err instanceof Error ? err.message : 'createmeta hatası' }, 502);
+      return c.json({ error: 'Jira alan listesi doğrulanamadı.' }, 502);
     }
   });
 
@@ -331,6 +378,122 @@ export function createGatewayApp(options: GatewayAppOptions = {}) {
 
     return c.json(result, result.status === 'unknown' ? 502 : 200);
   });
+
+  function registerSearchRoute<
+    TSchema extends z.ZodType<z.infer<typeof BaseJiraBodySchema>, z.ZodTypeDef, unknown>,
+  >(
+    path: string,
+    action: GatewayAuditEvent['action'],
+    schema: TSchema,
+    failureMessage: string,
+    runner: (
+      client: JiraRestClient,
+      data: z.infer<TSchema>,
+    ) => Promise<unknown>,
+  ) {
+    app.post(path, async (c) => {
+      const started = Date.now();
+      const pat = extractPat(c);
+      if (!pat) return c.json({ error: 'X-Jira-Pat başlığı eksik.' }, 401);
+
+      const parsed = schema.safeParse(await c.req.json().catch(() => null));
+      if (!parsed.success) return c.json({ error: 'Geçersiz istek gövdesi.' }, 400);
+
+      const emailErr = missingCloudEmailError(parsed.data.target, parsed.data.email);
+      if (emailErr) return c.json({ error: emailErr }, 400);
+
+      const check = isAllowedJiraBaseUrl(parsed.data.baseUrl, allowedOrigins, urlOptions);
+      if (!check.ok) return c.json({ error: check.reason }, 403);
+
+      try {
+        const client = makeClient(check.normalizedBaseUrl, parsed.data.target, pat, parsed.data.email);
+        const result = JiraFieldSearchOptionsSchema.parse(await runner(client, parsed.data));
+        audit({
+          timestamp: new Date().toISOString(),
+          action,
+          targetOrigin: check.normalizedOrigin,
+          status: 'ok',
+          durationMs: Date.now() - started,
+        });
+        return c.json(result);
+      } catch (err) {
+        audit({
+          timestamp: new Date().toISOString(),
+          action,
+          targetOrigin: check.normalizedOrigin,
+          status: 'error',
+          durationMs: Date.now() - started,
+        });
+        if (err instanceof JiraUrlError) return c.json({ error: err.message }, 400);
+        return c.json({ error: failureMessage }, 502);
+      }
+    });
+  }
+
+  registerSearchRoute(
+    '/api/v1/jira/search-users',
+    'jira.search-users',
+    SearchUsersBodySchema,
+    'Jira kullanıcı araması başarısız',
+    (client, data) =>
+      client.searchUsers({
+        query: data.query,
+        ...(data.projectKey ? { projectKey: data.projectKey } : {}),
+        ...(data.issueKey ? { issueKey: data.issueKey } : {}),
+        ...(data.mode ? { mode: data.mode } : {}),
+        ...(data.maxResults !== undefined ? { maxResults: data.maxResults } : {}),
+      }),
+  );
+
+  registerSearchRoute(
+    '/api/v1/jira/search-epics',
+    'jira.search-epics',
+    SearchEpicsBodySchema,
+    'Jira epic araması başarısız',
+    (client, data) =>
+      client.searchEpics({
+        query: data.query,
+        ...(data.projectKey ? { projectKey: data.projectKey } : {}),
+        ...(data.includeAllProjects !== undefined ? { includeAllProjects: data.includeAllProjects } : {}),
+        ...(data.parentLevel !== undefined ? { parentLevel: data.parentLevel } : {}),
+        ...(data.childIssueTypeId ? { childIssueTypeId: data.childIssueTypeId } : {}),
+        ...(data.maxResults !== undefined ? { maxResults: data.maxResults } : {}),
+      }),
+  );
+
+  registerSearchRoute(
+    '/api/v1/jira/search-issues',
+    'jira.search-issues',
+    SearchIssuesBodySchema,
+    'Jira kayıt araması başarısız',
+    (client, data) =>
+      client.searchIssues({
+        query: data.query,
+        ...(data.projectKey ? { projectKey: data.projectKey } : {}),
+        ...(data.maxResults !== undefined ? { maxResults: data.maxResults } : {}),
+      }),
+  );
+
+  registerSearchRoute(
+    '/api/v1/jira/search-teams',
+    'jira.search-teams',
+    SearchTeamsBodySchema,
+    'Jira ekip araması başarısız',
+    (client, data) =>
+      client.searchTeams({
+        query: data.query,
+        ...(data.provider ? { provider: data.provider } : {}),
+        ...(data.maxResults !== undefined ? { maxResults: data.maxResults } : {}),
+      }),
+  );
+
+  registerSearchRoute(
+    '/api/v1/jira/field-autocomplete',
+    'jira.field-autocomplete',
+    FieldAutoCompleteBodySchema,
+    'Jira alan araması başarısız',
+    (client, data) => client.queryAutoCompleteUrl(data.autoCompleteUrl, data.query),
+  );
 
   return app;
 }

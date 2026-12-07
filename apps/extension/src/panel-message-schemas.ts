@@ -1,5 +1,5 @@
 import { JiraTargetSchema } from '@qa-copilot/core';
-import { JiraAttachmentInputSchema, JiraIssueLinkInputSchema, JiraSubmissionPayloadSchema } from '@qa-copilot/jira-kit';
+import { JiraAttachmentInputSchema, JiraIssueKeySchema, JiraIssueLinkInputSchema, JiraSubmissionPayloadSchema, JiraTeamProviderSchema } from '@qa-copilot/jira-kit';
 import { LlmRequestIdSchema } from '@qa-copilot/ui/llm-runtime';
 import { z } from 'zod';
 
@@ -30,7 +30,6 @@ const SessionSecretSchema = z
   .max(8192)
   .refine((value) => value.trim().length > 0);
 const JiraProjectKeySchema = z.string().min(1).max(255);
-const JiraIssueKeySchema = z.string().regex(/^[A-Z][A-Z0-9_]+-\d+$/);
 
 const bare = <T extends string>(type: T) => z.object({ type: z.literal(type) }).strict();
 
@@ -49,11 +48,17 @@ export const PANEL_MESSAGE_SCHEMAS = {
   CLEAR_PENDING_BUNDLE: bare('CLEAR_PENDING_BUNDLE'),
   FOCUS_RECORDED_TAB: bare('FOCUS_RECORDED_TAB'),
   RETRY_CAPTURE_INJECTION: bare('RETRY_CAPTURE_INJECTION'),
-  JIRA_HAS_PAT: bare('JIRA_HAS_PAT'),
-  JIRA_SET_PAT: z.object({ type: z.literal('JIRA_SET_PAT'), pat: SessionSecretSchema }).strict(),
+  JIRA_HAS_PAT: z.object({ type: z.literal('JIRA_HAS_PAT'), conn: JiraConnectionSettingsSchema.optional() }).strict(),
+  JIRA_SET_PAT: z.object({ type: z.literal('JIRA_SET_PAT'), pat: SessionSecretSchema, conn: JiraConnectionSettingsSchema.optional() }).strict(),
   JIRA_CLEAR_PAT: bare('JIRA_CLEAR_PAT'),
+  JIRA_GET_SESSION_USER: z
+    .object({
+      type: z.literal('JIRA_GET_SESSION_USER'),
+      conn: JiraConnectionSettingsSchema.optional(),
+    })
+    .strict(),
   JIRA_TEST_CONNECTION: z
-    .object({ type: z.literal('JIRA_TEST_CONNECTION'), conn: JiraConnectionSettingsSchema })
+    .object({ type: z.literal('JIRA_TEST_CONNECTION'), conn: JiraConnectionSettingsSchema, candidatePat: SessionSecretSchema.optional() })
     .strict(),
   JIRA_LIST_PROJECTS: z
     .object({ type: z.literal('JIRA_LIST_PROJECTS'), conn: JiraConnectionSettingsSchema })
@@ -89,6 +94,55 @@ export const PANEL_MESSAGE_SCHEMAS = {
       issueLinks: z.array(JiraIssueLinkInputSchema),
     })
     .strict(),
+  JIRA_SEARCH_USERS: z
+    .object({
+      type: z.literal('JIRA_SEARCH_USERS'),
+      conn: JiraConnectionSettingsSchema,
+      query: z.string().max(120),
+      projectKey: z.string().trim().min(1).max(32).optional(),
+      issueKey: JiraIssueKeySchema.optional(),
+      mode: z.enum(['assignable', 'all']).optional(),
+      maxResults: z.number().int().min(1).max(50).optional(),
+    })
+    .strict(),
+  JIRA_SEARCH_EPICS: z
+    .object({
+      type: z.literal('JIRA_SEARCH_EPICS'),
+      conn: JiraConnectionSettingsSchema,
+      query: z.string().max(120),
+      projectKey: z.string().trim().min(1).max(32).optional(),
+      includeAllProjects: z.boolean().optional(),
+      parentLevel: z.number().int().min(0).max(30).optional(),
+      childIssueTypeId: z.string().regex(/^\d{1,32}$/).optional(),
+      maxResults: z.number().int().min(1).max(50).optional(),
+    })
+    .strict(),
+  JIRA_SEARCH_ISSUES: z
+    .object({
+      type: z.literal('JIRA_SEARCH_ISSUES'),
+      conn: JiraConnectionSettingsSchema,
+      query: z.string().max(120),
+      projectKey: z.string().trim().min(1).max(32).optional(),
+      maxResults: z.number().int().min(1).max(50).optional(),
+    })
+    .strict(),
+  JIRA_SEARCH_TEAMS: z
+    .object({
+      type: z.literal('JIRA_SEARCH_TEAMS'),
+      conn: JiraConnectionSettingsSchema,
+      query: z.string().max(120),
+      provider: JiraTeamProviderSchema.optional(),
+      maxResults: z.number().int().min(1).max(100).optional(),
+    })
+    .strict(),
+  JIRA_FIELD_AUTOCOMPLETE: z
+    .object({
+      type: z.literal('JIRA_FIELD_AUTOCOMPLETE'),
+      conn: JiraConnectionSettingsSchema,
+      autoCompleteUrl: z.string().min(1).max(2048),
+      query: z.string().max(120),
+    })
+    .strict(),
   LLM_HAS_KEY: bare('LLM_HAS_KEY'),
   LLM_SET_KEY: z.object({ type: z.literal('LLM_SET_KEY'), apiKey: SessionSecretSchema }).strict(),
   LLM_CLEAR_KEY: bare('LLM_CLEAR_KEY'),
@@ -107,4 +161,9 @@ export const PANEL_MESSAGE_REJECTION: Partial<Record<PanelMessageType, string>> 
   JIRA_FETCH_CREATEMETA: 'Geçersiz Jira alan isteği.',
   JIRA_SUBMIT_ISSUE: 'Geçersiz Jira kayıt isteği.',
   JIRA_RETRY_ARTIFACTS: 'Geçersiz Jira ek dosya isteği.',
+  JIRA_SEARCH_USERS: 'Geçersiz Jira kullanıcı arama isteği.',
+  JIRA_SEARCH_EPICS: 'Geçersiz Jira epic arama isteği.',
+  JIRA_SEARCH_ISSUES: 'Geçersiz Jira kayıt arama isteği.',
+  JIRA_SEARCH_TEAMS: 'Geçersiz Jira ekip arama isteği.',
+  JIRA_FIELD_AUTOCOMPLETE: 'Geçersiz Jira alan arama isteği.',
 };

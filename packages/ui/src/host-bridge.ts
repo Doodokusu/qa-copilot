@@ -12,12 +12,14 @@ import type {
   DraftTone,
   JiraAttachmentInput,
   JiraCreateMetaSnapshot,
+  JiraFieldSearchOption,
   JiraIssueLinkInput,
   JiraIssueTypeSummary,
   JiraProjectSummary,
   JiraSubmissionPayload,
   JiraSubmissionResult,
   JiraUserIdentity,
+  JiraTeamProvider,
 } from '@qa-copilot/jira-kit';
 import {
   PROVIDER_PRESETS,
@@ -79,10 +81,11 @@ export interface JiraConnectionSettings {
  * PAT asla team-config.json'a veya kalıcı diske yazılmaz (Web: RAM, Extension: chrome.storage.session).
  */
 export interface JiraHostBridge {
-  hasSessionPat(): Promise<boolean>;
-  setSessionPat(pat: string): Promise<void>;
+  hasSessionPat(conn?: JiraConnectionSettings): Promise<boolean>;
+  setSessionPat(pat: string, conn?: JiraConnectionSettings): Promise<void>;
   clearSessionPat(): Promise<void>;
-  testConnection(conn: JiraConnectionSettings): Promise<JiraUserIdentity>;
+  getSessionUser?(conn?: JiraConnectionSettings): Promise<JiraUserIdentity | null>;
+  testConnection(conn: JiraConnectionSettings, candidatePat?: string): Promise<JiraUserIdentity>;
   /** Kullanıcının erişebildiği projeler (proje seçimi Jira'dan gelir). */
   listProjects?(conn: JiraConnectionSettings): Promise<JiraProjectSummary[]>;
   /** Projede oluşturulabilen kayıt tipleri. */
@@ -102,6 +105,48 @@ export interface JiraHostBridge {
     attachments: JiraAttachmentInput[],
     issueLinks: JiraIssueLinkInput[],
   ): Promise<JiraSubmissionResult>;
+  searchUsers?(
+    conn: JiraConnectionSettings,
+    opts: {
+      query: string;
+      projectKey?: string;
+      issueKey?: string;
+      mode?: 'assignable' | 'all';
+      maxResults?: number;
+    },
+  ): Promise<JiraFieldSearchOption[]>;
+  searchEpics?(
+    conn: JiraConnectionSettings,
+    opts: {
+      query: string;
+      projectKey?: string;
+      includeAllProjects?: boolean;
+      maxResults?: number;
+      parentLevel?: number;
+      childIssueTypeId?: string;
+    },
+  ): Promise<JiraFieldSearchOption[]>;
+  searchIssues?(
+    conn: JiraConnectionSettings,
+    opts: {
+      query: string;
+      projectKey?: string;
+      maxResults?: number;
+    },
+  ): Promise<JiraFieldSearchOption[]>;
+  searchTeams?(
+    conn: JiraConnectionSettings,
+    opts: {
+      query: string;
+      maxResults?: number;
+      provider?: JiraTeamProvider;
+    },
+  ): Promise<JiraFieldSearchOption[]>;
+  queryFieldAutoComplete?(
+    conn: JiraConnectionSettings,
+    autoCompleteUrl: string,
+    query: string,
+  ): Promise<JiraFieldSearchOption[]>;
 }
 
 export interface LlmGenerateDraftRequest {

@@ -11,7 +11,7 @@ const allowedJiraOrigins = (process.env.JIRA_ALLOWED_ORIGINS ?? '')
 
 if (allowedJiraOrigins.length === 0) {
   console.error(
-    'HATA: JIRA_ALLOWED_ORIGINS tanımlı değil. Gateway fail-closed çalışır; örn. JIRA_ALLOWED_ORIGINS="https://jira.kurum.internal"',
+    'HATA: JIRA_ALLOWED_ORIGINS tanımlı değil. Gateway fail-closed çalışır; örn. JIRA_ALLOWED_ORIGINS="https://jira.example.test"',
   );
   process.exit(1);
 }
