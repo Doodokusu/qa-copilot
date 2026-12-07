@@ -79,6 +79,12 @@ Eklenti Jira'ya doğrudan bağlanabilir. Tarayıcı web panelinin Jira'ya doğru
 
 ![Düzenleyicide Gizle ve Vurgula araçları. Kanıt kartında Gizle veya vurgula düğmesi ve olay zaman çizgisi.](docs/assets/vitrin.png)
 
+### Xray test koşumuna kanıt ekle
+
+Eklentideki **Koşum kanıtı** sekmesinden Jira Data Center’daki mevcut bir Xray test koşumuna ekran görüntüsü ekleyebilir ve sonucunu güncelleyebilirsin.
+
+Bağlantı, görsel düzenleme ve kayıt adımları için [kullanım kılavuzuna bak](docs/kullanim-kilavuzu.md#xray-test-koşumuna-kanıt-ekle).
+
 ## Durum
 
 Pilot öncesi aşamada. Her değişiklik otomatik testlerden, erişilebilirlik ve gizlilik kapılarından geçer. Henüz canlı ortamda denenmeyenler: gerçek bir Jira sunucusu ve Google Gemini dışındaki bulut AI sağlayıcıları. Ekran görüntüsündeki yazı otomatik okunmaz. Tam liste: [Bilinen sınırlar](docs/gelistirici-rehberi.md#bilinen-sınırlar).
