@@ -27,7 +27,7 @@ import {
 } from './schemas.js';
 import { foldProjectSearchText, projectMatchesFoldedQuery } from './project-search.js';
 
-import { normalizeJiraBaseUrl, resolveSameOriginRestUrl } from './jira-url.js';
+import { normalizeJiraBaseUrl, resolveJiraRestUrl } from './jira-url.js';
 
 export { JiraIssueTypeNotFoundError };
 
@@ -585,7 +585,7 @@ export class JiraRestClient {
   }
 
   async queryAutoCompleteUrl(autoCompleteUrl: string, query: string): Promise<JiraFieldSearchOption[]> {
-    const resolvedUrl = resolveSameOriginRestUrl(this.baseUrl, autoCompleteUrl, query);
+    const resolvedUrl = resolveJiraRestUrl(this.baseUrl, autoCompleteUrl, query);
     const res = await this.fetchImpl(resolvedUrl.href, { headers: this.jsonHeaders() });
     if (!res.ok) throw new Error(`Alan araması başarısız (HTTP ${res.status}).`);
 

@@ -31,7 +31,7 @@ export function normalizeJiraBaseUrl(raw: string, allowInsecureHttp = false): st
 
 const SEARCH_PARAMETERS = ['query', 'username', 'searchQuery', 'queryString', 'searchTerm', 'term', 'q'] as const;
 
-export function resolveSameOriginRestUrl(baseUrl: string, rawUrl: string, query: string): URL {
+export function resolveJiraRestUrl(baseUrl: string, rawUrl: string, query: string): URL {
   const invalid = () => new JiraUrlError('Alan arama adresi güvenlik sınırları dışında.');
   if (UNSAFE_URL_CHARACTER.test(rawUrl) || rawUrl.includes('#')) throw invalid();
   const base = new URL(baseUrl);
