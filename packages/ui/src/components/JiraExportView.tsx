@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -17,6 +17,11 @@ import type {
 import type { RedactionReport } from '@qa-copilot/redaction';
 import {
   foldProjectSearchText,
+  JIRA_SUMMARY_MAX,
+  JiraSubmissionResultSchema,
+  jiraTeamProvider,
+  normalizeSummary,
+  tryJiraConnectionKey,
   projectMatchesFoldedQuery,
   buildJiraSubmissionPayload,
   createEvidenceZip,
@@ -30,15 +35,24 @@ import {
   type FindingReport,
   type JiraAttachmentInput,
   type JiraCreateMetaSnapshot,
+  type JiraFieldSearchOption,
   type JiraIssueLinkInput,
   type JiraIssueTypeSummary,
   type JiraProjectSummary,
   type JiraSubmissionResult,
+  type JiraUserIdentity,
+  type ResolvedJiraField,
 } from '@qa-copilot/jira-kit';
 import type { HostBridge, UiPreferences } from '../host-bridge.js';
 import { DynamicFieldInput } from './DynamicFieldInput.js';
 import { StateView } from './StateView.js';
 import { FieldMeta } from './FieldMeta.js';
+import { createJiraTransferStore, type JiraTransfer, type JiraTransferStore } from './jira-transfers.js';
+import {
+  buildJiraFieldPrefScope,
+  loadJiraFieldPrefs,
+  saveJiraFieldPrefs,
+} from './jira-field-prefs.js';
 
 export interface JiraExportViewProps {
   bridge: HostBridge;
@@ -53,7 +67,7 @@ export interface JiraExportViewProps {
   onRememberJiraTarget?: (projectKey: string, issueType: string) => void;
   onBack: () => void;
   onOpenSettings: () => void;
-  onStartNew: () => void;
+  onStartNew?: (() => void) | undefined;
   onNotify: (msg: string) => void;
   /**
    * Kayıt başlığı (Jira özeti). Adım 3'teki başlıkla AYNI değerdir: AppShell'in durumu buraya bağlanır.
@@ -65,10 +79,19 @@ export interface JiraExportViewProps {
   titleMaskedCount?: number | undefined;
   onTitleChange?: ((value: string) => void) | undefined;
   onTitleReset?: (() => void) | undefined;
+  jiraUser?: JiraUserIdentity | null | undefined;
+  createdSubmission?: JiraSubmissionResult | null | undefined;
+  transferStore?: JiraTransferStore | undefined;
+  onSubmissionRecorded?: ((bundleId: string, res: JiraSubmissionResult) => void) | undefined;
 }
 
-/** Jira özet (summary) alanının sınırı; uzun başlık gönderimde kısaltılır (`normalizeSummary`). */
-const JIRA_SUMMARY_MAX = 255;
+function isMissingRequiredError(message: string): boolean {
+  return /(?:^required[.!]?$|(?:is|are) required[.!]?$|must be specified[.!]?$|zorunlu(?:dur)?[.!]?$|doldurulmalıdır[.!]?$|boş bırakılamaz[.!]?$)/i.test(message.trim());
+}
+
+function unconfirmedResult(): JiraSubmissionResult {
+  return { status: 'unknown', attachmentResults: [], linkResults: [] };
+}
 
 function uint8ToBase64(bytes: Uint8Array): string {
   let bin = '';
@@ -103,6 +126,10 @@ export function JiraExportView({
   titleMaskedCount = 0,
   onTitleChange,
   onTitleReset,
+  jiraUser,
+  createdSubmission,
+  transferStore,
+  onSubmissionRecorded,
 }: JiraExportViewProps) {
   const teamProfiles = projects ?? [];
   const [projectInput, setProjectInput] = useState<string>(
@@ -118,10 +145,9 @@ export function JiraExportView({
 
   const trimmedInput = projectInput.trim();
   const normalizedUpper = trimmedInput.toUpperCase();
-  // Türkçe/İngilizce i-varyantları katlanır: "tci" / "inflight" araması "TCI - Inflight" adını bulur
   const normalizedQuery = foldProjectSearchText(trimmedInput);
 
-  // Hem anahtar hem tam ad (ör. "TCI - Inflight Entertainment") eşleşmesi desteklenir
+  // Proje anahtarı veya benzersiz tam ad eşleşir.
   const exactKeyProject = jiraProjects?.find((p) => p.key.toUpperCase() === normalizedUpper);
   const exactNameMatches =
     !exactKeyProject && normalizedQuery && jiraProjects
@@ -187,7 +213,7 @@ export function JiraExportView({
     setTouchedFields(new Set());
     setValidationMap({});
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [teamProfile, draft.findingCategory]);
+  }, [projectKey, teamProfile, draft.findingCategory]);
 
   const selectedRule = useMemo(() => rules.find((r) => r.id === selectedRuleId), [rules, selectedRuleId]);
 
@@ -204,7 +230,8 @@ export function JiraExportView({
       verifiedProjectKeys.has(projectKey));
 
   const [hasPat, setHasPat] = useState(false);
-  const [createMeta, setCreateMeta] = useState<JiraCreateMetaSnapshot | undefined>(undefined);
+  const [meta, setMeta] = useState<{ scope: string; value: JiraCreateMetaSnapshot }>();
+  const metaRun = useRef(0);
   const [loadingMeta, setLoadingMeta] = useState(false);
   const [metaNotice, setMetaNotice] = useState<string | null>(null);
 
@@ -213,17 +240,17 @@ export function JiraExportView({
   const [linkValues, setLinkValues] = useState<Record<string, string>>({});
   const [validationMap, setValidationMap] = useState<Record<string, string>>({});
   const [showOptional, setShowOptional] = useState(false);
+  const [optionalQuery, setOptionalQuery] = useState('');
   const [showWikiPreview, setShowWikiPreview] = useState(false);
+  const [pinnedFieldIds, setPinnedFieldIds] = useState<string[]>([]);
+  const [learnedRequiredIds, setLearnedRequiredIds] = useState<string[]>([]);
 
   const [attachScreenshot, setAttachScreenshot] = useState(true);
   const [attachZip, setAttachZip] = useState(true);
 
-  const [submitting, setSubmitting] = useState(false);
-  const [result, setResult] = useState<JiraSubmissionResult | null>(null);
+  const [transfers] = useState(() => transferStore ?? createJiraTransferStore());
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [copiedJira, setCopiedJira] = useState(false);
-  const [lastAttachments, setLastAttachments] = useState<JiraAttachmentInput[]>([]);
-  const [lastLinks, setLastLinks] = useState<JiraIssueLinkInput[]>([]);
 
   const conn = useMemo(
     () => ({
@@ -235,9 +262,23 @@ export function JiraExportView({
     [prefs.jiraTarget, prefs.jiraBaseUrl, prefs.jiraGatewayUrl, prefs.jiraEmail],
   );
 
+  const connectionKey = tryJiraConnectionKey(conn);
+  const transferKey = JSON.stringify([sanitizedBundle.id, connectionKey]);
+  const transfer = useSyncExternalStore(transfers.subscribe, () => transfers.get(transferKey), () => undefined);
+  const submitting = transfer?.submitting ?? false;
+  const result = transfer?.result ?? createdSubmission ?? null;
+  const jiraDraft = useMemo(() => ({ ...draft, title: normalizeSummary(draft.title) }), [draft]);
+
   useEffect(() => {
-    bridge.jira?.hasSessionPat().then(setHasPat).catch(() => setHasPat(false));
-  }, [bridge]);
+    let active = true;
+    setHasPat(false);
+    if (connectionKey) {
+      bridge.jira?.hasSessionPat(conn).then((found) => {
+        if (active) setHasPat(found);
+      }).catch(() => undefined);
+    }
+    return () => { active = false; };
+  }, [bridge.jira, conn, connectionKey]);
 
   const missingCloudEmail = prefs.jiraTarget === 'cloud' && !prefs.jiraEmail.trim();
 
@@ -303,7 +344,7 @@ export function JiraExportView({
   useEffect(() => {
     setIssueTypes(null);
     setIssueTypesNotice(null);
-    setCreateMeta(undefined);
+    setMeta(undefined);
     if (!hasPat || !projectReady || !bridge.jira?.listIssueTypes || missingCloudEmail) return;
     const preloaded = preloadedIssueTypesRef.current;
     if (preloaded && preloaded.key === projectKey) {
@@ -347,37 +388,132 @@ export function JiraExportView({
   const effectiveIssueType =
     issueTypeName.trim() || selectedRule?.issueTypeOverride || teamProfile?.defaultIssueType || 'Bug';
 
+  const typeId = issueTypes?.find((type) => type.name === effectiveIssueType)?.id;
+  const metaScope = JSON.stringify([connectionKey, projectKey, effectiveIssueType]);
+  const createMeta = meta?.scope === metaScope ? meta.value : undefined;
+  const canReadMeta = Boolean(hasPat && connectionKey && projectReady && !missingCloudEmail &&
+    bridge.jira && (issueTypes !== null || !bridge.jira.listIssueTypes));
+
   async function refreshCreateMeta() {
-    if (!bridge.jira || !hasPat || !conn.baseUrl || !projectReady) return;
-    if (missingCloudEmail) {
-      setMetaNotice('Jira Cloud bağlantısı için Ayarlar bölümünden e-posta adresini gir.');
-      return;
-    }
+    if (!bridge.jira || !canReadMeta) return;
+    const run = ++metaRun.current;
     setLoadingMeta(true);
     setMetaNotice(null);
     try {
-      const snap = await bridge.jira.fetchCreateMeta(conn, projectKey, effectiveIssueType);
-      setCreateMeta(snap);
-    } catch (err) {
-      setCreateMeta(undefined);
-      // Jira'nın gerçek nedenini göster (genel "alınamadı" yerine)
-      setMetaNotice(
-        `Jira alan listesi alınamadı: ${err instanceof Error ? err.message : 'bilinmeyen hata'}. Yalnızca başlık ve açıklama gönderilir.`,
-      );
+      const snapshot = await bridge.jira.fetchCreateMeta(conn, projectKey, effectiveIssueType);
+      if (metaRun.current === run) setMeta({ scope: metaScope, value: snapshot });
+    } catch {
+      if (metaRun.current !== run) return;
+      setMeta(undefined);
+      setMetaNotice('Jira alanları alınamadı. Alanları yenile.');
     } finally {
-      setLoadingMeta(false);
+      if (metaRun.current === run) setLoadingMeta(false);
     }
   }
 
-  // 3) Proje + kayıt tipi belli olunca Jira'nın alan şemasını oku
   useEffect(() => {
-    if (hasPat && conn.baseUrl && bridge.jira && projectReady && (issueTypes !== null || !bridge.jira.listIssueTypes)) {
-      void refreshCreateMeta();
-    } else {
-      setCreateMeta(undefined);
-    }
+    if (canReadMeta) void refreshCreateMeta();
+    else setLoadingMeta(false);
+    return () => { metaRun.current++; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [hasPat, projectReady, projectKey, effectiveIssueType, issueTypes]);
+  }, [canReadMeta, metaScope]);
+
+  const fieldPrefScope = connectionKey && projectReady
+    ? buildJiraFieldPrefScope(connectionKey, projectKey, typeId ?? effectiveIssueType)
+    : '';
+
+  useEffect(() => {
+    setFieldValues({});
+    setTouchedFields(new Set());
+    setValidationMap({});
+    setLinkValues({});
+  }, [metaScope]);
+
+  useEffect(() => {
+    if (!fieldPrefScope) {
+      setPinnedFieldIds([]);
+      setLearnedRequiredIds([]);
+      return;
+    }
+    const saved = loadJiraFieldPrefs(fieldPrefScope);
+    setPinnedFieldIds(saved.pinnedIds);
+    setLearnedRequiredIds(saved.learnedRequiredIds);
+  }, [fieldPrefScope]);
+
+  const pinnedSet = useMemo(() => new Set(pinnedFieldIds), [pinnedFieldIds]);
+  const learnedRequiredSet = useMemo(() => new Set(learnedRequiredIds), [learnedRequiredIds]);
+
+  function togglePinField(fieldId: string) {
+    setPinnedFieldIds((prev) => {
+      const next = prev.includes(fieldId) ? prev.filter((id) => id !== fieldId) : [...prev, fieldId];
+      if (fieldPrefScope) saveJiraFieldPrefs(fieldPrefScope, { pinnedIds: next, learnedRequiredIds });
+      return next;
+    });
+  }
+
+  function unlearnRequiredField(fieldId: string) {
+    setLearnedRequiredIds((prev) => {
+      const next = prev.filter((id) => id !== fieldId);
+      if (fieldPrefScope) saveJiraFieldPrefs(fieldPrefScope, { pinnedIds: pinnedFieldIds, learnedRequiredIds: next });
+      return next;
+    });
+  }
+
+  const handleSearchFieldOptions = useMemo(() => {
+    const jira = bridge.jira;
+    if (!jira || !hasPat || !conn.baseUrl) return undefined;
+    const hasSearch =
+      jira.searchUsers ||
+      jira.searchEpics ||
+      jira.searchIssues ||
+      jira.searchTeams ||
+      jira.queryFieldAutoComplete;
+    if (!hasSearch) return undefined;
+
+    return async (
+      field: ResolvedJiraField,
+      query: string,
+      opts?: { includeAllProjects?: boolean },
+    ): Promise<JiraFieldSearchOption[]> => {
+      if ((field.type === 'user' || field.type === 'multi-user') && jira.searchUsers) {
+        return jira.searchUsers(conn, {
+          query,
+          ...(projectReady ? { projectKey } : {}),
+          mode: field.id === 'assignee' ? 'assignable' : 'all',
+        });
+      }
+      if ((field.type === 'epic-link' || (field.id === 'parent' && conn.target === 'cloud')) && jira.searchEpics) {
+        const parentLevel = createMeta?.hierarchyLevel ?? issueTypes?.find((type) => type.id === typeId)?.hierarchyLevel;
+        const childIssueTypeId = createMeta?.issueTypeId ?? typeId;
+        if (field.id === 'parent' && parentLevel === undefined && !childIssueTypeId) return [];
+        return jira.searchEpics(conn, {
+          query,
+          ...(projectReady ? { projectKey } : {}),
+          includeAllProjects: opts?.includeAllProjects ?? false,
+          ...(field.id === 'parent' && parentLevel !== undefined ? { parentLevel: parentLevel + 1 } : {}),
+          ...(field.id === 'parent' && childIssueTypeId ? { childIssueTypeId } : {}),
+        });
+      }
+      if (field.type === 'issue-picker' || field.type === 'multi-issue-picker') {
+        if (field.autoCompleteUrl && jira.queryFieldAutoComplete) {
+          return jira.queryFieldAutoComplete(conn, field.autoCompleteUrl, query);
+        }
+        if (jira.searchIssues) {
+          return jira.searchIssues(conn, {
+            query,
+            ...(projectReady ? { projectKey } : {}),
+          });
+        }
+      }
+      if (field.type === 'team' && jira.searchTeams) {
+        return jira.searchTeams(conn, { query, provider: jiraTeamProvider(field) });
+      }
+      if (field.autoCompleteUrl && jira.queryFieldAutoComplete) {
+        return jira.queryFieldAutoComplete(conn, field.autoCompleteUrl, query);
+      }
+      return [];
+    };
+  }, [bridge.jira, conn, createMeta, hasPat, issueTypes, projectKey, projectReady, typeId]);
 
   const resolved = useMemo(
     () =>
@@ -389,8 +525,10 @@ export function JiraExportView({
         createMeta,
         currentValues: fieldValues,
         touchedFieldIds: touchedFields,
+        promotedRequiredFieldIds: learnedRequiredSet,
+        pinnedFieldIds: pinnedSet,
       }),
-    [draft, sanitizedBundle, teamProfile, selectedRule, createMeta, fieldValues, touchedFields],
+    [draft, sanitizedBundle, teamProfile, selectedRule, createMeta, fieldValues, touchedFields, learnedRequiredSet, pinnedSet],
   );
 
   const screenshotFiles = useMemo(
@@ -412,7 +550,7 @@ export function JiraExportView({
   async function handleCopyJiraMarkup() {
     setSubmitError(null);
     const txt =
-      prefs.jiraTarget === 'cloud' ? formatJiraCloudMarkdown(draft) : formatJiraWikiMarkup(draft);
+      prefs.jiraTarget === 'cloud' ? formatJiraCloudMarkdown(jiraDraft) : formatJiraWikiMarkup(jiraDraft);
     const ok = await bridge.copyText(txt);
     if (ok) {
       setCopiedJira(true);
@@ -427,7 +565,9 @@ export function JiraExportView({
   }
 
   async function handleSubmitToJira() {
-    if (!bridge.jira) return;
+    if (!bridge.jira || !connectionKey) return;
+    const existing = transfers.get(transferKey);
+    if (existing?.submitting || (existing?.result && existing.result.status !== 'failed') || createdSubmission?.issueKey) return;
     if (missingCloudEmail) {
       const msg = 'Jira Cloud bağlantısı için Ayarlar bölümünden e-posta adresi girilmelidir.';
       setSubmitError(msg);
@@ -442,6 +582,11 @@ export function JiraExportView({
       return;
     }
 
+    if (bridge.jira.listIssueTypes && !createMeta) {
+      const message = 'Jira alanlarını yenile ve tekrar dene.';
+      setSubmitError(message);
+      return;
+    }
     const errors = validateResolvedFields(resolved, linkValues);
     if (errors.length > 0) {
       const map: Record<string, string> = {};
@@ -508,7 +653,7 @@ export function JiraExportView({
     const payload = buildJiraSubmissionPayload({
       target: prefs.jiraTarget,
       projectKey,
-      draft,
+      draft: jiraDraft,
       resolved: { ...resolved, issueTypeName: effectiveIssueType },
       findingRuleId: selectedRule?.id,
       // Aynı bulgunun tekrar gönderilmesi (çift tıklama, kopan bağlantı) yeni issue açmasın
@@ -517,17 +662,56 @@ export function JiraExportView({
       issueLinks,
     });
 
-    setLastAttachments(attachments);
-    setLastLinks(issueLinks);
+    const active: JiraTransfer = {
+      projectKey, issueType: effectiveIssueType, attachments, links: issueLinks, submitting: true, result: null,
+    };
+    transfers.set(transferKey, active);
     setSubmitError(null);
-    setSubmitting(true);
     try {
-      const res = await bridge.jira.submitIssue(conn, payload);
-      setResult(res);
+      const res = JiraSubmissionResultSchema.parse(await bridge.jira.submitIssue(conn, payload));
+      transfers.set(transferKey, {
+        ...active, submitting: false, result: res,
+        attachments: res.status === 'partial' ? active.attachments : [],
+        links: res.status === 'partial' ? active.links : [],
+      });
+      if (res.issueKey) onSubmissionRecorded?.(sanitizedBundle.id, res);
       if (res.status !== 'failed') onRememberJiraTarget?.(projectKey, effectiveIssueType);
       if (res.status === 'failed' && res.fieldErrors) {
         setValidationMap(res.fieldErrors);
-        // Hatalı alan "Diğer alanlar" içindeyse görünür olsun
+        const createMetaReqIds = new Set(
+          (createMeta?.fields ?? []).filter((f) => f.required).map((f) => f.id),
+        );
+        const knownFieldIds = new Set(resolved.allFields.map((f) => f.id));
+        const nextPinned = new Set(pinnedFieldIds);
+        const nextLearned = new Set(learnedRequiredIds);
+        let learnedChanged = false;
+        let pinnedChanged = false;
+        for (const [errId, errMsg] of Object.entries(res.fieldErrors)) {
+          if (!knownFieldIds.has(errId)) continue;
+          if (!nextPinned.has(errId)) {
+            nextPinned.add(errId);
+            pinnedChanged = true;
+          }
+          if (
+            !createMetaReqIds.has(errId) &&
+            !Object.hasOwn(payload.issueBody.fields, errId) && isMissingRequiredError(errMsg) &&
+            !nextLearned.has(errId)
+          ) {
+            nextLearned.add(errId);
+            learnedChanged = true;
+          }
+        }
+        const pinnedArr = pinnedChanged ? [...nextPinned] : pinnedFieldIds;
+        const learnedArr = learnedChanged ? [...nextLearned] : learnedRequiredIds;
+        if (pinnedChanged) setPinnedFieldIds(pinnedArr);
+        if (learnedChanged) setLearnedRequiredIds(learnedArr);
+        if ((pinnedChanged || learnedChanged) && fieldPrefScope) {
+          saveJiraFieldPrefs(fieldPrefScope, {
+            pinnedIds: pinnedArr,
+            learnedRequiredIds: learnedArr,
+          });
+        }
+        // Hatalı alan "İsteğe bağlı alanlar" içindeyse görünür olsun
         if (resolved.visibleOptionalFields.some((f) => res.fieldErrors?.[f.id])) setShowOptional(true);
       }
       if (res.status === 'created') {
@@ -546,80 +730,52 @@ export function JiraExportView({
         setSubmitError(msg);
         onNotify(msg);
       }
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Jira bağlantı hatası.';
-      setSubmitError(msg);
-      onNotify(msg);
-    } finally {
-      setSubmitting(false);
+    } catch {
+      transfers.set(transferKey, { ...active, submitting: false, result: unconfirmedResult(), attachments: [], links: [] });
+      onNotify('Gönderimi yeniden denemeden önce Jira’yı kontrol et.');
     }
   }
 
   async function handleRetryFailedArtifacts() {
-    if (!bridge.jira || !result?.issueKey) return;
-    const prevResult = result;
-    const failedAttNames = new Set(
-      prevResult.attachmentResults.filter((r) => !r.ok).map((r) => r.filename),
-    );
-    const failedLinkSigs = new Set(
-      prevResult.linkResults
-        .filter((r) => !r.ok)
-        .map((r) => `${r.linkTypeName}|${r.targetIssueKey}`),
-    );
-    const retryAtts = lastAttachments.filter((a) => failedAttNames.has(a.filename));
-    const retryLnks = lastLinks.filter((l) =>
-      failedLinkSigs.has(`${l.linkTypeName}|${l.targetIssueKey}`),
-    );
+    const previous = transfers.get(transferKey);
+    if (!bridge.jira || !previous || previous.submitting || previous.result?.status !== 'partial' || !previous.result.issueKey) return;
 
-    setSubmitting(true);
+    const { result: prevResult } = previous;
+    const issueKey = previous.result.issueKey;
+    const failedAttNames = new Set(prevResult.attachmentResults.filter((item) => !item.ok).map((item) => item.filename));
+    const linkKey = (item: { linkTypeName: string; targetIssueKey: string }) => JSON.stringify([item.linkTypeName, item.targetIssueKey]);
+    const failedLinkKeys = new Set(prevResult.linkResults.filter((item) => !item.ok).map(linkKey));
+    const retryAttachments = previous.attachments.filter((item) => failedAttNames.has(item.filename));
+    const retryLinks = previous.links.filter((item) => failedLinkKeys.has(linkKey(item)));
+    if (!retryAttachments.length && !retryLinks.length) return;
+
+    transfers.set(transferKey, { ...previous, submitting: true });
+    let next: JiraSubmissionResult;
     try {
-      const retried = await bridge.jira.retryArtifacts(
-        conn,
-        prevResult.issueKey!,
-        retryAtts,
-        retryLnks,
-      );
-      if (retried.status === 'unknown') {
-        setResult({
-          ...prevResult,
-          status: 'partial',
-          errorMessage:
-            retried.errorMessage ??
-            'Ek/bağlantı tekrar denemesi belirsiz sonuçlandı; Jira kaydını kontrol et.',
-        });
-        onNotify('Ek aktarımı belirsiz sonuçlandı; Jira kaydını kontrol et');
-        return;
+      const retried = JiraSubmissionResultSchema.parse(await bridge.jira.retryArtifacts(conn, issueKey, retryAttachments, retryLinks));
+      if (retried.status !== 'created' && retried.status !== 'partial') {
+        throw new Error('Ek ve bağlantı sonucu doğrulanamadı.');
       }
+      if (retried.issueKey !== issueKey) throw new Error('Jira kayıt anahtarı doğrulanamadı.');
 
-      // Önceden başarılı olan ek ve bağlantıları koruyarak yeni sonuçlarla birleştir
-      const attMap = new Map(prevResult.attachmentResults.map((a) => [a.filename, a]));
-      for (const a of retried.attachmentResults) attMap.set(a.filename, a);
-      const linkMap = new Map(
-        prevResult.linkResults.map((l) => [`${l.linkTypeName}|${l.targetIssueKey}`, l]),
-      );
-      for (const l of retried.linkResults) {
-        linkMap.set(`${l.linkTypeName}|${l.targetIssueKey}`, l);
-      }
-      const mergedAtts = [...attMap.values()];
-      const mergedLinks = [...linkMap.values()];
-      const stillFailed = mergedAtts.some((a) => !a.ok) || mergedLinks.some((l) => !l.ok);
-
-      setResult({
-        status: stillFailed ? 'partial' : 'created',
-        issueKey: prevResult.issueKey,
-        ...(prevResult.issueUrl ? { issueUrl: prevResult.issueUrl } : {}),
-        attachmentResults: mergedAtts,
-        linkResults: mergedLinks,
-        ...(retried.errorMessage ? { errorMessage: retried.errorMessage } : {}),
-      });
-      onNotify(stillFailed ? 'Bazı ek veya bağlantılar hâlâ başarısız' : 'Tüm ekler tamamlandı');
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Ek tekrar denemesi başarısız oldu';
-      setResult({ ...prevResult, errorMessage: msg });
-      onNotify(msg);
-    } finally {
-      setSubmitting(false);
+      const attachmentResults = Array.from(new Map(
+        [...prevResult.attachmentResults, ...retried.attachmentResults].map((item) => [item.filename, item]),
+      ).values());
+      const linkResults = Array.from(new Map(
+        [...prevResult.linkResults, ...retried.linkResults].map((item) => [linkKey(item), item]),
+      ).values());
+      const partial = attachmentResults.some((item) => !item.ok) || linkResults.some((item) => !item.ok);
+      next = { ...prevResult, status: partial ? 'partial' : 'created', attachmentResults, linkResults, errorMessage: retried.errorMessage };
+      onNotify(partial ? 'Bazı ek veya bağlantılar hâlâ başarısız' : 'Ekler ve bağlantılar tamamlandı');
+    } catch {
+      next = { ...prevResult, errorMessage: 'Ekler doğrulanamadı. Jira kaydını kontrol et.' };
     }
+    transfers.set(transferKey, {
+      ...previous, submitting: false, result: next,
+      attachments: next.status === 'partial' ? previous.attachments : [],
+      links: next.status === 'partial' ? previous.links : [],
+    });
+    onSubmissionRecorded?.(sanitizedBundle.id, next);
   }
 
   const filledRequiredCount = resolved.visibleRequiredFields.filter((f) => {
@@ -653,16 +809,18 @@ export function JiraExportView({
             <button
               type="button"
               className="qc-btn qc-btn-primary"
-              onClick={() => setResult(null)}
+              onClick={() => transfers.set(transferKey, null)}
             >
               Kontrol ettim, forma dön
             </button>
             <button type="button" className="qc-btn" onClick={onBack}>
               <ArrowLeft size={14} /> Bulguya dön
             </button>
-            <button type="button" className="qc-btn qc-btn-ghost" onClick={onStartNew}>
-              Yeni kayıt
-            </button>
+            {onStartNew && (
+              <button type="button" className="qc-text-link" onClick={onStartNew}>
+                Yeni kayıt
+              </button>
+            )}
           </div>
         </div>
       </div>
@@ -749,9 +907,11 @@ export function JiraExportView({
                 Eksik ekleri tekrar dene
               </button>
             )}
-            <button type="button" className="qc-btn qc-btn-ghost" onClick={onStartNew}>
-              Yeni kayıt
-            </button>
+            {onStartNew && (
+              <button type="button" className="qc-text-link" onClick={onStartNew}>
+                Yeni kayıt
+              </button>
+            )}
           </div>
         </div>
       </div>
@@ -994,48 +1154,108 @@ export function JiraExportView({
               {loadingMeta && !createMeta ? (
                 <StateView variant="loading" title="Jira alanları okunuyor" description="Proje şeması okunuyor…" lines={3} />
               ) : (
-                resolved.visibleRequiredFields.length > 0 && (
-                  <>
-                    <div className="qc-report-tools">
-                      <h2 className="qc-section-kicker">Jira’nın istediği alanlar</h2>
-                      <span className="qc-pill qc-tabular">
-                        {filledRequiredCount}/{resolved.visibleRequiredFields.length} hazır
-                      </span>
-                    </div>
-                    {resolved.visibleRequiredFields.map((field) => (
-                      <DynamicFieldInput
-                        key={field.id}
-                        field={field}
-                        value={resolved.values[field.id]}
-                        error={validationMap[field.id]}
-                        onChange={(v) => handleFieldChange(field.id, v)}
-                      />
-                    ))}
-                  </>
-                )
-              )}
-
-              {resolved.visibleOptionalFields.length > 0 && (
-                <div>
-                  <button type="button" className="qc-link-btn" aria-expanded={showOptional} onClick={() => setShowOptional((v) => !v)}>
-                    {showOptional
-                      ? 'İsteğe bağlı alanları gizle'
-                      : `İsteğe bağlı alanlar (${resolved.visibleOptionalFields.length})`}
-                  </button>
-                  {showOptional && (
-                    <div className="qc-stack qc-gap-3 qc-mt-3">
-                      {resolved.visibleOptionalFields.map((field) => (
+                <>
+                  {resolved.visibleRequiredFields.length > 0 && (
+                    <>
+                      <div className="qc-report-tools">
+                        <h2 className="qc-section-kicker">Jira’nın istediği alanlar</h2>
+                        <span className="qc-pill qc-tabular">
+                          {filledRequiredCount}/{resolved.visibleRequiredFields.length} hazır
+                        </span>
+                      </div>
+                      {resolved.visibleRequiredFields.map((field) => (
                         <DynamicFieldInput
-                          key={field.id}
+                          key={metaScope + field.id}
                           field={field}
                           value={resolved.values[field.id]}
                           error={validationMap[field.id]}
                           onChange={(v) => handleFieldChange(field.id, v)}
+                          onSearch={field.type === 'team' && conn.target === 'cloud' ? undefined : handleSearchFieldOptions}
+                          currentUser={jiraUser}
+                          learnedRequired={learnedRequiredSet.has(field.id)}
+                          onUnlearnRequired={unlearnRequiredField}
                         />
                       ))}
-                    </div>
+                    </>
                   )}
-                </div>
+                  {(() => {
+                    const featuredOptional = resolved.visibleOptionalFields.filter((f) => f.visibility === 'always');
+                    const collapsedOptional = resolved.visibleOptionalFields.filter((f) => f.visibility !== 'always');
+                    const trimmedOptSearch = foldProjectSearchText(optionalQuery);
+                    const filteredCollapsed = trimmedOptSearch
+                      ? collapsedOptional.filter(
+                          (f) =>
+                            foldProjectSearchText(f.label).includes(trimmedOptSearch) ||
+                            f.id.toLowerCase().includes(optionalQuery.trim().toLowerCase()),
+                        )
+                      : collapsedOptional;
+
+                    return (
+                      <>
+                        {featuredOptional.length > 0 && (
+                          <>
+                            <div className="qc-report-tools">
+                              <h2 className="qc-section-kicker">Öne çıkan alanlar</h2>
+                            </div>
+                            {featuredOptional.map((field) => (
+                              <DynamicFieldInput
+                                key={metaScope + field.id}
+                                field={field}
+                                value={resolved.values[field.id]}
+                                error={validationMap[field.id]}
+                                onChange={(v) => handleFieldChange(field.id, v)}
+                                onSearch={field.type === 'team' && conn.target === 'cloud' ? undefined : handleSearchFieldOptions}
+                                currentUser={jiraUser}
+                                pinned={pinnedSet.has(field.id)}
+                                onTogglePin={togglePinField}
+                              />
+                            ))}
+                          </>
+                        )}
+
+                        {collapsedOptional.length > 0 && (
+                          <div>
+                            <button type="button" className="qc-link-btn" aria-expanded={showOptional} onClick={() => setShowOptional((v) => !v)}>
+                              {showOptional
+                                ? 'İsteğe bağlı alanları gizle'
+                                : `İsteğe bağlı alanlar (${collapsedOptional.length})`}
+                            </button>
+                            {showOptional && (
+                              <div className="qc-stack qc-gap-3 qc-mt-3">
+                                {collapsedOptional.length > 5 && (
+                                  <input
+                                    type="search"
+                                    className="qc-input"
+                                    placeholder="İsteğe bağlı alanlarda ara…"
+                                    aria-label="İsteğe bağlı alanlarda ara"
+                                    value={optionalQuery}
+                                    onChange={(e) => setOptionalQuery(e.target.value)}
+                                  />
+                                )}
+                                {filteredCollapsed.map((field) => (
+                                  <DynamicFieldInput
+                                    key={metaScope + field.id}
+                                    field={field}
+                                    value={resolved.values[field.id]}
+                                    error={validationMap[field.id]}
+                                    onChange={(v) => handleFieldChange(field.id, v)}
+                                    onSearch={field.type === 'team' && conn.target === 'cloud' ? undefined : handleSearchFieldOptions}
+                                    currentUser={jiraUser}
+                                    pinned={pinnedSet.has(field.id)}
+                                    onTogglePin={togglePinField}
+                                  />
+                                ))}
+                                {trimmedOptSearch && filteredCollapsed.length === 0 && (
+                                  <div className="qc-row-meta">Aramayla eşleşen alan bulunamadı.</div>
+                                )}
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </>
+                    );
+                  })()}
+                </>
               )}
             </div>
           )}
@@ -1063,7 +1283,7 @@ export function JiraExportView({
                       className="qc-input qc-mono"
                       aria-required={link.required}
                       aria-invalid={Boolean(linkErr)}
-                      placeholder={link.placeholder ?? 'PAY-1420'}
+                      placeholder={link.placeholder ?? 'DEMO-42'}
                       value={linkValues[link.label] ?? ''}
                       onChange={(e) => {
                         setLinkValues((prev) => ({ ...prev, [link.label]: e.target.value }));
@@ -1131,8 +1351,8 @@ export function JiraExportView({
             {showWikiPreview && (
               <pre className="qc-code" tabIndex={0} style={{ marginTop: 10 }}>
                 {prefs.jiraTarget === 'cloud'
-                  ? formatJiraCloudMarkdown(draft)
-                  : formatJiraWikiMarkup(draft)}
+                  ? formatJiraCloudMarkdown(jiraDraft)
+                  : formatJiraWikiMarkup(jiraDraft)}
               </pre>
             )}
           </div>
@@ -1167,7 +1387,11 @@ export function JiraExportView({
             <div className="qc-kv-row">
               <span className="qc-text-2">Bağlantı</span>
               <span style={{ fontWeight: 600, color: hasPat ? 'var(--status-safe)' : 'var(--text-secondary)' }}>
-                {hasPat ? 'Oturum PAT hazır' : 'Yalnızca kopyala'}
+                {hasPat
+                  ? jiraUser
+                    ? `Bağlı: ${jiraUser.displayName}`
+                    : 'Bağlantı anahtarı hazır'
+                  : 'Yalnızca kopyala'}
               </span>
             </div>
           </div>

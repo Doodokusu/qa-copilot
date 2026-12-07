@@ -91,7 +91,7 @@ describe('SettingsView — Jira bölümü', () => {
     expect(input).toHaveAttribute('type', 'password');
     await userEvent.type(input, secret);
     await userEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
-    await waitFor(() => expect(jira.setSessionPat).toHaveBeenCalledWith(secret));
+    await waitFor(() => expect(jira.setSessionPat).toHaveBeenCalledWith(secret, expect.objectContaining({ target: 'data-center' })));
     expect(onChangePrefs).not.toHaveBeenCalled();
     expect(JSON.stringify(onNotify.mock.calls)).not.toContain(secret);
     await waitFor(() => expect(input).toHaveValue(''));

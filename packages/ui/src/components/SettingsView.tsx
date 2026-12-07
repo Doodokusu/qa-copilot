@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ArrowLeft, CircleHelp, Download, Upload } from 'lucide-react';
 import { TeamConfigSchema, type HostCount, type TeamConfig } from '@qa-copilot/core';
+import type { JiraUserIdentity } from '@qa-copilot/jira-kit';
 import { PROVIDER_PRESETS, type LlmProviderId } from '@qa-copilot/llm-adapters';
 import type { HostBridge, UiPreferences } from '../host-bridge.js';
 import { captureShortcutAriaLabel, captureShortcutLabel } from '../platform.js';
@@ -25,6 +26,8 @@ export interface SettingsViewProps {
   onChangeTrackedEnabled?: (next: boolean) => void;
   /** Canlı kayıtta hata veren servisler (izle önerisi). */
   observedHosts?: HostCount[] | undefined;
+  jiraUser?: JiraUserIdentity | null | undefined;
+  onJiraUserChange?: ((user: JiraUserIdentity | null) => void) | undefined;
 }
 
 /**
@@ -93,6 +96,8 @@ export function SettingsView({
   trackedEnabled = false,
   onChangeTrackedEnabled,
   observedHosts,
+  jiraUser,
+  onJiraUserChange,
 }: SettingsViewProps) {
   const [patInput, setPatInput] = useState('');
   const [hasPat, setHasPat] = useState(false);
@@ -166,6 +171,15 @@ export function SettingsView({
     reader.readAsText(file);
   }
 
+  function jiraConnection() {
+    return {
+      target: prefs.jiraTarget,
+      baseUrl: prefs.jiraBaseUrl,
+      ...(prefs.jiraGatewayUrl ? { gatewayUrl: prefs.jiraGatewayUrl } : {}),
+      ...(prefs.jiraEmail ? { email: prefs.jiraEmail } : {}),
+    };
+  }
+
   function resetJiraTest() {
     jiraTestRun.current += 1;
     setJiraTest(CONN_IDLE);
@@ -180,9 +194,10 @@ export function SettingsView({
     if (!bridge.jira || !patInput.trim()) return;
     setSettingsError(null);
     try {
-      await bridge.jira.setSessionPat(patInput.trim());
+      await bridge.jira.setSessionPat(patInput.trim(), jiraConnection());
       resetJiraTest();
       setHasPat(true);
+      onJiraUserChange?.(null);
       setPatInput('');
       onNotify('Erişim anahtarı yalnızca bu oturum için belleğe kaydedildi');
     } catch (err) {
@@ -196,6 +211,7 @@ export function SettingsView({
     await bridge.jira.clearSessionPat();
     resetJiraTest();
     setHasPat(false);
+    onJiraUserChange?.(null);
     onNotify('Oturum erişim anahtarı temizlendi');
   }
 
@@ -245,6 +261,12 @@ export function SettingsView({
     setLlmTest({ kind: 'testing' });
     let result: ConnTestState;
     try {
+      const pendingKey = llmKeyInput.trim();
+      if (pendingKey) {
+        await bridge.llm.setSessionApiKey(pendingKey);
+        setHasLlmKey(true);
+        setLlmKeyInput('');
+      }
       const res = await bridge.llm.testConnection({
         provider: prefs.llmProvider,
         ...(prefs.llmEndpoint.trim() ? { endpoint: prefs.llmEndpoint.trim() } : {}),
@@ -267,26 +289,30 @@ export function SettingsView({
       return;
     }
     setJiraTest({ kind: 'testing' });
-    let result: ConnTestState;
+    const pendingPat = patInput.trim();
     try {
-      const user = await bridge.jira.testConnection({
-        target: prefs.jiraTarget,
-        baseUrl: prefs.jiraBaseUrl,
-        ...(prefs.jiraGatewayUrl ? { gatewayUrl: prefs.jiraGatewayUrl } : {}),
-        ...(prefs.jiraEmail ? { email: prefs.jiraEmail } : {}),
-      });
-      result = { kind: 'ok', message: `Bağlandı: ${user.displayName}` };
+      const conn = jiraConnection();
+      const user = await (pendingPat ? bridge.jira.testConnection(conn, pendingPat) : bridge.jira.testConnection(conn));
+      if (jiraTestRun.current !== run) return;
+      setHasPat(true);
+      if (pendingPat) setPatInput((current) => current.trim() === pendingPat ? '' : current);
+      onJiraUserChange?.(user);
+      setJiraTest({ kind: 'ok', message: `Bağlandı: ${user.displayName}` });
     } catch (err) {
-      result = { kind: 'fail', message: err instanceof Error ? err.message : 'Jira bağlantısı kurulamadı.' };
+      if (jiraTestRun.current !== run) return;
+      if (!pendingPat) onJiraUserChange?.(null);
+      setJiraTest({ kind: 'fail', message: err instanceof Error ? err.message : 'Jira bağlantısı kurulamadı.' });
     }
-    if (jiraTestRun.current === run) setJiraTest(result);
   }
 
   return (
     <div className="qc-stack" style={{ maxWidth: 640, margin: '0 auto' }}>
       <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
         <div className="qc-minw-0">
-          <h1 className="qc-page-title">Ayarlar</h1>
+          <div className="qc-wrap-row">
+            <h1 className="qc-page-title">Ayarlar</h1>
+            {bridge.appVersion && <span className="qc-pill">v{bridge.appVersion}</span>}
+          </div>
           <p className="qc-page-sub">Görünüm, gizlilik, AI sağlayıcı ve opsiyonel Jira bağlantısı.</p>
         </div>
         <button type="button" className="qc-btn qc-btn-sm" onClick={onBack}>
@@ -615,9 +641,14 @@ export function SettingsView({
       {/* Opsiyonel Jira Bağlantısı (Oturumluk PAT — asla ekip ayar dosyasına yazılmaz) */}
       {prefs.showJiraExport && (
         <div className="qc-card qc-card-pad qc-stack" style={{ gap: 12 }}>
-          <h2 className="qc-section-kicker qc-m-0">
-            Jira bağlantısı
-          </h2>
+          <div className="qc-report-tools">
+            <h2 className="qc-section-kicker qc-m-0">
+              Jira bağlantısı
+            </h2>
+            {hasPat && jiraUser && (
+              <span className="qc-pill is-safe">Bağlı: {jiraUser.displayName}</span>
+            )}
+          </div>
 
           <div className="qc-two-col">
             <div>
@@ -649,7 +680,7 @@ export function SettingsView({
               <input
                 id="pref-jira-url"
                 className="qc-input qc-mono"
-                placeholder="https://jira.kurum.internal"
+                placeholder="https://jira.example.test"
                 value={prefs.jiraBaseUrl}
                 onChange={(e) => onChangePrefs({ ...prefs, jiraBaseUrl: e.target.value })}
               />
@@ -706,7 +737,7 @@ export function SettingsView({
               <div className="qc-row-meta" style={{ marginTop: 4 }}>
                 Yalnızca bu oturum belleğinde tutulur; ekip ayar dosyasına asla yazılmaz.
               </div>
-              {hasPat && (
+              {(hasPat || patInput.trim().length > 0) && (
                 <div className="qc-stack qc-gap-3" role="group" aria-label="Jira bağlantı testi" style={{ marginTop: 8 }}>
                   <div className="qc-wrap-row">
                     <button
@@ -717,9 +748,11 @@ export function SettingsView({
                     >
                       {jiraTest.kind === 'testing' ? 'Test ediliyor…' : 'Bağlantıyı test et'}
                     </button>
-                    <button type="button" className="qc-btn qc-btn-sm qc-btn-ghost" onClick={handleClearPat}>
-                      PAT temizle
-                    </button>
+                    {hasPat && (
+                      <button type="button" className="qc-btn qc-btn-sm qc-btn-ghost" onClick={handleClearPat}>
+                        PAT temizle
+                      </button>
+                    )}
                   </div>
                   <ConnTestResult state={jiraTest} />
                 </div>

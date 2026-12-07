@@ -12,10 +12,13 @@ interface JiraMock {
   created: Array<Record<string, unknown>>;
   /** İlk oluşturma denemesi alan hatasıyla reddedilsin mi? */
   rejectFirstCreate: boolean;
+  ambiguousCreate?: boolean;
+  failFirstUpload?: boolean;
+  uploads: number;
 }
 
 async function mockJira(page: Page): Promise<JiraMock> {
-  const state: JiraMock = { created: [], rejectFirstCreate: true };
+  const state: JiraMock = { created: [], rejectFirstCreate: true, uploads: 0 };
   const cors = {
     'Access-Control-Allow-Origin': '*',
     'Access-Control-Allow-Headers': 'Authorization, Content-Type, Accept, X-Atlassian-Token',
@@ -70,6 +73,7 @@ async function mockJira(page: Page): Promise<JiraMock> {
     }
     if (path === '/rest/api/2/search') return json(route, { issues: [] });
     if (path === '/rest/api/2/issue' && req.method() === 'POST') {
+      if (state.ambiguousCreate) return json(route, {}, 504);
       if (state.rejectFirstCreate) {
         state.rejectFirstCreate = false;
         return json(route, { errorMessages: [], errors: { customfield_7: 'Bu ekip adı tanımlı değil.' } }, 400);
@@ -78,7 +82,11 @@ async function mockJira(page: Page): Promise<JiraMock> {
       return json(route, { id: '10007', key: 'QA-7' }, 201);
     }
     if (path.startsWith('/rest/api/2/issue/QA-7')) {
-      if (path.endsWith('/attachments')) return json(route, [{ id: '1' }]);
+      if (path.endsWith('/attachments')) {
+        state.uploads++;
+        if (state.failFirstUpload && state.uploads === 1) return json(route, {}, 503);
+        return json(route, [{ id: '1' }]);
+      }
       return json(route, { key: 'QA-7', fields: { attachment: [], issuelinks: [] } });
     }
     return json(route, { errorMessages: [`mock: beklenmeyen istek ${req.method()} ${path}`] }, 404);
@@ -182,3 +190,44 @@ for (const vp of [
     });
   });
 }
+
+test('Jira kısmi aktarımı Ayarlar’dan döndükten sonra yalnız başarısız eki tekrar yükler', async ({ page }) => {
+  const jira = await mockJira(page);
+  jira.rejectFirstCreate = false;
+  jira.failFirstUpload = true;
+  await connectAndOpenExport(page);
+  await page.getByLabel('Jira projesi').fill('QA');
+  await page.getByLabel(/Sorumlu Ekip/).fill('Örnek ekip');
+  await page.getByRole('button', { name: 'Jira kaydı oluştur' }).click();
+  await expect(page.locator('.qc-safe-summary')).toContainText('bazı ek veya bağlantılar tamamlanamadı');
+  const firstUploads = jira.uploads;
+
+  await page.getByRole('button', { name: 'Ayarlar', exact: true }).click();
+  await page.getByRole('button', { name: /Teste dön/i }).click();
+  await page.getByRole('button', { name: 'Eksik ekleri tekrar dene' }).click();
+  await expect(page.getByText('QA-7 Jira kaydı oluşturuldu.')).toBeVisible();
+  expect(jira.created).toHaveLength(1);
+  expect(jira.uploads - firstUploads).toBe(1);
+});
+
+test('Jira belirsiz aktarımı bulguya dönüp yeniden açınca doğrulama bekler', async ({ page }) => {
+  const jira = await mockJira(page);
+  jira.ambiguousCreate = true;
+  await connectAndOpenExport(page);
+  await page.getByLabel('Jira projesi').fill('QA');
+  await page.getByLabel(/Sorumlu Ekip/).fill('Örnek ekip');
+  await page.getByRole('button', { name: 'Jira kaydı oluştur' }).click();
+  await expect(page.getByRole('button', { name: /Kontrol ettim, forma dön/ })).toBeVisible();
+  await page.getByRole('button', { name: 'Bulguya dön', exact: true }).click();
+  await page.getByRole('button', { name: /Jira'ya aktar/i }).click();
+  const confirm = page.getByRole('button', { name: /Kontrol ettim, forma dön/ });
+  for (const theme of ['light', 'dark']) {
+    await page.evaluate((value) => document.documentElement.setAttribute('data-theme', value), theme);
+    for (const width of [320, 360, 420, 1280]) {
+      await page.setViewportSize({ width, height: 800 });
+      await expect(confirm).toBeVisible();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    }
+  }
+  expect(jira.uploads).toBe(0);
+});

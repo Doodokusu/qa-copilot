@@ -2945,3 +2945,9 @@ select:focus-visible,
   padding: 6px 10px;
   font-size: var(--fs-sm);
 }
+
+@media (max-width: 419px) {
+  .qc-version-badge {
+    display: none;
+  }
+}

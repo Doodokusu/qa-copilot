@@ -249,11 +249,11 @@ describe('JiraExportView — bağlı (PAT var) gönderim', () => {
     expect(screen.getByRole('button', { name: 'Eksik ekleri tekrar dene' })).toBeInTheDocument();
   });
 
-  it('köprü hata fırlatırsa hata gösterilir ve form kullanılabilir kalır', async () => {
+  it('köprü kesintisinde sonucu belirsiz sayar ve açık onay ister', async () => {
     setup({ hasPat: true, submit: new Error('Ağ koptu') }, {}, [SIMPLE_PROJECT]);
     await userEvent.click(await within(footer()).findByRole('button', { name: /Jira kaydı oluştur/ }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('Ağ koptu');
-    expect(within(footer()).getByRole('button', { name: /Jira kaydı oluştur/ })).toBeEnabled();
+    expect(await screen.findByRole('alert')).toHaveTextContent('kayıt oluşmuş olabilir');
+    expect(screen.getByRole('button', { name: /forma dön/ })).toBeEnabled();
   });
 });
 
@@ -289,21 +289,21 @@ describe('JiraExportView — proje ve kayıt tipi Jira’dan gelir', () => {
     await userEvent.click(within(footer()).getByRole('button', { name: /Jira kaydı oluştur/ }));
     expect(jira.submitIssue).not.toHaveBeenCalled();
 
-    // Kullanıcı büyük kurulumdaki listede görünmeyen geçerli anahtarı (ör. TKP2371) doğrudan doğrulayabilir
+    // Kullanıcı büyük kurulumdaki listede görünmeyen geçerli anahtarı (ör. DEMO2371) doğrudan doğrulayabilir
     const input = screen.getByLabelText('Jira projesi');
     await userEvent.clear(input);
-    await userEvent.type(input, 'TKP2371');
+    await userEvent.type(input, 'DEMO2371');
     await userEvent.click(screen.getByRole('button', { name: 'Jira’da anahtarı kontrol et' }));
-    await waitFor(() => expect(jira.listIssueTypes).toHaveBeenCalledWith(expect.anything(), 'TKP2371'));
+    await waitFor(() => expect(jira.listIssueTypes).toHaveBeenCalledWith(expect.anything(), 'DEMO2371'));
     expect(await screen.findByText('Jira ek alan istemiyor; başlık ve açıklama hazır.')).toBeInTheDocument();
   });
 
-  it('Y1/O5: küçük harfle "tci" araması büyük I içeren adı bulur; ok tuşu + Enter seçer, Esc listeyi kapatır', async () => {
+  it('Y1/O5: küçük harfle "dpi" araması büyük I içeren adı bulur; ok tuşu + Enter seçer, Esc listeyi kapatır', async () => {
     const { jira } = setup({
       hasPat: true,
       projects: [
         { key: 'QA', name: 'Kalite Ekibi' },
-        { key: 'TKP2371', name: 'TCI - Inflight Entertainment' },
+        { key: 'DEMO2371', name: 'DPI - Inventory Demo' },
         { key: 'TIX', name: 'Ticketing' },
       ],
       issueTypes: ISSUE_TYPES,
@@ -311,8 +311,8 @@ describe('JiraExportView — proje ve kayıt tipi Jira’dan gelir', () => {
     });
     const input = await screen.findByRole('combobox', { name: 'Jira projesi' });
     await userEvent.clear(input);
-    await userEvent.type(input, 'inflight');
-    expect(await screen.findByRole('option', { name: /TKP2371/ })).toBeInTheDocument();
+    await userEvent.type(input, 'inventory');
+    expect(await screen.findByRole('option', { name: /DEMO2371/ })).toBeInTheDocument();
     expect(input).toHaveAttribute('aria-expanded', 'true');
 
     await userEvent.keyboard('{Escape}');
@@ -320,38 +320,38 @@ describe('JiraExportView — proje ve kayıt tipi Jira’dan gelir', () => {
     expect(input).toHaveAttribute('aria-expanded', 'false');
 
     await userEvent.clear(input);
-    await userEvent.type(input, 'tci');
-    await screen.findByRole('option', { name: /TKP2371/ });
+    await userEvent.type(input, 'dpi');
+    await screen.findByRole('option', { name: /DEMO2371/ });
     await userEvent.keyboard('{ArrowDown}');
     expect(input).toHaveAttribute('aria-activedescendant', 'jira-project-option-0');
-    expect(screen.getByRole('option', { name: /TKP2371/ })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('option', { name: /DEMO2371/ })).toHaveAttribute('aria-selected', 'true');
     await userEvent.keyboard('{Enter}');
-    expect(input).toHaveValue('TKP2371');
+    expect(input).toHaveValue('DEMO2371');
     expect(input).toHaveFocus();
-    await waitFor(() => expect(jira.listIssueTypes).toHaveBeenCalledWith(expect.anything(), 'TKP2371'));
+    await waitFor(() => expect(jira.listIssueTypes).toHaveBeenCalledWith(expect.anything(), 'DEMO2371'));
   });
 
-  it('proje adıyla arama ("TCI - Inflight") öneri listeler ve seçince anahtarı uygular; tam ad da doğrudan eşleşir', async () => {
+  it('proje adıyla arama ("DPI - Inventory") öneri listeler ve seçince anahtarı uygular; tam ad da doğrudan eşleşir', async () => {
     const { jira } = setup({
       hasPat: true,
       projects: [
         { key: 'QA', name: 'Kalite Ekibi' },
-        { key: 'TKP2371', name: 'TCI - Inflight Entertainment' },
+        { key: 'DEMO2371', name: 'DPI - Inventory Demo' },
       ],
       issueTypes: ISSUE_TYPES,
       createMeta: meta([]),
     });
     const input = await screen.findByLabelText('Jira projesi');
-    await userEvent.type(input, 'Inflight');
-    const option = await screen.findByRole('option', { name: /TKP2371.*TCI - Inflight Entertainment/ });
+    await userEvent.type(input, 'Inventory');
+    const option = await screen.findByRole('option', { name: /DEMO2371.*DPI - Inventory Demo/ });
     await userEvent.click(option);
-    expect(input).toHaveValue('TKP2371');
-    await waitFor(() => expect(jira.listIssueTypes).toHaveBeenCalledWith(expect.anything(), 'TKP2371'));
+    expect(input).toHaveValue('DEMO2371');
+    await waitFor(() => expect(jira.listIssueTypes).toHaveBeenCalledWith(expect.anything(), 'DEMO2371'));
 
     // Tam proje adı yapıştırıldığında da öneriye tıklamadan eşleşir
     await userEvent.clear(input);
-    await userEvent.type(input, 'TCI - Inflight Entertainment');
-    expect(await screen.findByText('TKP2371 · TCI - Inflight Entertainment', { selector: 'p' })).toBeInTheDocument();
+    await userEvent.type(input, 'DPI - Inventory Demo');
+    expect(await screen.findByText('DEMO2371 · DPI - Inventory Demo', { selector: 'p' })).toBeInTheDocument();
   });
 
   it('proje listesi alınamazsa nedeni gösterilir ve anahtar elle yazılabilir', async () => {

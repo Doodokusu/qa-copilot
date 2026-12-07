@@ -400,10 +400,19 @@ test.describe('Tüm ekranlar: taşma ve düğme etiketi taraması (320–1280px)
   for (const width of [320, 360, 400, 420, 480]) {
     test(`${width}px: PAT bağlı Jira footer tek satırda kalır ve yatay taşma üretmez`, async ({ page }) => {
       await page.setViewportSize({ width, height: 900 });
+      await page.route('https://jira.example.test/**', (route) => route.fulfill({
+        status: route.request().method() === 'OPTIONS' ? 204 : 200,
+        headers: {
+          'Access-Control-Allow-Origin': '*',
+          'Access-Control-Allow-Headers': 'Authorization, Content-Type, Accept, X-Atlassian-Token',
+        },
+        ...(route.request().method() === 'OPTIONS' ? {} : { json: [] }),
+      }));
       await page.goto('/');
       await page.getByRole('button', { name: 'Örnek vakayla dene' }).click();
       await page.getByRole('button', { name: 'Ayarlar' }).click();
       await page.getByRole('switch', { name: 'Bulgu ekranında Jira aktarımını göster' }).click();
+      await page.locator('#pref-jira-url').fill('https://jira.example.test');
       const syntheticPat = ['test', 'session', 'jira', 'token'].join('-');
       await page.locator('#pref-jira-pat').fill(syntheticPat);
       await page.getByRole('button', { name: 'Kaydet', exact: true }).click();

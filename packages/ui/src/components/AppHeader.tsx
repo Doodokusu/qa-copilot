@@ -14,6 +14,7 @@ export interface AppHeaderProps {
   onNewRecord: () => void;
   onOpenGuide: () => void;
   onToggleSettings: () => void;
+  appVersion?: string | undefined;
 }
 
 /**
@@ -30,6 +31,7 @@ export function AppHeader({
   onNewRecord,
   onOpenGuide,
   onToggleSettings,
+  appVersion,
 }: AppHeaderProps) {
   const liveGroupVisible = extensionRecording && !(!hasBundle && !showSettings && !showJiraExportView);
   return (
@@ -49,6 +51,9 @@ export function AppHeader({
             </svg>
           </span>
           <span>QA Co-Pilot</span>
+          {appVersion && !liveGroupVisible && (
+            <span className="qc-pill qc-version-badge">v{appVersion}</span>
+          )}
         </div>
 
         <div className="qc-header-actions">

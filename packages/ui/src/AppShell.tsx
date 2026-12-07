@@ -20,6 +20,7 @@ import {
   type BugDraft,
   type BugSeverity,
   type DraftTone,
+  type JiraUserIdentity,
   type SuspectedLayer,
 } from '@qa-copilot/jira-kit';
 import {
@@ -46,6 +47,7 @@ import { GuideModal } from './components/GuideModal.js';
 import { EvidenceCard } from './components/EvidenceCard.js';
 
 import { JiraExportView } from './components/JiraExportView.js';
+import { createJiraTransferStore } from './components/jira-transfers.js';
 import { SessionSummaryCard } from './components/SessionSummaryCard.js';
 import { SettingsView } from './components/SettingsView.js';
 
@@ -100,6 +102,31 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
   const [bundle, setBundleUnchecked] = useState<EvidenceBundle | null>(initialBundle);
   const [inlineAlert, setInlineAlert] = useState<InlineAlertState | null>(null);
   const [copiedDraft, setCopiedDraft] = useState(false);
+  const [jiraUser, setJiraUser] = useState<JiraUserIdentity | null>(null);
+  const [jiraTransfers] = useState(createJiraTransferStore);
+
+  const jiraConnSig = `${prefs.jiraTarget}|${(prefs.jiraBaseUrl || '').trim().replace(/\/+$/, '')}|${(prefs.jiraEmail || '').trim()}`;
+
+  useEffect(() => {
+    let active = true;
+    setJiraUser(null);
+    const jira = bridge.jira;
+    if (!jira?.getSessionUser || !(prefs.jiraBaseUrl || '').trim()) return;
+    void jira
+      .getSessionUser({
+        target: prefs.jiraTarget,
+        baseUrl: (prefs.jiraBaseUrl || '').trim(),
+        ...(prefs.jiraEmail?.trim() ? { email: prefs.jiraEmail.trim() } : {}),
+        ...(prefs.jiraGatewayUrl?.trim() ? { gatewayUrl: prefs.jiraGatewayUrl.trim() } : {}),
+      })
+      .then((user) => {
+        if (active && user) setJiraUser(user);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [bridge.jira, jiraConnSig, prefs.jiraTarget, prefs.jiraBaseUrl, prefs.jiraEmail, prefs.jiraGatewayUrl]);
   /**
    * AGENTS.md §2: kanıt paketi şemadan geçmeden state'e girmez (yakalama, dosya/pano ayrıştırma, eklenti olayı).
    * Geçersiz sonuç reddedilir, önceki paket korunur.
@@ -619,15 +646,15 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
     return {
       version: '1.1.0',
       teamName: 'QA ekibi',
-      ...(prefs.showJiraExport
+      ...(prefs.showJiraExport && prefs.jiraBaseUrl.trim() && prefs.jiraProjectKey.trim()
         ? {
             jira: {
               enabled: true,
               target: prefs.jiraTarget,
-              baseUrl: prefs.jiraBaseUrl || 'https://jira.kurum.internal',
+              baseUrl: prefs.jiraBaseUrl.trim(),
               ...(prefs.jiraGatewayUrl ? { gatewayUrl: prefs.jiraGatewayUrl } : {}),
-              defaultProjectKey: 'PAY',
-              defaultIssueType: 'Bug',
+              defaultProjectKey: prefs.jiraProjectKey.trim(),
+              defaultIssueType: prefs.jiraIssueType.trim() || 'Bug',
               outputFormat: prefs.outputFormat,
               projects: teamConfig?.jira?.projects ?? [],
             },
@@ -685,7 +712,9 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
       showJiraExport: cfg.jira ? cfg.jira.enabled : false,
       jiraTarget: cfg.jira?.target ?? prev.jiraTarget,
       jiraBaseUrl: cfg.jira?.baseUrl ?? prev.jiraBaseUrl,
-      jiraGatewayUrl: cfg.jira?.gatewayUrl ?? prev.jiraGatewayUrl,
+      jiraGatewayUrl: cfg.jira ? cfg.jira.gatewayUrl ?? '' : prev.jiraGatewayUrl,
+      jiraProjectKey: cfg.jira?.defaultProjectKey ?? prev.jiraProjectKey,
+      jiraIssueType: cfg.jira?.defaultIssueType ?? prev.jiraIssueType,
       outputFormat: cfg.jira?.outputFormat ?? prev.outputFormat,
       llmProvider: cfg.llm.provider,
       llmEndpoint: cfg.llm.endpoint ?? prev.llmEndpoint,
@@ -758,6 +787,7 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
         onNewRecord={() => setConfirmNewRecord(true)}
         onOpenGuide={() => setShowGuide(true)}
         onToggleSettings={() => setShowSettings((prev) => !prev)}
+        appVersion={bridge.appVersion}
       />
 
       {confirmNewRecord && (
@@ -804,6 +834,8 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
             bridge={bridge}
             prefs={prefs}
             onChangePrefs={setPrefs}
+            jiraUser={jiraUser}
+            onJiraUserChange={setJiraUser}
             onBack={() => setShowSettings(false)}
             onNotify={notify}
             onDownloadConfig={handleDownloadSampleConfig}
@@ -823,6 +855,8 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
             redactionReport={redactionResult.report}
             draft={draft}
             projects={teamConfig?.jira?.projects}
+            jiraUser={jiraUser}
+            transferStore={jiraTransfers}
             titleInput={customTitle ?? draft.title}
             titleEdited={customTitle !== null}
             titleFromAi={externalDraft !== null}
@@ -837,7 +871,6 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
               setShowJiraExportView(false);
               setShowSettings(true);
             }}
-            onStartNew={() => setConfirmNewRecord(true)}
             onNotify={notify}
           />
         ) : !bundle ? (

@@ -19,7 +19,7 @@ const files = [
 const SETTINGS_ONLY = new Set(['SettingsView.tsx', 'TrackedServicesCard.tsx']);
 
 /** Akışa sızmaması gereken İngilizce/teknik terimler (biçim adları HAR, cURL, JSON, Markdown, log serbesttir). */
-const FLOW_BANNED = /\b(charter|mock|endpoint|payload|blur|preview|draft|offline)\b/i;
+const FLOW_BANNED = /\b(charter|mock|endpoint|payload|blur|preview|draft|offline|pat)\b/i;
 
 export function visibleTexts(src: string): string[] {
   const code = src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`])\/\/.*$/gm, '$1');
@@ -85,6 +85,8 @@ describe('kuralın kendisi', () => {
   it('yasak terim: tam kelime eşleşir; Türkçe içinde geçen benzer harfler eşleşmez', () => {
     expect(FLOW_BANNED.test('Oturum hedefi (charter)')).toBe(true);
     expect(FLOW_BANNED.test('Yerel %100 Offline')).toBe(true);
+    expect(FLOW_BANNED.test('Oturum PAT hazır')).toBe(true);
+    expect(FLOW_BANNED.test('Bağlantı anahtarı hazır')).toBe(false);
     expect(FLOW_BANNED.test('cURL veya log metni yapıştır')).toBe(false);
     expect(FLOW_BANNED.test('Görselde alan gizle')).toBe(false);
   });
