@@ -67,15 +67,15 @@ QA Co-Pilot bunları senin yerine toplar, hassas verileri bilgisayarında maskel
 
 ## Jira kullanıyorsan
 
-Bulgu kaydını Jira'ya tek adımda gönderebilirsin. Jira Data Center ve Jira Cloud desteklenir. Aktarım isteğe bağlıdır ve varsayılan olarak kapalıdır; **Ayarlar**'dan açarsın.
+Bulgu kaydını Jira Data Center veya Jira Cloud'a gönderebilirsin. Aktarım varsayılan olarak kapalıdır. **Ayarlar**'dan açabilirsin.
 
 * **Kayıt doğrudan açılır.** Proje ve kayıt tipi kendi Jira'ndan gelir. Maskelenmiş ekran görüntüleri ve dosyalar kayda eklenir, ilişkili kayıtlar bağlanır.
-* **Yalnızca gerekeni sorar.** Formda yalnızca Jira'nın zorunlu tuttuğu ve otomatik doldurulamayan alanlar çıkar; çoğu projede hiçbir alan sorulmaz.
+* **Boş kalan zorunlu alanları doldurursun.** Ek alanları **İsteğe bağlı alanlar** bölümünden açabilirsin.
 * **Biçim Jira'ya uygun gelir.** Açıklama Data Center için Wiki Markup, Cloud için Jira'nın kendi biçiminde gönderilir. Erişim anahtarın yoksa raporu Jira biçiminde kopyalayıp yapıştırırsın.
-* **Yinelenen kayıt açılmaz.** Bir ek yüklenemezse yeni kayıt açılmaz, yalnızca o ek yeniden denenir.
+* **Başarısız ekleri ve bağlantıları aynı kayıtta yeniden deneyebilirsin.** Kayıt oluşturma sonucu belirsizse yeniden göndermeden önce Jira projesini kontrol et.
 * **Anahtarın saklanmaz.** Erişim anahtarı (PAT ya da API token) yalnızca o tarayıcı oturumunun belleğinde durur ve diske yazılmaz.
 
-Eklenti Jira'ya doğrudan bağlanır. Web panelinden göndermek için küçük bir yerel ağ geçidi gerekir. Kurulum adımları: [Kullanım kılavuzu](docs/kullanim-kilavuzu.md#4-opsiyonel-jira-aktarımı-data-center--cloud).
+Eklenti Jira'ya doğrudan bağlanabilir. Tarayıcı web panelinin Jira'ya doğrudan erişimini engellerse bir ağ geçidi kullanabilirsin. Kurulum adımları için [kullanım kılavuzuna bak](docs/kullanim-kilavuzu.md#4-opsiyonel-jira-aktarımı-data-center--cloud).
 
 ![Düzenleyicide Gizle ve Vurgula araçları. Kanıt kartında Gizle veya vurgula düğmesi ve olay zaman çizgisi.](docs/assets/vitrin.png)
 

@@ -5,13 +5,13 @@
   "jira": {
     "enabled": true,
     "target": "data-center",
-    "baseUrl": "https://jira.kurum.internal",
-    "defaultProjectKey": "PAY",
+    "baseUrl": "https://jira.example.test",
+    "defaultProjectKey": "DEMO",
     "defaultIssueType": "Bug",
     "outputFormat": "wiki-markup",
     "projects": [
       {
-        "projectKey": "PAY",
+        "projectKey": "DEMO",
         "displayName": "Ödeme Sistemleri",
         "defaultIssueType": "Bug",
         "defaultFindingRuleId": "pay-functional",
@@ -121,7 +121,7 @@
                 "linkTypeName": "Relates",
                 "direction": "outward",
                 "label": "İlgili Story",
-                "placeholder": "PAY-1420",
+                "placeholder": "DEMO-1420",
                 "required": true
               }
             ]
@@ -143,7 +143,7 @@
                 "linkTypeName": "Blocks",
                 "direction": "outward",
                 "label": "Xray / Zephyr Test Execution",
-                "placeholder": "PAY-9801",
+                "placeholder": "DEMO-9801",
                 "required": false
               }
             ]
@@ -151,7 +151,7 @@
         ]
       },
       {
-        "projectKey": "MOB",
+        "projectKey": "MOBILE",
         "displayName": "Mobil Uygulama",
         "defaultIssueType": "Bug",
         "defaultFindingRuleId": "mob-uiux",

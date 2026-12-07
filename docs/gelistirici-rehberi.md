@@ -31,11 +31,11 @@ pnpm build:ext
 
 # 4. (Opsiyonel) Web Paneli için Kurumsal Jira CORS/SSRF BFF Gateway'ini başlat (http://127.0.0.1:8787)
 # JIRA_ALLOWED_ORIGINS zorunludur (boşsa gateway başlamaz). Web paneli farklı origin'deyse CORS_ORIGIN ver.
-JIRA_ALLOWED_ORIGINS="https://jira.kurum.internal" CORS_ORIGIN="http://localhost:4173" pnpm dev:gateway
+JIRA_ALLOWED_ORIGINS="https://jira.example.test" CORS_ORIGIN="http://localhost:4173" pnpm dev:gateway
 
 # Docker ile (yayını yalnızca yerel arayüze bağla)
 docker build -f apps/gateway/Dockerfile -t qa-copilot-gateway .
-docker run --rm -p 127.0.0.1:8787:8787 -e JIRA_ALLOWED_ORIGINS="https://jira.kurum.internal" qa-copilot-gateway
+docker run --rm -p 127.0.0.1:8787:8787 -e JIRA_ALLOWED_ORIGINS="https://jira.example.test" qa-copilot-gateway
 ```
 
 ### Başka bilgisayarda hızlı kullanım (Node kurmadan)
@@ -189,3 +189,11 @@ Ayrıntılar ve diğer sınırlar için [06-iyilestirme-plani.md](06-iyilestirme
 * **Tasarım Sistemi:** [Tasarım Rehberi (`DESIGN.md`)](../DESIGN.md) — "İz" dili, yüzey katmanları, özel kontroller ve geometri bekçileri
 * **Tasarım çalışması:** [Keşif ve denetim (`docs/08`)](08-tasarim-kesif-ve-denetim.md) · [Tasarım konsepti: iz şeridi, mühür, hareket dili (`docs/09`)](09-tasarim-konsepti.md)
 * **Anayasa:** [Geliştirme & Tasarım Kuralları (`AGENTS.md`)](../AGENTS.md)
+
+### Jira aktarımında bağlantı ve yakalama bağlamı
+
+Erişim anahtarı Jira adresine, varsa ara sunucuya ve Cloud hesabına bağlanır. Bağlantı testinde yeni anahtar yalnız başarılı doğrulama sonrası oturuma alınır. Jira oluşturma yanıtı kesinleşmezse yeniden göndermeden önce Jira’da kayıt kontrol edilir.
+
+Eklenti, başlık önerisinde uygulamanın açıkça paylaşıma ayırdığı yapısal etiketleri kullanır. Sayfa, modül veya diyalog için sırasıyla `body`, `main` ve açık diyalog üzerine `data-qa-context="Sipariş-Yönetimi"` gibi sabit bir etiket eklenebilir. Dinamik veri ve kullanıcı bilgilerini bu özniteliğe yazmayın.
+
+Cloud ekip alanı, Jira’nın ekip kimliğiyle doldurulur. Cloud ekip listesini sorgulamak ayrıca kuruluş ve site kapsamı ya da Tempo kimlik bilgisi gerektirir.
