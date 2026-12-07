@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import '@testing-library/jest-dom/vitest';
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
 import { AppShell } from '../AppShell.js';
@@ -25,7 +25,7 @@ function setup() {
     .mockResolvedValue({ executionKey: 'QA-10', scenarioKey: 'QA-20', outcome: 'FAIL' });
   const requestSitePermission = vi.fn().mockResolvedValue(true);
   const startSession = vi.fn();
-  render(<AppShell bridge={{
+  const { unmount } = render(<AppShell bridge={{
     mode: 'extension',
     startSession,
     captureExecutionScreenshot,
@@ -35,10 +35,13 @@ function setup() {
     jira: { saveExecutionEvidence, hasSessionPat: vi.fn(), setSessionPat: vi.fn(), clearSessionPat: vi.fn(),
       testConnection: vi.fn(), fetchCreateMeta: vi.fn(), submitIssue: vi.fn(), retryArtifacts: vi.fn() },
   }} />);
-  return { captureExecutionScreenshot, saveExecutionEvidence, requestSitePermission, startSession };
+  return { captureExecutionScreenshot, saveExecutionEvidence, requestSitePermission, startSession, unmount };
 }
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
 
 it('sekme değişiminde koşum taslağını korur ve yalnız düzenlenen görüntüyü gönderir', async () => {
   const { captureExecutionScreenshot, saveExecutionEvidence, startSession } = setup();
@@ -72,6 +75,23 @@ it('sekme değişiminde koşum taslağını korur ve yalnız düzenlenen görün
   expect(await screen.findByText('QA-10 / QA-20 koşumuna 1 görüntü eklendi. Sonuç Fail olarak kaydedildi.')).toBeVisible();
   expect(startSession).not.toHaveBeenCalled();
   expect(captureExecutionScreenshot).toHaveBeenCalledOnce();
+});
+
+it('panel kapanınca görsel düzenleme bildiriminin zamanlayıcısını iptal eder', async () => {
+  const { unmount } = setup();
+  const user = userEvent.setup();
+  await user.click(screen.getByRole('tab', { name: 'Koşum kanıtı' }));
+  await user.click(screen.getByRole('button', { name: 'Ekran görüntüsü al' }));
+  await user.click(await screen.findByRole('button', { name: 'Gizle veya vurgula' }));
+  const apply = screen.getByRole('button', { name: 'Gizlemeyi uygula' });
+  const scheduleTimeout = vi.spyOn(window, 'setTimeout');
+  const clearTimeout = vi.spyOn(window, 'clearTimeout');
+  fireEvent.click(apply);
+  const toastTimerIndex = scheduleTimeout.mock.calls.findIndex(([, delay]) => delay === 2600);
+  const toastTimer = scheduleTimeout.mock.results[toastTimerIndex]?.value;
+  expect(toastTimer).toBeDefined();
+  unmount();
+  expect(clearTimeout).toHaveBeenCalledWith(toastTimer);
 });
 
 it('izin ve gönderim hatasından sonra taslakla yeniden dener', async () => {

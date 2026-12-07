@@ -468,6 +468,7 @@ describe('JiraExportView — zorunluluğu yalnızca Jira belirler', () => {
       />,
     );
     expect(await screen.findByLabelText('Tüm ekran görüntüleri (2 adet)')).toBeChecked();
+    await screen.findByText(/Jira ek alan istemiyor/);
     await userEvent.click(within(footer()).getByRole('button', { name: /Jira kaydı oluştur/ }));
     await waitFor(() => expect(jira.submitIssue).toHaveBeenCalledTimes(1));
     const attachments = jira.submitIssue.mock.calls[0]![1].attachments as Array<{ filename: string }>;

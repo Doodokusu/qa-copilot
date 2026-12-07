@@ -201,6 +201,13 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const imageInputRef = useRef<HTMLInputElement | null>(null);
 
+  useEffect(() => () => {
+    if (toastTimer.current !== null) {
+      window.clearTimeout(toastTimer.current);
+      toastTimer.current = null;
+    }
+  }, []);
+
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', prefs.theme);
     bridge.savePreferences(prefs);
@@ -325,8 +332,11 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
 
   function notify(message: string) {
     setToast(message);
-    if (toastTimer.current) window.clearTimeout(toastTimer.current);
-    toastTimer.current = window.setTimeout(() => setToast(null), 2600);
+    if (toastTimer.current !== null) window.clearTimeout(toastTimer.current);
+    toastTimer.current = window.setTimeout(() => {
+      toastTimer.current = null;
+      setToast(null);
+    }, 2600);
   }
 
   const redactionOptions = useMemo<RedactionOptions>(
