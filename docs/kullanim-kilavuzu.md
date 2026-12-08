@@ -107,14 +107,14 @@ Bu ekran **araç-bağımsızdır**; Jira kullanmıyorsan sürecin burada biter:
 
 ## 3. AI İle Geliştirme ve Keşif Oturumu Özeti (İsteğe Bağlı)
 
-Varsayılan mod **Yerel Taslak (Mock / Çevrimdışı)** olup sıfır ağ çağrısıyla çalışır. Daha zengin bir AI taslağı istersen **`Ayarlar → Yapay Zekâ Sağlayıcısı`** bölümünden bir mod seçebilirsin:
+Varsayılan mod **Yerel taslak (çevrimdışı)** olup sıfır ağ çağrısıyla çalışır. Daha zengin bir AI taslağı istersen **`Ayarlar → Yapay Zekâ Sağlayıcısı`** bölümünden bir mod seçebilirsin:
 
 | Mod | API Anahtarı? | Nasıl Kullanılır? |
 | :--- | :---: | :--- |
-| **Yerel Taslak (Mock)** | Gerekmez | Varsayılan. %100 çevrimdışı, kanıtlardan deterministik taslak üretir. |
-| **Kendi AI Sohbetim (`BYO-Chat`)** | Gerekmez | Adım 3'te **İstem kopyala** → kendi ChatGPT / Claude / Copilot sohbetine yapıştır → dönen yanıtı **Yanıtı yapıştır → Taslağa uygula** ile geri al. Yanıttaki kanıt referansları yalnızca kopyaladığın istemdeki kayıtlardan kabul edilir; yapıştırmadan önce istemi bu panelden kopyala. |
-| **Ollama / LM Studio (Yerel)** | Gerekmez | Bilgisayarındaki yerel modele (`http://localhost:11434/v1` veya `http://127.0.0.1:1234/v1`) bağlanır; sıfır veri çıkışı. |
-| **Bulut & Kurumsal API'ler** (`OpenAI`, `GitHub Models`, `Anthropic`, `Google Gemini`, `Azure OpenAI`, `Azure Claude`, `OpenAI-Uyumlu`) | Oturumluk | Bulgu Kaydı’nda **Ayarlar’dan API anahtarı gir** ile anahtar alanını aç. **Bağlantıyı test et** başarılı olunca anahtar oturum belleğine alınır ve aynı bulguya dönersin. |
+| **Yerel taslak (çevrimdışı)** | Gerekmez | Varsayılan. Ağa çıkmaz; kanıtlardan her seferinde aynı taslağı üretir. |
+| **Kendi AI sohbetim (`BYO-Chat`)** | Gerekmez | Adım 3'te **İstem kopyala** → kendi ChatGPT / Claude / Copilot sohbetine yapıştır → dönen yanıtı **Yanıtı yapıştır → Taslağa uygula** ile geri al. Yanıttaki kanıt referansları yalnızca kopyaladığın istemdeki kayıtlardan kabul edilir; yapıştırmadan önce istemi bu panelden kopyala. |
+| **Ollama / LM Studio (yerel, çevrimdışı)** | Gerekmez | Bilgisayarındaki yerel modele (`http://localhost:11434/v1` veya `http://127.0.0.1:1234/v1`) bağlanır; sıfır veri çıkışı. |
+| **Bulut & Kurumsal API'ler** (`OpenAI`, `GitHub Models`, `Anthropic`, `Google Gemini`, `Azure OpenAI`, `Azure Claude`, `OpenAI uyumlu özel sunucu`) | Oturumluk | Bulgu Kaydı’nda **Ayarlar’dan API anahtarı gir** ile anahtar alanını aç. **Bağlantıyı test et** başarılı olunca anahtar oturum belleğine alınır ve aynı bulguya dönersin. |
 
 ### Canlı AI Kullanırken Bilmen Gerekenler
 * **AI ile geliştir:** Adım 3'te seçili sağlayıcıya yalnızca yerelde maskelenmiş kanıtları gönderir. Uzun sürerse **İptal** düğmesiyle isteği anında kesebilirsin; sağlayıcı yanıt vermezse uygulama çökmez, sakin bir bildirimle yerel taslağa döner.

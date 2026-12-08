@@ -83,8 +83,8 @@ describe('createLlmProvider — sağlayıcı fabrikası', () => {
   });
 
   it('Vertex AI ve AWS Bedrock doğrudan tarayıcıda açık hata ile engellenir', () => {
-    expect(() => createLlmProvider({ providerId: 'vertex-ai' })).toThrow(/Gateway/);
-    expect(() => createLlmProvider({ providerId: 'aws-bedrock' })).toThrow(/Gateway/);
+    expect(() => createLlmProvider({ providerId: 'vertex-ai' })).toThrow(/ara sunucu üzerinden/);
+    expect(() => createLlmProvider({ providerId: 'aws-bedrock' })).toThrow(/ara sunucu üzerinden/);
   });
 
   it('http/https dışı protokolleri reddeder', () => {

@@ -184,7 +184,7 @@ export class OpenAiCompatibleProvider implements LlmProvider {
     return {
       ok,
       providerId: this.id,
-      message: ok ? `${this.id} (${this.cfg.model}) hazır.` : `${this.id} için endpoint, model ve token gerekir.`,
+      message: ok ? `${this.id} (${this.cfg.model}) hazır.` : `${this.id} için sunucu adresi, model ve API anahtarı gerekir.`,
     };
   }
 }

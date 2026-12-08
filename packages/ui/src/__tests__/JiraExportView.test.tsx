@@ -359,6 +359,12 @@ describe('JiraExportView — proje ve kayıt tipi Jira’dan gelir', () => {
     expect(await screen.findByText(/Proje listesi alınamadı \(HTTP 403\)/)).toBeInTheDocument();
   });
 
+  it('kayıt türü elle yazılırken yer tutucu örnek değer değil, boşken gönderilecek türü söyler', async () => {
+    setup({ hasPat: true });
+    expect(await screen.findByPlaceholderText('Boş bırakırsan: Bug')).toBeInTheDocument();
+    expect(screen.queryByPlaceholderText('Bug')).not.toBeInTheDocument();
+  });
+
   it('açıklamalı Jira hatası ikinci kez sarmalanmadan gösterilir', async () => {
     const message = 'Jira proje listesi alınamadı: bu hesabın bu işlem için izni yok (HTTP 403). Jira yöneticinden projeye erişim izni iste.';
     setup({ hasPat: true, projects: new Error(message) });

@@ -2,6 +2,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { PROVIDER_PRESETS } from '@qa-copilot/llm-adapters';
 
 /**
  * Türkçe arayüz metni taraması (`.agents/skills/qa-copilot-tr-copy`, SKILL §1 Temel 1 ve 2).
@@ -142,6 +143,41 @@ describe('arayüz metni taraması (tüm bileşenler)', () => {
     const bad = files
       .filter((f) => !SETTINGS_ONLY.has(f.split('/').pop()!))
       .flatMap((f) => visibleTexts(readFileSync(f, 'utf-8')).filter((t) => FLOW_BANNED.test(t)).map((t) => `${f.split('/').pop()}: ${t}`));
+    expect(bad).toEqual([]);
+  });
+});
+
+/**
+ * Sağlayıcı adları ve ipuçları Ayarlar'da görünür, ama ad hata metinleriyle akışa da taşınır
+ * (`<ad> için geçerli bir sunucu adresi…`). Bu yüzden akış yasakları ve ek teknik terimler burada da geçerlidir.
+ */
+const PRESET_BANNED = /\b(iam|adc|sigv4|deterministik|prompt\w*|extension|gateway|ekosistemi|personal access token|llm)\b/i;
+/** Marka ve ürün adları (cümle düzeni istisnası). */
+const BRANDS = new Set([
+  'Azure', 'OpenAI', 'Foundry', 'Google', 'Vertex', 'AWS', 'Bedrock', 'Models', 'Anthropic', 'API', 'Gemini',
+  'LM', 'OpenRouter', 'LiteLLM', 'GPT', 'Llama',
+]);
+const presetTexts = Object.values(PROVIDER_PRESETS).flatMap((p) => [p.label, p.hint]);
+
+describe('kuralın kendisi: sağlayıcı metni', () => {
+  it('ek teknik terimler yakalanır, Türkçe karşılıkları yakalanmaz', () => {
+    expect(PRESET_BANNED.test('Kurumsal IAM / ADC kimlik doğrulaması')).toBe(true);
+    expect(PRESET_BANNED.test('maskelenmiş promptu kopyala')).toBe(true);
+    expect(PRESET_BANNED.test('Gateway veya Extension üzerinden')).toBe(true);
+    expect(PRESET_BANNED.test('Kurum hesabıyla ara sunucu üzerinden çalışır')).toBe(false);
+    expect(PRESET_BANNED.test('maskelenmiş istemi kopyala')).toBe(false);
+  });
+});
+
+describe('sağlayıcı adları ve ipuçları (Ayarlar + akıştaki hata metinleri)', () => {
+  it('akış yasakları ve teknik terimler yok', () => {
+    expect(presetTexts.filter((t) => FLOW_BANNED.test(t) || PRESET_BANNED.test(t))).toEqual([]);
+  });
+
+  it('cümle düzeni (marka adları hariç) ve "…" kuralı', () => {
+    const bad = presetTexts.filter(
+      (t) => asciiEllipsis(t) || titleCaseWords(t).some((w) => !BRANDS.has(w.replace(/[’'].*$/, ''))),
+    );
     expect(bad).toEqual([]);
   });
 });

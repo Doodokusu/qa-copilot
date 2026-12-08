@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 
 import type { EvidenceBundle } from '@qa-copilot/core';
 import type { RedactionOptions } from '@qa-copilot/redaction';
 import type { BugDraft, DraftTone } from '@qa-copilot/jira-kit';
-import { LLM_KEY_REQUIRED_CODE, PROVIDER_PRESETS } from '@qa-copilot/llm-adapters';
+import { LLM_KEY_REQUIRED_CODE } from '@qa-copilot/llm-adapters';
 import type { HostBridge, UiPreferences } from '../host-bridge.js';
 
 export interface UseAiDraftArgs {
@@ -111,7 +111,7 @@ export function useAiDraft({
         setAiNotice(text);
         notify(text.replace(/\.$/, ''));
       } else {
-        setAiNotice(`${PROVIDER_PRESETS[res.providerId].label} ile güncellendi.`);
+        setAiNotice('Taslak AI ile güncellendi.');
         notify('Bulgu taslağı AI ile güncellendi');
       }
     } catch (err) {

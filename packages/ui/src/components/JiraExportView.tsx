@@ -389,8 +389,9 @@ export function JiraExportView({
     if (hit && hit.name.toLowerCase() === wanted.toLowerCase()) setIssueTypeName(hit.name);
   }, [selectedRule?.issueTypeOverride, issueTypes]);
 
-  const effectiveIssueType =
-    issueTypeName.trim() || selectedRule?.issueTypeOverride || teamProfile?.defaultIssueType || 'Bug';
+  /** Alan boşken gönderilecek kayıt türü: yer tutucu bunu söyler, örnek değer gibi durmaz. */
+  const fallbackIssueType = selectedRule?.issueTypeOverride || teamProfile?.defaultIssueType || 'Bug';
+  const effectiveIssueType = issueTypeName.trim() || fallbackIssueType;
 
   const typeId = issueTypes?.find((type) => type.name === effectiveIssueType)?.id;
   const metaScope = JSON.stringify([connectionKey, projectKey, effectiveIssueType]);
@@ -1100,7 +1101,7 @@ export function JiraExportView({
                       id="jira-issuetype"
                       className="qc-input"
                       disabled={!projectReady}
-                      placeholder="Bug"
+                      placeholder={`Boş bırakırsan: ${fallbackIssueType}`}
                       value={issueTypeName}
                       onChange={(e) => setIssueTypeName(e.target.value)}
                     />
@@ -1287,7 +1288,7 @@ export function JiraExportView({
                       className="qc-input qc-mono"
                       aria-required={link.required}
                       aria-invalid={Boolean(linkErr)}
-                      placeholder={link.placeholder ?? 'DEMO-42'}
+                      placeholder={link.placeholder ?? 'Ör. DEMO-42'}
                       value={linkValues[link.label] ?? ''}
                       onChange={(e) => {
                         setLinkValues((prev) => ({ ...prev, [link.label]: e.target.value }));

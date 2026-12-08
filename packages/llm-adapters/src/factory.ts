@@ -63,7 +63,7 @@ export function createLlmProvider(config: CreateLlmProviderConfig): LlmProvider 
     case 'aws-bedrock':
       resolveLlmEndpoint(config.providerId, config.endpoint);
       throw new Error(
-        `${preset.label} IAM/ADC kimlik doğrulaması nedeniyle doğrudan tarayıcıda değil, Gateway üzerinden çalıştırılır.`,
+        `${preset.label} kurum hesabıyla kimlik doğrulaması gerektirdiği için tarayıcıdan değil, ara sunucu üzerinden çalışır.`,
       );
 
     case 'ollama':

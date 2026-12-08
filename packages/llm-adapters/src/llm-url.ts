@@ -106,7 +106,7 @@ export function resolveLlmEndpoint(providerId: LlmProviderId, customEndpoint?: s
   }
   if (providerId === 'vertex-ai' || providerId === 'aws-bedrock') {
     throw new Error(
-      `${preset.label} IAM/ADC kimlik doğrulaması nedeniyle doğrudan tarayıcıda değil, Gateway üzerinden çalıştırılır.`,
+      `${preset.label} kurum hesabıyla kimlik doğrulaması gerektirdiği için tarayıcıdan değil, ara sunucu üzerinden çalışır.`,
     );
   }
 
