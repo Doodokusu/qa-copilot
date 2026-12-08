@@ -109,6 +109,10 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
   const [bundle, setBundleUnchecked] = useState<EvidenceBundle | null>(initialBundle);
   const [inlineAlert, setInlineAlert] = useState<InlineAlertState | null>(null);
   const [copiedDraft, setCopiedDraft] = useState(false);
+  // .zip indirme onayı düğmenin yerinde 2 sn görünür (kopyalamadaki "Kopyalandı" gibi)
+  const [zipSaved, setZipSaved] = useState(false);
+  const zipSavedTimer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(zipSavedTimer.current), []);
   const [jiraUser, setJiraUser] = useState<JiraUserIdentity | null>(null);
   const [jiraTransfers] = useState(createJiraTransferStore);
 
@@ -729,6 +733,9 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
       redactionOptions,
     });
     bridge.downloadBinary(`qa-evidence-${Date.now()}.zip`, zipBytes, 'application/zip');
+    setZipSaved(true);
+    window.clearTimeout(zipSavedTimer.current);
+    zipSavedTimer.current = window.setTimeout(() => setZipSaved(false), 2000);
     notify('Maskelenmiş kanıt paketi (.zip) indirildi');
   }
 
@@ -1468,6 +1475,7 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
           step={step}
           selectedCount={selectedCount}
           copiedDraft={copiedDraft}
+          zipSaved={zipSaved}
           copyFormat={copyFormat}
           onStepChange={goToStep}
           onDownloadZip={handleDownloadZip}

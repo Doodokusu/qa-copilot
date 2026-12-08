@@ -114,6 +114,34 @@ describe('AppShell — 3 adımlı uçtan uca akış ve güvenlik sözleşmesi', 
     );
   });
 
+  it('.zip indirince düğme yerinde onaylar ("İndirildi", tik) ve 2 sn sonra eski hâline döner', async () => {
+    const { bridge, downloadBinary } = makeWebBridge();
+    render(<AppShell bridge={bridge} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Örnek vakayla dene' }));
+    await userEvent.click(screen.getByRole('button', { name: /Bulgu Kaydı/ }));
+
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      act(() => {
+        screen.getByRole('button', { name: /\.zip indir/ }).click();
+      });
+      expect(downloadBinary).toHaveBeenCalledTimes(1);
+      const done = screen.getByRole('button', { name: 'İndirildi' });
+      expect(done.querySelector('.qc-pop')).not.toBeNull(); // tik bir kez yerine oturur
+      expect(screen.queryByRole('button', { name: /\.zip indir/ })).toBeNull();
+      // Kopyalama düğmesi etkilenmez: iki onay birbirine karışmaz
+      expect(screen.getByRole('button', { name: /Raporu kopyala/ })).toBeInTheDocument();
+
+      act(() => {
+        vi.advanceTimersByTime(2000);
+      });
+      expect(screen.getByRole('button', { name: /\.zip indir/ })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'İndirildi' })).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('copyText başarısızsa "Kopyalandı" demez ve satır içi uyarı gösterir', async () => {
     const { bridge } = makeWebBridge({ copyResult: false });
     render(<AppShell bridge={bridge} />);
