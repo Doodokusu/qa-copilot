@@ -336,8 +336,23 @@ select:focus-visible,
   background: var(--border-strong);
 }
 
-.qc-stepper-li.is-done:not(:last-child)::before {
+/* Tamamlanınca vurgu dolgusu gri izin üstünde soldan sağa akar (Dalga F); geri dönülünce geri çekilir */
+.qc-stepper-li:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  top: 21px;
+  left: calc(50% + 14px);
+  right: calc(-50% + 14px);
+  height: 2px;
+  border-radius: 1px;
   background: var(--accent);
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform var(--dur-base) var(--dur-ease);
+}
+
+.qc-stepper-li.is-done:not(:last-child)::after {
+  transform: scaleX(1);
 }
 
 .qc-step-sep {

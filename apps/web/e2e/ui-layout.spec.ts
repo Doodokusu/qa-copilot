@@ -1194,3 +1194,43 @@ test.describe('AI değişiklik vurgusu: tek sefer, ≤ 400 ms, reduced-motion\'d
     await expect(page.locator('#draft-title-meta')).toContainText('AI güncelledi');
   });
 });
+
+/** Adım çizgisi (Dalga F): tamamlanan adımın çizgisi soldan dolar; geri dönülünce çekilir. Yalnızca transform. */
+test('adım çizgisi: ilerleyince soldan dolar, geri dönünce çekilir (≤ 200 ms)', async ({ page }) => {
+  await page.setViewportSize({ width: 420, height: 800 });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Örnek vakayla dene' }).click();
+  const nav = page.getByRole('navigation', { name: 'Bulgu kaydı adımları' });
+  const settle = () =>
+    page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined))));
+  const fills = () =>
+    page.evaluate(() =>
+      [...document.querySelectorAll('.qc-stepper-li')].slice(0, 2).map((li) => {
+        const cs = getComputedStyle(li, '::after');
+        return { transform: cs.transform, origin: cs.transformOrigin, dur: parseFloat(cs.transitionDuration) * 1000 };
+      }),
+    );
+
+  // Paket var, Adım 1'de: "Yakala" henüz tamamlanmadı, çizgiler boş
+  await settle();
+  let [first, second] = await fills();
+  expect(first!.transform, 'Adım 1 çizgisi boş').toBe('matrix(0, 0, 0, 1, 0, 0)');
+  expect(first!.origin.startsWith('0px'), 'soldan dolar').toBe(true);
+  expect(first!.dur).toBeGreaterThan(0);
+  expect(first!.dur).toBeLessThanOrEqual(200);
+
+  await nav.getByRole('button', { name: /Kontrol Et/ }).click();
+  const during = await page.evaluate(() =>
+    document.getAnimations().some((a) => (a.effect as KeyframeEffect | null)?.pseudoElement === '::after' && 'transitionProperty' in a),
+  );
+  expect(during, 'dolgu bir geçişle (anında değil) gelir').toBe(true);
+  await settle();
+  [first, second] = await fills();
+  expect(first!.transform, 'Adım 1 çizgisi dolu').toBe('matrix(1, 0, 0, 1, 0, 0)');
+  expect(second!.transform, 'Adım 2 çizgisi henüz boş').toBe('matrix(0, 0, 0, 1, 0, 0)');
+
+  await nav.getByRole('button', { name: /Yakala/ }).click();
+  await settle();
+  [first] = await fills();
+  expect(first!.transform, 'geri dönünce çekilir').toBe('matrix(0, 0, 0, 1, 0, 0)');
+});

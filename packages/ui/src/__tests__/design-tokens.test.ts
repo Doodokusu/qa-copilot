@@ -188,6 +188,23 @@ describe('boşluk, hareket ve katman (z-index) tokenları', () => {
     expect(rule('.qc-rec-btn:active:not(:disabled)'), 'basma').toMatch(/transform:\s*scale\(0\.98\)/);
   });
 
+  it('adım geçişi (Dalga F): tamamlanan çizgi soldan dolar, geri dönülünce çekilir; yalnızca transform ve ≤ 200 ms', () => {
+    const body = (sel: string) => {
+      const esc = sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      return new RegExp(`(?:^|\\n)${esc}\\s*\\{([^}]*)\\}`).exec(uiCss)?.[1];
+    };
+    // Çizgi: gri iz (::before) sabit; vurgu dolgusu (::after) tamamlanınca soldan sağa ölçeklenir
+    const fill = body('.qc-stepper-li:not(:last-child)::after');
+    expect(fill, 'dolgu katmanı').toBeTruthy();
+    expect(fill).toMatch(/transform:\s*scaleX\(0\)/);
+    expect(fill).toMatch(/transform-origin:\s*left/);
+    expect(fill).toMatch(/transition:\s*transform var\(--dur-base\)/);
+    expect(body('.qc-stepper-li.is-done:not(:last-child)::after')).toMatch(/transform:\s*scaleX\(1\)/);
+    // Tamamlanan çizgi artık arka planı boyamaz (boyarsa dolgu görünmeden anında yeşil olurdu)
+    expect(body('.qc-stepper-li.is-done:not(:last-child)::before')).toBeUndefined();
+
+  });
+
   it('katman (z-index) tokenları artan sırada tanımlı ve ui.css ham sayısal z-index içermez', () => {
     const layers = ['bar', 'tooltip', 'modal', 'toast'].map((k) => {
       const m = new RegExp(`--z-${k}:\\s*([0-9]+)`).exec(tokensCss);
