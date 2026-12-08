@@ -11,6 +11,8 @@ export interface ShareSummaryProps {
   networkRequestCount?: number;
   consoleCount: number;
   stepCount: number;
+  /** Elle düzenlenen rapor adımları, kanıt olarak seçilen otomatik adımlardan bağımsızdır. */
+  reportStepCount?: number | undefined;
   /** Ekran görüntüsü dışındaki ek dosyalar (log, HAR…). */
   otherFileCount: number;
   /** Maskelenmiş sayfa adresi; taslağa her zaman girer (seçilebilir değil, bu yüzden görünür olmalı). */
@@ -33,16 +35,21 @@ export function ShareSummary({
   networkRequestCount = 0,
   consoleCount,
   stepCount,
+  reportStepCount,
   otherFileCount,
   pageUrl,
   privacyReview,
   onEdit,
 }: ShareSummaryProps) {
+  const steps = reportStepCount === undefined
+    ? (selected.steps ? `${stepCount} adım` : 'Adımlar dahil değil')
+    : (selected.steps ? `${stepCount} kayıtlı adım` : 'Kayıtlı adımlar dahil değil');
   const chips = [
     !selected.screenshot ? 'Ekran görüntüsü dahil değil' : screenshotCount === 0 ? 'Görsel yok' : `${screenshotCount} görsel`,
     selected.errors ? `${networkCount} ağ, ${consoleCount} konsol hatası` : 'Hatalar dahil değil',
     networkRequestCount > 0 ? `${networkRequestCount} ağ isteği` : null,
-    selected.steps ? `${stepCount} adım` : 'Adımlar dahil değil',
+    steps,
+    reportStepCount === undefined ? null : `${reportStepCount} rapor adımı`,
     !selected.files ? 'Ek dosyalar dahil değil' : otherFileCount > 0 ? `${otherFileCount} ek dosya` : null,
   ].filter((c): c is string => c !== null);
   return (

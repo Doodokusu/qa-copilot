@@ -126,6 +126,13 @@ export type EvidenceBundle = z.infer<typeof EvidenceBundleSchema>;
  */
 export const FINDING_REVIEW_MISSING_INFO_MAX = 30 * 500 + 29;
 
+export const FINDING_LINE_MAX = 500;
+export const FINDING_PRECONDITIONS_MAX = 30;
+export const FINDING_STEPS_MAX = 50;
+const FindingLineSchema = z.string().max(FINDING_LINE_MAX);
+export const FindingPreconditionsSchema = z.array(FindingLineSchema).max(FINDING_PRECONDITIONS_MAX);
+export const FindingStepsSchema = z.array(FindingLineSchema).min(1).max(FINDING_STEPS_MAX);
+
 export const FindingReviewSchema = z.object({
   bundleId: z.string().min(1),
   step: z.union([z.literal(1), z.literal(2), z.literal(3)]),
@@ -141,6 +148,9 @@ export const FindingReviewSchema = z.object({
   category: FindingCategorySchema.nullable(),
   expected: z.string().nullable(),
   actual: z.string().nullable(),
+  /** Alan yoksa rapor otomatik listeyi kullanır. Boş ön koşul listesi açık bir tercihtir. */
+  preconditions: FindingPreconditionsSchema.optional(),
+  stepsToReproduce: FindingStepsSchema.optional(),
   /** Testçinin düzenlediği ön değerlendirme ve doğrulama maddeleri (isteğe bağlı, eski kayıtlarla uyumlu). */
   triageReasoning: z.string().max(4000).nullable().optional(),
   missingInformation: z.string().max(FINDING_REVIEW_MISSING_INFO_MAX).nullable().optional(),
@@ -156,6 +166,7 @@ export const FindingReviewSchema = z.object({
   reviewedKey: z.string().max(64).optional(),
 }).strict();
 export type FindingReview = z.infer<typeof FindingReviewSchema>;
+export type FindingReproductionEdits = Pick<FindingReview, 'preconditions' | 'stepsToReproduce'>;
 
 export const PendingFindingSchema = z.object({
   bundle: EvidenceBundleSchema,

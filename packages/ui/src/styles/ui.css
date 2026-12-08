@@ -1195,6 +1195,7 @@ select:focus-visible,
   padding-left: 18px;
   gap: 4px;
   font-size: var(--fs-sm);
+  overflow-wrap: anywhere;
 }
 
 /* Etiketi solda, seçimi sağda tek satır (Ön değerlendirme › Olası kaynak) */
@@ -1353,6 +1354,17 @@ select:focus-visible,
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-modal);
   overflow: hidden;
+}
+
+.qc-reproduction-dialog {
+  margin: auto;
+  padding: 0;
+  width: min(560px, calc(100% - 32px));
+  color: var(--text-primary);
+}
+
+.qc-reproduction-dialog::backdrop {
+  background: var(--backdrop);
 }
 
 .qc-modal-head {

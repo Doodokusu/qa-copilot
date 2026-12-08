@@ -1,4 +1,14 @@
-import { ConsoleErrorSchema, EvidenceBundleSchema, FindingReviewSchema, NetworkErrorSchema, NetworkRequestSchema, UserStepSchema } from '@qa-copilot/core';
+import {
+  ConsoleErrorSchema,
+  EvidenceBundleSchema,
+  FINDING_LINE_MAX,
+  FINDING_PRECONDITIONS_MAX,
+  FINDING_STEPS_MAX,
+  FindingReviewSchema,
+  NetworkErrorSchema,
+  NetworkRequestSchema,
+  UserStepSchema,
+} from '@qa-copilot/core';
 import {
   LlmGenerateDraftRequestSchema,
   LlmRequestIdSchema,
@@ -22,6 +32,9 @@ export type GuardResult = { ok: true; msg: ExtensionRequestMessage } | { ok: fal
 
 /** Bir olay payload'ı için üst boyut (karakter); sayfa kontrollü veri sınırsız büyüyemesin. */
 const MAX_PAYLOAD_CHARS = 100_000;
+// JSON bir karakteri en çok altı karakterlik bir kaçışla yazar. Satır başına iki tırnak ve ayraç eklenir.
+const MAX_REPRODUCTION_PAYLOAD_CHARS = JSON.stringify({ preconditions: [], stepsToReproduce: [] }).length
+  + (FINDING_PRECONDITIONS_MAX + FINDING_STEPS_MAX) * (FINDING_LINE_MAX * 6 + 3);
 const MAX_NOISE_INCREMENT = 1000;
 
 /** Sayfa bağlamının (content script) gönderebileceği tek mesaj türleri. */
@@ -93,9 +106,9 @@ export function rejectionResponse(
   return typeof type === 'string' && RPC_TYPES.has(type) ? { ok: false, error: reason } : undefined;
 }
 
-function tooLarge(value: unknown): boolean {
+function tooLarge(value: unknown, maxChars = MAX_PAYLOAD_CHARS): boolean {
   try {
-    return JSON.stringify(value).length > MAX_PAYLOAD_CHARS;
+    return JSON.stringify(value).length > maxChars;
   } catch {
     return true;
   }
@@ -156,8 +169,14 @@ export function validateIncomingMessage(raw: unknown, sender: SenderLike, runtim
         : { ok: false, reason: 'Geçersiz bulgu paketi.' };
     }
     case 'SAVE_FINDING_REVIEW': {
-      if (tooLarge(msg.payload)) return { ok: false, reason: 'Bulgu taslağı çok büyük.' };
-      const parsed = FindingReviewSchema.safeParse(msg.payload);
+      const payload = msg.payload;
+      if (payload && typeof payload === 'object' && !Array.isArray(payload)) {
+        const { preconditions, stepsToReproduce, ...review } = payload as Record<string, unknown>;
+        if (tooLarge(review) || tooLarge({ preconditions, stepsToReproduce }, MAX_REPRODUCTION_PAYLOAD_CHARS)) {
+          return { ok: false, reason: 'Bulgu taslağı çok büyük.' };
+        }
+      }
+      const parsed = FindingReviewSchema.safeParse(payload);
       return parsed.success
         ? { ok: true, msg: { type: msg.type, payload: parsed.data } }
         : { ok: false, reason: 'Geçersiz bulgu taslağı.' };

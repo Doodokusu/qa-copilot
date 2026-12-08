@@ -1,8 +1,12 @@
 import {
+  FINDING_LINE_MAX,
+  FINDING_PRECONDITIONS_MAX,
+  FINDING_STEPS_MAX,
   MAX_NETWORK_REQUEST_URL_CHARS,
   MAX_NETWORK_RESPONSE_PREVIEW_CHARS,
   networkRequestAddress,
   type EvidenceBundle,
+  type FindingReproductionEdits,
 } from '@qa-copilot/core';
 import { isValidLuhn, isValidTckn, isValidTrIban } from './checksums.js';
 import { RedactionCategorySchema } from './types.js';
@@ -671,6 +675,34 @@ function redactBodyString(
 export function redactText(text: string, options: RedactionOptions = {}): RedactionResult<string> {
   const vault = new PlaceholderVault();
   const sanitized = redactTextInternal(text, vault, options, 'text');
+  return { sanitized, report: vault.toReport() };
+}
+
+/** Çok satırlı sırlar için tüm metni maskeledikten sonra boş olmayan satırları ayırır. */
+export function redactTextLines(text: string, options: RedactionOptions = {}): string[] {
+  return nonEmptyLines(redactText(text, options).sanitized);
+}
+
+function nonEmptyLines(text: string): string[] {
+  return text.split(/\r\n|\r|\n/).map((line) => line.trim()).filter(Boolean);
+}
+
+/** Mevcut taslak düzenlemelerine etkin maskeleme kurallarını rapor sınırları içinde uygular. */
+export function redactFindingReproduction(
+  edits: FindingReproductionEdits,
+  options: RedactionOptions = {},
+): RedactionResult<FindingReproductionEdits> {
+  const vault = new PlaceholderVault();
+  if (options.reportPreviouslyMasked) vault.reportExisting(edits);
+
+  const mask = (lines: string[], maxLines: number, field: string) => nonEmptyLines(redactTextInternal(lines.join('\n'), vault, options, field))
+    .slice(0, maxLines)
+    .map((line) => line.length > FINDING_LINE_MAX ? `${line.slice(0, FINDING_LINE_MAX - 1)}…` : line);
+  const steps = edits.stepsToReproduce && mask(edits.stepsToReproduce, FINDING_STEPS_MAX, 'stepsToReproduce');
+  const sanitized: FindingReproductionEdits = {
+    ...(edits.preconditions ? { preconditions: mask(edits.preconditions, FINDING_PRECONDITIONS_MAX, 'preconditions') } : {}),
+    ...(steps?.length ? { stepsToReproduce: steps } : {}),
+  };
   return { sanitized, report: vault.toReport() };
 }
 

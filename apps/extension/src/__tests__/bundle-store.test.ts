@@ -78,6 +78,25 @@ describe('createBundleStore — yakalanan bulgunun kalıcılığı', () => {
     expect(await store.loadLatest()).toEqual(first);
   });
 
+  it('ön koşulları ve adımlara satırlar halinde girilen özel anahtarı yazmadan önce maskeler', async () => {
+    const kv = memoryKv();
+    const store = createBundleStore(kv);
+    const pemBody = 'VGhpcyBpcyBvbmx5IGEgc3ludGhldGljIHRlc3QgZml4dHVyZS4=';
+    const pemLines = [
+      ['-----BEGIN', 'PRIVATE KEY-----'].join(' '),
+      pemBody,
+      ['-----END', 'PRIVATE KEY-----'].join(' '),
+    ];
+    await store.save(sensitiveBundle);
+    await store.saveReview({ ...review, preconditions: [`Oturum ${email} ile açık`], stepsToReproduce: ['Sepeti aç', ...pemLines, 'Ödemeyi onayla'] });
+    const persisted = JSON.stringify([...kv.data.values()]);
+    expect(persisted).not.toContain(pemBody);
+    expect(persisted).not.toContain(email);
+    const restored = (await store.loadPending())?.review;
+    expect(restored?.preconditions).toEqual(['Oturum [REDACTED:EMAIL_1] ile açık']);
+    expect(restored?.stepsToReproduce).toEqual(['Sepeti aç', '[REDACTED:PRIVATE_KEY_1]', 'Ödemeyi onayla']);
+  });
+
   it('maskeleme uzunluğu artırdığında taslağın kalan metnini kesmez', async () => {
     const store = createBundleStore(memoryKv());
     await store.save(sensitiveBundle);

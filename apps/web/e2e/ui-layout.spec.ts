@@ -912,6 +912,7 @@ test.describe('Başlık simgesi metne yapışmaz (320px, 1280px)', () => {
  * Güncelleme (6 Aralık 2026, pilot sonrası tarama): kanıttan tahmin edilen önem ve olası kaynak Jira'ya gidiyor ama
  * görünmüyor ve değiştirilemiyordu (P6 ile aynı sınıf). Önem, Bulgu türünün yanına (aynı satır, +0 px); olası kaynak
  * Ön değerlendirme içine tek satır seçim olarak eklendi (+46 px) → ölçüm ~1631 px, çıta ≤ 1640 px. Düğme sayısı değişmedi.
+ * Ön koşul ve adım düzenleyicisi için adım başlığına tek ikincil düğme eklendi (çıta ≤ 6 düğme).
  */
 test.describe('Adım 3 odaklı düzen: yükseklik ve kontrol sayısı (420×900)', () => {
   test('kanıt bölümü kapalı açılır, sayfa çıtanın altında kalır, gizlilik uyarısı görünür kalır', async ({ page }) => {
@@ -934,7 +935,7 @@ test.describe('Adım 3 odaklı düzen: yükseklik ve kontrol sayısı (420×900)
       return { height: document.scrollingElement!.scrollHeight, buttons: buttons.length };
     });
     expect(m.height, 'Adım 3 sayfa yüksekliği (px)').toBeLessThanOrEqual(1640);
-    expect(m.buttons, 'Adım 3 ana alandaki düğme sayısı').toBeLessThanOrEqual(5);
+    expect(m.buttons, 'Adım 3 ana alandaki düğme sayısı').toBeLessThanOrEqual(6);
   });
 });
 

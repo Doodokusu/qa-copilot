@@ -8,7 +8,7 @@ import {
   type FindingReview,
   type PendingFinding,
 } from '@qa-copilot/core';
-import { redactEvidenceBundle, redactText, type RedactionOptions } from '@qa-copilot/redaction';
+import { redactEvidenceBundle, redactFindingReproduction, redactText, type RedactionOptions } from '@qa-copilot/redaction';
 
 /**
  * Yakalanan bulgunun (ekran görüntüsü dahil) kalıcılığı. chrome.storage.local ~10 MB ile sınırlıdır;
@@ -94,8 +94,10 @@ export function createBundleStore(
         const options = await getOptions();
         const mask = (value: string | null) =>
           value === null ? null : redactText(value, options).sanitized;
+        const { preconditions, stepsToReproduce, ...reviewFields } = review;
         await kv.set(REVIEW_KEY, {
-          ...review,
+          ...reviewFields,
+          ...redactFindingReproduction({ preconditions, stepsToReproduce }, options).sanitized,
           title: mask(review.title),
           expected: mask(review.expected),
           actual: mask(review.actual),

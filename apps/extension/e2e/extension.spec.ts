@@ -495,6 +495,26 @@ test('panel yeniden açıldığında maskelenmiş taslak, adım ve kanıt seçim
     await panel.getByLabel('Bulgu türü').selectOption('performance');
     await panel.getByLabel('Beklenen', { exact: true }).fill('Sipariş onayı gösterilmeli');
     await panel.getByLabel('Gerçekleşen', { exact: true }).fill('Hata tester@example.test için oluştu');
+    const editSteps = panel.getByRole('button', { name: 'Adımları düzenle' });
+    await editSteps.focus();
+    await panel.keyboard.press('Enter');
+    const editor = panel.getByRole('dialog', { name: 'Ön koşulları ve adımları düzenle' });
+    const steps = editor.getByLabel('Yeniden üretme adımları');
+    await expect(steps).toBeFocused();
+    await editor.getByRole('button', { name: 'Vazgeç' }).focus();
+    await panel.keyboard.press('Tab');
+    await expect(editor.getByLabel('Ön koşullar')).toBeFocused();
+    await panel.keyboard.press('Shift+Tab');
+    await expect(editor.getByRole('button', { name: 'Vazgeç' })).toBeFocused();
+    await steps.fill('Bu düzenlemeden vazgeç.');
+    await panel.keyboard.press('Escape');
+    await expect(editor).toHaveCount(0);
+    await expect(editSteps).toBeFocused();
+    await editSteps.click();
+    await editor.getByLabel('Ön koşullar').fill('Test oturumu tester@example.test ile açık.');
+    await steps.fill('Sepeti aç.\nÖdemeyi onayla.');
+    await editor.getByRole('button', { name: 'Adımları kaydet' }).click();
+    await expect(editSteps).toBeFocused();
     await panel.close();
 
     const reopened = await context.newPage();
@@ -505,6 +525,9 @@ test('panel yeniden açıldığında maskelenmiş taslak, adım ve kanıt seçim
     await expect(reopened.getByLabel('Bulgu türü')).toHaveValue('performance');
     await expect(reopened.getByLabel('Beklenen', { exact: true })).toHaveValue('Sipariş onayı gösterilmeli');
     await expect(reopened.getByLabel('Gerçekleşen', { exact: true })).toHaveValue('Hata [REDACTED:EMAIL_1] için oluştu');
+    await expect(reopened.getByRole('list', { name: 'Ön koşullar' })).toContainText('Test oturumu [REDACTED:EMAIL_1] ile açık.');
+    await expect(reopened.getByRole('list', { name: 'Yeniden üretme adımları' }).getByRole('listitem'))
+      .toHaveText(['Sepeti aç.', 'Ödemeyi onayla.']);
     await reopened.getByRole('button', { name: 'Kanıtı göster' }).click();
     const timeline = reopened.getByRole('list', { name: 'Olay zaman çizgisi' });
     const evidence = timeline.getByRole('button', { name: /Kanıtı aç.*POST/ });

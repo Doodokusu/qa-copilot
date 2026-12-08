@@ -13,6 +13,8 @@ function compactRows(value: string): number {
 
 export interface DraftReportBodyProps {
   draft: BugDraft;
+  onEditReproduction: () => void;
+  showPreconditions: boolean;
   /** Testçinin düzenlediği (maskelenmemiş) metin; rapor `draft`taki maskeli değeri kullanır. */
   expectedInput: string;
   actualInput: string;
@@ -41,6 +43,8 @@ export interface DraftReportBodyProps {
  */
 export function DraftReportBody({
   draft,
+  onEditReproduction,
+  showPreconditions,
   expectedInput,
   actualInput,
   triageInput,
@@ -66,9 +70,22 @@ export function DraftReportBody({
           <span className="qc-pill is-safe">{draft.redactionsApplied} veri maskelendi</span> {draft.environmentSummary}
         </p>
 
+        {showPreconditions && draft.preconditions.length > 0 && (
+          <div>
+            <h2 id="draft-preconditions-heading" className="qc-h3">Ön koşullar</h2>
+            <ul className="qc-steps-ol" aria-labelledby="draft-preconditions-heading">
+              {draft.preconditions.map((line, idx) => <li key={idx}>{line}</li>)}
+            </ul>
+          </div>
+        )}
         <div>
-          <h2 className="qc-h3">Yeniden üretme adımları</h2>
-          <ol className="qc-steps-ol">
+          <div className="qc-handoff-row">
+            <h2 id="draft-steps-heading" className="qc-h3 qc-m-0">Yeniden üretme adımları</h2>
+            <button type="button" className="qc-link-btn" aria-label="Adımları düzenle" aria-haspopup="dialog" onClick={onEditReproduction}>
+              Düzenle
+            </button>
+          </div>
+          <ol className="qc-steps-ol" aria-labelledby="draft-steps-heading">
             {draft.stepsToReproduce.map((s, idx) => (
               <li key={idx}>{s}</li>
             ))}

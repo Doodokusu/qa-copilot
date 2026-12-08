@@ -1,3 +1,4 @@
+import { FINDING_LINE_MAX, FINDING_PRECONDITIONS_MAX, FINDING_REVIEW_MISSING_INFO_MAX, FINDING_STEPS_MAX } from '@qa-copilot/core';
 import { describe, expect, it } from 'vitest';
 import { rejectionResponse, validateIncomingMessage } from '../message-guard.js';
 
@@ -10,6 +11,28 @@ const netErr = { id: 'n1', timestamp: '14:20:07', method: 'POST', url: 'https://
 const conErr = { id: 'c1', timestamp: '14:20:07', level: 'error', message: 'TypeError' };
 
 describe('validateIncomingMessage — gönderici ve payload doğrulaması', () => {
+  it('JSON kaçışlarıyla büyüyen, şema sınırlarındaki ön koşul ve adımları saklamaya izin verir', () => {
+    const line = '"'.repeat(FINDING_LINE_MAX);
+    const payload = {
+      bundleId: 'ext-1',
+      step: 3,
+      selected: { screenshot: true, errors: true, steps: true, files: true },
+      title: null,
+      category: null,
+      expected: null,
+      actual: null,
+      missingInformation: '"'.repeat(FINDING_REVIEW_MISSING_INFO_MAX),
+      preconditions: Array(FINDING_PRECONDITIONS_MAX).fill(line),
+      stepsToReproduce: Array(FINDING_STEPS_MAX).fill(line),
+    };
+    const message = { type: 'SAVE_FINDING_REVIEW', payload };
+    expect(JSON.stringify(payload).length).toBeGreaterThan(100_000);
+    expect(validateIncomingMessage(message, fromPanel, RUNTIME).ok).toBe(true);
+    expect(validateIncomingMessage(message, fromPage, RUNTIME).ok).toBe(false);
+    expect(validateIncomingMessage({ ...message, payload: { ...payload, title: 'a'.repeat(100_001) } }, fromPanel, RUNTIME).ok).toBe(false);
+    expect(validateIncomingMessage({ ...message, payload: { ...payload, stepsToReproduce: [...payload.stepsToReproduce, line] } }, fromPanel, RUNTIME).ok).toBe(false);
+  });
+
   it('pozitif: content script geçerli PUSH_* olaylarını gönderebilir', () => {
     expect(validateIncomingMessage({ type: 'PUSH_USER_STEP', payload: step }, fromPage, RUNTIME).ok).toBe(true);
     expect(validateIncomingMessage({ type: 'PUSH_NETWORK_ERROR', payload: netErr }, fromPage, RUNTIME).ok).toBe(true);

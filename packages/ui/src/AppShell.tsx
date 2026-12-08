@@ -6,10 +6,11 @@ import {
   FINDING_CATEGORY_LABELS,
   type EvidenceBundle,
   type FindingCategory,
+  type FindingReproductionEdits,
   type FindingReview,
   type TeamConfig,
 } from '@qa-copilot/core';
-import { redactEvidenceBundle, redactText, type RedactionOptions } from '@qa-copilot/redaction';
+import { redactEvidenceBundle, redactFindingReproduction, redactText, type RedactionOptions } from '@qa-copilot/redaction';
 import {
   buildDraftFromBundle,
   createEvidenceZip,
@@ -36,6 +37,7 @@ import { BundleSummaryAside } from './components/BundleSummaryAside.js';
 import { AiAssistPanel } from './components/AiAssistPanel.js';
 import { ByoChatPanel } from './components/ByoChatPanel.js';
 import { DraftReportBody } from './components/DraftReportBody.js';
+import { ReproductionDialog } from './components/ReproductionDialog.js';
 import { CaptureStep } from './components/CaptureStep.js';
 import { OnboardingView } from './components/OnboardingView.js';
 import { PrivacyReviewStep } from './components/PrivacyReviewStep.js';
@@ -163,6 +165,7 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
   // Görsel blur ve kullanım kılavuzu modalları
   const [blurTargetId, setBlurTargetId] = useState<string | null>(null);
   const [showGuide, setShowGuide] = useState(false);
+  const [showReproductionEditor, setShowReproductionEditor] = useState(false);
 
   // Adım 3 düzenleme (araç-agnostik Bulgu Kaydı)
   const [tone, setTone] = useState<DraftTone>('standard');
@@ -177,6 +180,7 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
   const [customActual, setCustomActual] = useState<string | null>(null);
   const [customTriageReasoning, setCustomTriageReasoning] = useState<string | null>(null);
   const [customMissingInfo, setCustomMissingInfo] = useState<string | null>(null);
+  const [reproductionEdits, setReproductionEdits] = useState<FindingReproductionEdits>({});
   const [externalDraft, setExternalDraft] = useState<BugDraft | null>(null);
   const [redactionCategoryFilter, setRedactionCategoryFilter] = useState<string | null>(null);
   const [showAllTimeline, setShowAllTimeline] = useState(false);
@@ -222,6 +226,8 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
     setCustomActual(null);
     setCustomTriageReasoning(null);
     setCustomMissingInfo(null);
+    setReproductionEdits({});
+    setShowReproductionEditor(false);
     setExternalDraft(null);
     setShowJiraExportView(false);
     setInlineAlert(null);
@@ -271,11 +277,12 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
     actual: customActual,
     triageReasoning: customTriageReasoning,
     missingInformation: customMissingInfo,
+    ...reproductionEdits,
     severity: customSeverity,
     suspectedLayer: customLayer,
     ...(primaryNetworkErrorIndex !== undefined ? { primaryNetworkErrorIndex } : {}),
     ...(reviewedKey ? { reviewedKey } : {}),
-  } : null, [bundleId, step, selected, customTitle, customCategory, customSeverity, customLayer, customExpected, customActual, customTriageReasoning, customMissingInfo, primaryNetworkErrorIndex, reviewedKey]);
+  } : null, [bundleId, step, selected, customTitle, customCategory, customSeverity, customLayer, customExpected, customActual, customTriageReasoning, customMissingInfo, reproductionEdits, primaryNetworkErrorIndex, reviewedKey]);
 
   // Canlı eklenti kayıt oturumu (yalnızca extension modunda aktiftir)
   const {
@@ -309,6 +316,7 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
       setCustomActual(review.actual);
       setCustomTriageReasoning(review.triageReasoning ?? null);
       setCustomMissingInfo(review.missingInformation ?? null);
+      setReproductionEdits({ preconditions: review.preconditions, stepsToReproduce: review.stepsToReproduce });
     },
     setBundle,
     setSelected,
@@ -438,8 +446,15 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
             .map((line) => line.trim().slice(0, 500))
             .filter((line) => line.length > 0)
             .slice(0, 30);
+    const { sanitized: reproduction, report: reproductionReport } = redactFindingReproduction(reproductionEdits, {
+      ...redactionOptions,
+      reportPreviouslyMasked: true,
+    });
     return {
       ...base,
+      preconditions: reproduction.preconditions ?? base.preconditions,
+      stepsToReproduce: reproduction.stepsToReproduce ?? base.stepsToReproduce,
+      redactionsApplied: base.redactionsApplied + reproductionReport.totalRedactions,
       ...(requests?.length || base.networkRequests ? { networkRequests: requests?.length ? requests : undefined } : {}),
       ...(title !== null ? { title } : {}),
       ...(customCategory !== null ? { findingCategory: customCategory } : {}),
@@ -450,7 +465,7 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
       ...(triageReasoning !== null ? { triageReasoning } : {}),
       ...(missingInformation !== null ? { missingInformation } : {}),
     };
-  }, [externalDraft, redactionResult, tone, primaryNetworkErrorIndex, customTitle, customCategory, customSeverity, customLayer, customExpected, customActual, customTriageReasoning, customMissingInfo, redactionOptions]);
+  }, [externalDraft, redactionResult, tone, primaryNetworkErrorIndex, customTitle, customCategory, customSeverity, customLayer, customExpected, customActual, customTriageReasoning, customMissingInfo, reproductionEdits, redactionOptions]);
 
   const screenshotFiles = useMemo(
     () => bundle?.files.filter((f) => f.kind === 'screenshot') ?? [],
@@ -543,8 +558,8 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
     setStep,
     notify,
     teamConfig,
-    // Ayarlar, Jira, blur ve kılavuz ekranlarında global yapıştırma yok sayılır
-    pasteBlocked: showSettings || showJiraExportView || blurTargetId !== null || showGuide,
+    // Diğer ekran ve diyaloglardaki yapıştırma yeni kanıt olarak yakalanmaz.
+    pasteBlocked: showSettings || showJiraExportView || blurTargetId !== null || showGuide || showReproductionEditor,
   });
 
   const {
@@ -1201,6 +1216,8 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
 
                       <DraftReportBody
                         draft={draft}
+                        onEditReproduction={() => setShowReproductionEditor(true)}
+                        showPreconditions={reproductionEdits.preconditions !== undefined}
                         expectedInput={customExpected ?? draft.expectedResult}
                         actualInput={customActual ?? draft.actualResult}
                         triageInput={customTriageReasoning ?? draft.triageReasoning}
@@ -1250,6 +1267,7 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
                     networkRequestCount={redactionResult.sanitized.networkRequests?.length ?? 0}
                     consoleCount={redactionResult.sanitized.consoleErrors.length}
                     stepCount={redactionResult.sanitized.steps.length}
+                    reportStepCount={reproductionEdits.stepsToReproduce ? draft.stepsToReproduce.length : undefined}
                     otherFileCount={redactionResult.sanitized.files.filter((f) => f.kind !== 'screenshot').length}
                     pageUrl={redactionResult.sanitized.environment.url}
                     privacyReview={privacyReview}
@@ -1386,6 +1404,27 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
 
       {/* KULLANIM KILAVUZU MODALI */}
       {showGuide && <GuideModal mode={bridge.mode} onClose={() => setShowGuide(false)} />}
+
+      {showReproductionEditor && draft && (
+        <ReproductionDialog
+          draft={draft}
+          redactionOptions={redactionOptions}
+          onClose={() => setShowReproductionEditor(false)}
+          onApply={(edits) => {
+            setShowReproductionEditor(false);
+            if (!edits.preconditions && !edits.stepsToReproduce) return;
+            setReproductionEdits((current) => ({ ...current, ...edits }));
+            setCopiedDraft(false);
+            notify('Adım düzenlemeleri kaydedildi');
+          }}
+          onReset={reproductionEdits.preconditions || reproductionEdits.stepsToReproduce ? () => {
+            setReproductionEdits({});
+            setShowReproductionEditor(false);
+            setCopiedDraft(false);
+            notify('Önerilen adımlar geri yüklendi');
+          } : undefined}
+        />
+      )}
 
       {/* Kalıcı aria-live bölgesi: ekran okuyucular toast değişimlerini kaçırmaz (Dalga 4.4) */}
       <div className="qc-toast-region" role="status" aria-live="polite" aria-atomic="true">

@@ -166,6 +166,14 @@ for (const vp of [
       const jira = await mockJira(page);
       await connectAndOpenExport(page);
 
+      await page.getByRole('button', { name: 'Bulguya dön' }).click();
+      await page.getByRole('button', { name: 'Adımları düzenle' }).click();
+      const editor = page.getByRole('dialog', { name: 'Ön koşulları ve adımları düzenle' });
+      await editor.getByLabel('Ön koşullar').fill('Oturum tester@example.test hesabıyla açık.');
+      await editor.getByLabel('Yeniden üretme adımları').fill('Sepeti aç.\nKuponu uygula.\nÖdemeyi onayla.');
+      await editor.getByRole('button', { name: 'Adımları kaydet' }).click();
+      await page.getByRole('button', { name: "Jira'ya aktar" }).click();
+
       // Örnek proje yok; Jira'daki projeler listelenir
       const project = page.getByLabel('Jira projesi');
       await expect(project).toHaveValue('');
@@ -232,6 +240,9 @@ for (const vp of [
       expect(fields['project']).toEqual({ key: 'QA' });
       expect(fields['issuetype']).toEqual({ name: 'Hata' });
       expect(fields['customfield_7']).toBe('Takım A');
+      expect(fields['description']).toContain('Oturum \\[REDACTED:EMAIL_1\\] hesabıyla açık.');
+      expect(fields['description']).toContain('# Sepeti aç.\n# Kuponu uygula.\n# Ödemeyi onayla.');
+      expect(fields['description']).not.toContain('tester@example.test');
       const known = new Set(['project', 'issuetype', 'summary', 'description', 'customfield_7', 'priority', 'labels']);
       expect(Object.keys(fields).filter((k) => !known.has(k)), 'Jira şemasında olmayan alan gönderildi').toEqual([]);
     });

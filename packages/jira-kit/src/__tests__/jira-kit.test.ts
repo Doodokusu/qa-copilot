@@ -75,6 +75,17 @@ function createSampleBundle(): EvidenceBundle {
 }
 
 describe('@qa-copilot/jira-kit — Araç-Agnostik Bulgu Formatları, Jira Wiki & .zip Paketi', () => {
+  it('kısa ton son tetikleme adımını korur ve gerçekleşen sonucu kısaltır', () => {
+    const bundle = createSampleBundle();
+    bundle.steps.push({ id: 's3', timestamp: '14:20:07', action: 'click', label: 'Ödemeyi onayla' });
+    const { sanitized, report } = redactEvidenceBundle(bundle);
+    const standard = buildDraftFromBundle(sanitized, report);
+    const brief = buildDraftFromBundle(sanitized, report, 'short');
+    expect(brief.stepsToReproduce).toEqual(standard.stepsToReproduce);
+    expect(brief.stepsToReproduce.at(-1)).toBe('Ödemeyi onayla');
+    expect(brief.actualResult.length).toBeLessThan(standard.actualResult.length);
+  });
+
   it('araç-agnostik Markdown, Düz Metin, JSON + Jira Data Center Wiki çıktılarını 0 PII sızıntıyla üretir', () => {
     const { sanitized, report } = redactEvidenceBundle(createSampleBundle());
     const draft = buildDraftFromBundle(sanitized, report);
