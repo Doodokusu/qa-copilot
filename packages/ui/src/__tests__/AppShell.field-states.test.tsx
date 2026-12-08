@@ -61,7 +61,7 @@ describe('Alan durumları (Dalga D): kaynak rozeti', () => {
     expect(within(meta('Beklenen')).queryByRole('button')).toBeNull(); // dokunulmamışta sıfırlanacak bir şey yok
   });
 
-  it('AI önerisi gelince dokunulmamış alanlar "AI önerisi" der; düzenlenince "düzenlendi", dönünce yine "AI önerisi"', async () => {
+  it('AI önerisi gelince dokunulmamış alanlar AI kaynağını söyler (değiştirdiyse "AI güncelledi"); düzenlenince "düzenlendi", dönünce yine AI', async () => {
     const bridge = makeBridge({ llmProvider: 'ollama' });
     bridge.llm = {
       hasSessionApiKey: vi.fn(async () => false),
@@ -92,13 +92,14 @@ describe('Alan durumları (Dalga D): kaynak rozeti', () => {
     await openStep3(bridge);
     await userEvent.click(screen.getByRole('button', { name: 'AI ile geliştir' }));
     await waitFor(() => expect(field('Beklenen').value).toBe('AI beklenen metin'));
-    for (const f of FIELDS) expect(meta(f), f).toHaveTextContent('AI önerisi');
+    for (const f of FIELDS) expect(meta(f), f).toHaveTextContent(/AI (önerisi|güncelledi)/);
+    expect(meta('Gerçekleşen')).toHaveTextContent('AI güncelledi');
 
     setValue('Gerçekleşen', 'Benim yazdigim');
     expect(meta('Gerçekleşen')).toHaveTextContent('düzenlendi');
     await userEvent.click(within(meta('Gerçekleşen')).getByRole('button', { name: /öneriye dön/i }));
     expect(field('Gerçekleşen').value).toBe('AI gerceklesen metin');
-    expect(meta('Gerçekleşen')).toHaveTextContent('AI önerisi');
+    expect(meta('Gerçekleşen')).toHaveTextContent('AI güncelledi');
   });
 });
 

@@ -2,6 +2,7 @@ import { AlertCircle, CheckCircle2, Copy } from 'lucide-react';
 import { FINDING_REVIEW_MISSING_INFO_MAX } from '@qa-copilot/core';
 import { LAYER_PLAIN_TR, type BugDraft, type SuspectedLayer } from '@qa-copilot/jira-kit';
 import type { FieldSource } from '../field-state.js';
+import type { DraftFieldKey } from '../draft-changes.js';
 import { FieldMeta } from './FieldMeta.js';
 
 /** Kompakt metin alanı satır sayısı: içerik kadar (en fazla 4), uzun değerlendirme tek satıra gizlenmez. */
@@ -32,6 +33,8 @@ export interface DraftReportBodyProps {
   triageMeta: { source: FieldSource; maskedCount: number; onReset: () => void };
   missingInfoMeta: { source: FieldSource; maskedCount: number; onReset: () => void };
   baselineIsAi: boolean;
+  /** AI'nın son yanıtta değiştirdiği alanlar: kutusu bir kez vurgulanır, rozeti "AI güncelledi" olur. */
+  aiChanged?: ReadonlySet<DraftFieldKey> | undefined;
   showTechJson: boolean;
   onToggleTechJson: () => void;
   onCopySnippet: (text: string, successMessage: string) => void;
@@ -59,10 +62,14 @@ export function DraftReportBody({
   triageMeta,
   missingInfoMeta,
   baselineIsAi,
+  aiChanged,
   showTechJson,
   onToggleTechJson,
   onCopySnippet,
 }: DraftReportBodyProps) {
+  const changed = (key: DraftFieldKey) => aiChanged?.has(key) ?? false;
+  const mark = (key: DraftFieldKey, base?: string) =>
+    [base, changed(key) ? 'is-ai-changed' : undefined].filter(Boolean).join(' ') || undefined;
   return (
       <div className="qc-stack qc-gap-14">
         {/* Bulgu türü hemen üstteki seçimde yazıyor; önizleme yalnız ortamı ve maskeleme sayısını tekrarlar */}
@@ -78,7 +85,7 @@ export function DraftReportBody({
             </ul>
           </div>
         )}
-        <div>
+        <div className={mark('stepsToReproduce')}>
           <div className="qc-handoff-row">
             <h2 id="draft-steps-heading" className="qc-h3 qc-m-0">Yeniden üretme adımları</h2>
             <button type="button" className="qc-link-btn" aria-label="Adımları düzenle" aria-haspopup="dialog" onClick={onEditReproduction}>
@@ -93,7 +100,7 @@ export function DraftReportBody({
         </div>
 
         <div className="qc-two-col">
-          <div className="qc-subbox">
+          <div className={mark('expectedResult', 'qc-subbox')}>
             <div className="qc-field-head">
               <h2 className="qc-h3 qc-h3-icon">
                 {/* Simge etiketin DIŞINDA: başlığın flex aralığı simge ile metin arasına girsin (e2e ölçer) */}
@@ -104,6 +111,7 @@ export function DraftReportBody({
                 id="draft-expected-meta"
                 label="Beklenen"
                 baselineIsAi={baselineIsAi}
+                aiChanged={changed('expectedResult')}
                 length={expectedInput.length}
                 max={2000}
                 {...expectedMeta}
@@ -118,7 +126,7 @@ export function DraftReportBody({
               onChange={(e) => onChangeExpected(e.target.value)}
             />
           </div>
-          <div className="qc-subbox">
+          <div className={mark('actualResult', 'qc-subbox')}>
             <div className="qc-field-head">
               <h2 className="qc-h3 qc-h3-icon">
                 {/* Simge etiketin DIŞINDA: başlığın flex aralığı simge ile metin arasına girsin (e2e ölçer) */}
@@ -129,6 +137,7 @@ export function DraftReportBody({
                 id="draft-actual-meta"
                 label="Gerçekleşen"
                 baselineIsAi={baselineIsAi}
+                aiChanged={changed('actualResult')}
                 length={actualInput.length}
                 max={2000}
                 {...actualMeta}
@@ -145,7 +154,7 @@ export function DraftReportBody({
           </div>
         </div>
 
-        <div>
+        <div className={mark('triageReasoning')}>
           <div className="qc-field-head">
             <h2 className="qc-h3">
               <label htmlFor="draft-triage">Ön değerlendirme</label>
@@ -154,13 +163,14 @@ export function DraftReportBody({
               id="draft-triage-meta"
               label="Ön değerlendirme"
               baselineIsAi={baselineIsAi}
+              aiChanged={changed('triageReasoning')}
               length={triageInput.length}
               max={4000}
               {...triageMeta}
             />
           </div>
           {onChangeLayer && (
-            <div className="qc-inline-field">
+            <div className={mark('suspectedLayer', 'qc-inline-field')}>
               <label className="qc-label qc-m-0" htmlFor="draft-layer">
                 Olası kaynak
               </label>
@@ -193,7 +203,7 @@ export function DraftReportBody({
           />
         </div>
 
-        <div>
+        <div className={mark('missingInformation')}>
           <div className="qc-field-head">
             <h2 className="qc-h3">
               <label htmlFor="draft-checks">Doğrulanması önerilen noktalar</label>
@@ -202,6 +212,7 @@ export function DraftReportBody({
               id="draft-checks-meta"
               label="Doğrulanması önerilen noktalar"
               baselineIsAi={baselineIsAi}
+              aiChanged={changed('missingInformation')}
               length={missingInfoInput.length}
               max={FINDING_REVIEW_MISSING_INFO_MAX}
               {...missingInfoMeta}

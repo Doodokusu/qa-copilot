@@ -58,6 +58,8 @@ import { ConfirmNewRecordDialog } from './components/ConfirmNewRecordDialog.js';
 import { ShareSummary } from './components/ShareSummary.js';
 import { FieldMeta } from './components/FieldMeta.js';
 import { fieldSource, maskedCountOf } from './field-state.js';
+import type { DraftFieldKey } from './draft-changes.js';
+
 import { privacyReviewState, reviewScopeKey } from './review-scope.js';
 import { NetworkErrorInspector } from './components/EvidenceInspectors.js';
 import { buildTimeline } from './timeline.js';
@@ -65,6 +67,8 @@ import { useAiDraft } from './hooks/useAiDraft.js';
 import { useByoChat } from './hooks/useByoChat.js';
 import { useEvidenceIngest } from './hooks/useEvidenceIngest.js';
 import { useLiveSession, type InlineAlertState } from './hooks/useLiveSession.js';
+
+const NO_AI_CHANGES: ReadonlySet<DraftFieldKey> = new Set();
 
 export interface AppShellProps {
   bridge: HostBridge;
@@ -534,6 +538,21 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
   const primaryNetworkErrorId =
     primaryNetworkErrorIndex === undefined ? undefined : filteredBundle?.networkErrors[primaryNetworkErrorIndex]?.id;
 
+  const editedFields = useMemo(() => {
+    const edited = new Set<DraftFieldKey>();
+    const mark = (key: DraftFieldKey, isEdited: boolean) => isEdited && edited.add(key);
+    mark('title', customTitle !== null);
+    mark('findingCategory', customCategory !== null);
+    mark('severity', customSeverity !== null);
+    mark('suspectedLayer', customLayer !== null);
+    mark('expectedResult', customExpected !== null);
+    mark('actualResult', customActual !== null);
+    mark('triageReasoning', customTriageReasoning !== null);
+    mark('missingInformation', customMissingInfo !== null);
+    mark('stepsToReproduce', reproductionEdits.stepsToReproduce !== undefined);
+    return edited;
+  }, [customTitle, customCategory, customSeverity, customLayer, customExpected, customActual, customTriageReasoning, customMissingInfo, reproductionEdits]);
+
   const {
     generatingAi,
     sendScreenshotToAi,
@@ -541,6 +560,7 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
     aiNotice,
     setAiNotice,
     aiSendsScreenshot,
+    aiChanges,
     handleGenerateAiDraft,
     cancelAiDraft,
     resetAiState,
@@ -560,7 +580,13 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
       llmKeyLookupRun.current += 1;
       setHasLlmKey(false);
     },
+    visibleDraft: draft,
+    editedFields,
   });
+  const aiChangedFields: ReadonlySet<DraftFieldKey> =
+    aiChanges.draft !== null && aiChanges.draft === externalDraft ? aiChanges.fields : NO_AI_CHANGES;
+  /** AI'nın son yanıtta değiştirdiği alanın kutusu bir kez vurgulanır (rozet ve bildirim kalıcı bilgiyi taşır). */
+  const aiMark = (key: DraftFieldKey): string | undefined => (aiChangedFields.has(key) ? 'is-ai-changed' : undefined);
 
   function toggleEvidenceItem(key: 'networkRequestIds' | 'explicitFileIds', id: string, checked: boolean) {
     resetAiState();
@@ -1072,7 +1098,7 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
 
                   <div className="qc-card is-focus qc-report" aria-busy={generatingAi || undefined}>
                     <div className="qc-report-fields">
-                      <div>
+                      <div className={aiMark('title')}>
                         <div className="qc-field-head">
                           <label className="qc-label" htmlFor="draft-title">
                             Bulgu başlığı
@@ -1082,6 +1108,7 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
                             label="Bulgu başlığı"
                             source={fieldSource(customTitle, externalDraft !== null)}
                             baselineIsAi={externalDraft !== null}
+                            aiChanged={aiChangedFields.has('title')}
                             maskedCount={customTitle === null ? 0 : maskedCountOf(customTitle, redactionOptions)}
                             length={(customTitle ?? draft.title).length}
                             max={500}
@@ -1100,7 +1127,7 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
                       {/* Önem kanıttan tahmin edilir (ör. HTTP 500 → Yüksek) ve Jira'ya gider; testçi görür ve
                           değiştirir. Bulgu türüyle aynı satırda: dar ekranda da yükseklik eklemez. */}
                       <div className="qc-pair">
-                        <div>
+                        <div className={aiMark('findingCategory')}>
                           <label className="qc-label" htmlFor="draft-category">
                             Bulgu türü
                           </label>
@@ -1119,7 +1146,7 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
                             )}
                           </select>
                         </div>
-                        <div>
+                        <div className={aiMark('severity')}>
                           <label className="qc-label" htmlFor="draft-severity">
                             Önem
                           </label>
@@ -1271,6 +1298,7 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
                         onChangeMissingInfo={setCustomMissingInfo}
                         onChangeLayer={setCustomLayer}
                         baselineIsAi={externalDraft !== null}
+                        aiChanged={aiChangedFields}
                         expectedMeta={{
                           source: fieldSource(customExpected, externalDraft !== null),
                           maskedCount: customExpected === null ? 0 : maskedCountOf(customExpected, redactionOptions),

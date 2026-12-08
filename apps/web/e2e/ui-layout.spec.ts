@@ -1116,3 +1116,81 @@ test.describe('İlk kullanım: boş ekrandan kopyalanmış rapora tıklama büt�
     });
   }
 });
+
+/**
+ * AI değişiklik vurgusu (Dalga F): AI'nın değiştirdiği alan kutusu bir kez, "an" süresinde (≤ 400 ms) yanıp söner;
+ * bilgiyi rozet ve bildirim taşır. Ollama yanıtı Playwright'ta üretilir, gerçek ağa çıkılmaz.
+ */
+test.describe('AI değişiklik vurgusu: tek sefer, ≤ 400 ms, reduced-motion\'da hiç', () => {
+  const AI_DRAFT = {
+    title: '[WEB] Kupon uygulanınca ödeme adımı 500 hatası veriyor',
+    findingCategory: 'functional',
+    severity: 'high',
+    suspectedLayer: 'backend',
+    triageReasoning: 'Kupon isteği sunucuda hata veriyor.',
+    environmentSummary: 'Chrome 131 · macOS 15',
+    preconditions: [],
+    stepsToReproduce: ['Sepete ürün ekle.', 'Kupon kodunu uygula.'],
+    expectedResult: 'İndirim sepete yansır.',
+    actualResult: 'Sunucu 500 döner, indirim uygulanmaz.',
+    missingInformation: [],
+    evidenceRefs: [],
+    redactionsApplied: 0,
+  };
+
+  async function improveWithAi(page: Page, width: number) {
+    await page.route('http://localhost:11434/**', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ choices: [{ message: { content: JSON.stringify(AI_DRAFT) } }] }),
+      }),
+    );
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto('/');
+    await page.evaluate(() => {
+      const key = 'qa-copilot:ui-prefs:v1';
+      const prefs = JSON.parse(localStorage.getItem(key) ?? '{}');
+      localStorage.setItem(key, JSON.stringify({ ...prefs, llmProvider: 'ollama' }));
+    });
+    await page.reload();
+    await page.getByRole('button', { name: 'Örnek vakayla dene' }).click();
+    await page.getByRole('navigation', { name: 'Bulgu kaydı adımları' }).getByRole('button', { name: /Bulgu Kaydı/ }).click();
+    await page.getByRole('button', { name: 'AI ile geliştir' }).click();
+    await expect(page.getByText(/^AI \d+ alanı güncelledi: .+\.$/)).toBeVisible();
+  }
+
+  const readMarks = (page: Page) =>
+    page.evaluate(() =>
+      [...document.querySelectorAll('.is-ai-changed')].map((el) => {
+        const cs = getComputedStyle(el, '::after');
+        return { name: cs.animationName, dur: parseFloat(cs.animationDuration) * 1000, iter: cs.animationIterationCount };
+      }),
+    );
+
+  for (const width of [320, 1280]) {
+    test(`${width}px: değişen alanlar bir kez vurgulanır, rozet "AI güncelledi" der, yatay taşma yok`, async ({ page }) => {
+      await improveWithAi(page, width);
+      const marks = await readMarks(page);
+      expect(marks.length, 'vurgulanan alan sayısı').toBeGreaterThan(0);
+      for (const m of marks) {
+        expect(m.name).toBe('qc-ai-mark');
+        expect(m.dur, 'an süresi (--dur-moment)').toBeLessThanOrEqual(400);
+        expect(m.dur).toBeGreaterThan(200);
+        expect(m.iter, 'tek sefer').toBe('1');
+      }
+      await expect(page.locator('#draft-title-meta')).toContainText('AI güncelledi');
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      expect(overflow, 'yatay taşma').toBeLessThanOrEqual(0);
+    });
+  }
+
+  test('reduced-motion: vurgu hiç oynamaz, rozet yine söyler', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await improveWithAi(page, 420);
+    const marks = await readMarks(page);
+    expect(marks.length).toBeGreaterThan(0);
+    for (const m of marks) expect(m.name).toBe('none');
+    await expect(page.locator('#draft-title-meta')).toContainText('AI güncelledi');
+  });
+});

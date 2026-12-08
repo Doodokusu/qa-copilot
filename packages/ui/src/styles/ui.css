@@ -1757,6 +1757,12 @@ select:focus-visible,
     animation: none !important;
   }
 
+  /* Vurgu bilgi taşımaz (rozet ve bildirim taşır): kısaltılmış bir yanıp sönme yerine hiç oynamaz.
+     Temel kural dosyada sonra geldiği için !important (eşit özgüllükte sonraki kural kazanır) */
+  .is-ai-changed::after {
+    animation: none !important;
+  }
+
   /* Gecikmeli davet, gecikme boyunca halkayı göstermesin: hiç oynamaz, işaret durağan kalır */
   .qc-rec-mark::after {
     animation: none !important;
@@ -2839,6 +2845,32 @@ select:focus-visible,
   from {
     opacity: 0;
     transform: translateX(-10px);
+  }
+}
+
+/* AI değişiklik vurgusu (Dalga F): AI'nın son yanıtta değiştirdiği alanın kutusu bir kez yanıp söner.
+   Hangi alanın değiştiğini rozet ("AI güncelledi") ve bildirim söyler; hareket tek başına bilgi taşımaz.
+   Katman alanın içeriğinin arkasındadır (isolation + negatif katman): metni örtmez, kutuyu çevreler. */
+.is-ai-changed {
+  position: relative;
+  isolation: isolate;
+}
+
+.is-ai-changed::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  z-index: -1;
+  border-radius: var(--radius-md);
+  background: var(--accent-soft);
+  opacity: 0;
+  pointer-events: none;
+  animation: qc-ai-mark var(--dur-moment) var(--dur-ease) both;
+}
+
+@keyframes qc-ai-mark {
+  40% {
+    opacity: 1;
   }
 }
 

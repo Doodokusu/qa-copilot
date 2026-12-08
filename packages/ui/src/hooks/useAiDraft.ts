@@ -4,6 +4,9 @@ import type { RedactionOptions } from '@qa-copilot/redaction';
 import type { BugDraft, DraftTone } from '@qa-copilot/jira-kit';
 import { LLM_KEY_REQUIRED_CODE } from '@qa-copilot/llm-adapters';
 import type { HostBridge, UiPreferences } from '../host-bridge.js';
+import { aiChangeNotice, changedDraftFields, type DraftFieldKey } from '../draft-changes.js';
+
+const NO_CHANGES: ReadonlySet<DraftFieldKey> = new Set();
 
 export interface UseAiDraftArgs {
   bridge: HostBridge;
@@ -22,6 +25,10 @@ export interface UseAiDraftArgs {
   notify: (message: string) => void;
   /** Hedef anahtarı köprüde geçersizse/eksikse UI hazır durumunu senkronlar. */
   onKeyRequired?: (() => void) | undefined;
+  /** Ekranda görünen taslak: yanıt gelince neyin değiştiğini bulmak için yanıt anındaki değeri okunur. */
+  visibleDraft?: BugDraft | null | undefined;
+  /** Testçinin düzenlediği alanlar: AI onları değiştirmez, değişiklik sayılmaz. */
+  editedFields?: ReadonlySet<DraftFieldKey> | undefined;
 }
 
 /**
@@ -45,12 +52,23 @@ export function useAiDraft({
   setInlineAlert,
   notify,
   onKeyRequired,
+  visibleDraft = null,
+  editedFields = NO_CHANGES,
 }: UseAiDraftArgs) {
   const [generatingAi, setGeneratingAi] = useState(false);
   // Ekran görüntüsü AI'ya YALNIZCA kullanıcı işaretlerse gider (görseldeki yazı metin maskelemesinden geçmez)
   const [sendScreenshotToAi, setSendScreenshotToAi] = useState(false);
   const [aiNotice, setAiNotice] = useState<string | null>(null);
   const aiAbortRef = useRef<AbortController | null>(null);
+  // AI'nın son yanıtta değiştirdiği alanlar (kısa vurgu + "AI güncelledi" rozeti), hangi taslağa ait olduklarıyla.
+  // Taslak başka bir yoldan değişince (yerel taslağa dönüş, ton, kanıt seçimi, sohbet yanıtı) kendiliğinden geçersizdir.
+  const [aiChanges, setAiChanges] = useState<{ draft: BugDraft | null; fields: ReadonlySet<DraftFieldKey> }>({
+    draft: null,
+    fields: NO_CHANGES,
+  });
+  // Yanıt beklerken testçi alan düzenleyebilir: karşılaştırma yanıt anındaki ekrana göre yapılır
+  const latestRef = useRef({ visibleDraft, editedFields });
+  latestRef.current = { visibleDraft, editedFields };
   const aiSendsScreenshot = aiCanSendScreenshot && sendScreenshotToAi;
 
   useEffect(() => {
@@ -75,6 +93,7 @@ export function useAiDraft({
     setGeneratingAi(false);
     setSendScreenshotToAi(false);
     setAiNotice(null);
+    setAiChanges({ draft: null, fields: NO_CHANGES });
   }
 
   async function handleGenerateAiDraft() {
@@ -84,6 +103,8 @@ export function useAiDraft({
     aiAbortRef.current = ctrl;
     setGeneratingAi(true);
     setAiNotice(null);
+    // Önceki vurgu kalkar: yanıt gelince yeniden (bir kez) oynayabilsin
+    setAiChanges({ draft: null, fields: NO_CHANGES });
     setInlineAlert(null);
     try {
       const res = await bridge.llm.generateDraft({
@@ -103,6 +124,9 @@ export function useAiDraft({
       setSendScreenshotToAi(false);
       // Testçinin elle yazdığı başlık ve seçtiği tür korunur (diğer alanlar gibi); "Öneriye dön" AI'ninkini getirir
       setExternalDraft(res.draft);
+      const { visibleDraft: before, editedFields: edited } = latestRef.current;
+      const changed = !res.usedFallback && before ? changedDraftFields(before, res.draft, edited) : [];
+      setAiChanges({ draft: res.draft, fields: new Set(changed) });
       if (res.usedFallback) {
         // Neden açıkça gösterilir (yanlış model/kota/kesinti ayırt edilebilsin); neden yoksa eski genel metin
         const text = res.fallbackMessage
@@ -111,8 +135,9 @@ export function useAiDraft({
         setAiNotice(text);
         notify(text.replace(/\.$/, ''));
       } else {
-        setAiNotice('Taslak AI ile güncellendi.');
-        notify('Bulgu taslağı AI ile güncellendi');
+        const text = aiChangeNotice(changed);
+        setAiNotice(text);
+        notify(text.replace(/\.$/, ''));
       }
     } catch (err) {
       if (ctrl.signal.aborted || (err instanceof Error && err.name === 'AbortError')) {
@@ -139,6 +164,7 @@ export function useAiDraft({
     aiNotice,
     setAiNotice,
     aiSendsScreenshot,
+    aiChanges,
     handleGenerateAiDraft,
     cancelAiDraft,
     resetAiState,

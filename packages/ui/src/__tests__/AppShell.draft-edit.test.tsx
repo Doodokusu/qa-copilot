@@ -247,7 +247,9 @@ describe('AppShell — Beklenen / Gerçekleşen düzenlenebilir', () => {
     await userEvent.type(steps, 'Sepette ödemeyi onayla.');
     await userEvent.click(editor.getByRole('button', { name: 'Adımları kaydet' }));
     await userEvent.click(screen.getByRole('button', { name: 'AI ile geliştir' }));
-    await screen.findByText('Bulgu taslağı AI ile güncellendi');
+    // Testçinin düzenlediği alanlar "değişti" diye sayılmaz: ekranda değişmediler
+    const notice = await screen.findByText(/^AI \d+ alanı güncelledi: .+\.$/);
+    expect(notice.textContent).not.toMatch(/başlık|bulgu türü|beklenen|gerçekleşen|adımlar/);
 
     expect(title).toHaveValue('Ödeme ekranı tepkisiz');
     expect(category).toHaveValue('ui-ux');

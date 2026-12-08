@@ -97,7 +97,7 @@ describe('AI ile geliştir: ne yapacağı ve beklerken ne olduğu belli', () => 
     await user.click(screen.getByRole('button', { name: /AI ile geliştir/ }));
     await act(async () => finish());
     const main = screen.getByRole('main');
-    expect(await within(main).findByText('Taslak AI ile güncellendi.')).toBeInTheDocument();
+    expect(await within(main).findByText(/^AI \d+ alanı güncelledi: .+\.$/)).toBeInTheDocument();
     expect(within(main).queryByText(/Ollama|LM Studio|Offline|Mock/)).toBeNull();
   });
 
