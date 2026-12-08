@@ -80,7 +80,11 @@ Web demosunda **Örnek vakayla dene** düğmesini seç. Tüm veriler kendi taray
 ## Görseli de temizle
 
 <p align="center">
-  <img src="docs/assets/vitrin.png" alt="Görseli düzenle penceresinde Gizle ve Vurgula araçları; yanda kanıt kartı, Gizle veya vurgula düğmesi ve olay zaman çizgisi" width="860">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/vitrin-koyu.png">
+    <source media="(prefers-color-scheme: light)" srcset="docs/assets/vitrin.png">
+    <img src="docs/assets/vitrin.png" alt="Görseli düzenle penceresi: müşteri bilgileri Gizle ile kapatılmış, hata bölgesi Vurgula ile çerçevelenmiş. Yanda Kanıt ve zaman çizgisi kartı: 1 alan gizlendi rozeti, hata sayıları ve olay listesi" width="860">
+  </picture>
 </p>
 
 Ekran görüntüsünün yanındaki **Gizle veya vurgula** düğmesi düzenleyiciyi açar. **Gizle** hassas alanı kalıcı olarak kapatır, **Vurgula** hata bölgesine çerçeve çizer. Görseldeki yazı otomatik okunmadığı için hangi alanın gizleneceğine sen karar verirsin.
