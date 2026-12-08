@@ -3,6 +3,7 @@ export * from './http-utils.js';
 export * from './llm-url.js';
 export * from './llm-session.js';
 export * from './claude-models.js';
+export * from './sampling.js';
 export * from './errors.js';
 export * from './connection-test.js';
 export * from './request-schemas.js';

@@ -2,7 +2,7 @@ import type { BugDraft } from '@qa-copilot/jira-kit';
 import { buildSessionSummaryPrompt, type SessionReport } from '@qa-copilot/prompts';
 import { assertNotTruncated, fetchWithResilience } from '../http-utils.js';
 import { completeOpenAiEndpoint } from '../llm-url.js';
-import { rejectsSamplingParams } from '../claude-models.js';
+import { DEFAULT_TEMPERATURE, omitsTemperature, sendWithTemperatureFallback } from '../sampling.js';
 import { throwIfNotOk } from '../errors.js';
 import { parseJsonBugDraft, parseJsonSessionReport } from '../json-guard.js';
 import type {
@@ -72,9 +72,27 @@ export class OpenAiCompatibleProvider implements LlmProvider {
     return headers;
   }
 
-  /** OpenRouter/LiteLLM üzerinden Sonnet 5.5 gibi yeni Claude'lar `temperature` değerini 400 ile reddeder. */
-  private sampling(): Record<string, number> {
-    return rejectsSamplingParams(this.cfg.model) ? {} : { temperature: 0.1 };
+  /**
+   * JSON isteğini gönderir. Yeni Claude'lar (OpenRouter/LiteLLM) ve GPT-5 / o-serisi `temperature` değerini 400 ile
+   * reddeder: tanınan modelde hiç gönderilmez, tanınmayan adda sunucu reddederse bir kez sıcaklıksız yeniden denenir.
+   */
+  private postJson(body: Record<string, unknown>, req: LlmRequestControlOptions): Promise<Response> {
+    return sendWithTemperatureFallback(
+      (withTemperature) => fetchWithResilience(
+        this.url,
+        {
+          method: 'POST',
+          headers: this.buildHeaders(),
+          body: JSON.stringify({
+            model: this.cfg.model,
+            ...(withTemperature ? { temperature: DEFAULT_TEMPERATURE } : {}),
+            ...body,
+          }),
+        },
+        this.resilienceOptions(req),
+      ),
+      !omitsTemperature(this.cfg.model),
+    );
   }
 
   private resilienceOptions(req: LlmRequestControlOptions) {
@@ -99,22 +117,15 @@ export class OpenAiCompatibleProvider implements LlmProvider {
         ]
       : req.prompt.userPrompt;
 
-    const res = await fetchWithResilience(
-      this.url,
+    const res = await this.postJson(
       {
-        method: 'POST',
-        headers: this.buildHeaders(),
-        body: JSON.stringify({
-          model: this.cfg.model,
-          ...this.sampling(),
-          response_format: { type: 'json_object' },
-          messages: [
-            { role: 'system', content: req.prompt.systemPrompt },
-            { role: 'user', content: userContent },
-          ],
-        }),
+        response_format: { type: 'json_object' },
+        messages: [
+          { role: 'system', content: req.prompt.systemPrompt },
+          { role: 'user', content: userContent },
+        ],
       },
-      this.resilienceOptions(req),
+      req,
     );
 
     await throwIfNotOk(res, this.id, [this.cfg.apiKey]);
@@ -128,22 +139,15 @@ export class OpenAiCompatibleProvider implements LlmProvider {
 
   async summarizeSession(req: SummarizeSessionRequest): Promise<SessionReport> {
     const built = buildSessionSummaryPrompt(req.charterTitle, req.bundles, req.notes);
-    const res = await fetchWithResilience(
-      this.url,
+    const res = await this.postJson(
       {
-        method: 'POST',
-        headers: this.buildHeaders(),
-        body: JSON.stringify({
-          model: this.cfg.model,
-          ...this.sampling(),
-          response_format: { type: 'json_object' },
-          messages: [
-            { role: 'system', content: built.systemPrompt },
-            { role: 'user', content: built.userPrompt },
-          ],
-        }),
+        response_format: { type: 'json_object' },
+        messages: [
+          { role: 'system', content: built.systemPrompt },
+          { role: 'user', content: built.userPrompt },
+        ],
       },
-      this.resilienceOptions(req),
+      req,
     );
     await throwIfNotOk(res, this.id, [this.cfg.apiKey]);
     const data = (await res.json()) as { choices?: OpenAiChoice[] };
