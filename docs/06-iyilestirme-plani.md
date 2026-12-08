@@ -291,3 +291,113 @@ Amaç: arayüz bir şey olduğunda bunu hissettirsin; hareket yalnızca gerçek 
 - **Bütçe:** CSS 48 → 50 KB (kullanıcı kararı). Ölçüm: JS 617.679 / 640.000, CSS 48.441 / 50.000.
 - **Kanıt:** yeni testler önce kırmızıydı; 19 mutasyonun hepsi düştü (biri ilk turda yaşadı: reduced-motion kuralı testle bağlandı). Gerçek Chromium: vurgu süresi ve tek sefer, reduced-motion'da `none` (ilk denemede eşit özgüllükteki sonraki kural reduced-motion kuralını eziyordu, e2e yakaladı), çizginin geçişle dolması. Gözle: koyu tema 800 px ve 420 px, açık tema 420 px.
 - **Açık:** docs/09 §11 pilot ölçümü (güven sorusu 1–5, SUS) hâlâ yapılmadı; README ekran görüntüleri 5 Aralık tarihli ve eski büyük harfli metinleri gösteriyor.
+
+## v0.4 kapsamı (9 Aralık 2026, planlanıyor)
+
+Kullanıcı kararıyla v0.4'e alınan işler. Her iş tek başına commit'lenir; sürüm hepsi bitince yükseltilir.
+
+### 1. Sağlayıcı token kullanımı ölçümü
+
+Ayrıntılı tasarım: [docs/11 §2 madde 1](11-ai-token-verimliligi-ve-ajan-plani.md).
+
+**Bugünkü durum (v0.3.19):**
+
+- Yalnızca yerel tahmin var: `estimatedTokens`, karakter sayısı / 3,5 (`packages/prompts/src/builders.ts`). Değer `BugDraftGenerationResult` nesnesine yazılır ama `llm-runtime.ts` bu alanı arayüze giden yanıta koymaz.
+- Adaptörler bitiş nedenine yalnızca kesilme denetimi için bakar (`assertNotTruncated`).
+- Sağlayıcının bildirdiği kullanım hiçbir adaptörde okunmuyor:
+  - OpenAI ve Azure: `usage`
+  - Claude: `usage.input_tokens` ve önbellek alanları
+  - Gemini ve Vertex: `usageMetadata`
+  - Bedrock Converse: `usage`
+- Deneme sayısı `fetchWithResilience` içinde kalıyor, dışarı taşınmıyor.
+- `latencyMs` arayüze kadar taşınıyor ama gösterilmiyor.
+
+**Kapsam:**
+
+1. **Sözleşme:** `LlmUsage` tipi.
+   - Durum: `measured` / `unreported`.
+   - Giriş, çıkış, önbellekten okunan ve önbelleğe yazılan token.
+   - Deneme sayısı ve bitiş nedeni.
+   - Sağlayıcı sayı bildirmediyse alan boş kalır; tahminle doldurulmaz.
+2. **Adaptörler:** altı sağlayıcının alanları ortak tipe eşlenir. Kesilen yanıtın kullanımı hatayla birlikte taşınır, çünkü o istek de faturalanır. Her sağlayıcı için bir pozitif test (sayaçlar okunuyor) ve bir negatif test (sayaç yok → `unreported`) yazılır.
+3. **Taşıma:** kullanım şu yoldan geçer: `BugDraftGenerationResult` / `SessionSummaryResult` → `llm-runtime` → `LlmGenerateDraftResponse` → eklenti mesajı. Yerel tahmin ayrı bir alanda kalır. Bulgu taslağı ve oturum özeti aynı yolu izler.
+4. **Arayüz:** AI yanıtından sonra AI panelinde tek sakin satır.
+   - Sayı bildirildiyse: "1.240 giriş, 310 çıkış tokenı".
+   - Bildirilmediyse: "Kullanım ölçülemedi".
+   - Yerel yedeğe düşüldüyse uzak denemenin kullanımı ayrı yazılır.
+   - Yeni uyarı kutusu eklenmez.
+
+**Kapsam dışı:**
+
+- fiyat hesabı ve oturum toplamı,
+- kanıt seçici, alan bazında öneri ve tekrar kullanım (docs/11 madde 2–4).
+
+**Kabul:**
+
+- Altı sağlayıcının fikstür testleri geçer.
+- Kesilme, sağlayıcı hatası ve yerel yedek ayrı durumlar olarak görünür.
+- Arayüz sayı yoksa "ölçülemedi" der.
+- Gerçek sayaçlar canlı sağlayıcıyla doğrulanana kadar devir notunda "doğrulanmadı" yazar.
+
+### 2. Web ve kimlik oturumu: tekrarı azaltma
+
+**Amaç:** Testçi aynı bilgiyi ikinci kez girmesin. Güvenlik modeli değişmez (`AGENTS.md §2–3`): anahtar diske yazılmaz, kalıcı olan her şey yazılmadan önce maskelenir.
+
+**Kodla doğrulanan durum (v0.3.19):**
+
+- **Web'de bulgu yenilemede kaybolur.**
+  - `useLiveSession` açılışta `loadPendingBundle` ile kayıtlı bulguyu yükler. Değişiklikte `savePendingBundle` / `saveFindingReview` ile yazar.
+  - Bu dört yöntem yalnızca eklenti köprüsünde var; `web-bridge.ts` içinde hiç tanımlı değil.
+  - Repoda `beforeunload` dinleyicisi yok.
+  - `apps/extension/src/bundle-store.ts` içinde `chrome.*` çağrısı yok, yalnızca yorumlarda geçiyor; IndexedDB ile çalışıyor ve yazmadan önce maskeliyor. Bu yüzden paylaşılan bir pakete taşınabilir.
+- **Sağlayıcı değişince adres ve model silinir.** `SettingsView` sağlayıcı seçiminde `llmEndpoint: ''` ve `llmModel: preset.defaultModel` atar. Geri dönen testçi kurumsal adresi ve dağıtım adını yeniden yazar.
+- **Ekip ayarı içe aktarmada sızıntı (hata):**
+  - `AppShell.handleImportConfig` şu ifadeleri kullanıyor: `llmEndpoint: cfg.llm.endpoint ?? prev.llmEndpoint`, `llmModel: cfg.llm.model ?? prev.llmModel`.
+  - Sonuç: `team-config.json` farklı bir sağlayıcı seçip adres vermezse, önceki sağlayıcının adresi ve modeli yeni sağlayıcıya taşınır.
+- **Web'de anahtarlar yalnızca bellekte tutulur.** Jira PAT ve AI anahtarı closure değişkenlerinde; her yenilemede ve her yeni sekmede yeniden girilir. Eklenti `chrome.storage.session` kullanır ve tarayıcı oturumu boyunca saklar.
+- **Tek hedef kilidi.** Hem `llm-session.ts` hem `jira-session.ts` tek doğrulanmış hedef tutar. Başka bir hedefi test etmek öncekini siler.
+- **Oturum özeti başlığı kalıcı değil.** `customSessionCharter`, `FindingReviewSchema` içinde yok. Eklenti paneli kapatılıp açılınca özel özet başlığı kaybolur.
+- **Gateway yalnızca Jira uçlarını içeriyor** (`/api/v1/jira/*`). Vertex ve Bedrock adaptörleri Gateway rotası olmadığı için Ayarlar'da gizli. Bu durum zaten biliniyordu ve kaldırma/destekleme kararı bekliyor (docs/08 S3, docs/03 ADR-08).
+
+**v0.4 kapsamı (Faz A; sır riski yok):**
+
+1. **İçe aktarma sızıntısını düzelt.**
+   - Ekip ayarı sağlayıcıyı değiştiriyorsa ve adres/model vermiyorsa, adres boş kalır ve model sağlayıcının varsayılanı olur.
+   - Sağlayıcı aynıysa eski değer korunur.
+   - Pozitif ve negatif birim testi yazılır.
+2. **Sağlayıcı bazlı sırsız ayar geçmişi.**
+   - `UiPreferences` içine isteğe bağlı bir `llmProfiles` alanı eklenir: sağlayıcı kimliği → `{ endpoint, model }`. Alan Zod ile doğrulanır.
+   - Sağlayıcı değişince eski değerler profile yazılır; geri dönünce otomatik dolar.
+   - Bu alana anahtar girmez.
+   - Kayıtlı eski tercihler alan olmadan da okunur.
+3. **Web'de bulgu kurtarma.**
+   - IndexedDB deposu (`createIndexedDbKv` + `createBundleStore`) eklenti ve Web'in ortak kullanacağı bir pakete taşınır.
+   - `web-bridge.ts` dört yöntemi bu depoyla uygular.
+   - Yazmadan önce aynı maskeleme hattı çalışır. **Yeni kayıt** depoyu temizler.
+   - Ekran görüntüleri yalnızca testçinin kendi tarayıcısında kalır; eklentide de durum aynıdır.
+4. **Oturum özeti başlığı kalıcı olsun.** `FindingReviewSchema` içine isteğe bağlı, maskelenen `sessionCharterTitle` alanı eklenir. Hem eklentide hem Web'de geri yüklenir.
+5. **Sayfa kapatma uyarısı.**
+   - Uyarı yalnızca açık bulgu kaydedilemediğinde (depo yok ya da yazma başarısız) çıkar.
+   - Bulgu kurtarılabildiği sürece her yenilemede pencere açılmaz.
+   - Anahtar kaybı için uyarı verilmez; testçiye bağlantı akışı zaten yol gösteriyor.
+
+**Karar bekleyen (Faz B):**
+
+- **B1.** Günlük kullanımda eklentiyi öneren tek satırlık bir ipucu. Ucuzdur ve yeni saldırı yüzeyi açmaz.
+- **B2.** Web'de PIN ile şifrelenen `sessionStorage` kasası.
+- **B3.** Oturumda en fazla 3 doğrulanmış hedef tutmak.
+
+B2 ve B3, "tek anahtar, yalnızca bellek" ilkesinden bilinçli bir ödün verir. Bu yüzden ekip kararı olmadan v0.4'e alınmaz.
+
+**Sonraki sürüm (Faz C):**
+
+- İlk açılışta tek tıkla ekip ayarı alma.
+- Gateway'e izin listeli LLM vekili. Vertex/Bedrock kararı (docs/08 S3) da burada verilir.
+
+**Kabul:**
+
+- Web'de bulgu, düzenlemeler ve özet başlığı yenilemeden sonra geri gelir. Bu, e2e testinde `F5` ile doğrulanır.
+- IndexedDB'de maskelenmemiş PII ve anahtar yoktur. Maskeleme testinde pozitif ve negatif örnek bulunur.
+- Sağlayıcı A → B → A geçişinde adres ve model geri gelir.
+- İçe aktarmada önceki sağlayıcının adresi yeni sağlayıcıya taşınmaz.
+- Uyarı penceresi yalnızca kaydedilemeyen bulguda çıkar.
