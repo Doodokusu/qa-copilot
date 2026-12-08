@@ -9,6 +9,7 @@
     "build": "vite build",
     "preview": "vite preview --port 4173",
     "typecheck": "tsc --noEmit",
+    "test": "vitest run src",
     "test:e2e": "playwright test"
   },
   "dependencies": {

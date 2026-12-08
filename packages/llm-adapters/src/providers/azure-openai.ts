@@ -1,6 +1,7 @@
 import type { BugDraft } from '@qa-copilot/jira-kit';
 import { buildSessionSummaryPrompt, type SessionReport } from '@qa-copilot/prompts';
 import { assertNotTruncated, fetchWithResilience } from '../http-utils.js';
+import { DEFAULT_AZURE_OPENAI_API_VERSION } from '../llm-url.js';
 import { throwIfNotOk } from '../errors.js';
 import { parseJsonBugDraft, parseJsonSessionReport } from '../json-guard.js';
 import type {
@@ -46,9 +47,9 @@ export class AzureOpenAiProvider implements LlmProvider {
 
   constructor(config: AzureOpenAiConfig) {
     this.cfg = {
-      endpoint: config.endpoint.replace(/\/+$/, ''),
+      endpoint: config.endpoint.trim(),
       deploymentName: config.deploymentName,
-      apiVersion: config.apiVersion ?? '2024-10-21',
+      apiVersion: config.apiVersion ?? DEFAULT_AZURE_OPENAI_API_VERSION,
       apiKey: config.apiKey,
       fetchImpl: config.fetchImpl ?? fetch,
       timeoutMs: config.timeoutMs,
@@ -58,7 +59,14 @@ export class AzureOpenAiProvider implements LlmProvider {
   }
 
   private get url(): string {
-    return `${this.cfg.endpoint}/openai/deployments/${encodeURIComponent(this.cfg.deploymentName)}/chat/completions?api-version=${encodeURIComponent(this.cfg.apiVersion)}`;
+    const url = new URL(this.cfg.endpoint);
+    url.hash = '';
+    const prefix = url.pathname.replace(/\/+$/, '');
+    url.pathname = `${prefix}/openai/deployments/${encodeURIComponent(this.cfg.deploymentName)}/chat/completions`;
+    if (!url.searchParams.has('api-version')) {
+      url.searchParams.set('api-version', this.cfg.apiVersion);
+    }
+    return url.toString();
   }
 
   private resilienceOptions(req: LlmRequestControlOptions) {

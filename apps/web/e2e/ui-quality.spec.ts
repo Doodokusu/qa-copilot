@@ -456,6 +456,113 @@ test.describe('Canlı LLM ekran görüntüsü rızası: 320px Reflow & Light/Dar
   }
 });
 
+test.describe('Hedefe bağlı AI oturum anahtarı: yeniden doğrulama, akış koruma ve sayfa yenileme', () => {
+  test('hedef değişimi ve sayfa yenileme yeni anahtar ister; özet/bulgu akışı düzenlemeleri korur', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 860 });
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Örnek vakayla dene' }).click();
+
+    const hitsA: string[] = [];
+    const hitsB: string[] = [];
+    const corsHeaders = {
+      'Access-Control-Allow-Origin': '*',
+      'Access-Control-Allow-Headers': 'Authorization, Content-Type',
+      'Access-Control-Allow-Methods': 'POST, OPTIONS',
+    };
+
+    await page.route('https://ai-target-a.e2e.test/**', async (route) => {
+      if (route.request().method() === 'OPTIONS') {
+        await route.fulfill({ status: 204, headers: corsHeaders });
+        return;
+      }
+      hitsA.push(route.request().url());
+      await route.fulfill({ status: 200, headers: corsHeaders, json: {} });
+    });
+
+    await page.route('https://ai-target-b.e2e.test/**', async (route) => {
+      if (route.request().method() === 'OPTIONS') {
+        await route.fulfill({ status: 204, headers: corsHeaders });
+        return;
+      }
+      hitsB.push(route.request().url());
+      const auth = route.request().headers()['authorization'] ?? '';
+      if (auth.includes('bad-b')) {
+        await route.fulfill({ status: 401, headers: corsHeaders, json: { error: 'unauthorized' } });
+        return;
+      }
+      await route.fulfill({ status: 200, headers: corsHeaders, json: {} });
+    });
+
+    // 1. Hedef A bağlantısını doğrula ("Anahtarı kaydet" düğmesi olmamalı)
+    await page.getByRole('button', { name: 'Ayarlar' }).click();
+    await expect(page.getByRole('button', { name: 'Anahtarı kaydet' })).toHaveCount(0);
+    await page.locator('#pref-llm-provider').selectOption('openai-compatible');
+    await page.locator('#pref-llm-endpoint').fill('https://ai-target-a.e2e.test/v1');
+    await page.locator('#pref-llm-model').fill('model-v1');
+    const keyA = ['e2e', 'web', 'key', 'a'].join('-');
+    await page.locator('#pref-llm-api-key').fill(keyA);
+    await page.getByRole('button', { name: 'Bağlantıyı test et' }).click();
+    await expect(page.getByText(/Oturumda aktif/)).toBeVisible();
+    expect(hitsA).toHaveLength(1);
+
+    // Model değişikliği yeniden doğrulama istemez
+    await page.locator('#pref-llm-model').fill('model-v2');
+    await expect(page.getByText(/Oturumda aktif/)).toBeVisible();
+
+    // 2. Hedef B'ye geçince hazır durumu düşer; B başarısız olsa da A korunur
+    await page.locator('#pref-llm-endpoint').fill('https://ai-target-b.e2e.test/v1');
+    await expect(page.getByText(/Oturumda aktif/)).toHaveCount(0);
+    await page.locator('#pref-llm-api-key').fill(['e2e', 'bad', 'b'].join('-'));
+    await page.getByRole('button', { name: 'Bağlantıyı test et' }).click();
+    await expect(page.getByRole('group', { name: 'AI bağlantı testi' }).getByRole('alert')).toBeVisible();
+
+    // A'ya dönünce A hâlâ aktif, sonra tekrar B'ye geçip akıştan bağlan
+    await page.locator('#pref-llm-endpoint').fill('https://ai-target-a.e2e.test/v1');
+    await expect(page.getByText(/Oturumda aktif/)).toBeVisible();
+    await page.locator('#pref-llm-endpoint').fill('https://ai-target-b.e2e.test/v1');
+    await page.getByRole('button', { name: /Teste dön/i }).click();
+
+    // Adım 1 seçimi & Adım 3 düzenlemeleri ve özet başlığı
+    await page.getByRole('checkbox', { name: /Ağ.*konsol hataları/i }).uncheck();
+    await page.getByRole('button', { name: /Bulgu Kaydı/ }).first().click();
+    await page.getByLabel('Gerçekleşen').fill('E2E özel gerçekleşen metin.');
+    await page.getByRole('button', { name: 'Adımları düzenle' }).click();
+    await page.getByRole('dialog').getByLabel('Yeniden üretme adımları').fill('E2E özel adım 1');
+    await page.getByRole('button', { name: 'Adımları kaydet' }).click();
+    await page.getByRole('button', { name: 'Kanıtı göster' }).click();
+    await page.getByRole('button', { name: 'Oturum özeti' }).click();
+    await page.getByLabel('Oturum hedefi').fill('E2E özel oturum hedefi');
+
+    // B hedefine dış istek atılmadan Özet kartındaki bağlantıdan Ayarlar'a git
+    const prevBHits = hitsB.length;
+    await page.getByRole('button', { name: /Ayarlar'dan API anahtarı gir/i }).last().click();
+    await page.locator('#pref-llm-api-key').fill(['e2e', 'good', 'b'].join('-'));
+    await page.getByRole('button', { name: 'Bağlantıyı test et' }).click();
+
+    // Dönüş: Adım 3, bulgu, özel adım, özel özet başlığı korunur; otomatik üretim olmaz
+    await expect(page.getByRole('heading', { name: 'Bulgu kaydı' })).toBeVisible();
+    await expect(page.getByLabel('Gerçekleşen', { exact: true })).toHaveValue('E2E özel gerçekleşen metin.');
+    await expect(page.getByText('E2E özel adım 1')).toBeVisible();
+    await expect(page.getByLabel('Oturum hedefi', { exact: true })).toHaveValue('E2E özel oturum hedefi');
+    await expect(page.getByRole('button', { name: 'AI ile geliştir' })).toBeEnabled();
+    await expect(page.getByRole('checkbox', { name: 'Ekran görüntüsünü de gönder' })).not.toBeChecked();
+    await expect(page.getByRole('button', { name: 'Özet oluştur' })).toBeEnabled();
+    expect(hitsB.length).toBe(prevBHits + 1);
+
+    // Kanıt seçiminin korunduğunu doğrula
+    await page.getByRole('button', { name: /Yakala/ }).first().click();
+    await expect(page.getByRole('checkbox', { name: /Ağ.*konsol hataları/i })).not.toBeChecked();
+
+    // Sayfa yenileme RAM'deki anahtarı sıfırlar -> yeniden doğrulama gerekir
+    await page.reload();
+    await page.getByRole('button', { name: 'Ayarlar' }).click();
+    await expect(page.locator('#pref-llm-endpoint')).toHaveValue('https://ai-target-b.e2e.test/v1');
+    await expect(page.getByText(/Oturumda aktif/)).toHaveCount(0);
+  });
+});
+
 test.describe('Uygulama içi Kullanım kılavuzu (GuideModal): 320px/420px Light & Dark WCAG AA', () => {
   for (const width of [320, 420]) {
     test(`${width}px: Kılavuz modalı açılır, 0 taşma ve Light/Dark 0 WCAG AA ihlali verir, Escape odağı geri verir`, async ({

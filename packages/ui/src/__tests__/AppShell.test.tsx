@@ -536,7 +536,6 @@ describe('AppShell — Aşama 3 canlı LLM geliştirme, iptal, yedekleme ve Otur
     }));
     bridge.llm = {
       hasSessionApiKey: vi.fn(async () => false),
-      setSessionApiKey: vi.fn(),
       clearSessionApiKey: vi.fn(),
       generateDraft,
       summarizeSession: vi.fn(),
@@ -563,10 +562,12 @@ describe('AppShell — Aşama 3 canlı LLM geliştirme, iptal, yedekleme ve Otur
     const generateDraft = vi.fn();
     const testConnection = vi.fn<NonNullable<HostBridge['llm']>['testConnection']>()
       .mockResolvedValueOnce({ ok: false, message: 'Anahtar reddedildi.', latencyMs: 12 })
-      .mockResolvedValueOnce({ ok: true, message: 'Bağlantı başarılı.', latencyMs: 12 });
+      .mockImplementationOnce(async (req, candidateApiKey) => {
+        if (candidateApiKey && req.provider === 'openai') sessionKey = candidateApiKey;
+        return { ok: true, message: 'Bağlantı başarılı.', latencyMs: 12 };
+      });
     bridge.llm = {
-      hasSessionApiKey: async () => Boolean(sessionKey),
-      setSessionApiKey: async (key) => { sessionKey = key; },
+      hasSessionApiKey: async (target) => target.provider === 'openai' && Boolean(sessionKey),
       clearSessionApiKey: vi.fn(),
       generateDraft,
       summarizeSession: vi.fn(),
@@ -643,7 +644,6 @@ describe('AppShell — Aşama 3 canlı LLM geliştirme, iptal, yedekleme ve Otur
     );
     bridge.llm = {
       hasSessionApiKey: vi.fn(async () => false),
-      setSessionApiKey: vi.fn(),
       clearSessionApiKey: vi.fn(),
       generateDraft,
       summarizeSession: vi.fn(),
@@ -669,7 +669,6 @@ describe('AppShell — Aşama 3 canlı LLM geliştirme, iptal, yedekleme ve Otur
     const signals: AbortSignal[] = [];
     bridge.llm = {
       hasSessionApiKey: vi.fn(async () => false),
-      setSessionApiKey: vi.fn(),
       clearSessionApiKey: vi.fn(),
       // Hiç çözülmez: istek "askıda" kalır; yalnızca iptal sinyali sonlandırır
       generateDraft: vi.fn(
@@ -717,7 +716,6 @@ describe('AppShell — Aşama 3 canlı LLM geliştirme, iptal, yedekleme ve Otur
     const { bridge } = makeWebBridge({ prefs: { llmProvider: 'ollama' } });
     bridge.llm = {
       hasSessionApiKey: vi.fn(async () => false),
-      setSessionApiKey: vi.fn(),
       clearSessionApiKey: vi.fn(),
       generateDraft: vi.fn(async () => ({
         draft: {
@@ -783,7 +781,6 @@ describe('AppShell — ekran görüntüsü AI’ya yalnızca kullanıcı onayıy
     });
     bridge.llm = {
       hasSessionApiKey: vi.fn(async () => true),
-      setSessionApiKey: vi.fn(),
       clearSessionApiKey: vi.fn(),
       generateDraft,
       summarizeSession: vi.fn(),
@@ -845,7 +842,6 @@ describe('AppShell — ekran görüntüsü AI’ya yalnızca kullanıcı onayıy
     const { bridge } = makeWebBridge({ prefs: { llmProvider: 'openai' } });
     bridge.llm = {
       hasSessionApiKey: vi.fn(async () => false),
-      setSessionApiKey: vi.fn(),
       clearSessionApiKey: vi.fn(),
       generateDraft: vi.fn(),
       summarizeSession: vi.fn(),
@@ -883,7 +879,6 @@ describe('AppShell — ekran görüntüsü AI’ya yalnızca kullanıcı onayıy
     );
     bridge.llm = {
       hasSessionApiKey: vi.fn(async () => true),
-      setSessionApiKey: vi.fn(),
       clearSessionApiKey: vi.fn(),
       generateDraft,
       summarizeSession: vi.fn(),
@@ -1007,5 +1002,142 @@ describe('AppShell — Kullanım kılavuzu (GuideModal) erişimi ve dar ekran uy
 
     await userEvent.click(screen.getByRole('button', { name: 'Anladım' }));
     expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('oturum özeti akışı anahtar gerektiğinde Ayarlar\'a gider; dönüşte adımlar, seçim, kanıt ve özel başlık korunur', async () => {
+    const { bridge } = makeWebBridge({ prefs: { llmProvider: 'openai' } });
+    const user = userEvent.setup();
+    const candidate = ['dummy', 'summary', 'key'].join('-');
+    let sessionKey = '';
+    const generateDraft = vi.fn();
+    const summarizeSession = vi.fn();
+    const testConnection = vi.fn<NonNullable<HostBridge['llm']>['testConnection']>(async (req, apiKey) => {
+      if (apiKey && req.provider === 'openai') sessionKey = apiKey;
+      return { ok: true, message: 'Bağlantı başarılı.', latencyMs: 12 };
+    });
+    bridge.llm = {
+      hasSessionApiKey: async (target) => target.provider === 'openai' && Boolean(sessionKey),
+      clearSessionApiKey: vi.fn(),
+      generateDraft,
+      summarizeSession,
+      testConnection,
+    };
+
+    const bundle = createSampleEvidenceBundle('data:image/png;base64,AA==');
+    bundle.networkErrors.push({
+      ...bundle.networkErrors[0]!,
+      id: 'extra-err-2',
+      status: 502,
+      url: 'https://shop.example.test/api/payment',
+    });
+    render(<AppShell bridge={bridge} initialBundle={bundle} />);
+
+    // Adım 1: Ağ & konsol hataları seçimini kapat ve bulgu adımına geç
+    await user.click(screen.getByRole('checkbox', { name: /Ağ.*konsol hataları/i }));
+    await user.click(screen.getAllByRole('button', { name: /Bulgu Kaydı/ })[0]!);
+
+    // Adım 3: Gerçekleşen alanı ve yeniden üretme adımlarını düzenle, Özet kartında özel başlık gir
+    await user.clear(screen.getByLabelText('Gerçekleşen'));
+    await user.type(screen.getByLabelText('Gerçekleşen'), 'Ödeme geçidi 502 döndü.');
+    await user.click(screen.getByRole('button', { name: 'Adımları düzenle' }));
+    const editor = within(await screen.findByRole('dialog'));
+    const stepsInput = editor.getByLabelText('Yeniden üretme adımları');
+    await user.clear(stepsInput);
+    await user.type(stepsInput, 'Özel adım: ödeme ekranını yenile.');
+    await user.click(editor.getByRole('button', { name: 'Adımları kaydet' }));
+
+    await user.click(screen.getByRole('button', { name: 'Kanıtı göster' }));
+    await user.click(screen.getByRole('button', { name: 'Oturum özeti' }));
+    const charterInput = screen.getByLabelText('Oturum hedefi');
+    await user.clear(charterInput);
+    await user.type(charterInput, 'Kupon ve ödeme keşfi');
+
+    // Özet kartındaki Ayarlar bağlantısından AI bağlantı ekranına git
+    const summaryButtons = screen.getAllByRole('button', { name: "Ayarlar'dan API anahtarı gir" });
+    expect(summaryButtons.length).toBeGreaterThanOrEqual(2);
+    await user.click(summaryButtons[summaryButtons.length - 1]!);
+
+    expect(screen.getByRole('heading', { name: 'Ayarlar' })).toBeInTheDocument();
+    await user.type(screen.getByLabelText(/AI API Anahtarı/), candidate);
+    await user.click(screen.getByRole('button', { name: 'Bağlantıyı test et' }));
+
+    // Dönüşte Adım 3, bulgu alanı, düzenlenen adım, ekran görüntüsü onaysızlığı ve özet başlığı korunur; otomatik AI çağrısı yapılmaz
+    expect(await screen.findByRole('heading', { name: 'Bulgu kaydı' })).toBeInTheDocument();
+    expect(screen.getByLabelText('Gerçekleşen')).toHaveValue('Ödeme geçidi 502 döndü.');
+    expect(screen.getByText('Özel adım: ödeme ekranını yenile.')).toBeInTheDocument();
+    expect(screen.getByLabelText('Oturum hedefi')).toHaveValue('Kupon ve ödeme keşfi');
+    expect(screen.getByRole('button', { name: 'AI ile geliştir' })).toBeEnabled();
+    expect(screen.getByRole('checkbox', { name: 'Ekran görüntüsünü de gönder' })).not.toBeChecked();
+    expect(screen.getByRole('button', { name: 'Özet oluştur' })).toBeEnabled();
+    expect(generateDraft).not.toHaveBeenCalled();
+    expect(summarizeSession).not.toHaveBeenCalled();
+
+    // Adım 1 seçimi korundu: Ağ & konsol hataları kutusu hâlâ işaretsiz
+    await user.click(screen.getAllByRole('button', { name: /Yakala/ })[0]!);
+    expect(screen.getByRole('checkbox', { name: /Ağ.*konsol hataları/i })).not.toBeChecked();
+  });
+
+  it('hedef değişince önceki hedefin geç gelen hasSessionApiKey yanıtı yeni hedefi hazır göstermez', async () => {
+    let resolveOld!: (v: boolean) => void;
+    const oldPromise = new Promise<boolean>((resolve) => {
+      resolveOld = resolve;
+    });
+    const hasSessionApiKey = vi.fn(
+      async (target: { provider: string; endpoint?: string | undefined }) =>
+        target.provider === 'openai' ? oldPromise : false,
+    );
+    const { bridge } = makeWebBridge({ prefs: { llmProvider: 'openai' } });
+    bridge.llm = {
+      hasSessionApiKey,
+      clearSessionApiKey: vi.fn(),
+      generateDraft: vi.fn(),
+      summarizeSession: vi.fn(),
+      testConnection: vi.fn(),
+    };
+
+    const user = userEvent.setup();
+    render(<AppShell bridge={bridge} initialBundle={createSampleEvidenceBundle('data:image/png;base64,AA==')} />);
+    await user.click(screen.getAllByRole('button', { name: /Bulgu Kaydı/ })[0]!);
+
+    // Ayarlar'a girip OpenAI kontrolü beklemedeyken hedefi Anthropic'e değiştir
+    await user.click(within(screen.getByRole('banner')).getByRole('button', { name: 'Ayarlar' }));
+    await user.selectOptions(screen.getByLabelText('AI sağlayıcı profili'), 'anthropic');
+    await user.click(screen.getByRole('button', { name: 'Teste dön' }));
+
+    // Eski OpenAI sorgusu sonradan true dönse bile Anthropic anahtarsız kalmalı
+    await act(async () => resolveOld(true));
+    expect(await screen.findByRole('button', { name: "Ayarlar'dan API anahtarı gir" })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'AI ile geliştir' })).toBeNull();
+  });
+
+  it('model ve yazım tonu değişikliği doğrulanmış oturum anahtarını geçersiz kılmaz', async () => {
+    const hasSessionApiKey = vi.fn(async () => true);
+    const { bridge } = makeWebBridge({ prefs: { llmProvider: 'openai', llmModel: 'gpt-4o-mini' } });
+    bridge.llm = {
+      hasSessionApiKey,
+      clearSessionApiKey: vi.fn(),
+      generateDraft: vi.fn(),
+      summarizeSession: vi.fn(),
+      testConnection: vi.fn(),
+    };
+
+    const user = userEvent.setup();
+    render(<AppShell bridge={bridge} initialBundle={createSampleEvidenceBundle('data:image/png;base64,AA==')} />);
+    await user.click(screen.getAllByRole('button', { name: /Bulgu Kaydı/ })[0]!);
+    expect(await screen.findByRole('button', { name: 'AI ile geliştir' })).toBeEnabled();
+
+    // Biçim ve tonu değiştir
+    await user.click(screen.getByRole('button', { name: 'Biçim ve tonu değiştir' }));
+    await user.click(screen.getByRole('button', { name: 'Teknik' }));
+
+    // Ayarlar'da model adını değiştir
+    await user.click(within(screen.getByRole('banner')).getByRole('button', { name: 'Ayarlar' }));
+    const modelInput = screen.getByLabelText(/Model/);
+    await user.clear(modelInput);
+    await user.type(modelInput, 'gpt-4.1');
+    expect(screen.getByText(/Oturumda aktif/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Teste dön' }));
+
+    expect(await screen.findByRole('button', { name: 'AI ile geliştir' })).toBeEnabled();
   });
 });

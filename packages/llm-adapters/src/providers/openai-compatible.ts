@@ -1,6 +1,7 @@
 import type { BugDraft } from '@qa-copilot/jira-kit';
 import { buildSessionSummaryPrompt, type SessionReport } from '@qa-copilot/prompts';
 import { assertNotTruncated, fetchWithResilience } from '../http-utils.js';
+import { completeOpenAiEndpoint } from '../llm-url.js';
 import { rejectsSamplingParams } from '../claude-models.js';
 import { throwIfNotOk } from '../errors.js';
 import { parseJsonBugDraft, parseJsonSessionReport } from '../json-guard.js';
@@ -54,8 +55,7 @@ export class OpenAiCompatibleProvider implements LlmProvider {
   }
 
   private get url(): string {
-    if (this.cfg.baseUrl.endsWith('/chat/completions')) return this.cfg.baseUrl;
-    return `${this.cfg.baseUrl}/chat/completions`;
+    return completeOpenAiEndpoint(this.cfg.baseUrl);
   }
 
   private buildHeaders(): Record<string, string> {

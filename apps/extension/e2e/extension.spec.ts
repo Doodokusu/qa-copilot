@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { chromium, expect, test } from '@playwright/test';
@@ -814,5 +815,139 @@ test('gerçek eklenti: izleme listesi açıkken liste dışı hata "normal kayı
     expect((await analyzeSettled(panel)).violations).toEqual([]);
   } finally {
     await context.close();
+  }
+});
+
+test('gerçek eklenti: oturum LLM anahtarı chrome.storage.session ile panel açılışında korunur, hedefsiz eski kaydı ve farklı yolu reddeder', async () => {
+  const pathAHits: Array<{ auth: string | undefined; body: unknown }> = [];
+  const pathBHits: number[] = [];
+  const server = http.createServer((req, res) => {
+    const cors = {
+      'Access-Control-Allow-Origin': '*',
+      'Access-Control-Allow-Headers': 'Authorization, Content-Type',
+      'Access-Control-Allow-Methods': 'POST, OPTIONS',
+    };
+    if (req.method === 'OPTIONS') {
+      res.writeHead(204, cors);
+      res.end();
+      return;
+    }
+    const chunks: Buffer[] = [];
+    req.on('data', (c) => chunks.push(Buffer.isBuffer(c) ? c : Buffer.from(c)));
+    req.on('end', () => {
+      const raw = Buffer.concat(chunks).toString('utf-8');
+      const parsed = raw ? JSON.parse(raw) : null;
+      if (req.url?.startsWith('/path-a/')) {
+        pathAHits.push({ auth: req.headers.authorization, body: parsed });
+        res.writeHead(200, { ...cors, 'Content-Type': 'application/json' });
+        res.end('{}');
+        return;
+      }
+      if (req.url?.startsWith('/path-b/')) {
+        pathBHits.push(1);
+        res.writeHead(200, { ...cors, 'Content-Type': 'application/json' });
+        res.end('{}');
+        return;
+      }
+      res.writeHead(404, cors);
+      res.end();
+    });
+  });
+
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', () => resolve()));
+  const addr = server.address();
+  const port = typeof addr === 'object' && addr ? addr.port : 0;
+  const endpointA = `http://127.0.0.1:${port}/path-a/v1`;
+  const endpointB = `http://127.0.0.1:${port}/path-b/v1`;
+
+  const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'qa-copilot-llm-ext-'));
+  const context = await chromium.launchPersistentContext(userDataDir, {
+    channel: 'chromium',
+    headless: true,
+    args: [`--disable-extensions-except=${distPath}`, `--load-extension=${distPath}`],
+  });
+
+  try {
+    await context.addInitScript(() => {
+      if (typeof chrome !== 'undefined' && chrome.permissions) {
+        try {
+          Object.defineProperty(chrome.permissions, 'contains', {
+            configurable: true,
+            value: async () => true,
+          });
+          Object.defineProperty(chrome.permissions, 'request', {
+            configurable: true,
+            value: async () => true,
+          });
+        } catch {
+          // salt okunursa yoksay
+        }
+      }
+    });
+    let [sw] = context.serviceWorkers();
+    if (!sw) sw = await context.waitForEvent('serviceworker', { timeout: 15_000 });
+    const extId = new URL(sw.url()).host;
+
+    // 1. Eski hedefsiz chrome.storage.session kaydını yaz -> panelde aktif sayılmamalı ve ağa çıkmamalı
+    await sw.evaluate(async () => {
+      await chrome.storage.session.set({
+        qa_copilot_llm_api_key_session_v1: 'legacy-unscoped-value',
+      });
+    });
+
+    const panel1 = await context.newPage();
+    await panel1.setViewportSize({ width: 420, height: 780 });
+    await panel1.goto(`chrome-extension://${extId}/sidepanel.html`);
+
+    await panel1.getByRole('button', { name: 'Ayarlar' }).click();
+    await expect(panel1.getByRole('button', { name: 'Anahtarı kaydet' })).toHaveCount(0);
+    await panel1.locator('#pref-llm-provider').selectOption('openai-compatible');
+    await panel1.locator('#pref-llm-endpoint').fill(endpointA);
+    await expect(panel1.getByText(/Oturumda aktif/)).toHaveCount(0);
+
+    await panel1.getByRole('button', { name: 'Bağlantıyı test et' }).click();
+    await expect(panel1.getByRole('group', { name: 'AI bağlantı testi' }).getByRole('alert')).toBeVisible();
+    expect(pathAHits).toHaveLength(0);
+
+    // 2. Gerçek aday anahtarla doğrulama -> chrome.storage.session hedefe bağlı kaydı saklar
+    const syntheticKey = ['ext', 'e2e', 'key', 'a'].join('-');
+    await panel1.locator('#pref-llm-api-key').fill(syntheticKey);
+    await panel1.getByRole('button', { name: 'Bağlantıyı test et' }).click();
+    await expect(panel1.getByText(/Oturumda aktif/)).toBeVisible();
+    expect(pathAHits).toHaveLength(1);
+    expect(pathAHits[0]?.auth).toBe(`Bearer ${syntheticKey}`);
+    expect(pathAHits[0]?.body).toEqual({
+      model: expect.any(String),
+      messages: [{ role: 'user', content: 'Yalnızca OK yaz.' }],
+    });
+
+    const stored = await sw.evaluate(async () => {
+      const r = await chrome.storage.session.get('qa_copilot_llm_api_key_session_v1');
+      return r.qa_copilot_llm_api_key_session_v1;
+    });
+    expect(stored).toEqual({
+      apiKey: syntheticKey,
+      target: {
+        provider: 'openai-compatible',
+        endpoint: `${endpointA}/chat/completions`,
+      },
+    });
+    await panel1.close();
+
+    // 3. Aynı tarayıcı oturumunda panel yeniden açılır -> /path-a aktif kalır; /path-b re-auth ister (0 istek)
+    const panel2 = await context.newPage();
+    await panel2.setViewportSize({ width: 420, height: 780 });
+    await panel2.goto(`chrome-extension://${extId}/sidepanel.html`);
+    await panel2.getByRole('button', { name: 'Ayarlar' }).click();
+    await expect(panel2.getByText(/Oturumda aktif/)).toBeVisible();
+
+    await panel2.locator('#pref-llm-endpoint').fill(endpointB);
+    await expect(panel2.getByText(/Oturumda aktif/)).toHaveCount(0);
+    await panel2.getByRole('button', { name: 'Bağlantıyı test et' }).click();
+    await expect(panel2.getByRole('group', { name: 'AI bağlantı testi' }).getByRole('alert')).toBeVisible();
+    expect(pathBHits).toHaveLength(0);
+  } finally {
+    await context.close();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
   }
 });

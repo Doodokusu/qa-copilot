@@ -42,7 +42,7 @@ import type {
   LiveSessionSnapshot,
   ScreenshotIssue,
 } from '@qa-copilot/ui';
-import { runLlmConnectionTest, runLlmDraftGeneration, runLlmSessionSummary } from '@qa-copilot/ui/llm-runtime';
+import { createExtensionLlmHandler, isExtensionLlmMessage } from './llm-handler.js';
 import {
   DEFAULT_SESSION_DATA,
   CAPTURE_SETTINGS_KEY,
@@ -73,7 +73,6 @@ const SESSION_KEY = 'qa_copilot_live_session_v1';
 const JIRA_PAT_SESSION_KEY = 'qa_copilot_jira_pat_session_v1';
 const JIRA_USER_SESSION_KEY = 'qa_copilot_jira_user_session_v1';
 const LLM_API_KEY_SESSION_KEY = 'qa_copilot_llm_api_key_session_v1';
-const activeLlmControllers = new Map<string, AbortController>();
 
 // Eklenti ikonuna tıklanınca doğrudan Side Panel açılır (Popup kaybolma sorunu sıfır)
 chrome.runtime.onInstalled.addListener(() => {
@@ -198,24 +197,7 @@ const jiraCredentials = createJiraSessionCredentials(
   },
 );
 
-async function loadSessionLlmKey(): Promise<string | null> {
-  const res = await chrome.storage.session.get(LLM_API_KEY_SESSION_KEY);
-  const raw = res[LLM_API_KEY_SESSION_KEY];
-  return typeof raw === 'string' && raw.trim().length > 0 ? raw.trim() : null;
-}
-
-async function saveSessionLlmKey(apiKey: string): Promise<void> {
-  const cleaned = apiKey.trim();
-  if (!cleaned) {
-    await chrome.storage.session.remove(LLM_API_KEY_SESSION_KEY);
-    return;
-  }
-  await chrome.storage.session.set({ [LLM_API_KEY_SESSION_KEY]: cleaned });
-}
-
-async function clearSessionLlmKey(): Promise<void> {
-  await chrome.storage.session.remove(LLM_API_KEY_SESSION_KEY);
-}
+const llmHandler = createExtensionLlmHandler(chrome.storage.session, LLM_API_KEY_SESSION_KEY);
 
 async function callGatewayOrThrow<T>(
   gatewayUrl: string,
@@ -1079,87 +1061,9 @@ chrome.runtime.onMessage.addListener((rawMsg: unknown, sender, sendResponse) => 
         sendResponse(res);
         return;
       }
-      case 'LLM_HAS_KEY': {
-        const key = await loadSessionLlmKey();
-        sendResponse({ ok: true, data: Boolean(key) } satisfies JiraRpcResponse<boolean>);
-        return;
-      }
-      case 'LLM_SET_KEY': {
-        await saveSessionLlmKey(msg.apiKey);
-        sendResponse({ ok: true, data: true } satisfies JiraRpcResponse<boolean>);
-        return;
-      }
-      case 'LLM_CLEAR_KEY': {
-        await clearSessionLlmKey();
-        sendResponse({ ok: true, data: true } satisfies JiraRpcResponse<boolean>);
-        return;
-      }
-      case 'LLM_ABORT': {
-        const ctrl = activeLlmControllers.get(msg.requestId);
-        if (ctrl) {
-          ctrl.abort();
-          activeLlmControllers.delete(msg.requestId);
-        }
-        sendResponse(true);
-        return;
-      }
-      case 'LLM_TEST_CONNECTION':
-      case 'LLM_TEST_API_KEY': {
-        try {
-          const apiKey = msg.type === 'LLM_TEST_API_KEY' ? msg.apiKey.trim() : await loadSessionLlmKey();
-          const data = await runLlmConnectionTest(msg.payload, apiKey);
-          sendResponse({ ok: true, data } satisfies JiraRpcResponse<typeof data>);
-        } catch (err) {
-          sendResponse({
-            ok: false,
-            error: err instanceof Error ? err.message : String(err),
-          } satisfies JiraRpcResponse<never>);
-        }
-        return;
-      }
-      case 'LLM_GENERATE_DRAFT': {
-        const controller = new AbortController();
-        activeLlmControllers.set(msg.requestId, controller);
-        try {
-          const apiKey = await loadSessionLlmKey();
-          const data = await runLlmDraftGeneration(
-            { ...msg.payload, signal: controller.signal },
-            apiKey,
-          );
-          sendResponse({ ok: true, data } satisfies JiraRpcResponse<typeof data>);
-        } catch (err) {
-          const aborted =
-            controller.signal.aborted || (err instanceof Error && err.name === 'AbortError');
-          sendResponse({
-            ok: false,
-            error: aborted ? 'İstek iptal edildi.' : err instanceof Error ? err.message : String(err),
-            ...(aborted ? { aborted: true } : {}),
-          } satisfies JiraRpcResponse<never>);
-        } finally {
-          activeLlmControllers.delete(msg.requestId);
-        }
-        return;
-      }
-      case 'LLM_SUMMARIZE_SESSION': {
-        const controller = new AbortController();
-        activeLlmControllers.set(msg.requestId, controller);
-        try {
-          const apiKey = await loadSessionLlmKey();
-          const data = await runLlmSessionSummary(
-            { ...msg.payload, signal: controller.signal },
-            apiKey,
-          );
-          sendResponse({ ok: true, data } satisfies JiraRpcResponse<typeof data>);
-        } catch (err) {
-          const aborted =
-            controller.signal.aborted || (err instanceof Error && err.name === 'AbortError');
-          sendResponse({
-            ok: false,
-            error: aborted ? 'İstek iptal edildi.' : err instanceof Error ? err.message : String(err),
-            ...(aborted ? { aborted: true } : {}),
-          } satisfies JiraRpcResponse<never>);
-        } finally {
-          activeLlmControllers.delete(msg.requestId);
+      default: {
+        if (isExtensionLlmMessage(msg)) {
+          await llmHandler.handle(msg, sendResponse);
         }
         return;
       }

@@ -65,7 +65,6 @@ describe('Alan durumları (Dalga D): kaynak rozeti', () => {
     const bridge = makeBridge({ llmProvider: 'ollama' });
     bridge.llm = {
       hasSessionApiKey: vi.fn(async () => false),
-      setSessionApiKey: vi.fn(),
       clearSessionApiKey: vi.fn(),
       generateDraft: vi.fn(async () => ({
         draft: {

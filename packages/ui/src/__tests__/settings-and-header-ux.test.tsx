@@ -60,9 +60,16 @@ describe('Faz 2 — SettingsView otomatik kaydet+test, bağlı kullanıcı rozet
     expect(await screen.findByText('Bağlandı: Ömer Uçar')).toBeInTheDocument();
   });
 
-  it('AI API anahtarı Kaydet basılmadan Bağlantıyı test et ile otomatik kaydedilip test edilir', async () => {
-    const setSessionApiKey = vi.fn(async () => undefined);
-    const testConnection = vi.fn(async () => ({ ok: true as const, message: 'AI bağlantısı hazır', latencyMs: 50 }));
+  it('AI API anahtarı ayrı kaydetmeden Bağlantıyı test et ile doğrulanıp oturumda etkinleşir', async () => {
+    const candidate = ['dummy', 'proj', 'test123'].join('-');
+    let storedTarget = '';
+    const hasSessionApiKey = vi.fn(async (target: { provider: string; endpoint?: string | undefined }) =>
+      storedTarget === `${target.provider}|${target.endpoint ?? ''}`,
+    );
+    const testConnection = vi.fn(async (req: { provider: string; endpoint?: string | undefined }, candidateApiKey?: string) => {
+      if (candidateApiKey) storedTarget = `${req.provider}|${req.endpoint ?? ''}`;
+      return { ok: true as const, message: 'AI bağlantısı hazır', latencyMs: 50 };
+    });
 
     const bridge: HostBridge = {
       mode: 'extension',
@@ -72,8 +79,7 @@ describe('Faz 2 — SettingsView otomatik kaydet+test, bağlı kullanıcı rozet
       copyText: vi.fn(async () => true),
       downloadBinary: vi.fn(),
       llm: {
-        hasSessionApiKey: vi.fn(async () => false),
-        setSessionApiKey,
+        hasSessionApiKey,
         clearSessionApiKey: vi.fn(async () => undefined),
         testConnection,
         generateDraft: vi.fn(),
@@ -93,12 +99,14 @@ describe('Faz 2 — SettingsView otomatik kaydet+test, bağlı kullanıcı rozet
       />,
     );
 
-    await userEvent.type(screen.getByLabelText(/AI API Anahtarı/), ['sk', 'proj', 'test123'].join('-'));
+    expect(screen.queryByRole('button', { name: 'Anahtarı kaydet' })).toBeNull();
+    await userEvent.type(screen.getByLabelText(/AI API Anahtarı/), candidate);
     await userEvent.click(screen.getByRole('button', { name: 'Bağlantıyı test et' }));
 
-    expect(setSessionApiKey).toHaveBeenCalledWith('sk-proj-test123');
-    expect(testConnection).toHaveBeenCalledTimes(1);
+    expect(testConnection).toHaveBeenCalledWith(expect.objectContaining({ provider: 'openai' }), candidate);
     expect(await screen.findByRole('status')).toHaveTextContent('AI bağlantısı hazır');
+    expect(screen.getByLabelText(/AI API Anahtarı/)).toBeInTheDocument();
+    expect(screen.getByText(/Oturumda aktif/)).toBeInTheDocument();
   });
 
   it('oturumdan gelen jiraUser ayarı açıldığında Jira kartında kalıcı Bağlı rozeti gösterir', async () => {

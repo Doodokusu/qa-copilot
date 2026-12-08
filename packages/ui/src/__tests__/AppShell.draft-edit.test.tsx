@@ -226,7 +226,6 @@ describe('AppShell — Beklenen / Gerçekleşen düzenlenebilir', () => {
     }));
     bridge.llm = {
       hasSessionApiKey: vi.fn(async () => false),
-      setSessionApiKey: vi.fn(),
       clearSessionApiKey: vi.fn(),
       generateDraft,
       summarizeSession: vi.fn(),

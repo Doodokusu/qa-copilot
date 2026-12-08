@@ -2,8 +2,8 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ArrowLeft, CircleHelp, Download, Upload } from 'lucide-react';
 import { TeamConfigSchema, type HostCount, type TeamConfig } from '@qa-copilot/core';
 import type { JiraUserIdentity } from '@qa-copilot/jira-kit';
-import { PROVIDER_PRESETS, type LlmProviderId } from '@qa-copilot/llm-adapters';
-import type { HostBridge, UiPreferences } from '../host-bridge.js';
+import { LLM_KEY_REQUIRED_CODE, PROVIDER_PRESETS, type LlmProviderId } from '@qa-copilot/llm-adapters';
+import type { HostBridge, LlmConnectionTarget, UiPreferences } from '../host-bridge.js';
 import { captureShortcutAriaLabel, captureShortcutLabel } from '../platform.js';
 import { CONN_IDLE, ConnTestResult, type ConnTestState } from './ConnTestResult.js';
 import { HelpTip } from './HelpTip.js';
@@ -119,6 +119,7 @@ export function SettingsView({
   const [timeoutText, setTimeoutText] = useState(prefs.llmTimeoutSec > 0 ? String(prefs.llmTimeoutSec) : '');
   const [llmTest, setLlmTest] = useState<ConnTestState>(CONN_IDLE);
   const llmTestRun = useRef(0);
+  const llmKeyLookupRun = useRef(0);
   const [settingsError, setSettingsError] = useState<string | null>(null);
   const configFileInputRef = useRef<HTMLInputElement | null>(null);
   const connectingAi = connection?.target === 'ai';
@@ -147,14 +148,38 @@ export function SettingsView({
   }, [bridge.llm, prefs.llmProvider, prefs.llmEndpoint, prefs.llmModel, prefs.llmTimeoutSec]);
 
   useLayoutEffect(() => {
+    setHasLlmKey(false);
+    return () => { llmKeyLookupRun.current += 1; };
+  }, [bridge.llm, prefs.llmProvider, prefs.llmEndpoint, aiRequiresKey]);
+
+  useLayoutEffect(() => {
     setJiraTest(CONN_IDLE);
     return () => { jiraTestRun.current += 1; };
   }, [bridge.jira, prefs.showJiraExport, prefs.jiraTarget, prefs.jiraBaseUrl, prefs.jiraGatewayUrl, prefs.jiraEmail]);
 
   useEffect(() => {
     bridge.jira?.hasSessionPat().then(setHasPat).catch(() => setHasPat(false));
-    bridge.llm?.hasSessionApiKey().then(setHasLlmKey).catch(() => setHasLlmKey(false));
   }, [bridge]);
+
+  useEffect(() => {
+    const lookup = ++llmKeyLookupRun.current;
+    if (!bridge.llm || !aiRequiresKey) {
+      setHasLlmKey(false);
+      return;
+    }
+    const target: LlmConnectionTarget = {
+      provider: prefs.llmProvider,
+      ...(prefs.llmEndpoint.trim() ? { endpoint: prefs.llmEndpoint.trim() } : {}),
+    };
+    bridge.llm
+      .hasSessionApiKey(target)
+      .then((found) => {
+        if (llmKeyLookupRun.current === lookup) setHasLlmKey(found);
+      })
+      .catch(() => {
+        if (llmKeyLookupRun.current === lookup) setHasLlmKey(false);
+      });
+  }, [bridge.llm, prefs.llmProvider, prefs.llmEndpoint, aiRequiresKey]);
 
   function toggleMask(key: 'enableTckn' | 'enableIban' | 'enableCreditCard' | 'enableJwt') {
     onChangePrefs({ ...prefs, [key]: !prefs[key] });
@@ -250,22 +275,9 @@ export function SettingsView({
     }
   }
 
-  async function handleSaveLlmKey() {
-    if (!bridge.llm || !llmKeyInput.trim()) return;
-    setSettingsError(null);
-    try {
-      await bridge.llm.setSessionApiKey(llmKeyInput.trim());
-      resetLlmTest();
-      setHasLlmKey(true);
-      setLlmKeyInput('');
-      onNotify('AI API anahtarı yalnızca bu oturum için belleğe kaydedildi');
-    } catch (err) {
-      setSettingsError(err instanceof Error ? err.message : 'AI API anahtarı kaydedilemedi.');
-    }
-  }
-
   async function handleClearLlmKey() {
     if (!bridge.llm) return;
+    llmKeyLookupRun.current += 1;
     setSettingsError(null);
     await bridge.llm.clearSessionApiKey();
     resetLlmTest();
@@ -288,15 +300,23 @@ export function SettingsView({
       };
       const res = await (pendingKey ? bridge.llm.testConnection(req, pendingKey) : bridge.llm.testConnection(req));
       if (llmTestRun.current !== run) return;
-      if (res.ok && pendingKey) {
-        await bridge.llm.setSessionApiKey(pendingKey);
-        if (llmTestRun.current !== run) return;
+      if (res.ok && aiRequiresKey) {
+        llmKeyLookupRun.current += 1;
         setHasLlmKey(true);
-        setLlmKeyInput((current) => current.trim() === pendingKey ? '' : current);
+        if (pendingKey) {
+          setLlmKeyInput((current) => current.trim() === pendingKey ? '' : current);
+        }
+      } else if (!res.ok && res.code === LLM_KEY_REQUIRED_CODE) {
+        llmKeyLookupRun.current += 1;
+        setHasLlmKey(false);
       }
       result = { kind: res.ok ? 'ok' : 'fail', message: res.message };
     } catch (err) {
       // Köprü/izin hatası (ör. eklentide adres izni reddedildi) da kullanıcıya açıkça gösterilir
+      if (err && typeof err === 'object' && 'code' in err && err.code === LLM_KEY_REQUIRED_CODE) {
+        llmKeyLookupRun.current += 1;
+        setHasLlmKey(false);
+      }
       result = { kind: 'fail', message: err instanceof Error ? err.message : 'AI bağlantısı test edilemedi.' };
     }
     if (llmTestRun.current !== run) return;
@@ -583,37 +603,25 @@ export function SettingsView({
         {bridge.llm && aiRequiresKey && (
           <div>
             <label className="qc-label" htmlFor="pref-llm-api-key">
-              AI API Anahtarı {!connectingAi && hasLlmKey ? '— Oturumda aktif' : ''}
+              AI API Anahtarı {hasLlmKey ? '— Oturumda aktif' : ''}
             </label>
-            <div style={{ display: 'flex', gap: 8 }}>
-              <input
-                id="pref-llm-api-key"
-                autoFocus={connectionField === 'pref-llm-api-key'}
-                disabled={connectingAi && llmTest.kind === 'testing'}
-                type="password"
-                autoComplete="off"
-                className="qc-input qc-mono"
-                placeholder={
-                  !connectingAi && hasLlmKey
-                    ? '•••••••• (değiştirmek için yeni anahtar gir)'
-                    : 'Sağlayıcı API anahtarını yapıştır'
-                }
-                value={llmKeyInput}
-                onChange={(e) => setLlmKeyInput(e.target.value)}
-              />
-              {!connectingAi && (
-                <button
-                  type="button"
-                  className="qc-btn qc-btn-sm"
-                  disabled={!llmKeyInput.trim()}
-                  onClick={handleSaveLlmKey}
-                >
-                  Anahtarı kaydet
-                </button>
-              )}
-            </div>
+            <input
+              id="pref-llm-api-key"
+              autoFocus={connectionField === 'pref-llm-api-key'}
+              disabled={connectingAi && llmTest.kind === 'testing'}
+              type="password"
+              autoComplete="off"
+              className="qc-input qc-mono"
+              placeholder={
+                hasLlmKey
+                  ? '•••••••• (değiştirmek için yeni anahtar gir)'
+                  : 'Sağlayıcı API anahtarını yapıştır'
+              }
+              value={llmKeyInput}
+              onChange={(e) => setLlmKeyInput(e.target.value)}
+            />
             <div className="qc-row-meta" style={{ marginTop: 4 }}>
-              Yalnızca bu oturum belleğinde tutulur; ekip ayar dosyasına asla yazılmaz.
+              Doğrulanan anahtar yalnızca bu oturum belleğinde tutulur; ekip ayar dosyasına asla yazılmaz.
             </div>
             {!connectingAi && hasLlmKey && (
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 8 }}>
@@ -635,7 +643,7 @@ export function SettingsView({
               <button
                 type="button"
                 className={`qc-btn qc-btn-sm${connectingAi ? ' qc-btn-primary' : ''}`}
-                disabled={llmTest.kind === 'testing' || (connectingAi && aiRequiresKey && !llmKeyInput.trim())}
+                disabled={llmTest.kind === 'testing' || (connectingAi && aiRequiresKey && !hasLlmKey && !llmKeyInput.trim())}
                 onClick={handleTestLlm}
               >
                 {llmTest.kind === 'testing' ? 'Test ediliyor…' : 'Bağlantıyı test et'}

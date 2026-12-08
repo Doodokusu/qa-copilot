@@ -42,6 +42,13 @@ interface AnthropicResponse {
  * Anthropic Messages API Adaptörü — hem doğrudan Anthropic API hem de
  * Azure AI Foundry üzerinde çalışan Azure Claude için tek ortak çekirdek.
  */
+function normalizeDirectAnthropicEndpoint(endpoint: string): string {
+  const url = new URL(endpoint);
+  url.hash = '';
+  const cleanPath = url.pathname.replace(/\/+$/, '');
+  return `${url.origin}${cleanPath}${url.search}`;
+}
+
 export class AnthropicMessagesProvider implements LlmProvider {
   readonly id: 'anthropic' | 'azure-claude';
   private readonly cfg: {
@@ -61,7 +68,7 @@ export class AnthropicMessagesProvider implements LlmProvider {
     this.id = config.providerId ?? 'anthropic';
     this.cfg = {
       providerId: this.id,
-      endpoint: (config.endpoint ?? 'https://api.anthropic.com/v1/messages').replace(/\/+$/, ''),
+      endpoint: normalizeDirectAnthropicEndpoint(config.endpoint ?? 'https://api.anthropic.com/v1/messages'),
       model: config.model,
       apiKey: config.apiKey,
       anthropicVersion: config.anthropicVersion ?? '2023-06-01',

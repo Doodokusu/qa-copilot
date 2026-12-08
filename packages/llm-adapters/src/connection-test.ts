@@ -1,17 +1,12 @@
 import { z } from 'zod';
-import { explainLlmError, type LlmFailureKind } from './errors.js';
+import { explainLlmError } from './errors.js';
 import { llmTargetFields } from './request-schemas.js';
-import type { LlmProvider, LlmRequestControlOptions } from './types.js';
+import type { ConnectionTestResult, LlmProvider, LlmRequestControlOptions } from './types.js';
+
+export type { ConnectionTestResult };
 
 /** Bağlantı testi isteği: eklenti mesaj sınırında (message-guard) Zod ile doğrulanır. */
 export const LlmTestConnectionRequestSchema = z.object(llmTargetFields).strict();
-
-export interface ConnectionTestResult {
-  ok: boolean;
-  kind?: LlmFailureKind;
-  message: string;
-  latencyMs: number;
-}
 
 const PING_TIMEOUT_MS = 15_000;
 

@@ -1,6 +1,6 @@
 import { JiraTargetSchema } from '@qa-copilot/core';
 import { JiraAttachmentInputSchema, JiraIssueKeySchema, JiraIssueLinkInputSchema, JiraSubmissionPayloadSchema, JiraTeamProviderSchema } from '@qa-copilot/jira-kit';
-import { LlmRequestIdSchema, LlmTestConnectionRequestSchema } from '@qa-copilot/ui/llm-runtime';
+import { LlmConnectionTargetSchema, LlmRequestIdSchema, LlmTestConnectionRequestSchema } from '@qa-copilot/ui/llm-runtime';
 import { z } from 'zod';
 
 /**
@@ -143,8 +143,7 @@ export const PANEL_MESSAGE_SCHEMAS = {
       query: z.string().max(120),
     })
     .strict(),
-  LLM_HAS_KEY: bare('LLM_HAS_KEY'),
-  LLM_SET_KEY: z.object({ type: z.literal('LLM_SET_KEY'), apiKey: SessionSecretSchema }).strict(),
+  LLM_HAS_KEY: z.object({ type: z.literal('LLM_HAS_KEY'), target: LlmConnectionTargetSchema }).strict(),
   LLM_TEST_API_KEY: z.object({
     type: z.literal('LLM_TEST_API_KEY'),
     payload: LlmTestConnectionRequestSchema,
@@ -159,7 +158,7 @@ export type PanelMessageType = keyof typeof PANEL_MESSAGE_SCHEMAS;
 /** Reddedilince neden metni (panel `{ ok, error }` yanıtında gösterir). */
 export const PANEL_MESSAGE_REJECTION: Partial<Record<PanelMessageType, string>> = {
   JIRA_SET_PAT: 'Geçersiz Jira erişim anahtarı.',
-  LLM_SET_KEY: 'Geçersiz AI API anahtarı.',
+  LLM_HAS_KEY: 'Geçersiz AI bağlantı hedefi.',
   LLM_TEST_API_KEY: 'Geçersiz bağlantı testi isteği.',
   JIRA_TEST_CONNECTION: 'Geçersiz Jira bağlantı ayarı.',
   JIRA_LIST_PROJECTS: 'Geçersiz Jira bağlantı ayarı.',

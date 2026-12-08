@@ -141,4 +141,64 @@ describe('SessionSummaryCard — Keşif Oturumu Özeti (Aşama 3)', () => {
     expect(md).toContain('## Riskler ve Açık Sorular');
     expect(md).toContain('## Önerilen Kenar Durumları');
   });
+
+  it('anahtar gerektiğinde "Ayarlar\'dan API anahtarı gir" gösterir ve tıklandığında yönlendirir', async () => {
+    const onGenerate = vi.fn();
+    const onOpenSettings = vi.fn();
+    const { rerender } = render(
+      <SessionSummaryCard
+        defaultCharter="Sepet kupon akışı"
+        needsKey
+        onOpenSettings={onOpenSettings}
+        open
+        charterTitle="Özel oturum hedefi"
+        onGenerate={onGenerate}
+        onCopyMarkdown={async () => true}
+      />,
+    );
+
+    expect(screen.getByLabelText('Oturum hedefi')).toHaveValue('Özel oturum hedefi');
+    expect(screen.queryByRole('button', { name: 'Özet oluştur' })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: "Ayarlar'dan API anahtarı gir" }));
+    expect(onOpenSettings).toHaveBeenCalledTimes(1);
+    expect(onGenerate).not.toHaveBeenCalled();
+
+    rerender(
+      <SessionSummaryCard
+        defaultCharter="Sepet kupon akışı"
+        needsKey={false}
+        onOpenSettings={onOpenSettings}
+        open
+        charterTitle="Özel oturum hedefi"
+        onGenerate={onGenerate}
+        onCopyMarkdown={async () => true}
+      />,
+    );
+    expect(screen.getByLabelText('Oturum hedefi')).toHaveValue('Özel oturum hedefi');
+    expect(screen.getByRole('button', { name: 'Özet oluştur' })).toBeInTheDocument();
+  });
+
+  it('üretim sırasında LLM_KEY_REQUIRED dönerse onKeyRequired callbackini çağırır', async () => {
+    const onKeyRequired = vi.fn();
+    const err = Object.assign(new Error("Bu AI bağlantısı için Ayarlar'dan API anahtarını doğrulayın."), {
+      code: 'LLM_KEY_REQUIRED',
+    });
+    const onGenerate = vi.fn(async () => {
+      throw err;
+    });
+
+    render(
+      <SessionSummaryCard
+        defaultCharter="Sepet kupon akışı"
+        onKeyRequired={onKeyRequired}
+        onGenerate={onGenerate}
+        onCopyMarkdown={async () => true}
+      />,
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Oturum özeti' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Özet oluştur' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(/API anahtarını doğrulayın/);
+    expect(onKeyRequired).toHaveBeenCalledTimes(1);
+  });
 });

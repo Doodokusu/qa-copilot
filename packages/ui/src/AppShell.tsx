@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type SetStateAction } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type SetStateAction } from 'react';
 import { ArrowRight } from 'lucide-react';
 import {
   DEFAULT_CAPTURE_SETTINGS,
@@ -29,7 +29,7 @@ import {
   PROVIDER_PRESETS,
   ResilientLlmClient,
 } from '@qa-copilot/llm-adapters';
-import type { HostBridge, UiPreferences } from './host-bridge.js';
+import type { HostBridge, LlmConnectionTarget, UiPreferences } from './host-bridge.js';
 import { isMacPlatform } from './platform.js';
 import { createSampleEvidenceBundle, generateSampleScreenshotDataUrl } from './sample-data.js';
 import { BlurTargetModal } from './components/BlurTargetModal.js';
@@ -186,10 +186,15 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
   const [showAllTimeline, setShowAllTimeline] = useState(false);
   /** Adım 3 odaklı düzen: kanıt kartı, zaman çizgisi ve oturum özeti tek satırın arkasında, varsayılan kapalı. */
   const [showEvidence, setShowEvidence] = useState(false);
+  const [showSessionSummary, setShowSessionSummary] = useState(false);
+  const [customSessionCharter, setCustomSessionCharter] = useState<string | null>(null);
   /** Biçim sekmeleri ve yazım tonu tek satırın arkasında; satır seçili olanı söyler. */
   const [showFormat, setShowFormat] = useState(false);
   const [showTechJson, setShowTechJson] = useState(false);
   const [hasLlmKey, setHasLlmKey] = useState(false);
+  const llmKeyLookupRun = useRef(0);
+  const prevLlmTargetRef = useRef<string | null>(null);
+  const prevBundleIdRef = useRef<string | undefined>(undefined);
 
   // Toast bildirimi
   const [toast, setToast] = useState<string | null>(null);
@@ -202,17 +207,39 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
     bridge.savePreferences(prefs);
   }, [prefs, bridge]);
 
+  const llmTarget = useMemo<LlmConnectionTarget>(
+    () => ({
+      provider: prefs.llmProvider,
+      ...(prefs.llmEndpoint.trim() ? { endpoint: prefs.llmEndpoint.trim() } : {}),
+    }),
+    [prefs.llmProvider, prefs.llmEndpoint],
+  );
+  const aiRequiresKey = PROVIDER_PRESETS[prefs.llmProvider].requiresApiKey;
+  const llmTargetKey = JSON.stringify([llmTarget.provider, llmTarget.endpoint ?? '']);
+
+  useLayoutEffect(() => {
+    if (prevLlmTargetRef.current !== llmTargetKey) {
+      prevLlmTargetRef.current = llmTargetKey;
+      setHasLlmKey(false);
+    }
+    return () => {
+      llmKeyLookupRun.current += 1;
+    };
+  }, [bridge.llm, llmTargetKey, aiRequiresKey]);
+
   useEffect(() => {
-    if (!bridge.llm) {
+    const lookup = ++llmKeyLookupRun.current;
+    if (!bridge.llm || !aiRequiresKey) {
       setHasLlmKey(false);
       return;
     }
-    let active = true;
-    bridge.llm.hasSessionApiKey().catch(() => false).then((found) => {
-      if (active) setHasLlmKey(found);
-    });
-    return () => { active = false; };
-  }, [bridge, showSettings, prefs.llmProvider]);
+    bridge.llm
+      .hasSessionApiKey(llmTarget)
+      .catch(() => false)
+      .then((found) => {
+        if (llmKeyLookupRun.current === lookup) setHasLlmKey(found);
+      });
+  }, [bridge.llm, showSettings, llmTarget, aiRequiresKey]);
 
   function resetDraftOverrides() {
     resetAiState();
@@ -234,10 +261,18 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
     setExpanded(null);
     setRedactionCategoryFilter(null);
     setShowAllTimeline(false);
+    setShowSessionSummary(false);
+    setCustomSessionCharter(null);
     setShowTechJson(false);
   }
 
   const bundleId = bundle?.id;
+  useEffect(() => {
+    if (prevBundleIdRef.current === bundleId) return;
+    prevBundleIdRef.current = bundleId;
+    setShowSessionSummary(false);
+    setCustomSessionCharter(null);
+  }, [bundleId]);
   const currentScopeKey = useMemo(() => (bundle ? reviewScopeKey(bundle, selected) : ''), [bundle, selected]);
   const privacyReview = privacyReviewState(reviewedKey, currentScopeKey);
   /** Adım değişimi: Adım 2'den ileri çıkmak, o adım için yapılan kontrolü bu kapsamda tamamlar. */
@@ -493,7 +528,7 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
     [redactionResult],
   );
   const sanitizedImageIdsKey = sanitizedImageFiles.map((f) => f.id).join(',');
-  const llmNeedsKey = PROVIDER_PRESETS[prefs.llmProvider].requiresApiKey && !hasLlmKey;
+  const llmNeedsKey = Boolean(bridge.llm) && aiRequiresKey && !hasLlmKey;
   const aiCanSendScreenshot = sanitizedImageFiles.length > 0 && prefs.llmProvider !== 'ollama' && !llmNeedsKey;
   // Dizin yerel taslakla aynı diziye bakar (maskeleme sırayı korur); AI'ya ve BYO-Chat'e kayması olmayan kimlik gider.
   const primaryNetworkErrorId =
@@ -521,6 +556,10 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
     setExternalDraft,
     setInlineAlert,
     notify,
+    onKeyRequired: () => {
+      llmKeyLookupRun.current += 1;
+      setHasLlmKey(false);
+    },
   });
 
   function toggleEvidenceItem(key: 'networkRequestIds' | 'explicitFileIds', id: string, checked: boolean) {
@@ -866,6 +905,10 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
             connection={settingsEntry === 'jira' || settingsEntry === 'ai' ? {
               target: settingsEntry,
               onConnected: () => {
+                if (settingsEntry === 'ai' && aiRequiresKey) {
+                  llmKeyLookupRun.current += 1;
+                  setHasLlmKey(true);
+                }
                 notify(settingsEntry === 'jira' ? 'Jira bağlantısı doğrulandı' : 'AI bağlantısı doğrulandı');
                 closeSettings();
               },
@@ -1332,6 +1375,19 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
                         <SessionSummaryCard
                           embedded
                           defaultCharter={draft.title}
+                          needsKey={llmNeedsKey}
+                          onOpenSettings={() => {
+                            setSendScreenshotToAi(false);
+                            setSettingsEntry('ai');
+                          }}
+                          onKeyRequired={() => {
+                            llmKeyLookupRun.current += 1;
+                            setHasLlmKey(false);
+                          }}
+                          open={showSessionSummary}
+                          onOpenChange={setShowSessionSummary}
+                          charterTitle={customSessionCharter ?? draft.title}
+                          onCharterTitleChange={setCustomSessionCharter}
                           onGenerate={handleGenerateSessionSummary}
                           onCopyMarkdown={(md) => handleCopySnippet(md, 'Keşif oturumu özeti kopyalandı')}
                         />

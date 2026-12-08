@@ -19,7 +19,13 @@ import {
   type JiraSubmissionResult,
   type JiraUserIdentity,
 } from '@qa-copilot/jira-kit';
-import { runLlmConnectionTest, runLlmDraftGeneration, runLlmSessionSummary } from '@qa-copilot/ui/llm-runtime';
+import {
+  createLlmSessionCredentials,
+  runLlmConnectionTest,
+  runLlmDraftGeneration,
+  runLlmSessionSummary,
+  type LlmSessionCredential,
+} from '@qa-copilot/ui/llm-runtime';
 import {
   sanitizePreferences,
   type HostBridge,
@@ -82,7 +88,7 @@ function wrapDirectNetworkError(err: unknown): Error {
 /**
  * Standalone Web Paneli için HostBridge implementasyonu.
  * Tarayıcı Clipboard, Blob download ve localStorage kullanır; sıfır chrome.* bağımlılığı.
- * Güvenlik: Jira PAT yalnızca bellek içi (RAM) closure değişkeninde tutulur; diske/localStorage'a yazılmaz.
+ * Güvenlik: Jira PAT ve AI API anahtarı yalnızca bellek içi (RAM) closure değişkenlerinde tutulur; diske/localStorage'a yazılmaz.
  */
 export function createWebHostBridge(): HostBridge {
   let jiraCredential: JiraSessionCredential | null = null;
@@ -90,7 +96,11 @@ export function createWebHostBridge(): HostBridge {
     async () => jiraCredential,
     async (credential) => { jiraCredential = credential; },
   );
-  let sessionLlmApiKey: string | null = null;
+  let llmCredential: LlmSessionCredential | null = null;
+  const llmCredentials = createLlmSessionCredentials(
+    async () => llmCredential,
+    async (credential) => { llmCredential = credential; },
+  );
 
   const jira: JiraHostBridge = {
     hasSessionPat: credentials.has,
@@ -330,29 +340,22 @@ export function createWebHostBridge(): HostBridge {
   };
 
   const llm: LlmHostBridge = {
-    async hasSessionApiKey(): Promise<boolean> {
-      return Boolean(sessionLlmApiKey);
-    },
+    hasSessionApiKey: llmCredentials.has,
 
-    async setSessionApiKey(apiKey: string): Promise<void> {
-      const cleaned = apiKey.trim();
-      sessionLlmApiKey = cleaned.length > 0 ? cleaned : null;
-    },
-
-    async clearSessionApiKey(): Promise<void> {
-      sessionLlmApiKey = null;
-    },
+    clearSessionApiKey: llmCredentials.clear,
 
     async generateDraft(req: LlmGenerateDraftRequest): Promise<LlmGenerateDraftResponse> {
-      return runLlmDraftGeneration(req, sessionLlmApiKey);
+      const apiKey = await llmCredentials.resolveKeyFor(req);
+      return runLlmDraftGeneration(req, apiKey);
     },
 
     async summarizeSession(req: LlmSummarizeSessionRequest): Promise<LlmSummarizeSessionResponse> {
-      return runLlmSessionSummary(req, sessionLlmApiKey);
+      const apiKey = await llmCredentials.resolveKeyFor(req);
+      return runLlmSessionSummary(req, apiKey);
     },
 
     async testConnection(req: LlmTestConnectionRequest, candidateApiKey?: string): Promise<LlmTestConnectionResponse> {
-      return runLlmConnectionTest(req, candidateApiKey ?? sessionLlmApiKey);
+      return llmCredentials.test(req, (apiKey) => runLlmConnectionTest(req, apiKey), candidateApiKey);
     },
   };
 

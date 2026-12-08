@@ -307,20 +307,20 @@ describe('SettingsView — oturumluk LLM API anahtarı (Aşama 3)', () => {
 
   it('API anahtarı gerektiren sağlayıcıda (openai) oturum anahtarı kaydedilip temizlenebilir', async () => {
     const { bridge } = makeBridge();
-    let stored: string | null = null;
-    const setSessionApiKey = vi.fn(async (k: string) => {
-      stored = k;
-    });
+    let storedTarget = '';
     const clearSessionApiKey = vi.fn(async () => {
-      stored = null;
+      storedTarget = '';
+    });
+    const testConnection = vi.fn(async (req: { provider: string; endpoint?: string | undefined }, candidateApiKey?: string) => {
+      if (candidateApiKey) storedTarget = `${req.provider}|${req.endpoint ?? ''}`;
+      return { ok: true as const, message: 'AI bağlantısı hazır', latencyMs: 12 };
     });
     bridge.llm = {
-      hasSessionApiKey: vi.fn(async () => Boolean(stored)),
-      setSessionApiKey,
+      hasSessionApiKey: vi.fn(async (target) => storedTarget === `${target.provider}|${target.endpoint ?? ''}`),
       clearSessionApiKey,
       generateDraft: vi.fn(),
       summarizeSession: vi.fn(),
-      testConnection: vi.fn(),
+      testConnection,
     };
 
     render(
@@ -335,23 +335,26 @@ describe('SettingsView — oturumluk LLM API anahtarı (Aşama 3)', () => {
       />,
     );
 
+    expect(screen.queryByRole('button', { name: 'Anahtarı kaydet' })).toBeNull();
     const input = screen.getByLabelText(/AI API Anahtarı/);
     expect(input).toHaveAttribute('type', 'password');
     await userEvent.type(input, SYNTHETIC_KEY);
-    await userEvent.click(screen.getByRole('button', { name: 'Anahtarı kaydet' }));
-    expect(setSessionApiKey).toHaveBeenCalledWith(SYNTHETIC_KEY);
+    expect(storedTarget).toBe('');
+    await userEvent.click(screen.getByRole('button', { name: 'Bağlantıyı test et' }));
+    expect(testConnection).toHaveBeenCalledWith({ provider: 'openai' }, SYNTHETIC_KEY);
     expect(input).toHaveValue('');
+    expect(screen.getByText(/Oturumda aktif/)).toBeInTheDocument();
 
     const clearBtn = await screen.findByRole('button', { name: 'Anahtarı temizle' });
     await userEvent.click(clearBtn);
     expect(clearSessionApiKey).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText(/Oturumda aktif/)).toBeNull();
   });
 
   it('Ollama ve Mock sağlayıcılarında API anahtarı alanı gösterilmez', () => {
     const { bridge } = makeBridge();
     bridge.llm = {
       hasSessionApiKey: vi.fn(async () => false),
-      setSessionApiKey: vi.fn(),
       clearSessionApiKey: vi.fn(),
       generateDraft: vi.fn(),
       summarizeSession: vi.fn(),
@@ -379,7 +382,6 @@ describe('SettingsView — AI "Bağlantıyı test et"', () => {
     const { bridge } = makeBridge();
     bridge.llm = {
       hasSessionApiKey: vi.fn(async () => true),
-      setSessionApiKey: vi.fn(),
       clearSessionApiKey: vi.fn(),
       generateDraft: vi.fn(),
       summarizeSession: vi.fn(),
@@ -437,7 +439,6 @@ describe('SettingsView — AI zaman aşımı alanı', () => {
     const { bridge } = makeBridge();
     bridge.llm = {
       hasSessionApiKey: vi.fn(async () => false),
-      setSessionApiKey: vi.fn(),
       clearSessionApiKey: vi.fn(),
       generateDraft: vi.fn(),
       summarizeSession: vi.fn(),
@@ -549,7 +550,6 @@ describe('SettingsView — bağlantı testi sonucu (Jira ve AI aynı satır)', (
   function setupAiConnection(over: Partial<UiPreferences> = {}) {
     const llm = {
       hasSessionApiKey: vi.fn(async () => true),
-      setSessionApiKey: vi.fn(),
       clearSessionApiKey: vi.fn(),
       generateDraft: vi.fn(),
       summarizeSession: vi.fn(),
@@ -644,18 +644,50 @@ describe('SettingsView — bağlantı testi sonucu (Jira ve AI aynı satır)', (
     expect(llm.testConnection).toHaveBeenLastCalledWith(expect.objectContaining({ endpoint: 'https://ai-b.example.test/v1' }));
   });
 
-  it('AI: aktif anahtar değiştirilince bekleyen eski yanıt başarı gösteremez', async () => {
+  it('AI: anahtar temizlenince bekleyen eski test yanıtı başarı veya aktiflik gösteremez', async () => {
     const { llm, group } = setupAiConnection();
     const d = deferred<LlmTestConnectionResponse>();
     llm.testConnection.mockReturnValueOnce(d.promise);
     await screen.findByRole('button', { name: 'Anahtarı temizle' });
     await userEvent.click(group.getByRole('button', { name: 'Bağlantıyı test et' }));
-    await userEvent.type(screen.getByLabelText(/AI API Anahtarı/), 'yeni-oturum-degeri');
-    await userEvent.click(screen.getByRole('button', { name: 'Anahtarı kaydet' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Anahtarı temizle' }));
 
     await act(async () => d.resolve({ ok: true, message: 'Eski anahtar bağlandı', latencyMs: 10 }));
     expect(group.queryByRole('status')).toBeNull();
+    expect(screen.queryByText(/Oturumda aktif/)).toBeNull();
     expect(group.getByRole('button', { name: 'Bağlantıyı test et' })).toBeEnabled();
+  });
+
+  it('AI: seçili hedef değişince aktiflik sıfırlanır ve önceki hedefin gecikmiş hasSessionApiKey yanıtı yeni hedefi aktif gösteremez', async () => {
+    const slowA = deferred<boolean>();
+    const fastB = deferred<boolean>();
+    const llm = {
+      hasSessionApiKey: vi.fn((target: { provider: string }) =>
+        target.provider === 'openai' ? slowA.promise : fastB.promise,
+      ),
+      clearSessionApiKey: vi.fn(),
+      generateDraft: vi.fn(),
+      summarizeSession: vi.fn(),
+      testConnection: vi.fn<NonNullable<HostBridge['llm']>['testConnection']>(),
+    };
+    const { rerender, ...props } = setup(
+      { llmProvider: 'openai', llmEndpoint: 'https://ai-a.example.test/v1', llmModel: 'test-model' },
+      false,
+      llm,
+    );
+
+    // İlk hedef A beklemedeyken B hedefine geçilir
+    rerender(
+      <SettingsView
+        {...props}
+        prefs={{ ...props.prefs, llmProvider: 'anthropic', llmEndpoint: 'https://api.anthropic.com' }}
+      />,
+    );
+    await act(async () => fastB.resolve(false));
+    await act(async () => slowA.resolve(true));
+
+    expect(screen.queryByText(/Oturumda aktif/)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Anahtarı temizle' })).toBeNull();
   });
 
   it('AI: test sürerken gösterge; başarı "güvenli" görünümde (hata yolu üstteki llm testlerinde)', async () => {
@@ -663,7 +695,6 @@ describe('SettingsView — bağlantı testi sonucu (Jira ve AI aynı satır)', (
     const d = deferred<{ ok: boolean; message: string; latencyMs: number }>();
     bridge.llm = {
       hasSessionApiKey: vi.fn(async () => true),
-      setSessionApiKey: vi.fn(),
       clearSessionApiKey: vi.fn(),
       generateDraft: vi.fn(),
       summarizeSession: vi.fn(),

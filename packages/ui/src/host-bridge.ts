@@ -24,10 +24,12 @@ import type {
 import {
   PROVIDER_PRESETS,
   type ConnectionTestResult,
+  type LlmConnectionTarget,
   type LlmFailureKind,
   type LlmProviderId,
   type SessionReport,
 } from '@qa-copilot/llm-adapters';
+export type { LlmConnectionTarget };
 import type { RedactionOptions } from '@qa-copilot/redaction';
 
 /** Canlı kaydın neden sınırlı olduğu (kayıt "açık" görünüp hiçbir şey yakalanmaması sessiz arıza olmasın). */
@@ -216,12 +218,11 @@ export type LlmTestConnectionResponse = ConnectionTestResult;
  * API anahtarları asla team-config.json veya kalıcı diske yazılmaz (Web: RAM, Extension: chrome.storage.session).
  */
 export interface LlmHostBridge {
-  hasSessionApiKey(): Promise<boolean>;
-  setSessionApiKey(apiKey: string): Promise<void>;
+  hasSessionApiKey(target: LlmConnectionTarget): Promise<boolean>;
   clearSessionApiKey(): Promise<void>;
   generateDraft(req: LlmGenerateDraftRequest): Promise<LlmGenerateDraftResponse>;
   summarizeSession(req: LlmSummarizeSessionRequest): Promise<LlmSummarizeSessionResponse>;
-  /** Kanıtsız bağlantı testi. Aday anahtar verilirse testi onunla yapar ve oturum anahtarını değiştirmez. */
+  /** Kanıtsız bağlantı testi. Aday anahtar verilirse doğrular ve aynı işlemde oturum kaydına yazar. */
   testConnection(req: LlmTestConnectionRequest, candidateApiKey?: string): Promise<LlmTestConnectionResponse>;
 }
 

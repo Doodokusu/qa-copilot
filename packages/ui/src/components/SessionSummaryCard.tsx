@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Check, Copy, Sparkles, X } from 'lucide-react';
-import type { SessionReport } from '@qa-copilot/llm-adapters';
+import { LLM_KEY_REQUIRED_CODE, type SessionReport } from '@qa-copilot/llm-adapters';
 import { StateView } from './StateView.js';
 import { useSwapFocus } from '../hooks/useSwapFocus.js';
 
@@ -41,6 +41,15 @@ export interface SessionSummaryCardProps {
   onCopyMarkdown: (markdown: string) => Promise<boolean>;
   /** Ortak "Kanıt ve zaman çizgisi" kartının içinde gömülü çizilir (ayrı .qc-card çerçevesi yok). */
   embedded?: boolean | undefined;
+  /** Sağlayıcı için doğrulanmış oturum anahtarı yoksa üretim yerine Ayarlar bağlantısı gösterilir. */
+  needsKey?: boolean | undefined;
+  onOpenSettings?: (() => void) | undefined;
+  onKeyRequired?: (() => void) | undefined;
+  /** Ayarlar bağlantısı sonrasında dönüşte açık kalma durumu ve yazılmış oturum başlığını korumak için. */
+  open?: boolean | undefined;
+  onOpenChange?: ((open: boolean) => void) | undefined;
+  charterTitle?: string | undefined;
+  onCharterTitleChange?: ((value: string) => void) | undefined;
 }
 
 /**
@@ -52,23 +61,48 @@ export function SessionSummaryCard({
   onGenerate,
   onCopyMarkdown,
   embedded = false,
+  needsKey = false,
+  onOpenSettings,
+  onKeyRequired,
+  open: controlledOpen,
+  onOpenChange,
+  charterTitle: controlledCharter,
+  onCharterTitleChange,
 }: SessionSummaryCardProps) {
-  const [open, setOpen] = useState(false);
-  const [charterTitle, setCharterTitle] = useState(defaultCharter);
+  const [localOpen, setLocalOpen] = useState(false);
+  const open = controlledOpen ?? localOpen;
+  const setOpen = (next: boolean) => {
+    if (onOpenChange) onOpenChange(next);
+    else setLocalOpen(next);
+  };
+  const [localCharter, setLocalCharter] = useState(defaultCharter);
+  const charterTitle = controlledCharter ?? localCharter;
+  const setCharterTitle = (next: string) => {
+    if (onCharterTitleChange) onCharterTitleChange(next);
+    else setLocalCharter(next);
+  };
   const [loading, setLoading] = useState(false);
   const [report, setReport] = useState<SessionReport | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
+  const prevDefaultCharter = useRef(defaultCharter);
   const { startRef, cancelRef, arm } = useSwapFocus(loading);
 
   useEffect(() => {
-    setCharterTitle(defaultCharter);
-    setReport(null);
-    setNotice(null);
-    setError(null);
-  }, [defaultCharter]);
+    if (prevDefaultCharter.current !== defaultCharter) {
+      prevDefaultCharter.current = defaultCharter;
+      if (controlledCharter === undefined) setLocalCharter(defaultCharter);
+      setReport(null);
+      setNotice(null);
+      setError(null);
+    }
+  }, [defaultCharter, controlledCharter]);
+
+  useEffect(() => {
+    if (!needsKey) setError(null);
+  }, [needsKey]);
 
   useEffect(() => {
     return () => {
@@ -99,6 +133,9 @@ export function SessionSummaryCard({
       if (ctrl.signal.aborted || (err instanceof Error && err.name === 'AbortError')) {
         setNotice('Oturum özeti isteği iptal edildi.');
       } else {
+        if (err && typeof err === 'object' && 'code' in err && err.code === LLM_KEY_REQUIRED_CODE) {
+          onKeyRequired?.();
+        }
         setError(err instanceof Error ? err.message : 'Oturum özeti oluşturulamadı.');
       }
     } finally {
@@ -138,7 +175,7 @@ export function SessionSummaryCard({
           type="button"
           className="qc-btn qc-btn-sm"
           aria-expanded={open}
-          onClick={() => setOpen((v) => !v)}
+          onClick={() => setOpen(!open)}
         >
           {open ? 'Gizle' : 'Oturum özeti'}
         </button>
@@ -163,17 +200,23 @@ export function SessionSummaryCard({
           {/* Beklerken bu satır yerini durum satırına bırakır; İptal orada, durumun sonunda durur */}
           {!loading && (
             <div className="qc-wrap-row">
-              <button
-                ref={startRef}
-                type="button"
-                className="qc-btn qc-btn-sm"
-                onClick={() => {
-                  arm();
-                  void handleRun();
-                }}
-              >
-                <Sparkles size={13} aria-hidden="true" /> Özet oluştur
-              </button>
+              {needsKey && onOpenSettings ? (
+                <button type="button" className="qc-link-btn" onClick={() => onOpenSettings()}>
+                  Ayarlar&apos;dan API anahtarı gir
+                </button>
+              ) : (
+                <button
+                  ref={startRef}
+                  type="button"
+                  className="qc-btn qc-btn-sm"
+                  onClick={() => {
+                    arm();
+                    void handleRun();
+                  }}
+                >
+                  <Sparkles size={13} aria-hidden="true" /> Özet oluştur
+                </button>
+              )}
               {report && (
                 <button type="button" className="qc-btn qc-btn-sm" onClick={() => void handleCopy()}>
                   {copied ? <Check size={13} aria-hidden="true" /> : <Copy size={13} aria-hidden="true" />}{' '}

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 
 import type { EvidenceBundle } from '@qa-copilot/core';
 import type { RedactionOptions } from '@qa-copilot/redaction';
 import type { BugDraft, DraftTone } from '@qa-copilot/jira-kit';
-import { PROVIDER_PRESETS } from '@qa-copilot/llm-adapters';
+import { LLM_KEY_REQUIRED_CODE, PROVIDER_PRESETS } from '@qa-copilot/llm-adapters';
 import type { HostBridge, UiPreferences } from '../host-bridge.js';
 
 export interface UseAiDraftArgs {
@@ -20,6 +20,8 @@ export interface UseAiDraftArgs {
   setExternalDraft: Dispatch<SetStateAction<BugDraft | null>>;
   setInlineAlert: Dispatch<SetStateAction<{ text: string; tone: 'warn' | 'danger' } | null>>;
   notify: (message: string) => void;
+  /** Hedef anahtarı köprüde geçersizse/eksikse UI hazır durumunu senkronlar. */
+  onKeyRequired?: (() => void) | undefined;
 }
 
 /**
@@ -42,6 +44,7 @@ export function useAiDraft({
   setExternalDraft,
   setInlineAlert,
   notify,
+  onKeyRequired,
 }: UseAiDraftArgs) {
   const [generatingAi, setGeneratingAi] = useState(false);
   // Ekran görüntüsü AI'ya YALNIZCA kullanıcı işaretlerse gider (görseldeki yazı metin maskelemesinden geçmez)
@@ -116,6 +119,9 @@ export function useAiDraft({
         setAiNotice('AI isteği iptal edildi.');
         notify('AI isteği iptal edildi');
       } else {
+        if (err && typeof err === 'object' && 'code' in err && err.code === LLM_KEY_REQUIRED_CODE) {
+          onKeyRequired?.();
+        }
         const msg = err instanceof Error ? err.message : 'AI taslağı oluşturulamadı.';
         setInlineAlert({ text: msg, tone: 'warn' });
         notify(msg);

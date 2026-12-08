@@ -8,6 +8,7 @@ import type {
 import type {
   JiraConnectionSettings,
   LiveSessionSnapshot,
+  LlmConnectionTarget,
   LlmGenerateDraftRequest,
   LlmSummarizeSessionRequest,
   LlmTestConnectionRequest,
@@ -96,8 +97,7 @@ export type ExtensionRequestMessage =
       autoCompleteUrl: string;
       query: string;
     }
-  | { type: 'LLM_HAS_KEY' }
-  | { type: 'LLM_SET_KEY'; apiKey: string }
+  | { type: 'LLM_HAS_KEY'; target: LlmConnectionTarget }
   | { type: 'LLM_CLEAR_KEY' }
   | {
       type: 'LLM_GENERATE_DRAFT';
@@ -113,7 +113,9 @@ export type ExtensionRequestMessage =
   | { type: 'LLM_TEST_API_KEY'; payload: LlmTestConnectionRequest; apiKey: string }
   | { type: 'LLM_ABORT'; requestId: string };
 
-export type JiraRpcResponse<T> = { ok: true; data: T } | { ok: false; error: string; aborted?: boolean };
+export type JiraRpcResponse<T> =
+  | { ok: true; data: T }
+  | { ok: false; error: string; aborted?: boolean; code?: string };
 
 export type ExtensionBroadcastMessage =
   | { type: 'SESSION_UPDATED'; payload: LiveSessionSnapshot }

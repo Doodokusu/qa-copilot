@@ -57,7 +57,11 @@ export class GeminiApiProvider implements LlmProvider {
   }
 
   private get url(): string {
-    return `${this.cfg.baseUrl}/models/${encodeURIComponent(this.cfg.model)}:generateContent`;
+    const url = new URL(this.cfg.baseUrl);
+    url.hash = '';
+    const prefix = url.pathname.replace(/\/+$/, '');
+    url.pathname = `${prefix}/models/${encodeURIComponent(this.cfg.model)}:generateContent`;
+    return url.toString();
   }
 
   private resilienceOptions(req: LlmRequestControlOptions) {

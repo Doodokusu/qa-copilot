@@ -113,8 +113,7 @@ describe('validateIncomingMessage — gönderici ve payload doğrulaması', () =
 
   it('LLM oturum anahtarı ve üretim mesajları yalnızca side panelden kabul edilir; sayfa bağlamı reddedilir', () => {
     const llmMessages = [
-      { type: 'LLM_HAS_KEY' },
-      { type: 'LLM_SET_KEY', apiKey: 'k' },
+      { type: 'LLM_HAS_KEY', target: { provider: 'openai' } },
       { type: 'LLM_CLEAR_KEY' },
       { type: 'LLM_ABORT', requestId: 'llm-1-abc' },
     ];
@@ -250,7 +249,7 @@ describe('validateIncomingMessage — gönderici ve payload doğrulaması', () =
       { type: 'JIRA_SUBMIT_ISSUE', conn, payload: submitPayload },
       { type: 'JIRA_RETRY_ARTIFACTS', conn, issueKey: 'QA-12', attachments: [attachment], issueLinks: [link] },
       { type: 'JIRA_SET_PAT', pat: 'p' },
-      { type: 'LLM_SET_KEY', apiKey: 'k' },
+      { type: 'LLM_HAS_KEY', target: { provider: 'openai', endpoint: 'https://api.openai.com/v1' } },
       { type: 'LLM_ABORT', requestId: 'llm-1-abc' },
       { type: 'CAPTURE_SCREENSHOT' },
       { type: 'CAPTURE_SCREENSHOT', addToSession: false },
@@ -282,9 +281,10 @@ describe('validateIncomingMessage — gönderici ve payload doğrulaması', () =
         { type: 'JIRA_SET_PAT' },
         { type: 'JIRA_SET_PAT', pat: '' },
         { type: 'JIRA_SET_PAT', pat: '   ' },
-        { type: 'LLM_SET_KEY', apiKey: '\t\n' },
         { type: 'JIRA_SET_PAT', pat: 5 },
-        { type: 'LLM_SET_KEY', apiKey: '' },
+        { type: 'LLM_HAS_KEY' },
+        { type: 'LLM_HAS_KEY', target: { provider: 'evil' } },
+        { type: 'LLM_HAS_KEY', target: { provider: 'openai', extra: 1 } },
         { type: 'LLM_ABORT' },
         { type: 'LLM_ABORT', requestId: '' },
         { type: 'CAPTURE_SCREENSHOT', addToSession: 'evet' },
@@ -296,7 +296,7 @@ describe('validateIncomingMessage — gönderici ve payload doğrulaması', () =
     });
 
     it('reddedilen Jira ve anahtar isteğinde panel Türkçe nedeni alır; oturum mesajları yanıt almaz', () => {
-      for (const m of [{ type: 'JIRA_SUBMIT_ISSUE', conn }, { type: 'JIRA_SET_PAT', pat: '' }, { type: 'LLM_SET_KEY' }]) {
+      for (const m of [{ type: 'JIRA_SUBMIT_ISSUE', conn }, { type: 'JIRA_SET_PAT', pat: '' }, { type: 'LLM_HAS_KEY' }, { type: 'LLM_TEST_API_KEY', payload: { provider: 'openai' }, apiKey: ' ' }]) {
         const r = validateIncomingMessage(m, fromPanel, RUNTIME);
         expect(r.ok).toBe(false);
         const res = rejectionResponse(m, fromPanel, RUNTIME, r.ok ? '' : r.reason);

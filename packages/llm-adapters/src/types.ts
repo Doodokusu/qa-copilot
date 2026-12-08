@@ -227,6 +227,14 @@ export interface ProviderHealth {
   message: string;
 }
 
+export interface ConnectionTestResult {
+  ok: boolean;
+  kind?: LlmFailureKind;
+  code?: 'LLM_KEY_REQUIRED' | (string & {});
+  message: string;
+  latencyMs: number;
+}
+
 export interface LlmProvider {
   readonly id: LlmProviderId;
   generateBugDraft(req: GenerateBugDraftRequest): Promise<BugDraft>;
