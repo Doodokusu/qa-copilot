@@ -3,7 +3,8 @@ import type { EvidenceBundle } from '@qa-copilot/core';
 /**
  * İlk kez kullanan bir testçinin gerçek dosya aramadan tüm 3 adımlı akışı
  * 10 saniyede deneyimleyebilmesi için %100 sentetik örnek vaka.
- * (Gerçek müşteri verisi içermez; checksum'lı sentetik TCKN ve test kartı kullanır.)
+ * (Gerçek müşteri verisi içermez: kimlik ve kart numaraları sıfırlardan oluşur, gerçek olamaz.
+ * TCKN istek gövdesinde `tckn` alan adıyla maskelenir.)
  */
 export function createSampleEvidenceBundle(sampleScreenshotDataUrl?: string): EvidenceBundle {
   const syntheticJwt = [
@@ -23,7 +24,7 @@ export function createSampleEvidenceBundle(sampleScreenshotDataUrl?: string): Ev
       viewport: '1440×900',
       url: 'https://shop.test.internal/checkout',
     },
-    userNote: 'KAMPANYA50 kuponunu uygulayınca POST /api/cart/coupon 500 döndü; ahmet.ornek@test.internal ile denendi.',
+    userNote: 'KAMPANYA50 kuponunu uygulayınca POST /api/cart/coupon 500 döndü; jane.doe@test.internal ile denendi.',
     steps: [
       { id: 's1', timestamp: '14:20:03', action: 'input', label: 'Kupon alanına "KAMPANYA50" girildi' },
       {
@@ -49,8 +50,8 @@ export function createSampleEvidenceBundle(sampleScreenshotDataUrl?: string): Ev
         },
         requestBody: JSON.stringify({
           code: 'KAMPANYA50',
-          email: 'ahmet.ornek@test.internal',
-          tckn: '10000000146',
+          email: 'jane.doe@test.internal',
+          tckn: '00000000000',
         }),
         responseBody: JSON.stringify({
           error: 'NullPointerException: discountPolicy',
@@ -118,9 +119,9 @@ export function generateSampleScreenshotDataUrl(): string {
 
   ctx.fillStyle = '#374151';
   ctx.font = '13px sans-serif';
-  ctx.fillText('Müşteri: Ahmet Örnek  ·  TCKN: 10000000146', 40, 118);
-  ctx.fillText('E-posta: ahmet.ornek@test.internal', 40, 146);
-  ctx.fillText('Kart: 4111 1111 1111 1111  ·  Bakiye: 42.850 TL', 40, 174);
+  ctx.fillText('Müşteri: Jane Doe  ·  TCKN: 00000000000', 40, 118);
+  ctx.fillText('E-posta: jane.doe@test.internal', 40, 146);
+  ctx.fillText('Kart: 0000 0000 0000 0000  ·  Bakiye: 42.850 TL', 40, 174);
 
   ctx.fillStyle = '#ffffff';
   ctx.fillRect(464, 56, 272, 168);

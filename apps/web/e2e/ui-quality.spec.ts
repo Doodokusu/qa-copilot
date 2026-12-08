@@ -112,8 +112,8 @@ for (const vp of [
       await expect(page.locator('body')).toContainText('[REDACTED:EMAIL_1]');
       await expect(page.locator('body')).toContainText('[REDACTED:JSON_SECRET_1]');
       // Ham hassas veri ekranda görünmemeli!
-      await expect(page.locator('body')).not.toContainText('10000000146');
-      await expect(page.locator('body')).not.toContainText('ahmet.ornek@test.internal');
+      await expect(page.locator('body')).not.toContainText('00000000000');
+      await expect(page.locator('body')).not.toContainText('jane.doe@test.internal');
       await assertNoHorizontalOverflow(page);
       await assertWcagAA(page, `${vp.name} / Adım 2 Kontrol Et (Light)`);
 
@@ -133,8 +133,8 @@ for (const vp of [
       const mdText = await copyText.innerText();
       expect(mdText).toContain('# [WEB] POST /api/cart/coupon HTTP 500 hatası');
       expect(mdText).toContain('[REDACTED:EMAIL_1]');
-      expect(mdText).not.toContain('10000000146');
-      expect(mdText).not.toContain('ahmet.ornek@test.internal');
+      expect(mdText).not.toContain('00000000000');
+      expect(mdText).not.toContain('jane.doe@test.internal');
 
       // JSON çıktısı geçerli ve hassas veri içermez
       await copyFormat.getByRole('button', { name: 'JSON', exact: true }).click();
@@ -185,8 +185,8 @@ for (const vp of [
       await page.getByRole('button', { name: /Jira Wiki \/ Markdown önizle/i }).click();
       const wikiText = await page.locator('pre.qc-code').innerText();
       expect(wikiText).toContain('h2. \\[WEB\\] POST /api/cart/coupon HTTP 500 hatası');
-      expect(wikiText).not.toContain('10000000146');
-      expect(wikiText).not.toContain('ahmet.ornek@test.internal');
+      expect(wikiText).not.toContain('00000000000');
+      expect(wikiText).not.toContain('jane.doe@test.internal');
 
       // Bulguya geri dön -> Ayarlar'dan Koyu tema aç -> Dark Mode WCAG AA doğrula
       await page.getByRole('button', { name: /Bulguya dön/i }).click();
