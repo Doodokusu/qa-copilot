@@ -396,7 +396,7 @@ describe('Madde 5.4 — Jira Cloud REST API v3 uçtan uca akış (mock fetch)', 
       fetchImpl: fetchMock,
     });
 
-    await expect(client.fetchCreateMeta('PAY', 'Bug')).rejects.toThrow(/Cloud v3.*404/);
+    await expect(client.fetchCreateMeta('PAY', 'Bug')).rejects.toThrow(/Jira alan listesi alınamadı: Jira bu adresi bulamadı \(HTTP 404\)/);
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 

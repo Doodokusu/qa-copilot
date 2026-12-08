@@ -298,8 +298,12 @@ export function JiraExportView({
       .catch((err: unknown) => {
         if (!alive) return;
         setJiraProjects(null);
+        const detail = err instanceof Error ? err.message.trim() : '';
+        // Jira istemcisi "ne oldu + ne yapmalı" cümlesi verir; ikinci kez sarmalanmaz.
         setProjectsNotice(
-          `Proje listesi alınamadı (${err instanceof Error ? err.message : 'bilinmeyen hata'}); proje anahtarını elle yazabilirsin.`,
+          /^Jira .+\.$/.test(detail)
+            ? `${detail} Proje anahtarını elle yazabilirsin.`
+            : `Proje listesi alınamadı (${detail || 'bilinmeyen hata'}); proje anahtarını elle yazabilirsin.`,
         );
       })
       .finally(() => {
