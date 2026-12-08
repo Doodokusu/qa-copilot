@@ -2799,7 +2799,13 @@ select:focus-visible,
   }
 }
 
+/* Metin içindeki sayı (Dalga F): satırın ağırlığını alır; transform için satır içi blok */
+.qc-num {
+  font-weight: inherit;
+}
+
 .qc-bump {
+  display: inline-block;
   --bump-from: var(--accent);
   animation: qc-bump var(--dur-fast) var(--dur-ease) both;
 }

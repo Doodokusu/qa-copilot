@@ -4,7 +4,8 @@ import { captureLimitMessage, screenshotIssueMessage, tabContextMessage } from '
 import type { LiveSessionSnapshot } from '../host-bridge.js';
 import { captureShortcutAriaLabel, captureShortcutLabel } from '../platform.js';
 import { useElapsed } from './LiveBadge.js';
-import { BumpValue, LiveTrace } from './LiveTrace.js';
+import { LiveTrace } from './LiveTrace.js';
+import { BumpValue } from './BumpValue.js';
 
 export interface LiveSessionPanelProps {
   session: LiveSessionSnapshot;
