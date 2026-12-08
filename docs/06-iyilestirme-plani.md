@@ -294,7 +294,7 @@ Amaç: arayüz bir şey olduğunda bunu hissettirsin; hareket yalnızca gerçek 
 
 ## v0.4 kapsamı (9 Aralık 2026, planlanıyor)
 
-Kullanıcı kararıyla v0.4'e alınan işler. Her iş tek başına commit'lenir; sürüm hepsi bitince yükseltilir.
+Kullanıcı kararıyla v0.4'e alınan işler. Her iş tek başına commit'lenir; sürüm hepsi bitince yükseltilir. Dosya, sözleşme, test ve commit sırası: [docs/12 — v0.4 geliştirme planı](12-v0.4-gelistirme-plani.md).
 
 ### 1. Sağlayıcı token kullanımı ölçümü
 
