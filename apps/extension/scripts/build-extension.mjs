@@ -141,9 +141,12 @@ for (const file of ['content.js', 'page-interceptor.js']) {
 //    redaction/prompts %15, fflate/lucide/react ≈ %5; beklenmedik bağımlılık ya da kopya paket yok, büyüme özellik kodu.
 //    Paket yerelden yüklenir (gzip ≈ 169 KB). JS 560 → 640 KB, CSS 44 → 48 KB. Bütçenin işi bayt saymak değil,
 //    büyük bir bağımlılığın sessizce girmesini yakalamaktır; 80 KB pay tek bir orta boy kütüphaneyi bile düşürür.
+//    Tasarım Dalga F öncesi (8 Ara 2026, kullanıcı kararı): CSS 47.770 / 48.000, zaten küçültülmüş (gzip ≈ 9,8 KB);
+//    ölü sınıf ve kopya kural taraması önceki dalgalarda yapıldı. Pay 230 bayta indiği için 48 → 50 KB. Bu pay da
+//    tasarım dalgası (adım geçişi, AI değişiklik vurgusu, yerinde onay) içindir.
 const BUDGETS = {
   js: Number(process.env.QA_BUDGET_JS_BYTES ?? 640_000),
-  css: Number(process.env.QA_BUDGET_CSS_BYTES ?? 48_000),
+  css: Number(process.env.QA_BUDGET_CSS_BYTES ?? 50_000),
   font: Number(process.env.QA_BUDGET_FONT_BYTES ?? 240_000),
 };
 const assetsDir = path.join(outDir, 'assets');
