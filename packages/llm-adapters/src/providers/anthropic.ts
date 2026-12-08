@@ -38,10 +38,7 @@ interface AnthropicResponse {
   content?: Array<{ type?: string; text?: string }>;
 }
 
-/**
- * Anthropic Messages API Adaptörü — hem doğrudan Anthropic API hem de
- * Azure AI Foundry üzerinde çalışan Azure Claude için tek ortak çekirdek.
- */
+/** Etkin adresi sorgu dizesini koruyarak normalize eder (sondaki eğik çizgi ve #parça temizlenir). */
 function normalizeDirectAnthropicEndpoint(endpoint: string): string {
   const url = new URL(endpoint);
   url.hash = '';
@@ -49,6 +46,10 @@ function normalizeDirectAnthropicEndpoint(endpoint: string): string {
   return `${url.origin}${cleanPath}${url.search}`;
 }
 
+/**
+ * Anthropic Messages API Adaptörü — hem doğrudan Anthropic API hem de
+ * Azure AI Foundry üzerinde çalışan Azure Claude için tek ortak çekirdek.
+ */
 export class AnthropicMessagesProvider implements LlmProvider {
   readonly id: 'anthropic' | 'azure-claude';
   private readonly cfg: {
