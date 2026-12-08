@@ -2310,10 +2310,16 @@ select:focus-visible,
   grid-column: 1 / -1;
 }
 
+/* Geniş ekranda Bulgu türü ve Önem başlığın yanında; sütun seçimlerin içeriği kadar geniştir (sabit 210 px
+   iki seçimi ~100 px'e sıkıştırıp "Fonksiyonel Bulgu"yu kesiyordu). Başlık kalan genişliği alır. */
 @media (min-width: 600px) {
   .qc-report-fields {
-    grid-template-columns: minmax(0, 1fr) 210px;
+    grid-template-columns: minmax(0, 1fr) auto;
     align-items: end;
+  }
+
+  .qc-report-fields > .qc-pair {
+    grid-template-columns: auto auto;
   }
 }
 

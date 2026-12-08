@@ -1234,3 +1234,40 @@ test('adım çizgisi: ilerleyince soldan dolar, geri dönünce çekilir (≤ 200
   [first] = await fills();
   expect(first!.transform, 'geri dönünce çekilir').toBe('matrix(0, 0, 0, 1, 0, 0)');
 });
+
+/** Bulgu türü ve Önem seçimleri seçili değeri kesmeden gösterir; başlık alanı yine okunur genişlikte kalır. */
+test.describe('Adım 3 seçimleri kesilmez (600px, 1280px)', () => {
+  for (const width of [600, 1280]) {
+    test(`${width}px: "Fonksiyonel Bulgu" ve "Yüksek" tam görünür, başlık ≥ 240 px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto('/');
+      await page.getByRole('button', { name: 'Örnek vakayla dene' }).click();
+      await page.getByRole('navigation', { name: 'Bulgu kaydı adımları' }).getByRole('button', { name: /Bulgu Kaydı/ }).click();
+      const m = await page.evaluate(() => {
+        // Seçimin doğal genişliği: aynı stilde, genişliği serbest bir kopya (en uzun seçenek + ok + iç boşluk)
+        const natural = (sel: HTMLSelectElement) => {
+          const clone = sel.cloneNode(true) as HTMLSelectElement;
+          clone.style.cssText = 'width:auto;position:absolute;visibility:hidden';
+          sel.parentElement!.appendChild(clone);
+          const w = clone.getBoundingClientRect().width;
+          clone.remove();
+          return w;
+        };
+        const pick = (id: string) => {
+          const el = document.getElementById(id) as HTMLSelectElement;
+          return { width: el.getBoundingClientRect().width, natural: natural(el) };
+        };
+        return {
+          category: pick('draft-category'),
+          severity: pick('draft-severity'),
+          title: document.getElementById('draft-title')!.getBoundingClientRect().width,
+          overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        };
+      });
+      expect(m.category.width, 'Bulgu türü kesilmez').toBeGreaterThanOrEqual(m.category.natural - 1);
+      expect(m.severity.width, 'Önem kesilmez').toBeGreaterThanOrEqual(m.severity.natural - 1);
+      expect(m.title, 'başlık alanı okunur genişlikte').toBeGreaterThanOrEqual(240);
+      expect(m.overflow).toBeLessThanOrEqual(0);
+    });
+  }
+});
