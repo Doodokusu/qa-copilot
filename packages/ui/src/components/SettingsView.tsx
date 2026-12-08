@@ -9,11 +9,14 @@ import { CONN_IDLE, ConnTestResult, type ConnTestState } from './ConnTestResult.
 import { HelpTip } from './HelpTip.js';
 import { TrackedServicesCard } from './TrackedServicesCard.js';
 
+export type ConnectionSettingsTarget = 'jira' | 'ai';
+
 export interface SettingsViewProps {
   bridge: HostBridge;
   prefs: UiPreferences;
   onChangePrefs: (next: UiPreferences) => void;
   onBack: () => void;
+  connection?: { target: ConnectionSettingsTarget; onConnected: () => void } | undefined;
   onNotify: (msg: string) => void;
   onDownloadConfig: () => void;
   onImportConfig: (cfg: TeamConfig) => void;
@@ -87,6 +90,7 @@ export function SettingsView({
   prefs,
   onChangePrefs,
   onBack,
+  connection,
   onNotify,
   onDownloadConfig,
   onImportConfig,
@@ -117,6 +121,20 @@ export function SettingsView({
   const llmTestRun = useRef(0);
   const [settingsError, setSettingsError] = useState<string | null>(null);
   const configFileInputRef = useRef<HTMLInputElement | null>(null);
+  const connectingAi = connection?.target === 'ai';
+  const connectingJira = connection?.target === 'jira';
+  const aiRequiresKey = PROVIDER_PRESETS[prefs.llmProvider].requiresApiKey;
+
+  let connectionField: string | undefined;
+  if (connectingJira) {
+    if (!prefs.jiraBaseUrl.trim()) connectionField = 'pref-jira-url';
+    else if (prefs.jiraTarget === 'cloud' && !prefs.jiraEmail.trim()) connectionField = 'pref-jira-email';
+    else connectionField = 'pref-jira-pat';
+  } else if (connectingAi) {
+    if (endpointGuide.required && !prefs.llmEndpoint.trim()) connectionField = 'pref-llm-endpoint';
+    else if (modelGuide.required && !prefs.llmModel.trim()) connectionField = 'pref-llm-model';
+    else connectionField = 'pref-llm-api-key';
+  }
 
   useEffect(() => {
     setTimeoutText((prev) => (parseTimeoutText(prev) === prefs.llmTimeoutSec ? prev : prefs.llmTimeoutSec > 0 ? String(prefs.llmTimeoutSec) : ''));
@@ -258,27 +276,32 @@ export function SettingsView({
   async function handleTestLlm() {
     if (!bridge.llm) return;
     const run = ++llmTestRun.current;
+    const pendingKey = aiRequiresKey ? llmKeyInput.trim() : '';
     setLlmTest({ kind: 'testing' });
     let result: ConnTestState;
     try {
-      const pendingKey = llmKeyInput.trim();
-      if (pendingKey) {
-        await bridge.llm.setSessionApiKey(pendingKey);
-        setHasLlmKey(true);
-        setLlmKeyInput('');
-      }
-      const res = await bridge.llm.testConnection({
+      const req = {
         provider: prefs.llmProvider,
         ...(prefs.llmEndpoint.trim() ? { endpoint: prefs.llmEndpoint.trim() } : {}),
         ...(prefs.llmModel.trim() ? { model: prefs.llmModel.trim() } : {}),
         ...(prefs.llmTimeoutSec > 0 ? { timeoutMs: prefs.llmTimeoutSec * 1000 } : {}),
-      });
+      };
+      const res = await (pendingKey ? bridge.llm.testConnection(req, pendingKey) : bridge.llm.testConnection(req));
+      if (llmTestRun.current !== run) return;
+      if (res.ok && pendingKey) {
+        await bridge.llm.setSessionApiKey(pendingKey);
+        if (llmTestRun.current !== run) return;
+        setHasLlmKey(true);
+        setLlmKeyInput((current) => current.trim() === pendingKey ? '' : current);
+      }
       result = { kind: res.ok ? 'ok' : 'fail', message: res.message };
     } catch (err) {
       // Köprü/izin hatası (ör. eklentide adres izni reddedildi) da kullanıcıya açıkça gösterilir
       result = { kind: 'fail', message: err instanceof Error ? err.message : 'AI bağlantısı test edilemedi.' };
     }
-    if (llmTestRun.current === run) setLlmTest(result);
+    if (llmTestRun.current !== run) return;
+    if (result.kind === 'ok' && connectingAi) connection.onConnected();
+    else setLlmTest(result);
   }
 
   async function handleTestJira() {
@@ -297,7 +320,8 @@ export function SettingsView({
       setHasPat(true);
       if (pendingPat) setPatInput((current) => current.trim() === pendingPat ? '' : current);
       onJiraUserChange?.(user);
-      setJiraTest({ kind: 'ok', message: `Bağlandı: ${user.displayName}` });
+      if (connectingJira) connection.onConnected();
+      else setJiraTest({ kind: 'ok', message: `Bağlandı: ${user.displayName}` });
     } catch (err) {
       if (jiraTestRun.current !== run) return;
       if (!pendingPat) onJiraUserChange?.(null);
@@ -305,35 +329,8 @@ export function SettingsView({
     }
   }
 
-  return (
-    <div className="qc-stack" style={{ maxWidth: 640, margin: '0 auto' }}>
-      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-        <div className="qc-minw-0">
-          <div className="qc-wrap-row">
-            <h1 className="qc-page-title">Ayarlar</h1>
-            {bridge.appVersion && <span className="qc-pill">v{bridge.appVersion}</span>}
-          </div>
-          <p className="qc-page-sub">Görünüm, gizlilik, AI sağlayıcı ve opsiyonel Jira bağlantısı.</p>
-        </div>
-        <button type="button" className="qc-btn qc-btn-sm" onClick={onBack}>
-          <ArrowLeft size={14} /> Teste dön
-        </button>
-      </div>
-
-      {settingsError && (
-        <div className="qc-inline-alert is-danger" role="alert">
-          <span>{settingsError}</span>
-          <button
-            type="button"
-            className="qc-link-btn"
-            onClick={() => setSettingsError(null)}
-            aria-label="Uyarıyı kapat"
-          >
-            Kapat
-          </button>
-        </div>
-      )}
-
+  const generalSettings = !connection && (
+    <>
       {/* Görünüm & Genel Akış Tercihleri */}
       <div className="qc-card">
         <div className="qc-list-row" style={{ alignItems: 'center' }}>
@@ -451,7 +448,11 @@ export function SettingsView({
           isExtension={bridge.mode === 'extension'}
         />
       )}
+    </>
+  );
 
+  const aiSettings = !connectingJira && (
+    <>
       {/* AI sağlayıcı profili */}
       <div className="qc-card qc-card-pad qc-stack qc-gap-14">
         <div>
@@ -465,6 +466,7 @@ export function SettingsView({
             onChange={(e) => {
               const nextId = e.target.value as LlmProviderId;
               const preset = PROVIDER_PRESETS[nextId];
+              setLlmKeyInput('');
               onChangePrefs({
                 ...prefs,
                 llmProvider: nextId,
@@ -515,6 +517,7 @@ export function SettingsView({
               </label>
               <input
                 id="pref-llm-endpoint"
+                autoFocus={connectionField === 'pref-llm-endpoint'}
                 className="qc-input qc-mono"
                 aria-required={endpointGuide.required}
                 aria-describedby="pref-llm-endpoint-hint"
@@ -537,6 +540,7 @@ export function SettingsView({
               </label>
               <input
                 id="pref-llm-model"
+                autoFocus={connectionField === 'pref-llm-model'}
                 className="qc-input qc-mono"
                 aria-required={modelGuide.required}
                 aria-describedby="pref-llm-model-hint"
@@ -550,7 +554,7 @@ export function SettingsView({
           </div>
         )}
 
-        {prefs.llmProvider !== 'mock' && prefs.llmProvider !== 'byo-chat' && (
+        {!connectingAi && prefs.llmProvider !== 'mock' && prefs.llmProvider !== 'byo-chat' && (
           <div>
             <label className="qc-label" htmlFor="pref-llm-timeout">
               Zaman aşımı (sn)
@@ -576,38 +580,42 @@ export function SettingsView({
           </div>
         )}
 
-        {bridge.llm && PROVIDER_PRESETS[prefs.llmProvider].requiresApiKey && (
+        {bridge.llm && aiRequiresKey && (
           <div>
             <label className="qc-label" htmlFor="pref-llm-api-key">
-              AI API Anahtarı {hasLlmKey ? '— Oturumda aktif' : ''}
+              AI API Anahtarı {!connectingAi && hasLlmKey ? '— Oturumda aktif' : ''}
             </label>
             <div style={{ display: 'flex', gap: 8 }}>
               <input
                 id="pref-llm-api-key"
+                autoFocus={connectionField === 'pref-llm-api-key'}
+                disabled={connectingAi && llmTest.kind === 'testing'}
                 type="password"
                 autoComplete="off"
                 className="qc-input qc-mono"
                 placeholder={
-                  hasLlmKey
+                  !connectingAi && hasLlmKey
                     ? '•••••••• (değiştirmek için yeni anahtar gir)'
                     : 'Sağlayıcı API anahtarını yapıştır'
                 }
                 value={llmKeyInput}
                 onChange={(e) => setLlmKeyInput(e.target.value)}
               />
-              <button
-                type="button"
-                className="qc-btn qc-btn-sm"
-                disabled={!llmKeyInput.trim()}
-                onClick={handleSaveLlmKey}
-              >
-                Anahtarı kaydet
-              </button>
+              {!connectingAi && (
+                <button
+                  type="button"
+                  className="qc-btn qc-btn-sm"
+                  disabled={!llmKeyInput.trim()}
+                  onClick={handleSaveLlmKey}
+                >
+                  Anahtarı kaydet
+                </button>
+              )}
             </div>
             <div className="qc-row-meta" style={{ marginTop: 4 }}>
               Yalnızca bu oturum belleğinde tutulur; ekip ayar dosyasına asla yazılmaz.
             </div>
-            {hasLlmKey && (
+            {!connectingAi && hasLlmKey && (
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 8 }}>
                 <button
                   type="button"
@@ -626,8 +634,8 @@ export function SettingsView({
             <div>
               <button
                 type="button"
-                className="qc-btn qc-btn-sm"
-                disabled={llmTest.kind === 'testing'}
+                className={`qc-btn qc-btn-sm${connectingAi ? ' qc-btn-primary' : ''}`}
+                disabled={llmTest.kind === 'testing' || (connectingAi && aiRequiresKey && !llmKeyInput.trim())}
                 onClick={handleTestLlm}
               >
                 {llmTest.kind === 'testing' ? 'Test ediliyor…' : 'Bağlantıyı test et'}
@@ -637,15 +645,52 @@ export function SettingsView({
           </div>
         )}
       </div>
+    </>
+  );
+
+  return (
+    <div className="qc-stack" style={{ maxWidth: 640, margin: '0 auto' }}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+        <div className="qc-minw-0">
+          <div className="qc-wrap-row">
+            <h1 className="qc-page-title">Ayarlar</h1>
+            {bridge.appVersion && <span className="qc-pill">v{bridge.appVersion}</span>}
+          </div>
+          <p className="qc-page-sub">
+            {connection ? 'Bilgilerini gir ve bağlantıyı doğrula.' : 'Görünüm, gizlilik, AI sağlayıcı ve opsiyonel Jira bağlantısı.'}
+          </p>
+        </div>
+        <button type="button" className="qc-btn qc-btn-sm" onClick={onBack}>
+          <ArrowLeft size={14} aria-hidden="true" />
+          {connectingJira ? 'Aktarıma dön' : connectingAi ? 'Bulguya dön' : 'Teste dön'}
+        </button>
+      </div>
+
+      {settingsError && (
+        <div className="qc-inline-alert is-danger" role="alert">
+          <span>{settingsError}</span>
+          <button
+            type="button"
+            className="qc-link-btn"
+            onClick={() => setSettingsError(null)}
+            aria-label="Uyarıyı kapat"
+          >
+            Kapat
+          </button>
+        </div>
+      )}
+
+      {generalSettings}
+      {aiSettings}
 
       {/* Opsiyonel Jira Bağlantısı (Oturumluk PAT — asla ekip ayar dosyasına yazılmaz) */}
-      {prefs.showJiraExport && (
+      {!connectingAi && prefs.showJiraExport && (
         <div className="qc-card qc-card-pad qc-stack" style={{ gap: 12 }}>
           <div className="qc-report-tools">
             <h2 className="qc-section-kicker qc-m-0">
               Jira bağlantısı
             </h2>
-            {hasPat && jiraUser && (
+            {!connectingJira && hasPat && jiraUser && (
               <span className="qc-pill is-safe">Bağlı: {jiraUser.displayName}</span>
             )}
           </div>
@@ -679,6 +724,7 @@ export function SettingsView({
               </label>
               <input
                 id="pref-jira-url"
+                autoFocus={connectionField === 'pref-jira-url'}
                 className="qc-input qc-mono"
                 placeholder="https://jira.example.test"
                 value={prefs.jiraBaseUrl}
@@ -699,6 +745,7 @@ export function SettingsView({
                 </label>
                 <input
                   id="pref-jira-email"
+                  autoFocus={connectionField === 'pref-jira-email'}
                   type="email"
                   aria-required="true"
                   className="qc-input"
@@ -713,42 +760,46 @@ export function SettingsView({
           {bridge.jira && (
             <div>
               <label className="qc-label" htmlFor="pref-jira-pat">
-                Kişisel Erişim Anahtarı (PAT) {hasPat ? '— Oturumda aktif' : ''}
+                Kişisel Erişim Anahtarı (PAT) {!connectingJira && hasPat ? '— Oturumda aktif' : ''}
               </label>
               <div style={{ display: 'flex', gap: 8 }}>
                 <input
                   id="pref-jira-pat"
+                  autoFocus={connectionField === 'pref-jira-pat'}
+                  disabled={connectingJira && jiraTest.kind === 'testing'}
                   type="password"
                   autoComplete="off"
                   className="qc-input qc-mono"
-                  placeholder={hasPat ? '•••••••• (değiştirmek için yeni PAT gir)' : 'Jira PAT anahtarını yapıştır'}
+                  placeholder={!connectingJira && hasPat ? '•••••••• (değiştirmek için yeni PAT gir)' : 'Jira PAT anahtarını yapıştır'}
                   value={patInput}
                   onChange={(e) => setPatInput(e.target.value)}
                 />
-                <button
-                  type="button"
-                  className="qc-btn qc-btn-sm"
-                  disabled={!patInput.trim()}
-                  onClick={handleSavePat}
-                >
-                  Kaydet
-                </button>
+                {!connectingJira && (
+                  <button
+                    type="button"
+                    className="qc-btn qc-btn-sm"
+                    disabled={!patInput.trim()}
+                    onClick={handleSavePat}
+                  >
+                    Kaydet
+                  </button>
+                )}
               </div>
               <div className="qc-row-meta" style={{ marginTop: 4 }}>
                 Yalnızca bu oturum belleğinde tutulur; ekip ayar dosyasına asla yazılmaz.
               </div>
-              {(hasPat || patInput.trim().length > 0) && (
+              {(connectingJira || hasPat || patInput.trim().length > 0) && (
                 <div className="qc-stack qc-gap-3" role="group" aria-label="Jira bağlantı testi" style={{ marginTop: 8 }}>
                   <div className="qc-wrap-row">
                     <button
                       type="button"
-                      className="qc-btn qc-btn-sm"
-                      disabled={jiraTest.kind === 'testing'}
+                      className={`qc-btn qc-btn-sm${connectingJira ? ' qc-btn-primary' : ''}`}
+                      disabled={jiraTest.kind === 'testing' || (connectingJira && !patInput.trim())}
                       onClick={handleTestJira}
                     >
                       {jiraTest.kind === 'testing' ? 'Test ediliyor…' : 'Bağlantıyı test et'}
                     </button>
-                    {hasPat && (
+                    {!connectingJira && hasPat && (
                       <button type="button" className="qc-btn qc-btn-sm qc-btn-ghost" onClick={handleClearPat}>
                         PAT temizle
                       </button>
@@ -796,32 +847,34 @@ export function SettingsView({
       )}
 
       {/* Ekip Konfigürasyonu — Klavye erişilebilir gerçek button (Dalga 4.3) */}
-      <div className="qc-card qc-card-pad qc-wrap-row">
-        <input
-          ref={configFileInputRef}
-          type="file"
-          accept=".json"
-          style={{ display: 'none' }}
-          onChange={handleConfigFile}
-        />
-        <button
-          type="button"
-          className="qc-btn qc-btn-sm"
-          onClick={() => configFileInputRef.current?.click()}
-        >
-          <Upload size={14} /> Ekip ayarını içe aktar (.json)
-        </button>
-        <button type="button" className="qc-btn qc-btn-sm" onClick={onDownloadConfig}>
-          <Download size={14} aria-hidden="true" /> Örnek ayar dosyasını indir
-        </button>
-        {onOpenGuide && (
-          <button type="button" className="qc-btn qc-btn-sm" onClick={onOpenGuide}>
-            <CircleHelp size={14} aria-hidden="true" /> Kullanım kılavuzu
+      {!connection && (
+        <div className="qc-card qc-card-pad qc-wrap-row">
+          <input
+            ref={configFileInputRef}
+            type="file"
+            accept=".json"
+            style={{ display: 'none' }}
+            onChange={handleConfigFile}
+          />
+          <button
+            type="button"
+            className="qc-btn qc-btn-sm"
+            onClick={() => configFileInputRef.current?.click()}
+          >
+            <Upload size={14} /> Ekip ayarını içe aktar (.json)
           </button>
-        )}
-      </div>
+          <button type="button" className="qc-btn qc-btn-sm" onClick={onDownloadConfig}>
+            <Download size={14} aria-hidden="true" /> Örnek ayar dosyasını indir
+          </button>
+          {onOpenGuide && (
+            <button type="button" className="qc-btn qc-btn-sm" onClick={onOpenGuide}>
+              <CircleHelp size={14} aria-hidden="true" /> Kullanım kılavuzu
+            </button>
+          )}
+        </div>
+      )}
 
-      {bridge.appVersion && (
+      {!connection && bridge.appVersion && (
         <p className="qc-row-meta" style={{ margin: 0, textAlign: 'center' }}>
           Sürüm {bridge.appVersion}
         </p>

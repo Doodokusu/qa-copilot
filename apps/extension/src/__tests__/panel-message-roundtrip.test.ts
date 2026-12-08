@@ -82,6 +82,7 @@ describe('Panel köprüsü → mesaj sınırı: köprünün ürettiği her mesaj
       () => llm.setSessionApiKey('anahtar-degeri'),
       () => llm.clearSessionApiKey(),
       () => llm.testConnection({ provider: 'ollama' }),
+      () => llm.testConnection({ provider: 'openai' }, 'sentetik-değer'),
       () => bridge.getSessionState!(),
       () => bridge.startSession!(),
       () => bridge.stopSession!(),

@@ -395,17 +395,44 @@ test.describe('Canlı LLM ekran görüntüsü rızası: 320px Reflow & Light/Dar
       // OpenAI seç, anahtar girmeden Adım 3'e git -> onay kutusu gizli olmalı
       await page.getByRole('button', { name: 'Ayarlar' }).click();
       await page.locator('#pref-llm-provider').selectOption('openai');
+      const providerUrl = 'https://ai.e2e.test';
+      await page.locator('#pref-llm-endpoint').fill(providerUrl);
+      let connectionTests = 0;
+      await page.route(`${providerUrl}/**`, async (route) => {
+        const headers = {
+          'Access-Control-Allow-Origin': '*',
+          'Access-Control-Allow-Headers': 'Authorization, Content-Type',
+          'Access-Control-Allow-Methods': 'POST, OPTIONS',
+        };
+        const request = route.request();
+        if (request.method() === 'OPTIONS') {
+          await route.fulfill({ status: 204, headers });
+          return;
+        }
+        expect(request.method()).toBe('POST');
+        expect(request.postDataJSON()).toEqual({
+          model: expect.any(String),
+          messages: [{ role: 'user', content: 'Yalnızca OK yaz.' }],
+        });
+        connectionTests++;
+        await route.fulfill({ status: 200, headers, json: {} });
+      });
       await page.getByRole('button', { name: /Teste dön/i }).click();
       await page.getByRole('button', { name: /Bulgu Kaydı/ }).first().click();
       await expect(page.getByRole('button', { name: /Ayarlar'dan API anahtarı gir/i })).toBeVisible();
       await expect(page.getByRole('checkbox', { name: 'Ekran görüntüsünü de gönder' })).toHaveCount(0);
 
-      // Ayarlar'dan oturumluk sentetik API anahtarı kaydet
+      // Oturumluk sentetik anahtarı kanıtsız test et, aynı bulguya dön
       await page.getByRole('button', { name: /Ayarlar'dan API anahtarı gir/i }).click();
       const syntheticKey = ['test', 'session', 'llm', 'value'].join('-');
-      await page.locator('#pref-llm-api-key').fill(syntheticKey);
-      await page.getByRole('button', { name: 'Anahtarı kaydet' }).click();
-      await page.getByRole('button', { name: /Teste dön/i }).click();
+      const keyField = page.locator('#pref-llm-api-key');
+      await expect(keyField).toBeFocused();
+      await assertNoHorizontalOverflow(page);
+      await assertWcagAA(page, `${width}px / AI bağlantı ayarı`);
+      await keyField.fill(syntheticKey);
+      await page.getByRole('button', { name: 'Bağlantıyı test et' }).click();
+      await expect(page.getByRole('heading', { name: 'Bulgu kaydı' })).toBeFocused();
+      expect(connectionTests).toBe(1);
 
       // Varsayılan işaretsiz; işaretlenince uyarı + Alan gizle görünür (Light)
       const consent = page.getByRole('checkbox', { name: 'Ekran görüntüsünü de gönder' });

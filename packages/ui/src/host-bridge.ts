@@ -221,8 +221,8 @@ export interface LlmHostBridge {
   clearSessionApiKey(): Promise<void>;
   generateDraft(req: LlmGenerateDraftRequest): Promise<LlmGenerateDraftResponse>;
   summarizeSession(req: LlmSummarizeSessionRequest): Promise<LlmSummarizeSessionResponse>;
-  /** Gerçek (küçük) istekle anahtar + model + adres doğrulaması; hata Türkçe nedene çevrilir. */
-  testConnection(req: LlmTestConnectionRequest): Promise<LlmTestConnectionResponse>;
+  /** Kanıtsız bağlantı testi. Aday anahtar verilirse testi onunla yapar ve oturum anahtarını değiştirmez. */
+  testConnection(req: LlmTestConnectionRequest, candidateApiKey?: string): Promise<LlmTestConnectionResponse>;
 }
 
 /**

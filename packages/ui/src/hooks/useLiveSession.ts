@@ -23,7 +23,7 @@ export interface UseLiveSessionArgs {
   setSelected: Dispatch<SetStateAction<EvidenceSelection>>;
   setInlineAlert: Dispatch<SetStateAction<InlineAlertState | null>>;
   setStep: Dispatch<SetStateAction<FlowStep>>;
-  setShowSettings: Dispatch<SetStateAction<boolean>>;
+  closeSettings: () => void;
   notify: (message: string) => void;
   resetDraftOverrides: () => void;
 }
@@ -47,7 +47,7 @@ export function useLiveSession({
   setSelected,
   setInlineAlert,
   setStep,
-  setShowSettings,
+  closeSettings,
   notify,
   resetDraftOverrides,
 }: UseLiveSessionArgs) {
@@ -130,7 +130,7 @@ export function useLiveSession({
     resetDraftOverrides();
     setStep(1);
     // Ayarlar'dayken üst çubuktan durdurulduysa kullanıcı Ayarlar'dan atılmaz; kapatınca Adım 1'i bulur
-    if (!stopped) setShowSettings(false);
+    if (!stopped) closeSettings();
     const shotCount = captured.files.filter((f) => f.kind === 'screenshot').length;
     // Ekran görüntüsü alınamadıysa neden kaybolmasın: hem düğme hem kısayol (BUG_CAPTURED) yolunda Adım 1'de kalır
     const after = await bridge.getSessionState?.().catch(() => undefined);

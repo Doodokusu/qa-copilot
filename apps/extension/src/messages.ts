@@ -110,6 +110,7 @@ export type ExtensionRequestMessage =
       payload: Omit<LlmSummarizeSessionRequest, 'signal'>;
     }
   | { type: 'LLM_TEST_CONNECTION'; payload: LlmTestConnectionRequest }
+  | { type: 'LLM_TEST_API_KEY'; payload: LlmTestConnectionRequest; apiKey: string }
   | { type: 'LLM_ABORT'; requestId: string };
 
 export type JiraRpcResponse<T> = { ok: true; data: T } | { ok: false; error: string; aborted?: boolean };

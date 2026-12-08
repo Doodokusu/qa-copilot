@@ -1103,9 +1103,10 @@ chrome.runtime.onMessage.addListener((rawMsg: unknown, sender, sendResponse) => 
         sendResponse(true);
         return;
       }
-      case 'LLM_TEST_CONNECTION': {
+      case 'LLM_TEST_CONNECTION':
+      case 'LLM_TEST_API_KEY': {
         try {
-          const apiKey = await loadSessionLlmKey();
+          const apiKey = msg.type === 'LLM_TEST_API_KEY' ? msg.apiKey.trim() : await loadSessionLlmKey();
           const data = await runLlmConnectionTest(msg.payload, apiKey);
           sendResponse({ ok: true, data } satisfies JiraRpcResponse<typeof data>);
         } catch (err) {

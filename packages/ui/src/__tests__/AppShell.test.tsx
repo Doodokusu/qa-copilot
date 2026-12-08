@@ -555,23 +555,52 @@ describe('AppShell — Aşama 3 canlı LLM geliştirme, iptal, yedekleme ve Otur
     expect(titleInput.value).toContain('/api/cart/coupon');
   });
 
-  it('API anahtarı eksik bulut sağlayıcıda Ayarlar yönlendirmesi görünür ve iptal + fallback çalışır', async () => {
-    const { bridge } = makeWebBridge({ prefs: { llmProvider: 'openai' } });
+  it('AI anahtarını Ayarlar’da doğrular ve kanıt göndermeden düzenlenmiş bulguya döner', async () => {
+    const { bridge, savePreferences } = makeWebBridge({ prefs: { llmProvider: 'openai' } });
+    const user = userEvent.setup();
+    const candidate = ['örnek', 'oturum', 'değeri'].join('-');
+    let sessionKey = '';
+    const generateDraft = vi.fn();
+    const testConnection = vi.fn<NonNullable<HostBridge['llm']>['testConnection']>()
+      .mockResolvedValueOnce({ ok: false, message: 'Anahtar reddedildi.', latencyMs: 12 })
+      .mockResolvedValueOnce({ ok: true, message: 'Bağlantı başarılı.', latencyMs: 12 });
     bridge.llm = {
-      hasSessionApiKey: vi.fn(async () => false),
-      setSessionApiKey: vi.fn(),
+      hasSessionApiKey: async () => Boolean(sessionKey),
+      setSessionApiKey: async (key) => { sessionKey = key; },
       clearSessionApiKey: vi.fn(),
-      generateDraft: vi.fn(),
+      generateDraft,
       summarizeSession: vi.fn(),
-      testConnection: vi.fn(),
+      testConnection,
     };
 
     render(<AppShell bridge={bridge} initialBundle={createSampleEvidenceBundle(SAMPLE_IMG)} />);
-    await userEvent.click(screen.getAllByRole('button', { name: /Bulgu Kaydı/ })[0]!);
+    await user.click(screen.getAllByRole('button', { name: /Bulgu Kaydı/ })[0]!);
+    await user.clear(screen.getByLabelText('Gerçekleşen'));
+    await user.type(screen.getByLabelText('Gerçekleşen'), 'Kupon uygulanmadı.');
 
-    const keyLink = await screen.findByRole('button', { name: /Ayarlar'dan API anahtarı gir/i });
-    await userEvent.click(keyLink);
+    await user.click(screen.getByRole('button', { name: /Ayarlar'dan API anahtarı gir/i }));
     expect(screen.getByRole('heading', { name: 'Ayarlar' })).toBeInTheDocument();
+    const keyInput = screen.getByLabelText(/AI API Anahtarı/i);
+    expect(keyInput).toHaveFocus();
+    expect(screen.queryByRole('switch', { name: 'Koyu tema' })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Zaman aşımı (sn)')).not.toBeInTheDocument();
+
+    const testButton = screen.getByRole('button', { name: 'Bağlantıyı test et' });
+    await user.type(keyInput, candidate);
+    await user.click(testButton);
+    expect(await screen.findByRole('alert')).toHaveTextContent('Anahtar reddedildi.');
+    expect(keyInput).toHaveValue(candidate);
+    expect(sessionKey).toBe('');
+    await user.click(testButton);
+
+    expect(await screen.findByRole('heading', { name: 'Bulgu kaydı' })).toHaveFocus();
+    expect(screen.getByLabelText('Gerçekleşen')).toHaveValue('Kupon uygulanmadı.');
+    expect(await screen.findByRole('button', { name: 'AI ile geliştir' })).toBeEnabled();
+    expect(screen.getByRole('checkbox', { name: 'Ekran görüntüsünü de gönder' })).not.toBeChecked();
+    expect(sessionKey).toBe(candidate);
+    expect(testConnection.mock.calls).toEqual([[{ provider: 'openai' }, candidate], [{ provider: 'openai' }, candidate]]);
+    expect(generateDraft).not.toHaveBeenCalled();
+    expect(JSON.stringify(savePreferences.mock.calls)).not.toContain(candidate);
   });
 
   it('canlı LLM yedekleme (usedFallback) uyarısını ve İptal (AbortSignal) akışını doğru yönetir', async () => {

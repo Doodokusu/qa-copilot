@@ -351,8 +351,8 @@ export function createWebHostBridge(): HostBridge {
       return runLlmSessionSummary(req, sessionLlmApiKey);
     },
 
-    async testConnection(req: LlmTestConnectionRequest): Promise<LlmTestConnectionResponse> {
-      return runLlmConnectionTest(req, sessionLlmApiKey);
+    async testConnection(req: LlmTestConnectionRequest, candidateApiKey?: string): Promise<LlmTestConnectionResponse> {
+      return runLlmConnectionTest(req, candidateApiKey ?? sessionLlmApiKey);
     },
   };
 

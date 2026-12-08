@@ -297,6 +297,15 @@ describe('validateIncomingMessage — gönderici ve payload doğrulaması', () =
     }
   });
 
+  it('AI aday anahtarını yalnızca panelin kanıtsız bağlantı testinde kabul eder', () => {
+    const message = { type: 'LLM_TEST_API_KEY', payload: { provider: 'openai' }, apiKey: 'sentetik-değer' };
+    expect(validateIncomingMessage(message, fromPanel, RUNTIME)).toEqual({ ok: true, msg: message });
+    expect(validateIncomingMessage(message, fromPage, RUNTIME).ok).toBe(false);
+    expect(validateIncomingMessage({ ...message, apiKey: ' ' }, fromPanel, RUNTIME).ok).toBe(false);
+    expect(validateIncomingMessage({ ...message, bundle: {} }, fromPanel, RUNTIME).ok).toBe(false);
+    expect(validateIncomingMessage({ ...message, payload: { ...message.payload, bundle: {} } }, fromPanel, RUNTIME).ok).toBe(false);
+  });
+
   it('çoklu ekran görüntüsü ve paket saklama mesajları yalnızca panelden ve geçerli şemayla kabul edilir', () => {
     const validBundle = {
       id: 'ext-1',

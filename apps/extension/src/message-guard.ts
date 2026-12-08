@@ -53,6 +53,7 @@ function isPanelMessageType(type: string): type is PanelMessageType {
 /** Panelin `{ ok, error }` yanıtı beklediği istekler (`sendJiraRpc`): reddedilince neden panele iletilir. */
 const RPC_TYPES = new Set([
   'LLM_TEST_CONNECTION',
+  'LLM_TEST_API_KEY',
   'LLM_GENERATE_DRAFT',
   'LLM_SUMMARIZE_SESSION',
   'LLM_HAS_KEY',

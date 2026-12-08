@@ -33,6 +33,9 @@ async function mockJira(page: Page): Promise<JiraMock> {
     const url = new URL(req.url());
     const path = url.pathname;
 
+    if (path === '/rest/api/2/myself') {
+      return json(route, { name: 'qa.pilot', displayName: 'QA Pilot' });
+    }
     if (path === '/rest/api/2/project') {
       return json(route, [
         { key: 'WEB', name: 'Web Uygulaması' },
@@ -107,6 +110,50 @@ async function connectAndOpenExport(page: Page) {
   await page.getByRole('button', { name: /Jira'ya aktar/i }).click();
   await expect(page.getByRole('heading', { name: "Jira'ya aktar" })).toBeVisible();
 }
+
+test('Jira oturum anahtarı eksikken doğrulama aynı aktarım ekranına döner', async ({ page }) => {
+  const jira = await mockJira(page);
+  jira.rejectFirstCreate = false;
+  await page.setViewportSize({ width: 320, height: 860 });
+  await page.addInitScript((jiraBaseUrl) => {
+    localStorage.setItem('qa-copilot:ui-prefs:v1', JSON.stringify({
+      showJiraExport: true,
+      jiraTarget: 'data-center',
+      jiraBaseUrl,
+      jiraProjectKey: 'QA',
+      jiraIssueType: 'Hata',
+    }));
+  }, JIRA);
+
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Örnek vakayla dene' }).click();
+  await page.getByRole('button', { name: /Bulgu Kaydı/ }).first().click();
+  await page.getByRole('button', { name: "Jira'ya aktar" }).click();
+  await page.getByLabel('Kayıt başlığı', { exact: true }).fill('Kupon uygulanmıyor');
+
+  const connect = page.getByRole('button', { name: 'Ayarlar’dan bağlan' });
+  const exportHeading = page.getByRole('heading', { name: "Jira'ya aktar" });
+  const keyInput = page.locator('#pref-jira-pat');
+  await connect.click();
+  await expect(keyInput).toBeFocused();
+  await expect(page.getByLabel('AI sağlayıcı profili')).toHaveCount(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+
+  await page.getByRole('button', { name: 'Aktarıma dön' }).click();
+  await expect(exportHeading).toBeFocused();
+  await connect.click();
+  const candidate = ['e2e', 'session', 'value'].join('-');
+  await keyInput.fill(candidate);
+  await page.getByRole('button', { name: 'Bağlantıyı test et' }).click();
+
+  await expect(exportHeading).toBeFocused();
+  await expect(page.getByLabel('Kayıt başlığı', { exact: true })).toHaveValue('Kupon uygulanmıyor');
+  await expect(page.getByRole('combobox', { name: 'Jira projesi' })).toHaveValue('QA');
+  await expect(page.getByLabel('Kayıt tipi')).toHaveValue('Hata');
+  expect(jira.created).toEqual([]);
+  expect(jira.uploads).toBe(0);
+  expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toContain(candidate);
+});
 
 for (const vp of [
   { name: '420px', width: 420, height: 860 },

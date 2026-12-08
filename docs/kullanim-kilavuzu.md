@@ -113,7 +113,7 @@ Varsayılan mod **Yerel Taslak (Mock / Çevrimdışı)** olup sıfır ağ çağr
 | **Yerel Taslak (Mock)** | Gerekmez | Varsayılan. %100 çevrimdışı, kanıtlardan deterministik taslak üretir. |
 | **Kendi AI Sohbetim (`BYO-Chat`)** | Gerekmez | Adım 3'te **İstem kopyala** → kendi ChatGPT / Claude / Copilot sohbetine yapıştır → dönen yanıtı **Yanıtı yapıştır → Taslağa uygula** ile geri al. Yanıttaki kanıt referansları yalnızca kopyaladığın istemdeki kayıtlardan kabul edilir; yapıştırmadan önce istemi bu panelden kopyala. |
 | **Ollama / LM Studio (Yerel)** | Gerekmez | Bilgisayarındaki yerel modele (`http://localhost:11434/v1` veya `http://127.0.0.1:1234/v1`) bağlanır; sıfır veri çıkışı. |
-| **Bulut & Kurumsal API'ler** (`OpenAI`, `GitHub Models`, `Anthropic`, `Google Gemini`, `Azure OpenAI`, `Azure Claude`, `OpenAI-Uyumlu`) | Oturumluk | `Ayarlar`da **AI API Anahtarı** alanına yapıştır ve **Anahtarı kaydet** de. Anahtar yalnızca bu oturum belleğinde tutulur, asla dosyaya/diske yazılmaz. |
+| **Bulut & Kurumsal API'ler** (`OpenAI`, `GitHub Models`, `Anthropic`, `Google Gemini`, `Azure OpenAI`, `Azure Claude`, `OpenAI-Uyumlu`) | Oturumluk | Bulgu Kaydı’nda **Ayarlar’dan API anahtarı gir** ile anahtar alanını aç. **Bağlantıyı test et** başarılı olunca anahtar oturum belleğine alınır ve aynı bulguya dönersin. |
 
 ### Canlı AI Kullanırken Bilmen Gerekenler
 * **AI ile geliştir:** Adım 3'te seçili sağlayıcıya yalnızca yerelde maskelenmiş kanıtları gönderir. Uzun sürerse **İptal** düğmesiyle isteği anında kesebilirsin; sağlayıcı yanıt vermezse uygulama çökmez, sakin bir bildirimle yerel taslağa döner.
@@ -132,6 +132,7 @@ Jira kullanıyorsan:
 3. Tarayıcı Web Panelinde CORS engeliyle karşılaşırsan yerel Gateway adresini (`http://localhost:8787`) gir veya doğrudan **Chrome / Edge Eklentisi** üzerinden gönder (eklenti CORS olmadan bağlanır).
 4. **Bağlantıyı test et** ile bağlantıyı doğrula.
 5. Adım 3 altındaki **Jira'ya aktar →** düğmesine geç:
+   * Oturum anahtarı gerektiğinde **Ayarlar’dan bağlan** ile anahtar alanını aç. **Bağlantıyı test et** başarılı olunca aynı aktarım ekranına dönersin.
    * **Jira projesi:** Kutuya proje anahtarı veya adını yazdıkça projeler süzülür (örnek/sabit proje yoktur). Binlerce projeli kurumlarda liste dışında kalırsa anahtarı yazıp **Jira’da anahtarı kontrol et** ile doğrudan doğrulayabilirsin.
    * **Kayıt tipi:** Projenin gerçek tiplerinden gelir; varsayılan *Bug*, yoksa *Hata*.
    * **Alanlar:** Yalnızca **Jira'nın kendisinin zorunlu tuttuğu** ve otomatik doldurulamayan alanlar istenir ("Jira 1 alanın doldurulmasını istiyor"). Çoğu projede hiç alan çıkmaz; doğrudan gönderirsin. Diğer alanlar **İsteğe bağlı alanlar** altında kapalı durur. Jira'nın o ekranda tanımadığı hiçbir alan gönderilmez.

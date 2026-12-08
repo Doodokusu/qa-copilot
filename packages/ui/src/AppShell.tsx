@@ -49,7 +49,7 @@ import { EvidenceCard } from './components/EvidenceCard.js';
 import { JiraExportView } from './components/JiraExportView.js';
 import { createJiraTransferStore } from './components/jira-transfers.js';
 import { SessionSummaryCard } from './components/SessionSummaryCard.js';
-import { SettingsView } from './components/SettingsView.js';
+import { SettingsView, type ConnectionSettingsTarget } from './components/SettingsView.js';
 
 import { TimelineView } from './components/TimelineView.js';
 import { ConfirmNewRecordDialog } from './components/ConfirmNewRecordDialog.js';
@@ -97,7 +97,8 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
     return initial;
   });
   const [teamConfig, setTeamConfig] = useState<TeamConfig | null>(() => bridge.loadTeamConfig?.() ?? null);
-  const [showSettings, setShowSettings] = useState(false);
+  const [settingsEntry, setSettingsEntry] = useState<'general' | ConnectionSettingsTarget | null>(null);
+  const showSettings = settingsEntry !== null;
   const [showJiraExportView, setShowJiraExportView] = useState(false);
   const [bundle, setBundleUnchecked] = useState<EvidenceBundle | null>(initialBundle);
   const [inlineAlert, setInlineAlert] = useState<InlineAlertState | null>(null);
@@ -145,8 +146,8 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
   // Gizlilik kontrolünün (Adım 2) yapıldığı kapsamın parmak izi; konum (step) ile tamamlanma ayrı tutulur
   const [reviewedKey, setReviewedKey] = useState<string | null>(null);
   const [confirmNewRecord, setConfirmNewRecord] = useState(false);
-  /** Kullanıcı adım değiştirdiğinde odak yeni adımın başlığına taşınır; ilk yükleme/geri yükleme odak çalmaz. */
-  const focusHeadingOnStep = useRef(false);
+  /** Kullanıcının başlattığı geçişte odak yeni sayfanın başlığına taşınır. */
+  const focusPageHeading = useRef(false);
   /** Mührün (kontrol edilmiş kapsamla rapor hazır) en son oynatıldığı kapsam; aynı kapsam için bir kez oynar. */
   const sealedKey = useRef<string | null>(null);
   const [sealNew, setSealNew] = useState(false);
@@ -202,7 +203,11 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
       setHasLlmKey(false);
       return;
     }
-    bridge.llm.hasSessionApiKey().then(setHasLlmKey).catch(() => setHasLlmKey(false));
+    let active = true;
+    bridge.llm.hasSessionApiKey().catch(() => false).then((found) => {
+      if (active) setHasLlmKey(found);
+    });
+    return () => { active = false; };
   }, [bridge, showSettings, prefs.llmProvider]);
 
   function resetDraftOverrides() {
@@ -240,16 +245,22 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
     } else if (next !== 3) {
       setSealNew(false);
     }
-    focusHeadingOnStep.current = true;
+    focusPageHeading.current = true;
     setStep(next);
   }
+
+  function closeSettings() {
+    if (settingsEntry === 'jira' || settingsEntry === 'ai') focusPageHeading.current = true;
+    setSettingsEntry(null);
+  }
+
   // Örnek vaka adımı değiştirmeden (1 → 1) ekranı değiştirir; başlık odağı paketin gelişinde de çalışır
   const hasBundle = bundle !== null;
   useEffect(() => {
-    if (!focusHeadingOnStep.current) return;
-    focusHeadingOnStep.current = false;
+    if (!focusPageHeading.current) return;
+    focusPageHeading.current = false;
     document.querySelector<HTMLElement>('.qc-main h1.qc-page-title')?.focus();
-  }, [step, hasBundle]);
+  }, [step, hasBundle, showSettings, showJiraExportView]);
   const findingReview = useMemo<FindingReview | null>(() => bundleId ? {
     bundleId,
     step,
@@ -303,7 +314,7 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
     setSelected,
     setInlineAlert,
     setStep,
-    setShowSettings,
+    closeSettings: () => setSettingsEntry(null),
     notify,
     resetDraftOverrides,
   });
@@ -564,7 +575,7 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
     setSealNew(false);
     setStep(1);
     // Ekranın kendisi değişti; bildirim içeriğin üstüne binerdi. Ekran okuyucu yeni başlığı odaktan duyar.
-    focusHeadingOnStep.current = true;
+    focusPageHeading.current = true;
   }
 
 
@@ -786,7 +797,7 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
         onStopLive={handleStopLiveSession}
         onNewRecord={() => setConfirmNewRecord(true)}
         onOpenGuide={() => setShowGuide(true)}
-        onToggleSettings={() => setShowSettings((prev) => !prev)}
+        onToggleSettings={() => showSettings ? closeSettings() : setSettingsEntry('general')}
         appVersion={bridge.appVersion}
       />
 
@@ -836,7 +847,14 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
             onChangePrefs={setPrefs}
             jiraUser={jiraUser}
             onJiraUserChange={setJiraUser}
-            onBack={() => setShowSettings(false)}
+            onBack={closeSettings}
+            connection={settingsEntry === 'jira' || settingsEntry === 'ai' ? {
+              target: settingsEntry,
+              onConnected: () => {
+                notify(settingsEntry === 'jira' ? 'Jira bağlantısı doğrulandı' : 'AI bağlantısı doğrulandı');
+                closeSettings();
+              },
+            } : undefined}
             onNotify={notify}
             onDownloadConfig={handleDownloadSampleConfig}
             onImportConfig={handleImportConfig}
@@ -867,10 +885,7 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
               setPrefs((prev) => ({ ...prev, jiraProjectKey, jiraIssueType }))
             }
             onBack={() => setShowJiraExportView(false)}
-            onOpenSettings={() => {
-              setShowJiraExportView(false);
-              setShowSettings(true);
-            }}
+            onOpenSettings={() => setSettingsEntry('jira')}
             onNotify={notify}
           />
         ) : !bundle ? (
@@ -1169,7 +1184,10 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
                           hasUnblurredImage={hasUnblurredAiImage}
                           unblurredImageCount={unblurredAiImages.length}
                           firstUnblurredImageId={unblurredAiImages[0]?.id}
-                          onOpenSettings={() => setShowSettings(true)}
+                          onOpenSettings={() => {
+                            setSendScreenshotToAi(false);
+                            setSettingsEntry('ai');
+                          }}
                           onCancel={cancelAiDraft}
                           onGenerate={() => void handleGenerateAiDraft()}
                           onRevertToLocal={() => {

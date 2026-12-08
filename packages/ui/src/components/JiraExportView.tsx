@@ -923,7 +923,7 @@ export function JiraExportView({
       <div className="qc-grid has-aside">
         <div className="qc-stack">
           <div>
-            <h1 className="qc-page-title">Jira&apos;ya aktar</h1>
+            <h1 className="qc-page-title" tabIndex={-1}>Jira&apos;ya aktar</h1>
             <p className="qc-page-sub">
               {hasPat ? (
                 'Projeyi seç; Jira bir alan isterse doldur ve kaydı oluştur.'

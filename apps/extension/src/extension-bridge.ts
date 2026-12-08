@@ -308,9 +308,12 @@ export function createExtensionHostBridge(): HostBridge {
       await sendJiraRpc<boolean>({ type: 'LLM_CLEAR_KEY' });
     },
 
-    async testConnection(req: LlmTestConnectionRequest): Promise<LlmTestConnectionResponse> {
+    async testConnection(req: LlmTestConnectionRequest, candidateApiKey?: string): Promise<LlmTestConnectionResponse> {
       const permUrl = resolveLlmEndpointForPermission(req.provider, req.endpoint);
       if (permUrl) await ensureHostOriginPermission(permUrl);
+      if (candidateApiKey !== undefined) {
+        return sendJiraRpc<LlmTestConnectionResponse>({ type: 'LLM_TEST_API_KEY', payload: req, apiKey: candidateApiKey });
+      }
       return sendJiraRpc<LlmTestConnectionResponse>({ type: 'LLM_TEST_CONNECTION', payload: req });
     },
 
