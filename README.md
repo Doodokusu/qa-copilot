@@ -33,7 +33,11 @@ Web demosunda **Örnek vakayla dene** düğmesini seç. Tüm veriler kendi taray
 ## Nasıl çalışır?
 
 <p align="center">
-  <img src="docs/assets/akis.png" alt="Üç adım yan yana: Yakala adımında kanıt seçimi, Kontrol Et adımında maskelenen hassas veriler, Bulgu Kaydı adımında kopyalanmaya hazır rapor" width="880">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/akis-koyu.png">
+    <source media="(prefers-color-scheme: light)" srcset="docs/assets/akis.png">
+    <img src="docs/assets/akis.png" alt="Üç adım yan yana: Yakala adımında kanıt seçimi, Kontrol Et adımında maskelenen hassas veriler, Bulgu Kaydı adımında kopyalanmaya hazır rapor" width="880">
+  </picture>
 </p>
 
 **Yakala** adımında eklenti test ettiğin sekmedeki tıklamaları, API isteklerini ve konsol hatalarını kaydeder; web paneline dosya da bırakabilirsin. **Kontrol Et** adımında hassas veriler otomatik maskelenir. **Bulgu Kaydı** başlık, adımlar, beklenen ve gerçekleşen sonuçla hazır gelir.
