@@ -455,11 +455,28 @@ export function createWebHostBridge(options: WebHostBridgeOptions = {}): HostBri
         }
       : {};
 
+  /** Kaydedilemeyen açık bulgu varken tarayıcının "sayfadan ayrıl" onayı (W5). */
+  let unloadGuard: ((event: BeforeUnloadEvent) => void) | null = null;
+  function setUnsavedWork(unsaved: boolean): void {
+    if (unsaved && !unloadGuard) {
+      unloadGuard = (event) => {
+        event.preventDefault();
+        // Eski Chromium/Safari onayı yalnızca returnValue ile açar
+        event.returnValue = '';
+      };
+      window.addEventListener('beforeunload', unloadGuard);
+    } else if (!unsaved && unloadGuard) {
+      window.removeEventListener('beforeunload', unloadGuard);
+      unloadGuard = null;
+    }
+  }
+
   return {
     mode: 'web',
     jira,
     llm,
     ...findings,
+    setUnsavedWork,
 
     async copyText(text: string): Promise<boolean> {
       try {

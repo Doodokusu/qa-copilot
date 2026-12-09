@@ -266,6 +266,11 @@ export interface HostBridge {
   saveFindingReview?(review: FindingReview): Promise<void>;
   /** "Yeni kayıt": saklanan bulguyu ve tamponu atar. */
   clearPendingBundle?(): Promise<void>;
+  /**
+   * Açık bulgu kalıcı olarak kaydedilemiyor (depo yok ya da son yazma başarısız): konak sayfa kapatılırken uyarır.
+   * Bulgu kurtarılabildiği sürece `false` gelir; anahtar kaybı için uyarı istenmez. Eklenti uygulamaz.
+   */
+  setUnsavedWork?(unsaved: boolean): void;
   subscribeSessionUpdates?(listener: (snapshot: LiveSessionSnapshot) => void): () => void;
   subscribeBugCaptured?(listener: (bundle: EvidenceBundle) => void): () => void;
   subscribeScreenshotCaptured?(

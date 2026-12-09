@@ -68,6 +68,9 @@ export function useLiveSession({
   const lastAppliedShotIdRef = useRef<string | null>(null);
   /** "Kaydı durdur" sürüyor: çift tıklama ikinci kez durdurup paketlemez; yakalanan paket Ayarlar'ı kapatmaz. */
   const stoppingRef = useRef(false);
+  /** Son paket / düzenleme yazması başarısız: açık bulgu yenilemede geri gelmez (W5 kapatma uyarısı). */
+  const [bundleSaveFailed, setBundleSaveFailed] = useState(false);
+  const [reviewSaveFailed, setReviewSaveFailed] = useState(false);
   const screenshotFilesCount = bundle ? bundle.files.filter((f) => f.kind === 'screenshot').length : 0;
 
   // Panel kapalıyken (kısayol) veya önceki oturumda yakalanan son bulgu geri yüklenir; canlı bulgu varsa ezilmez
@@ -100,11 +103,17 @@ export function useLiveSession({
       skipNextPersistRef.current = false;
       return;
     }
-    void bridge.savePendingBundle(bundle).catch(() => {
-      if (bundleRef.current?.id === bundle.id) {
-        setInlineAlert({ text: 'Kanıt paketi kaydedilemedi.', tone: 'warn' });
-      }
-    });
+    void bridge.savePendingBundle(bundle).then(
+      () => {
+        if (bundleRef.current?.id === bundle.id) setBundleSaveFailed(false);
+      },
+      () => {
+        if (bundleRef.current?.id === bundle.id) {
+          setBundleSaveFailed(true);
+          setInlineAlert({ text: 'Kanıt paketi kaydedilemedi.', tone: 'warn' });
+        }
+      },
+    );
   }, [bundle, bridge]);
 
   useEffect(() => {
@@ -112,12 +121,32 @@ export function useLiveSession({
     const snapshot = JSON.stringify(review);
     if (lastSavedReview.current === snapshot) return;
     lastSavedReview.current = snapshot;
-    void bridge.saveFindingReview(review).catch(() => {
-      if (lastSavedReview.current !== snapshot || bundleRef.current?.id !== review.bundleId) return;
-      lastSavedReview.current = null;
-      setInlineAlert({ text: 'Bulgu taslağı kaydedilemedi.', tone: 'warn' });
-    });
+    void bridge.saveFindingReview(review).then(
+      () => {
+        if (lastSavedReview.current === snapshot) setReviewSaveFailed(false);
+      },
+      () => {
+        if (lastSavedReview.current !== snapshot || bundleRef.current?.id !== review.bundleId) return;
+        lastSavedReview.current = null;
+        setReviewSaveFailed(true);
+        setInlineAlert({ text: 'Bulgu taslağı kaydedilemedi.', tone: 'warn' });
+      },
+    );
   }, [review, bridge, setInlineAlert]);
+
+  // Kaydedilemeyen açık bulgu: konak sayfa kapatılırken uyarır. Bulgu kalkınca (Yeni kayıt) uyarı da kalkar.
+  const unsavedWork =
+    bundle !== null && (!bridge.savePendingBundle || bundleSaveFailed || reviewSaveFailed);
+  useEffect(() => {
+    if (bundle === null) {
+      setBundleSaveFailed(false);
+      setReviewSaveFailed(false);
+    }
+  }, [bundle]);
+  useEffect(() => {
+    bridge.setUnsavedWork?.(unsavedWork);
+  }, [bridge, unsavedWork]);
+  useEffect(() => () => bridge.setUnsavedWork?.(false), [bridge]);
 
   async function applyCapturedLiveBundle(captured: EvidenceBundle) {
     if (lastAppliedCaptureIdRef.current === captured.id) return;

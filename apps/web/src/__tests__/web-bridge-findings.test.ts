@@ -52,6 +52,8 @@ function review(bundleId: string, over: Partial<FindingReview> = {}): FindingRev
 const storage = new Map<string, string>();
 beforeEach(() => {
   vi.stubGlobal('window', {
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
     localStorage: {
       getItem: (k: string) => storage.get(k) ?? null,
       setItem: (k: string, v: string) => void storage.set(k, v),
@@ -177,5 +179,25 @@ describe('createWebHostBridge — açık bulgu yenilemeden sonra geri gelir', ()
     const bridge = createWebHostBridge({ findingKv: null });
     expect(bridge.loadPendingBundle).toBeUndefined();
     expect(bridge.savePendingBundle).toBeUndefined();
+  });
+});
+
+describe('createWebHostBridge — kaydedilemeyen bulguda kapatma uyarısı', () => {
+  it('uyarı açılınca tek dinleyici eklenir, kapanınca aynı dinleyici kaldırılır', () => {
+    const bridge = createWebHostBridge({ findingKv: null });
+    bridge.setUnsavedWork!(true);
+    bridge.setUnsavedWork!(true);
+    const add = vi.mocked(window.addEventListener);
+    expect(add).toHaveBeenCalledTimes(1);
+    expect(add.mock.calls[0]![0]).toBe('beforeunload');
+    const listener = add.mock.calls[0]![1] as (e: Event) => void;
+    const event = { preventDefault: vi.fn(), returnValue: undefined as unknown };
+    listener(event as unknown as Event);
+    expect(event.preventDefault).toHaveBeenCalled();
+
+    bridge.setUnsavedWork!(false);
+    bridge.setUnsavedWork!(false);
+    expect(vi.mocked(window.removeEventListener)).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(window.removeEventListener)).toHaveBeenCalledWith('beforeunload', listener);
   });
 });

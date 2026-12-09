@@ -641,6 +641,41 @@ test.describe('Web: açık bulgu sayfa yenilemesinden sonra geri gelir', () => {
   });
 });
 
+test.describe('Web: kaydedilemeyen bulguda sayfa kapatma uyarısı', () => {
+  async function closeAndCollectDialogs(page: import('@playwright/test').Page): Promise<string[]> {
+    const dialogs: string[] = [];
+    page.on('dialog', (dialog) => {
+      dialogs.push(dialog.type());
+      void dialog.accept();
+    });
+    await page.close({ runBeforeUnload: true });
+    await expect.poll(() => page.isClosed()).toBe(true);
+    return dialogs;
+  }
+
+  test('IndexedDB açılamazsa açık bulgu kapatılırken tarayıcı onay ister', async ({ page }) => {
+    await page.addInitScript(() => {
+      // Gizli pencere / kota: depo açılamaz
+      Object.defineProperty(window.indexedDB, 'open', {
+        value: () => {
+          throw new DOMException('Depolama kapalı', 'InvalidStateError');
+        },
+      });
+    });
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Örnek vakayla dene' }).click();
+    await expect(page.getByRole('alert').filter({ hasText: /kaydedilemedi\./ })).toBeVisible();
+    expect(await closeAndCollectDialogs(page)).toEqual(['beforeunload']);
+  });
+
+  test('negatif: bulgu kaydedilebiliyorsa kapatırken onay istenmez', async ({ page }) => {
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Örnek vakayla dene' }).click();
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    expect(await closeAndCollectDialogs(page)).toEqual([]);
+  });
+});
+
 test.describe('Uygulama içi Kullanım kılavuzu (GuideModal): 320px/420px Light & Dark WCAG AA', () => {
   for (const width of [320, 420]) {
     test(`${width}px: Kılavuz modalı açılır, 0 taşma ve Light/Dark 0 WCAG AA ihlali verir, Escape odağı geri verir`, async ({
