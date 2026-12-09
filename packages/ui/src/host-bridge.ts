@@ -279,6 +279,9 @@ export interface HostBridge {
   llm?: LlmHostBridge;
 }
 
+/** Sağlayıcı başına son adres ve model; sağlayıcı değişince saklanır, geri dönünce dolar. Anahtar ASLA girmez. */
+export type LlmProfiles = Partial<Record<LlmProviderId, { endpoint: string; model: string }>>;
+
 export interface UiPreferences {
   theme: 'light' | 'dark';
   showJiraExport: boolean;
@@ -294,6 +297,7 @@ export interface UiPreferences {
   llmProvider: LlmProviderId;
   llmEndpoint: string;
   llmModel: string;
+  llmProfiles: LlmProfiles;
   /** AI istek zaman aşımı (sn); 0 = otomatik (bulut 30, yerel 120). Geçerli aralık 5–600. */
   llmTimeoutSec: number;
   enableTckn: boolean;
@@ -316,6 +320,7 @@ export const DEFAULT_UI_PREFERENCES: UiPreferences = {
   llmProvider: 'mock',
   llmEndpoint: '',
   llmModel: '',
+  llmProfiles: {},
   llmTimeoutSec: 0,
   enableTckn: true,
   enableIban: true,
@@ -348,6 +353,31 @@ const LEGACY_DEFAULT_MODELS: Partial<Record<LlmProviderId, string>> = {
   'openai-compatible': 'anthropic/claude-3.7-sonnet',
 };
 
+/** Şablon adres (https://<kaynak>…) eski sürümlerin yazdığı yer tutucudur; değer sayılmaz. */
+function isTemplateEndpoint(v: string): boolean {
+  return /[<>]/.test(v);
+}
+
+/**
+ * `llmProfiles` alanını süzer: yalnızca bilinen sağlayıcılar ve `{ endpoint, model }` metinleri kalır.
+ * Nesne yeniden kurulduğu için fazladan alan (ör. yanlışlıkla yazılmış anahtar) asla geçmez.
+ */
+function sanitizeLlmProfiles(raw: unknown): LlmProfiles {
+  if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const source = raw as Record<string, unknown>;
+  const out: LlmProfiles = {};
+  for (const id of Object.keys(PROVIDER_PRESETS) as LlmProviderId[]) {
+    const entry = source[id];
+    if (entry === null || typeof entry !== 'object' || Array.isArray(entry)) continue;
+    const { endpoint, model } = entry as Record<string, unknown>;
+    if (typeof endpoint !== 'string' || typeof model !== 'string') continue;
+    if (endpoint.length > PREFERENCE_MAX_TEXT || model.length > PREFERENCE_MAX_TEXT) continue;
+    if (isTemplateEndpoint(endpoint)) continue;
+    out[id] = { endpoint, model };
+  }
+  return out;
+}
+
 /** 0 (otomatik) ya da 5–600 tam sayı saniye. */
 function isValidTimeoutSec(v: number): boolean {
   return v === 0 || (Number.isInteger(v) && v >= 5 && v <= 600);
@@ -367,6 +397,7 @@ export function sanitizePreferences(raw: unknown): UiPreferences {
 
   const source = raw as Record<string, unknown>;
   for (const key of Object.keys(DEFAULT_UI_PREFERENCES) as Array<keyof UiPreferences>) {
+    if (key === 'llmProfiles') continue; // nesne alanı: aşağıda ayrıca süzülür
     const value = source[key];
     if (value === undefined || typeof value !== typeof DEFAULT_UI_PREFERENCES[key]) continue;
     const allowed = PREFERENCE_ENUMS[key];
@@ -374,9 +405,10 @@ export function sanitizePreferences(raw: unknown): UiPreferences {
     if (typeof value === 'string' && value.length > PREFERENCE_MAX_TEXT) continue;
     if (key === 'llmTimeoutSec' && !isValidTimeoutSec(value as number)) continue;
     // Eski sürümler sağlayıcı seçilince şablon adresi (https://<kaynak>…) değer olarak yazıyordu; boş = varsayılan
-    if (key === 'llmEndpoint' && /[<>]/.test(value as string)) continue;
+    if (key === 'llmEndpoint' && isTemplateEndpoint(value as string)) continue;
     out[key] = value;
   }
+  out['llmProfiles'] = sanitizeLlmProfiles(source['llmProfiles']);
   // Eski varsayılan (ör. Foundry'de `claude-sonnet-4-5`) çoğu kaynakta yok ve ilk istek başarısız oluyordu
   const provider = out['llmProvider'] as LlmProviderId;
   if (LEGACY_DEFAULT_MODELS[provider] !== undefined && out['llmModel'] === LEGACY_DEFAULT_MODELS[provider]) {

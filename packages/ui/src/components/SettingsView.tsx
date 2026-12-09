@@ -4,6 +4,7 @@ import { TeamConfigSchema, type HostCount, type TeamConfig } from '@qa-copilot/c
 import type { JiraUserIdentity } from '@qa-copilot/jira-kit';
 import { LLM_KEY_REQUIRED_CODE, PROVIDER_PRESETS, type LlmProviderId } from '@qa-copilot/llm-adapters';
 import type { HostBridge, LlmConnectionTarget, UiPreferences } from '../host-bridge.js';
+import { switchLlmProvider } from '../llm-prefs.js';
 import { captureShortcutAriaLabel, captureShortcutLabel } from '../platform.js';
 import { CONN_IDLE, ConnTestResult, type ConnTestState } from './ConnTestResult.js';
 import { HelpTip } from './HelpTip.js';
@@ -484,16 +485,10 @@ export function SettingsView({
             className="qc-select"
             value={prefs.llmProvider}
             onChange={(e) => {
-              const nextId = e.target.value as LlmProviderId;
-              const preset = PROVIDER_PRESETS[nextId];
               setLlmKeyInput('');
-              onChangePrefs({
-                ...prefs,
-                llmProvider: nextId,
-                // Adres boş kalır: boş = sağlayıcının varsayılanı; şablon adres (<kaynak>) değer gibi görünmesin
-                llmEndpoint: '',
-                llmModel: preset.defaultModel ?? '',
-              });
+              // Bırakılan sağlayıcının adres/modeli saklanır, dönülenin kaydı geri gelir; kaydı yoksa adres boş
+              // (boş = sağlayıcının varsayılanı) ve model önerilen varsayılandır
+              onChangePrefs(switchLlmProvider(prefs, e.target.value as LlmProviderId));
             }}
           >
             <optgroup label="Çevrimdışı &amp; kişisel AI üyeliği">

@@ -563,6 +563,37 @@ test.describe('Hedefe bağlı AI oturum anahtarı: yeniden doğrulama, akış ko
   });
 });
 
+test.describe('Sağlayıcı başına AI adresi ve modeli', () => {
+  test('Azure → Anthropic → Azure geçişinde adres ve dağıtım adı geri gelir, yenilemeden sonra da kalır', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 860 });
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Ayarlar' }).click();
+    const provider = page.locator('#pref-llm-provider');
+    const endpoint = page.locator('#pref-llm-endpoint');
+    const model = page.locator('#pref-llm-model');
+    const azureUrl = 'https://kurum.openai.azure.com';
+
+    await provider.selectOption('azure-openai');
+    await endpoint.fill(azureUrl);
+    await model.fill('qa-prod');
+    await provider.selectOption('anthropic');
+    await expect(endpoint).toHaveValue('');
+    await expect(model).toHaveValue('claude-sonnet-5-5');
+
+    await provider.selectOption('azure-openai');
+    await expect(endpoint).toHaveValue(azureUrl);
+    await expect(model).toHaveValue('qa-prod');
+
+    await provider.selectOption('anthropic');
+    await page.reload();
+    await page.getByRole('button', { name: 'Ayarlar' }).click();
+    await expect(provider).toHaveValue('anthropic');
+    await provider.selectOption('azure-openai');
+    await expect(endpoint).toHaveValue(azureUrl);
+    await expect(model).toHaveValue('qa-prod');
+  });
+});
+
 test.describe('Uygulama içi Kullanım kılavuzu (GuideModal): 320px/420px Light & Dark WCAG AA', () => {
   for (const width of [320, 420]) {
     test(`${width}px: Kılavuz modalı açılır, 0 taşma ve Light/Dark 0 WCAG AA ihlali verir, Escape odağı geri verir`, async ({

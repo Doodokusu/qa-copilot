@@ -88,3 +88,32 @@ describe('sanitizePreferences — AI zaman aşımı (llmTimeoutSec)', () => {
     );
   });
 });
+
+describe('sanitizePreferences — llmProfiles (sağlayıcı başına sırsız adres/model)', () => {
+  it('pozitif: geçerli profiller korunur, eski kayıtta alan yoksa boş harita gelir', () => {
+    const profile = { endpoint: 'https://kurum.openai.azure.com', model: 'qa-prod' };
+    expect(sanitizePreferences({ llmProfiles: { 'azure-openai': profile } }).llmProfiles).toEqual({ 'azure-openai': profile });
+    expect(sanitizePreferences({ theme: 'dark' }).llmProfiles).toEqual({});
+  });
+
+  it('negatif: bilinmeyen sağlayıcı, yanlış tür, şablon adres ve fazladan alan (ör. anahtar) atılır', () => {
+    const out = sanitizePreferences({
+      theme: 'dark',
+      llmProfiles: {
+        'bilinmeyen-saglayici': { endpoint: 'https://x.test', model: 'm' },
+        openai: { endpoint: 5, model: 'gpt' },
+        'azure-openai': { endpoint: 'https://<kaynak>.openai.azure.com', model: 'qa' },
+        anthropic: { endpoint: 'https://vekil.test', model: 'claude', apiKey: 'sk-ant-gizli' },
+        ollama: { endpoint: 'x'.repeat(2001), model: 'qwen' },
+      },
+    });
+    expect(out.theme).toBe('dark');
+    expect(out.llmProfiles).toEqual({ anthropic: { endpoint: 'https://vekil.test', model: 'claude' } });
+    expect(JSON.stringify(out)).not.toContain('sk-ant-gizli');
+  });
+
+  it('negatif: dizi ya da düz değer olan llmProfiles boş haritaya döner, diğer tercihleri bozmaz', () => {
+    expect(sanitizePreferences({ llmProfiles: ['x'], theme: 'dark' })).toMatchObject({ llmProfiles: {}, theme: 'dark' });
+    expect(sanitizePreferences({ llmProfiles: 'x' }).llmProfiles).toEqual({});
+  });
+});
