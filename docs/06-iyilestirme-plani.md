@@ -292,7 +292,9 @@ Amaç: arayüz bir şey olduğunda bunu hissettirsin; hareket yalnızca gerçek 
 - **Kanıt:** yeni testler önce kırmızıydı; 19 mutasyonun hepsi düştü (biri ilk turda yaşadı: reduced-motion kuralı testle bağlandı). Gerçek Chromium: vurgu süresi ve tek sefer, reduced-motion'da `none` (ilk denemede eşit özgüllükteki sonraki kural reduced-motion kuralını eziyordu, e2e yakaladı), çizginin geçişle dolması. Gözle: koyu tema 800 px ve 420 px, açık tema 420 px.
 - **Açık:** docs/09 §11 pilot ölçümü (güven sorusu 1–5, SUS) hâlâ yapılmadı; README ekran görüntüleri 5 Aralık tarihli ve eski büyük harfli metinleri gösteriyor.
 
-## v0.4 kapsamı (9 Aralık 2026, planlanıyor)
+## v0.4 kapsamı (9 Aralık 2026, kod tamam, sürüm bekliyor)
+
+**Durum (9 Aralık 2026, akşam):** docs/12'deki 8 geliştirme commit'i `main`'de (`db1a7f0` … `b8a5d9d`): içe aktarma sızıntısı, sağlayıcı başına adres/model, Web'de açık bulgu kurtarma (IndexedDB, maskeli), oturum hedefinin bulguyla saklanması, kaydedilemeyen bulguda kapatma uyarısı, sağlayıcı token kullanımı (okuma + arayüz satırı). Kalan: v0.4.0 sürüm commit'i ve canlı sağlayıcı sayaç doğrulaması (Ollama, GitHub Models, Azure Foundry).
 
 Kullanıcı kararıyla v0.4'e alınan işler. Her iş tek başına commit'lenir; sürüm hepsi bitince yükseltilir. Dosya, sözleşme, test ve commit sırası: [docs/12 — v0.4 geliştirme planı](12-v0.4-gelistirme-plani.md).
 
