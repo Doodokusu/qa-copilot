@@ -1,4 +1,5 @@
 export * from './types.js';
+export * from './usage.js';
 export * from './http-utils.js';
 export * from './llm-url.js';
 export * from './llm-session.js';

@@ -1,6 +1,7 @@
 import type { BugDraft } from '@qa-copilot/jira-kit';
 import { buildSessionSummaryPrompt, type SessionReport } from '@qa-copilot/prompts';
 import { assertNotTruncated, fetchWithResilience } from '../http-utils.js';
+import { readProviderUsage } from '../usage.js';
 import { throwIfNotOk } from '../errors.js';
 import { extractBase64FromDataUrl, parseJsonBugDraft, parseJsonSessionReport } from '../json-guard.js';
 import {
@@ -71,6 +72,7 @@ export class GeminiApiProvider implements LlmProvider {
       timeoutMs: req.timeoutMs ?? this.cfg.timeoutMs,
       maxRetries: req.maxRetries ?? this.cfg.maxRetries,
       retryBaseDelayMs: req.retryBaseDelayMs ?? this.cfg.retryBaseDelayMs,
+      onAttempt: req.onAttempt,
     };
   }
 
@@ -100,6 +102,10 @@ export class GeminiApiProvider implements LlmProvider {
 
     await throwIfNotOk(res, 'Gemini API', [this.cfg.apiKey]);
     const data = (await res.json()) as { candidates?: GeminiCandidate[] };
+    req.onUsage?.({
+      ...readProviderUsage('gemini', data),
+      ...(data.candidates?.[0]?.finishReason ? { finishReason: data.candidates[0].finishReason } : {}),
+    });
     const candidate = data.candidates?.[0];
     assertNotTruncated(candidate?.finishReason, ['MAX_TOKENS'], this.id);
     const text = candidate?.content?.parts?.[0]?.text;
@@ -124,6 +130,10 @@ export class GeminiApiProvider implements LlmProvider {
     );
     await throwIfNotOk(res, 'Gemini API', [this.cfg.apiKey]);
     const data = (await res.json()) as { candidates?: GeminiCandidate[] };
+    req.onUsage?.({
+      ...readProviderUsage('gemini', data),
+      ...(data.candidates?.[0]?.finishReason ? { finishReason: data.candidates[0].finishReason } : {}),
+    });
     const candidate = data.candidates?.[0];
     assertNotTruncated(candidate?.finishReason, ['MAX_TOKENS'], this.id);
     const text = candidate?.content?.parts?.[0]?.text;

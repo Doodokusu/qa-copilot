@@ -6,6 +6,7 @@ import { finalizePromptForModel } from './final-prompt.js';
 import { LlmUserFacingError, explainLlmError, type LlmFailureInfo } from './errors.js';
 import { sanitizeBugDraftOutput, sanitizeSessionReportOutput } from './json-guard.js';
 import { MockLlmProvider } from './providers/mock.js';
+import { createUsageCollector, type LlmUsage } from './usage.js';
 import type {
   BugDraftGenerationResult,
   LlmProvider,
@@ -103,12 +104,15 @@ export class ResilientLlmClient {
     const safePrompt = finalized.prompt;
     const sentIds = this.provider.id === 'mock' ? undefined : new Set(finalized.sentEvidenceIds);
 
+    const usage = createUsageCollector();
     const req = {
       sanitizedBundle: sanitized,
       redactionReport: report,
       prompt: safePrompt,
       ...(options.tone ? { tone: options.tone as DraftTone } : {}),
       ...pickControlOptions(options, this.clientOptions),
+      onAttempt: usage.onAttempt,
+      onUsage: usage.onUsage,
     };
 
     try {
@@ -121,9 +125,11 @@ export class ResilientLlmClient {
         usedFallback: false,
         latencyMs: Date.now() - started,
         estimatedTokens: safePrompt.estimatedTokens,
+        ...withUsage(usage.result()),
       };
     } catch (err) {
       const info = failureForFallback(err, this.provider.id, options);
+      const remoteUsage = usage.result();
       const rawFallback = await this.fallback.generateBugDraft(req);
       const fallbackDraft = sanitizeBugDraftOutput(
         rawFallback,
@@ -141,6 +147,7 @@ export class ResilientLlmClient {
         fallbackMessage: info.message,
         latencyMs: Date.now() - started,
         estimatedTokens: safePrompt.estimatedTokens,
+        ...withUsage(remoteUsage),
       };
     }
   }
@@ -157,12 +164,15 @@ export class ResilientLlmClient {
     options: SummarizeSessionPipelineOptions = {},
   ): Promise<SessionSummaryResult> {
     const started = Date.now();
+    const usage = createUsageCollector();
     const req = {
       sanitized: true as const,
       charterTitle: redactText(charterTitle, options.redactionOptions).sanitized,
       bundles: rawBundles.map((b) => redactEvidenceBundle(b, options.redactionOptions).sanitized),
       notes: rawNotes.map((n) => redactText(n, options.redactionOptions).sanitized),
       ...pickControlOptions(options, this.clientOptions),
+      onAttempt: usage.onAttempt,
+      onUsage: usage.onUsage,
     };
 
     try {
@@ -176,9 +186,11 @@ export class ResilientLlmClient {
         providerId: this.provider.id,
         usedFallback: false,
         latencyMs: Date.now() - started,
+        ...withUsage(usage.result()),
       };
     } catch (err) {
       const info = failureForFallback(err, this.provider.id, options);
+      const remoteUsage = usage.result();
       const rawFallback = await this.fallback.summarizeSession(req);
       const report = sanitizeSessionReportOutput(rawFallback, options.redactionOptions);
       return {
@@ -189,7 +201,13 @@ export class ResilientLlmClient {
         fallbackKind: info.kind,
         fallbackMessage: info.message,
         latencyMs: Date.now() - started,
+        ...withUsage(remoteUsage),
       };
     }
   }
+}
+
+/** `exactOptionalPropertyTypes`: kullanım yoksa alan hiç yazılmaz. */
+function withUsage(usage: LlmUsage | undefined): { usage?: LlmUsage } {
+  return usage ? { usage } : {};
 }

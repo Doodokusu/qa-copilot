@@ -2,6 +2,7 @@ import type { EvidenceBundle } from '@qa-copilot/core';
 import type { BugDraft, DraftTone } from '@qa-copilot/jira-kit';
 import type { RedactionReport } from '@qa-copilot/redaction';
 import type { LlmFailureKind } from './errors.js';
+import type { LlmUsage, ProviderUsageCounters } from './usage.js';
 import type { BuiltPrompt, SessionReport } from '@qa-copilot/prompts';
 
 export type { SessionReport };
@@ -174,6 +175,13 @@ export interface LlmRequestControlOptions {
   timeoutMs?: number | undefined;
   maxRetries?: number | undefined;
   retryBaseDelayMs?: number | undefined;
+  /** Her HTTP denemesinde çağrılır (kullanım ölçümü: deneme sayısı). */
+  onAttempt?: (() => void) | undefined;
+  /**
+   * Okunan her sağlayıcı yanıtında, kesilme denetiminden ve JSON ayrıştırmadan ÖNCE çağrılır: başarısız ama
+   * faturalanan yanıtlar da ölçülür.
+   */
+  onUsage?: ((usage: ProviderUsageCounters) => void) | undefined;
 }
 
 export interface GenerateBugDraftRequest extends LlmRequestControlOptions {
@@ -195,6 +203,8 @@ export interface BugDraftGenerationResult {
   fallbackMessage?: string;
   latencyMs: number;
   estimatedTokens: number;
+  /** Sağlayıcının bildirdiği kullanım; yedeğe düşüldüyse uzak denemeninki. Uzak çağrı yoksa yok. */
+  usage?: LlmUsage;
 }
 
 /**
@@ -219,6 +229,8 @@ export interface SessionSummaryResult {
   /** Kullanıcıya gösterilebilir, Türkçe ve sır içermeyen kısa neden. */
   fallbackMessage?: string;
   latencyMs: number;
+  /** Sağlayıcının bildirdiği kullanım; yedeğe düşüldüyse uzak denemeninki. Uzak çağrı yoksa yok. */
+  usage?: LlmUsage;
 }
 
 export interface ProviderHealth {

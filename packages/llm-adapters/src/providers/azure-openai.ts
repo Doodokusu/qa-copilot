@@ -1,6 +1,7 @@
 import type { BugDraft } from '@qa-copilot/jira-kit';
 import { buildSessionSummaryPrompt, type SessionReport } from '@qa-copilot/prompts';
 import { assertNotTruncated, fetchWithResilience } from '../http-utils.js';
+import { readProviderUsage } from '../usage.js';
 import { DEFAULT_AZURE_OPENAI_API_VERSION } from '../llm-url.js';
 import { DEFAULT_TEMPERATURE, omitsTemperature, sendWithTemperatureFallback } from '../sampling.js';
 import { throwIfNotOk } from '../errors.js';
@@ -77,6 +78,7 @@ export class AzureOpenAiProvider implements LlmProvider {
       timeoutMs: req.timeoutMs ?? this.cfg.timeoutMs,
       maxRetries: req.maxRetries ?? this.cfg.maxRetries,
       retryBaseDelayMs: req.retryBaseDelayMs ?? this.cfg.retryBaseDelayMs,
+      onAttempt: req.onAttempt,
     };
   }
 
@@ -127,6 +129,7 @@ export class AzureOpenAiProvider implements LlmProvider {
 
     const data = (await res.json()) as { choices?: AzureChoice[] };
     const choice = data.choices?.[0];
+    req.onUsage?.({ ...readProviderUsage('openai', data), ...(choice?.finish_reason ? { finishReason: choice.finish_reason } : {}) });
     assertNotTruncated(choice?.finish_reason, ['length'], this.id);
     const text = choice?.message?.content;
     if (!text) throw new Error('Azure OpenAI boş yanıt döndürdü.');
@@ -148,6 +151,7 @@ export class AzureOpenAiProvider implements LlmProvider {
     await throwIfNotOk(res, 'Azure OpenAI', [this.cfg.apiKey]);
     const data = (await res.json()) as { choices?: AzureChoice[] };
     const choice = data.choices?.[0];
+    req.onUsage?.({ ...readProviderUsage('openai', data), ...(choice?.finish_reason ? { finishReason: choice.finish_reason } : {}) });
     assertNotTruncated(choice?.finish_reason, ['length'], this.id);
     const text = choice?.message?.content;
     if (!text) throw new Error('Azure OpenAI boş yanıt döndürdü.');
