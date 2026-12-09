@@ -1,0 +1,203 @@
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import AxeBuilder from '@axe-core/playwright';
+import { chromium, expect, test, type BrowserContext } from '@playwright/test';
+
+const requireJiraKit = createRequire(new URL('../../../packages/jira-kit/package.json', import.meta.url));
+const { unzipSync } = requireJiraKit('fflate') as { unzipSync(bytes: Uint8Array): Record<string, Uint8Array> };
+
+test('canlı ağ ayrıntıları maskelenir ve seçilen çağrı bulguya geçer', async ({}, testInfo) => {
+  test.setTimeout(60_000);
+  const temp = mkdtempSync(join(tmpdir(), 'qa-network-details-'));
+  const extensionPath = join(temp, 'extension');
+  const syntheticKey = ['test', 'network', 'private-value'].join('-');
+  let releaseStale!: () => void;
+  const staleGate = new Promise<void>((done) => { releaseStale = done; });
+  let context: BrowserContext | undefined;
+  try {
+    cpSync(resolve(import.meta.dirname, '../dist'), extensionPath, { recursive: true });
+    const manifestPath = join(extensionPath, 'manifest.json');
+    const manifest = JSON.parse(readFileSync(manifestPath, 'utf8')) as { optional_host_permissions: string[] };
+    const origin = 'http://127.0.0.1/*';
+    writeFileSync(manifestPath, JSON.stringify({
+      ...manifest, host_permissions: [origin],
+      optional_host_permissions: manifest.optional_host_permissions.filter((entry) => entry !== origin),
+    }));
+    context = await chromium.launchPersistentContext(join(temp, 'profile'), {
+      channel: 'chromium', headless: true, acceptDownloads: true,
+      args: ['--disable-extensions-except=' + extensionPath, '--load-extension=' + extensionPath],
+    });
+    await context.route('http://127.0.0.1/**', async (route) => {
+      const { pathname } = new URL(route.request().url());
+      if (pathname === '/api/large') return route.fulfill({ contentType: 'text/plain', body: 'x'.repeat(9000) });
+      if (pathname === '/api/error') return route.fulfill({ status: 422, json: { problem: 'Stok yetersiz' } });
+      if (pathname === '/api/stale') {
+        await staleGate;
+        return route.fulfill({ status: 422, json: { problem: 'Önceki kayıttan geciken hata' } });
+      }
+      if (pathname === '/api/form') {
+        return route.fulfill({
+          contentType: 'application/x-www-form-urlencoded',
+          body: new URLSearchParams([['şifre', 'test-form-donus-sirri'], ['order', '12345678901']]).toString(),
+        });
+      }
+      if (pathname.startsWith('/api/')) {
+        return route.fulfill({
+          headers: { 'x-request-id': 'qa-order-42', 'x-owner': 'testci@example.test' },
+          json: { result: 'stok yok', internal: 'TEAM-TEST-42', email: 'testci@example.test' },
+        });
+      }
+      return route.fulfill({ contentType: 'text/html', body: '<title>Stok testi</title><h1>Stok testi</h1>' });
+    });
+
+    // Kapsam dışı servis: ayrıntılı kayıt almaz ama hata kanıtı mod kapalıyken olduğu gibi kalır.
+    await context.route('http://localhost/**', async (route) => {
+      const cors = { 'access-control-allow-origin': '*' };
+      if (new URL(route.request().url()).pathname === '/graphql') {
+        return route.fulfill({ headers: cors, json: { data: null, errors: [{ message: 'Kupon servisi çöktü' }] } });
+      }
+      return route.fulfill({ status: 503, headers: cors, json: { problem: 'Dış servis yanıt vermiyor' } });
+    });
+
+    const sw = context.serviceWorkers()[0] ?? await context.waitForEvent('serviceworker');
+    const panel = await context.newPage();
+    await panel.setViewportSize({ width: 420, height: 900 });
+    await panel.goto(`chrome-extension://${new URL(sw.url()).host}/sidepanel.html`);
+    await panel.evaluate(() => chrome.storage.local.set({
+      qa_copilot_storage_redaction_rules_v1: [{ name: 'Ekip referansı', pattern: 'TEAM-TEST-42', placeholderPrefix: 'TEAM' }],
+    }));
+    const optIn = panel.getByRole('checkbox', { name: 'Ağ ayrıntılarını kaydet' });
+    await expect(optIn).not.toBeChecked();
+    const recorded = await context.newPage();
+    await recorded.goto('http://127.0.0.1/checkout');
+
+    // Kayıt kapalı modda yalnızca özet saklanır.
+    await recorded.bringToFront();
+    const rpc = (type: string) => panel.evaluate((type) => chrome.runtime.sendMessage({ type }), type);
+    const basic = await rpc('START_SESSION');
+    await recorded.evaluate(() => fetch('/api/basic').then((res) => res.text()));
+    await expect.poll(async () => (await rpc('GET_SESSION_STATE')).networkRequestsCount).toBe(1);
+    const basicEntries = await panel.evaluate((startedAt) => chrome.runtime.sendMessage({ type: 'GET_LIVE_NETWORK', startedAt }), basic.startedAt);
+    expect(basicEntries.requests[0]).not.toHaveProperty('responseBody');
+    const staleRequest = recorded.waitForRequest('**/api/stale');
+    await recorded.evaluate(() => { void fetch('/api/stale').catch(() => undefined); });
+    await staleRequest;
+    await rpc('STOP_SESSION');
+    await rpc('CLEAR_PENDING_BUNDLE');
+
+    await optIn.check();
+    await recorded.bringToFront();
+    await panel.getByRole('button', { name: 'Kaydı başlat', exact: true }).evaluate((button) => (button as HTMLButtonElement).click());
+    await expect(panel.getByText('Kayıt açık', { exact: true })).toBeVisible();
+    await expect.poll(async () => recorded.evaluate(() => Boolean((window as Window & { __qaCopilotNetworkScope?: unknown }).__qaCopilotNetworkScope)))
+      .toBe(true);
+    const staleResponse = recorded.waitForResponse('**/api/stale');
+    releaseStale();
+    await (await staleResponse).finished();
+
+    const statuses = await recorded.evaluate(async (key) => {
+      const order = await fetch(new Request('/api/orders', {
+        method: 'POST', headers: { 'content-type': 'application/json', 'x-api-key': key },
+        body: JSON.stringify({ order: '12345678901', password: 'test-form-parolasi' }),
+      }));
+      await order.json();
+      const error = await new Promise<number>((done) => {
+        const xhr = new XMLHttpRequest();
+        xhr.open('POST', '/api/error');
+        xhr.setRequestHeader('content-type', 'application/json');
+        xhr.setRequestHeader('x-client', 'test-uygulamasi');
+        xhr.setRequestHeader(123 as unknown as string, true as unknown as string);
+        xhr.onloadend = () => done(xhr.status);
+        xhr.send('{"field":"amount"}');
+      });
+      await fetch('/api/large').then((res) => res.text());
+      await fetch('/api/form', { method: 'POST', body: new URLSearchParams([['pass', 'test-form-gidis-sirri'], ['order', '12345678901']]) })
+        .then((res) => res.text());
+      return [order.status, error];
+    }, syntheticKey);
+    expect(statuses).toEqual([200, 422]);
+    await recorded.evaluate(async () => {
+      await fetch('http://localhost/api/outside').then((res) => res.text());
+      await fetch('http://localhost/graphql').then((res) => res.text());
+    });
+    const detailedStartedAt = (await rpc('GET_SESSION_STATE')).startedAt as string;
+    await expect.poll(async () => {
+      const live = await panel.evaluate((startedAt) => chrome.runtime.sendMessage({ type: 'GET_LIVE_NETWORK', startedAt }), detailedStartedAt);
+      return (live?.errors ?? [])
+        .filter((entry: { url: string }) => entry.url.startsWith('http://localhost/'))
+        .map((entry: { status: number; responseBody?: string; errorText?: string; bodyCapture?: unknown }) => ({
+          status: entry.status, body: entry.responseBody ?? '', errorText: entry.errorText ?? '', detailed: Boolean(entry.bodyCapture),
+        }))
+        .sort((a: { status: number }, b: { status: number }) => a.status - b.status);
+    }).toEqual([
+      { status: 200, body: expect.stringContaining('Kupon servisi çöktü'), errorText: 'GraphQL errors', detailed: false },
+      { status: 503, body: expect.stringContaining('Dış servis yanıt vermiyor'), errorText: '', detailed: false },
+    ]);
+
+    await panel.getByRole('button', { name: 'Ağ isteklerini incele' }).click();
+    const list = panel.getByRole('list', { name: 'Kaydedilen ağ istekleri' });
+    await expect(list.getByRole('button', { name: /GET.*\/graphql.*HTTP 200, GraphQL hatası/ })).toBeVisible();
+    const order = list.getByRole('button', { name: /POST.*\/api\/orders.*200/ });
+    await order.focus();
+    await order.press('Enter');
+    await expect(list.getByLabel('İstek başlıkları')).toContainText('x-api-key: [REDACTED:');
+    await expect(list.getByLabel('İstek gövdesi')).toContainText('12345678901');
+    await expect(list.getByLabel('Yanıt başlıkları')).toContainText('x-request-id: qa-order-42');
+    await expect(list.getByLabel('Yanıt gövdesi')).toContainText('[REDACTED:TEAM_1]');
+    await expect(list).not.toContainText(/testci@example\.test|test-form-parolasi|TEAM-TEST-42/);
+    const chosen = list.getByRole('checkbox', { name: /POST.*\/api\/orders/ });
+    await chosen.check();
+    await expect(chosen).toBeChecked();
+
+    await list.getByRole('button', { name: /POST.*\/api\/error.*422/ }).click();
+    await expect(list.getByLabel('İstek başlıkları')).toContainText('x-client: test-uygulamasi');
+    await expect(list.getByLabel('İstek gövdesi')).toContainText('amount');
+    await expect(list.getByLabel('Yanıt gövdesi')).toContainText('Stok yetersiz');
+    await list.getByRole('button', { name: /GET.*\/api\/large.*200/ }).click();
+    await expect(list.getByText('Gövde boyut sınırını aştı.')).toBeVisible();
+    await list.getByRole('button', { name: /POST.*\/api\/form.*200/ }).click();
+    await expect(list.getByLabel('İstek gövdesi')).toContainText('pass=[REDACTED:');
+    await expect(list.getByLabel('Yanıt gövdesi')).toContainText('order=12345678901');
+    const persisted = await sw.evaluate(async () => (await chrome.storage.session.get('qa_copilot_live_session_v1')).qa_copilot_live_session_v1);
+    expect(JSON.stringify(persisted)).not.toContain(syntheticKey);
+    expect(JSON.stringify(persisted)).not.toMatch(/testci@example\.test|test-form-(?:parolasi|gidis-sirri|donus-sirri)|TEAM-TEST-42|api\/stale/);
+    await expect(panel.getByText('Kayıt açık', { exact: true })).toBeVisible();
+
+    await panel.reload();
+    await panel.getByRole('button', { name: 'Ağ isteklerini incele' }).click();
+    await order.click();
+    await expect(chosen).toBeChecked();
+    for (const theme of ['light', 'dark']) {
+      await panel.evaluate((theme) => document.documentElement.setAttribute('data-theme', theme), theme);
+      for (const width of [320, 420, 1280]) {
+        await panel.setViewportSize({ width, height: 900 });
+        expect(await panel.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+        const axe = await new AxeBuilder({ page: panel }).include('#live-network-list').withTags(['wcag2a', 'wcag2aa']).analyze();
+        expect(axe.violations).toEqual([]);
+        await order.scrollIntoViewIfNeeded();
+        await panel.screenshot({ path: testInfo.outputPath(`canli-ag-${width}-${theme}.png`) });
+      }
+    }
+
+    await panel.getByRole('button', { name: 'Kaydı durdur' }).click();
+    await panel.getByRole('button', { name: 'Ağ isteklerini incele' }).click();
+    const reviewList = panel.getByRole('list', { name: 'Ağ istekleri', exact: true });
+    await expect(reviewList.getByRole('checkbox', { name: /POST.*\/api\/orders/ })).toBeChecked();
+    await expect(reviewList.getByRole('checkbox', { name: /GET.*\/api\/large/ })).not.toBeChecked();
+    await panel.getByRole('navigation', { name: 'Bulgu kaydı adımları' }).getByRole('button', { name: /Bulgu Kaydı/ }).click();
+    const download = panel.waitForEvent('download');
+    await panel.getByRole('button', { name: /\.zip indir/i }).click();
+    const entries = unzipSync(readFileSync(await (await download).path()));
+    const evidence = JSON.parse(new TextDecoder().decode(entries['evidence-bundle-redacted.json']));
+    expect(evidence.networkRequests).toEqual([expect.objectContaining({
+      method: 'POST', status: 200, requestBody: expect.stringContaining('12345678901'), responseBody: expect.stringContaining('stok yok'),
+    })]);
+    expect(JSON.stringify(evidence)).not.toMatch(/testci@example\.test|test-form-parolasi|TEAM-TEST-42/);
+  } finally {
+    releaseStale();
+    await context?.close();
+    rmSync(temp, { recursive: true, force: true });
+  }
+});

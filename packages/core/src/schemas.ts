@@ -1,6 +1,9 @@
 import { z } from 'zod';
 import { FindingCategorySchema, JiraTeamConfigSchema } from './jira-schemas.js';
-import { MAX_NETWORK_REQUEST_URL_CHARS, MAX_NETWORK_RESPONSE_PREVIEW_CHARS } from './network-request.js';
+import {
+  MAX_LIVE_NETWORK_REQUESTS, MAX_NETWORK_DETAIL_BODY_BYTES, MAX_NETWORK_DETAIL_HEADERS,
+  MAX_NETWORK_DETAIL_HEADER_VALUE_CHARS, MAX_NETWORK_REQUEST_URL_CHARS, MAX_NETWORK_RESPONSE_PREVIEW_CHARS,
+} from './network-request.js';
 
 export const EvidenceChannelSchema = z.enum(['web', 'mobile', 'api']);
 export type EvidenceChannel = z.infer<typeof EvidenceChannelSchema>;
@@ -24,6 +27,20 @@ export const UserStepSchema = z.object({
 });
 export type UserStep = z.infer<typeof UserStepSchema>;
 
+const NetworkBodyCaptureStateSchema = z.enum(['captured', 'empty', 'unavailable', 'too-large']);
+export type NetworkBodyCaptureState = z.infer<typeof NetworkBodyCaptureStateSchema>;
+const NetworkBodyCaptureSchema = z.object({
+  request: NetworkBodyCaptureStateSchema,
+  response: NetworkBodyCaptureStateSchema,
+  requestForm: z.literal(true).optional(),
+  responseForm: z.literal(true).optional(),
+}).strict();
+
+const NetworkDetailHeaderMapSchema = z.record(
+  z.string().max(96).regex(/^[A-Za-z0-9!#$%&'*+.^_`|~-]+$/),
+  z.string().max(MAX_NETWORK_DETAIL_HEADER_VALUE_CHARS),
+).refine((headers) => Object.keys(headers).length <= MAX_NETWORK_DETAIL_HEADERS);
+
 export const NetworkErrorSchema = z.object({
   id: z.string().min(1),
   timestamp: z.string().min(1),
@@ -35,11 +52,12 @@ export const NetworkErrorSchema = z.object({
   requestBody: z.string().optional(),
   responseHeaders: z.record(z.string(), z.string()).optional(),
   responseBody: z.string().optional(),
+  bodyCapture: NetworkBodyCaptureSchema.optional(),
   errorText: z.string().optional(),
 });
 export type NetworkError = z.infer<typeof NetworkErrorSchema>;
 
-/** Başarılı HTTP çağrısının zaman ve durum bilgisi. Yanıt kesiti yalnızca içe aktarılan kanıttan gelir. */
+/** Başarılı HTTP çağrısının özeti, içe aktarılan kesiti veya oturumda açılan ayrıntıları. */
 export const NetworkRequestSchema = z.object({
   id: z.string().min(1).max(120),
   timestamp: z.string().max(64).datetime({ offset: true }),
@@ -48,8 +66,21 @@ export const NetworkRequestSchema = z.object({
   status: z.number().int().min(200).max(399),
   durationMs: z.number().finite().nonnegative().optional(),
   responsePreview: z.string().max(MAX_NETWORK_RESPONSE_PREVIEW_CHARS).optional(),
+  requestHeaders: NetworkDetailHeaderMapSchema.optional(),
+  responseHeaders: NetworkDetailHeaderMapSchema.optional(),
+  requestBody: z.string().max(MAX_NETWORK_DETAIL_BODY_BYTES).optional(),
+  responseBody: z.string().max(MAX_NETWORK_DETAIL_BODY_BYTES).optional(),
+  bodyCapture: NetworkBodyCaptureSchema.optional(),
 });
 export type NetworkRequest = z.infer<typeof NetworkRequestSchema>;
+
+export const LiveNetworkSnapshotSchema = z.object({
+  startedAt: z.string().datetime(),
+  selectedRequestIds: z.array(NetworkRequestSchema.shape.id).max(MAX_LIVE_NETWORK_REQUESTS),
+  requests: z.array(NetworkRequestSchema).max(MAX_LIVE_NETWORK_REQUESTS),
+  errors: z.array(NetworkErrorSchema).max(200),
+}).strict();
+export type LiveNetworkSnapshot = z.infer<typeof LiveNetworkSnapshotSchema>;
 
 export const ConsoleErrorSchema = z.object({
   id: z.string().min(1),
@@ -112,6 +143,8 @@ export const EvidenceBundleSchema = z.object({
   steps: z.array(UserStepSchema),
   networkErrors: z.array(NetworkErrorSchema),
   networkRequests: z.array(NetworkRequestSchema).optional(),
+  /** Canlı kayıttan gelen ilk seçim. Bulgunun güncel seçimi FindingReview'da tutulur. */
+  capturedNetworkRequestIds: z.array(NetworkRequestSchema.shape.id).max(MAX_LIVE_NETWORK_REQUESTS).optional(),
   consoleErrors: z.array(ConsoleErrorSchema),
   files: z.array(EvidenceFileSchema),
   noiseFilteredCount: z.number().int().nonnegative().default(0),

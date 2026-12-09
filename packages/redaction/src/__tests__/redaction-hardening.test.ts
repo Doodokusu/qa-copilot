@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { EvidenceBundle } from '@qa-copilot/core';
-import { redactEvidenceBundle, redactText } from '../index.js';
+import { EvidenceBundleSchema, type EvidenceBundle } from '@qa-copilot/core';
+import { redactEvidenceBundle, redactNetworkDetails, redactText } from '../index.js';
 
 function bundleWithUrl(url: string): EvidenceBundle {
   return {
@@ -15,6 +15,49 @@ function bundleWithUrl(url: string): EvidenceBundle {
     noiseFilteredCount: 0,
   };
 }
+
+describe('Canlı ağ ayrıntılarının maskelemesi', () => {
+  it('kodlanmış hassas form alanlarını maskeler ve yinelenen siparişleri korur', () => {
+    const input = new URLSearchParams([
+      ['pass', 'sentetik-parola'], ['şifre', 'sentetik-sifre'], ['user[otp]', 'sentetik-kod'],
+      ['one-time-code', 'sentetik-tek-kod'], ['order', '12345678901'], ['order', 'gün içi'],
+      ['passenger', 'yolcu'], ['display', 'b+1@example.test'],
+    ]);
+    const { requestBody } = redactNetworkDetails({
+      bodyCapture: { request: 'captured', response: 'empty', requestForm: true },
+      requestBody: input.toString(),
+    });
+    const parsed = new URLSearchParams(requestBody);
+    for (const name of ['pass', 'şifre', 'user[otp]', 'one-time-code']) {
+      expect(parsed.get(name)).toMatch(/^\[REDACTED:JSON_SECRET_\d+\]$/);
+    }
+    expect(parsed.getAll('order')).toEqual(['12345678901', 'gün içi']);
+    expect(parsed.get('passenger')).toBe('yolcu');
+    expect(parsed.get('display')).toBe('[REDACTED:EMAIL_1]');
+  });
+
+  it('yeni ekip kuralı boyutu artırınca paket geçerli kalır ve küçük ayrıntılar korunur', () => {
+    const bundle: EvidenceBundle = {
+      ...bundleWithUrl('https://shop.example.test'),
+      networkRequests: [{
+        id: 'req1', timestamp: '2026-12-09T11:20:07.000Z', method: 'GET', status: 200, url: 'https://shop.example.test/orders',
+        bodyCapture: { request: 'empty', response: 'captured' },
+        responseHeaders: { 'x-large': 'R5.'.repeat(120), 'x-request-id': 'test-id-42' },
+        responseBody: 'R5.'.repeat(600),
+      }],
+    };
+    expect(EvidenceBundleSchema.safeParse(bundle).success).toBe(true);
+    const { sanitized } = redactEvidenceBundle(bundle, {
+      customRules: [{ name: 'Ekip referansı', pattern: 'R5', placeholderPrefix: 'REF' }],
+    });
+    expect(EvidenceBundleSchema.safeParse(sanitized).success).toBe(true);
+    expect(sanitized.networkRequests?.[0]).toMatchObject({
+      responseHeaders: { 'x-request-id': 'test-id-42' }, bodyCapture: { response: 'too-large' },
+    });
+    expect(sanitized.networkRequests?.[0]).not.toHaveProperty('responseBody');
+    expect(sanitized.networkRequests?.[0]?.responseHeaders).not.toHaveProperty('x-large');
+  });
+});
 
 describe('Özel regex kuralları — ReDoS koruması', () => {
   const evil = 'a'.repeat(40) + '!';

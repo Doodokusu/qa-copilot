@@ -1,0 +1,4 @@
+export const REDACTION_CATEGORIES = [
+  'HEADER_SECRET', 'JSON_SECRET', 'JWT', 'API_KEY', 'PRIVATE_KEY', 'TCKN', 'IBAN', 'CREDIT_CARD',
+  'EMAIL', 'PHONE_TR', 'CUSTOM',
+] as const;

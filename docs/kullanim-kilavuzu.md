@@ -47,6 +47,12 @@ Her bulgu aynı 3 sakin adımdan geçer: **`1. Yakala → 2. Kontrol Et → 3. B
    * *(Kısayol çakışıyorsa Chrome'da `chrome://extensions/shortcuts` sayfasından değiştirebilirsin. Adım 1'deyken de **+ Görüntü çek** veya kısayolla mevcut pakete ek kare ekleyebilirsin.)*
    * *Not:* Kayıtlı sekme arka plandaysa tarayıcı güvenlik kuralı gereği ekran görüntüsü alınamaz; ancak adımlar ve hatalar yine de yakalanır ve panelde nedeni gösterilir.
 
+##### Canlı ağ ayrıntıları
+
+Kaynaktan derlenen eklentide **Ağ ayrıntılarını kaydet** kutusunu işaretleyip kaydı başlat. Kayıt sürerken **Ağ isteklerini incele** ile başarılı ve hatalı çağrıları aynı listede aç. Bir satırı seçtiğinde durum, süre ve tarayıcının erişime açtığı maskelenmiş istek ve yanıt başlıkları ile gövdeleri görünür.
+
+Başarılı bir çağrıda **Pakete ekle** kutusunu işaretlersen çağrı, kayıt bitince Adım 1'e seçili gelir. Seçimi burada değiştirebilirsin. Ayrıntılı yakalama kaydın başladığı sitenin çağrılarına veya Ayarlar'da etkinleştirdiğin servislere uygulanır. Panel JSON, düz metin ve form gövdelerini 8 KiB'a kadar gösterir. Boş, erişilemeyen ve sınırı aşan gövdelerin durumu satırda görünür.
+
 #### B) Mobil, API veya Dosya ile Kanıt Ekleme (Web Paneli & Eklenti)
 Eklenti başlatmadan da doğrudan kanıt toplayabilirsin:
 * **Sürükle-bırak** veya herhangi bir yerdeyken **`⌘V` / `Ctrl+V` ile yapıştır:**

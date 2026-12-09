@@ -1,4 +1,4 @@
-import { JiraTargetSchema } from '@qa-copilot/core';
+import { JiraTargetSchema, NetworkRequestSchema } from '@qa-copilot/core';
 import { JiraAttachmentInputSchema, JiraIssueKeySchema, JiraIssueLinkInputSchema, JiraSubmissionPayloadSchema, JiraTeamProviderSchema } from '@qa-copilot/jira-kit';
 import { LlmConnectionTargetSchema, LlmRequestIdSchema, LlmTestConnectionRequestSchema } from '@qa-copilot/ui/llm-runtime';
 import { z } from 'zod';
@@ -35,8 +35,13 @@ const bare = <T extends string>(type: T) => z.object({ type: z.literal(type) }).
 
 export const PANEL_MESSAGE_SCHEMAS = {
   GET_SESSION_STATE: bare('GET_SESSION_STATE'),
-  START_SESSION: bare('START_SESSION'),
+  START_SESSION: z.object({ type: z.literal('START_SESSION'), networkDetails: z.boolean().optional() }).strict(),
   STOP_SESSION: bare('STOP_SESSION'),
+  GET_LIVE_NETWORK: z.object({ type: z.literal('GET_LIVE_NETWORK'), startedAt: z.string().datetime() }).strict(),
+  SET_LIVE_NETWORK_REQUEST_INCLUDED: z.object({
+    type: z.literal('SET_LIVE_NETWORK_REQUEST_INCLUDED'), startedAt: z.string().datetime(),
+    id: NetworkRequestSchema.shape.id, included: z.boolean(),
+  }).strict(),
   CAPTURE_SCREENSHOT: z
     .object({ type: z.literal('CAPTURE_SCREENSHOT'), addToSession: z.boolean().optional() })
     .strict(),

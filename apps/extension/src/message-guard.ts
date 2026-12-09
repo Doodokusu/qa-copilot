@@ -17,6 +17,7 @@ import {
 } from '@qa-copilot/ui/llm-runtime';
 import type { ExtensionRequestMessage } from './messages.js';
 import { PANEL_MESSAGE_REJECTION, PANEL_MESSAGE_SCHEMAS, type PanelMessageType } from './panel-message-schemas.js';
+import { z } from 'zod';
 
 /** AGENTS.md §2: gelen her mesaj Zod şemasından geçmeden işlenmez. */
 export interface SenderLike {
@@ -40,6 +41,15 @@ const MAX_NOISE_INCREMENT = 1000;
 /** Sayfa bağlamının (content script) gönderebileceği tek mesaj türleri. */
 const CONTENT_SCRIPT_TYPES = new Set(['PUSH_USER_STEP', 'PUSH_CONSOLE_ERROR', 'PUSH_NETWORK_ERROR', 'PUSH_NETWORK_REQUEST', 'INCREMENT_NOISE']);
 const CapturedNetworkRequestSchema = NetworkRequestSchema.omit({ id: true, responsePreview: true }).strict();
+const BasicNetworkRequestSchema = CapturedNetworkRequestSchema.omit({
+  requestHeaders: true, responseHeaders: true, requestBody: true, responseBody: true, bodyCapture: true,
+});
+const WireNetworkErrorSchema = NetworkErrorSchema.extend({ timestamp: NetworkRequestSchema.shape.timestamp }).strict();
+const BasicNetworkErrorSchema = WireNetworkErrorSchema.omit({ bodyCapture: true });
+const DetailedNetworkErrorSchema = WireNetworkErrorSchema.merge(NetworkRequestSchema.pick({
+  requestHeaders: true, responseHeaders: true, requestBody: true, responseBody: true, bodyCapture: true,
+})).required({ bodyCapture: true }).strict();
+const CaptureIdSchema = z.string().uuid().optional();
 
 /** Dedike `case` ile doğrulanan türler; geri kalan panel mesajları `PANEL_MESSAGE_SCHEMAS` ile doğrulanır. */
 type DedicatedType =
@@ -119,7 +129,7 @@ export function validateIncomingMessage(raw: unknown, sender: SenderLike, runtim
     return { ok: false, reason: 'Geçersiz mesaj biçimi.' };
   }
 
-  const msg = raw as { type: string; payload?: unknown; count?: unknown };
+  const msg = raw as { type: string; payload?: unknown; count?: unknown; captureId?: unknown };
   const fromExtensionPage = typeof sender.url === 'string' && sender.url.startsWith(`chrome-extension://${runtimeId}/`);
   const fromPage = !fromExtensionPage;
 
@@ -140,14 +150,18 @@ export function validateIncomingMessage(raw: unknown, sender: SenderLike, runtim
     }
     case 'PUSH_NETWORK_ERROR': {
       if (tooLarge(msg.payload)) return { ok: false, reason: 'Payload çok büyük.' };
-      const parsed = NetworkErrorSchema.safeParse(msg.payload);
-      return parsed.success ? { ok: true, msg: { type: msg.type, payload: parsed.data } } : { ok: false, reason: 'Geçersiz ağ hatası.' };
+      const scope = CaptureIdSchema.safeParse(msg.captureId);
+      const parsed = (scope.success && scope.data ? DetailedNetworkErrorSchema : BasicNetworkErrorSchema).safeParse(msg.payload);
+      return scope.success && parsed.success
+        ? { ok: true, msg: { type: msg.type, payload: parsed.data, ...(scope.data ? { captureId: scope.data } : {}) } }
+        : { ok: false, reason: 'Geçersiz ağ hatası.' };
     }
     case 'PUSH_NETWORK_REQUEST': {
       if (tooLarge(msg.payload)) return { ok: false, reason: 'Payload çok büyük.' };
-      const parsed = CapturedNetworkRequestSchema.safeParse(msg.payload);
-      return parsed.success
-        ? { ok: true, msg: { type: msg.type, payload: parsed.data } }
+      const scope = CaptureIdSchema.safeParse(msg.captureId);
+      const parsed = (scope.success && scope.data ? CapturedNetworkRequestSchema : BasicNetworkRequestSchema).safeParse(msg.payload);
+      return scope.success && parsed.success
+        ? { ok: true, msg: { type: msg.type, payload: parsed.data, ...(scope.data ? { captureId: scope.data } : {}) } }
         : { ok: false, reason: 'Geçersiz ağ isteği.' };
     }
     case 'INCREMENT_NOISE': {

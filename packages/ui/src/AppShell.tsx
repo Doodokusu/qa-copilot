@@ -73,6 +73,7 @@ import { useEvidenceIngest } from './hooks/useEvidenceIngest.js';
 import { useLiveSession, type InlineAlertState } from './hooks/useLiveSession.js';
 import { useSessionSummary } from './hooks/useSessionSummary.js';
 import { newEvidenceId } from './ingest.js';
+import { LiveNetworkInspector } from './components/LiveNetworkInspector.js';
 
 const NO_AI_CHANGES: ReadonlySet<DraftFieldKey> = new Set();
 
@@ -425,10 +426,11 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
   // Seçili kanıtlara göre filtrelenmiş paket
   const filteredBundle = useMemo<EvidenceBundle | null>(() => {
     if (!bundle) return null;
+    const { capturedNetworkRequestIds: _captureSelection, ...evidence } = bundle;
     const selectedRequests = new Set(selected.networkRequestIds);
     const explicitFileIds = new Set(selected.explicitFileIds);
     return {
-      ...bundle,
+      ...evidence,
       steps: selected.steps ? bundle.steps : [],
       networkErrors: selected.errors ? bundle.networkErrors : [],
       ...(bundle.networkRequests ? {
@@ -1048,6 +1050,7 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
             onCaptureBug={handleCaptureLiveBug}
             onStopLive={handleStopLiveSession}
             onStartLive={handleStartLiveSession}
+            networkInspector={bridge.getLiveNetwork ? <LiveNetworkInspector key={liveSession.startedAt} bridge={bridge} session={liveSession} /> : undefined}
             isDragOver={isDragOver}
             onDragOverChange={setIsDragOver}
             onFilesDropped={handleIngestFiles}

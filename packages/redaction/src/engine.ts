@@ -2,6 +2,9 @@ import {
   FINDING_LINE_MAX,
   FINDING_PRECONDITIONS_MAX,
   FINDING_STEPS_MAX,
+  MAX_NETWORK_DETAIL_BODY_BYTES,
+  MAX_NETWORK_DETAIL_HEADERS,
+  MAX_NETWORK_DETAIL_HEADER_VALUE_CHARS,
   MAX_NETWORK_REQUEST_URL_CHARS,
   MAX_NETWORK_RESPONSE_PREVIEW_CHARS,
   networkRequestAddress,
@@ -9,7 +12,7 @@ import {
   type FindingReproductionEdits,
 } from '@qa-copilot/core';
 import { isValidLuhn, isValidTckn, isValidTrIban } from './checksums.js';
-import { RedactionCategorySchema } from './types.js';
+import { REDACTION_CATEGORIES } from './categories.js';
 import type {
   RedactionCategory,
   RedactionFinding,
@@ -292,8 +295,7 @@ class PlaceholderVault {
   reportExisting(value: unknown, location = ''): void {
     if (typeof value === 'string') {
       for (const [placeholder, prefix] of value.matchAll(MASK_LABEL_RE)) {
-        const parsed = RedactionCategorySchema.safeParse(prefix);
-        const category = prefix === 'QUERY_SECRET' ? 'JSON_SECRET' : parsed.success ? parsed.data : 'CUSTOM';
+        const category = prefix === 'QUERY_SECRET' ? 'JSON_SECRET' : REDACTION_CATEGORIES.find((entry) => entry === prefix) ?? 'CUSTOM';
         this.byCategory.set(category, (this.byCategory.get(category) ?? 0) + 1);
         this.findings.push({
           id: `red-${this.findings.length + 1}`,
@@ -718,6 +720,23 @@ function redactBodyString(
   return redactTextInternal(body, vault, options, location);
 }
 
+/** Formdaki kodlanmış ve yinelenen alanları değerlerini kaybetmeden maskeler. */
+function redactFormBody(body: string, vault: PlaceholderVault, options: RedactionOptions, location: string): string {
+  const masked = new URLSearchParams();
+  for (const [name, value] of new URLSearchParams(body)) {
+    const sensitive = name.split(/[.\[\]]+/).some((part) =>
+      isSensitiveJsonKey(part) || isSensitiveHeaderName(part) || SENSITIVE_QUERY_KEYS.has(part.toLowerCase())
+      || part.toLowerCase() === 'one-time-code',
+    );
+    const next = sensitive && value && !isAlreadyRedactedValue(value)
+      ? vault.redact(value, 'JSON_SECRET', 'JSON_SECRET', location, 'Gizli form alanı')
+      : redactTextInternal(value, vault, options, location);
+    masked.append(redactTextInternal(name, vault, options, location), next);
+  }
+  // Yer tutucular görüntüde ve gizlilik raporunda aynı yazımla kalsın.
+  return masked.toString().replace(/%5BREDACTED%3A([A-Z0-9_]+_\d+)%5D/gi, '[REDACTED:$1]');
+}
+
 /** Düz metni tüm etkin PII/secret kurallarıyla maskeler. */
 export function redactText(text: string, options: RedactionOptions = {}): RedactionResult<string> {
   const vault = new PlaceholderVault();
@@ -761,6 +780,53 @@ export function redactHeaders(
   const vault = new PlaceholderVault();
   const sanitized = redactHeadersInternal(headers, vault, options, 'headers');
   return { sanitized, report: vault.toReport() };
+}
+
+type NetworkTextFields = Pick<EvidenceBundle['networkErrors'][number],
+  'requestHeaders' | 'responseHeaders' | 'requestBody' | 'responseBody' | 'bodyCapture'>;
+
+function boundNetworkDetails<T extends NetworkTextFields>(entry: T): T {
+  if (!entry.bodyCapture) return entry;
+  const bodyCapture = { ...entry.bodyCapture };
+  const next = { ...entry, bodyCapture };
+  for (const [side, field] of [['request', 'requestBody'], ['response', 'responseBody']] as const) {
+    const value = next[field];
+    if (value && (value.length > MAX_NETWORK_DETAIL_BODY_BYTES || new TextEncoder().encode(value).length > MAX_NETWORK_DETAIL_BODY_BYTES)) {
+      delete next[field];
+      bodyCapture[side] = 'too-large';
+    }
+  }
+  for (const field of ['requestHeaders', 'responseHeaders'] as const) {
+    if (!next[field]) continue;
+    const headers = Object.entries(next[field])
+      .filter(([name, value]) => /^[A-Za-z0-9!#$%&'*+.^_`|~-]{1,96}$/.test(name) && value.length <= MAX_NETWORK_DETAIL_HEADER_VALUE_CHARS)
+      .slice(0, MAX_NETWORK_DETAIL_HEADERS);
+    if (headers.length) next[field] = Object.fromEntries(headers);
+    else delete next[field];
+  }
+  return next;
+}
+
+function redactNetworkTextFields<T extends NetworkTextFields>(
+  entry: T, vault: PlaceholderVault, options: RedactionOptions, location: string,
+): T {
+  const next = { ...entry };
+  if (entry.requestHeaders) next.requestHeaders = redactHeadersInternal(entry.requestHeaders, vault, options, `${location}.requestHeaders`);
+  if (entry.responseHeaders) next.responseHeaders = redactHeadersInternal(entry.responseHeaders, vault, options, `${location}.responseHeaders`);
+  if (entry.requestBody) {
+    const mask = entry.bodyCapture?.requestForm ? redactFormBody : redactBodyString;
+    next.requestBody = mask(entry.requestBody, vault, options, `${location}.requestBody`);
+  }
+  if (entry.responseBody) {
+    const mask = entry.bodyCapture?.responseForm ? redactFormBody : redactBodyString;
+    next.responseBody = mask(entry.responseBody, vault, options, `${location}.responseBody`);
+  }
+  return boundNetworkDetails(next);
+}
+
+/** Canlı ağ ayrıntılarında metin ve başlık değerlerine aynı maskeleme kuralları uygulanır. */
+export function redactNetworkDetails<T extends NetworkTextFields>(entry: T, options: RedactionOptions = {}): T {
+  return redactNetworkTextFields(entry, new PlaceholderVault(), options, 'network');
 }
 
 /** İç içe JSON / JS nesnesini mutasyona uğratmadan (immutable) maskeler. */
@@ -825,22 +891,10 @@ export function redactEvidenceBundle(
     }),
     networkErrors: bundle.networkErrors.map((ne, idx) => {
       const loc = `networkErrors[${idx}]`;
-      const next = {
+      const next = redactNetworkTextFields({
         ...ne,
         url: redactTextInternal(redactUrlQueryInternal(ne.url, vault, `${loc}.url`), vault, options, `${loc}.url`),
-      };
-      if (ne.requestHeaders) {
-        next.requestHeaders = redactHeadersInternal(ne.requestHeaders, vault, options, `${loc}.requestHeaders`);
-      }
-      if (ne.responseHeaders) {
-        next.responseHeaders = redactHeadersInternal(ne.responseHeaders, vault, options, `${loc}.responseHeaders`);
-      }
-      if (ne.requestBody) {
-        next.requestBody = redactBodyString(ne.requestBody, vault, options, `${loc}.requestBody`);
-      }
-      if (ne.responseBody) {
-        next.responseBody = redactBodyString(ne.responseBody, vault, options, `${loc}.responseBody`);
-      }
+      }, vault, options, loc);
       if (ne.errorText) {
         next.errorText = redactTextInternal(ne.errorText, vault, options, `${loc}.errorText`);
       }
@@ -853,7 +907,7 @@ export function redactEvidenceBundle(
         const decoded = decodeNetworkRequestAddress(address);
         const masked = redactTextInternal(decoded, vault, options, `${location}.url`);
         return {
-          ...request,
+          ...redactNetworkTextFields(request, vault, options, location),
           url: (masked === decoded ? address : masked).slice(0, MAX_NETWORK_REQUEST_URL_CHARS),
           ...(request.responsePreview ? {
             responsePreview: redactBodyString(request.responsePreview, vault, options, `${location}.responsePreview`)

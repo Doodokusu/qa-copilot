@@ -47,7 +47,7 @@ export function visibleTexts(src: string): string[] {
  */
 const PROPER = new Set([
   'AI', 'Jira', 'Markdown', 'Logcat', 'GitHub', 'ChatGPT', 'Claude', 'Copilot', 'Cloud', 'Data', 'Center', 'Wiki',
-  'Markup', 'Co-Pilot', 'Chrome', 'Firefox', 'Enter', 'Tab', 'Shift', 'Escape', 'Ayarlar', 'Ayarlar’dan', "Ayarlar'dan",
+  'Markup', 'GraphQL', 'Co-Pilot', 'Chrome', 'Firefox', 'Enter', 'Tab', 'Shift', 'Escape', 'Ayarlar', 'Ayarlar’dan', "Ayarlar'dan",
   'Jira’dan', 'Jira’ya', 'Jira’yı', "Jira'ya", "Jira'dan", "Jira'da", 'Ollama', 'BYO-Chat', 'Studio',
 ]);
 const STEP_NAMES = /Kontrol Et|Bulgu Kaydı/g;

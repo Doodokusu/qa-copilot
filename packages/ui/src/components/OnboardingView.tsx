@@ -1,4 +1,4 @@
-import { useState, type ComponentProps } from 'react';
+import { useState, type ComponentProps, type ReactNode } from 'react';
 import { Lock, Upload } from 'lucide-react';
 import { MAX_BUNDLE_SCREENSHOTS, type EvidenceFile } from '@qa-copilot/core';
 import type { LiveSessionSnapshot } from '../host-bridge.js';
@@ -20,7 +20,8 @@ export interface OnboardingViewProps {
   onRemoveScreenshot: LivePanelProps['onRemoveScreenshot'];
   onCaptureBug: LivePanelProps['onCapture'];
   onStopLive: LivePanelProps['onStop'];
-  onStartLive: () => void;
+  onStartLive: (networkDetails?: boolean) => void;
+  networkInspector?: ReactNode;
   isDragOver: boolean;
   onDragOverChange: (value: boolean) => void;
   onFilesDropped: (files: FileList) => void;
@@ -43,6 +44,7 @@ export function OnboardingView({
   onCaptureBug,
   onStopLive,
   onStartLive,
+  networkInspector,
   isDragOver,
   onDragOverChange,
   onFilesDropped,
@@ -54,6 +56,7 @@ export function OnboardingView({
   const recording = isExtension && liveSession.recording;
   // Kayıt bu düğmeyle başladıysa canlı nokta bir kez "yanar"; panel kayıt sürerken yeniden açılırsa oynamaz
   const [startedHere, setStartedHere] = useState(false);
+  const [networkDetails, setNetworkDetails] = useState(false);
 
   return (
     <section className="qc-onboarding" aria-labelledby="start-heading">
@@ -84,6 +87,7 @@ export function OnboardingView({
               onRequestSitePermission={onRequestSitePermission}
               trackedCount={trackedCount}
               justStarted={startedHere}
+              networkInspector={networkInspector}
             />
           ) : (
             <div className="qc-card is-focus qc-card-pad qc-stack qc-gap-3">
@@ -93,7 +97,8 @@ export function OnboardingView({
                 aria-describedby="start-live-hint"
                 onClick={() => {
                   setStartedHere(true);
-                  onStartLive();
+                  onStartLive(networkDetails);
+                  setNetworkDetails(false);
                 }}
               >
                 <span className="qc-rec-mark" aria-hidden="true" />
@@ -102,6 +107,18 @@ export function OnboardingView({
               <p id="start-live-hint" className="qc-page-sub qc-m-0">
                 Bu sekmedeki adımlar, ağ ve konsol hataları kayda alınır.
               </p>
+              {networkInspector && (
+                <label className="qc-check-chip">
+                  <input type="checkbox" className="qc-checkbox qc-mt-0" checked={networkDetails}
+                    onChange={(event) => setNetworkDetails(event.currentTarget.checked)} />
+                  <span>Ağ ayrıntılarını kaydet</span>
+                </label>
+              )}
+              {networkInspector && networkDetails && (
+                <p className="qc-row-meta qc-m-0">
+                  {trackedCount ? 'İzlenen servislerin başlıkları ve gövdeleri maskelenir.' : 'Bu sitenin istek ve yanıtları maskelenir.'}
+                </p>
+              )}
             </div>
           ))}
 

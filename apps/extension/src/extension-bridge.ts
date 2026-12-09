@@ -1,11 +1,14 @@
 import {
   EvidenceFileSchema,
+  EvidenceBundleSchema,
+  LiveNetworkSnapshotSchema,
   PendingFindingSchema,
   TeamConfigSchema,
   resolveCaptureSettings,
   type EvidenceBundle,
   type EvidenceFile,
   type FindingReview,
+  type LiveNetworkSnapshot,
   type PendingFinding,
   type TeamConfig,
 } from '@qa-copilot/core';
@@ -489,10 +492,12 @@ export function createExtensionHostBridge(): HostBridge {
       }
     },
 
-    async startSession(): Promise<LiveSessionSnapshot> {
+    async startSession(options?: { networkDetails: boolean }): Promise<LiveSessionSnapshot> {
       await ensureHostPermission();
       try {
-        const res = await sendRuntimeMessage<LiveSessionSnapshot>({ type: 'START_SESSION' });
+        const res = await sendRuntimeMessage<LiveSessionSnapshot>({
+          type: 'START_SESSION', ...(options?.networkDetails ? { networkDetails: true } : {}),
+        });
         return res ?? { ...EMPTY_SNAPSHOT, recording: true };
       } catch {
         return EMPTY_SNAPSHOT;
@@ -506,6 +511,17 @@ export function createExtensionHostBridge(): HostBridge {
       } catch {
         return EMPTY_SNAPSHOT;
       }
+    },
+
+    async getLiveNetwork(startedAt: string): Promise<LiveNetworkSnapshot | null> {
+      const res = await sendRuntimeMessage<unknown>({ type: 'GET_LIVE_NETWORK', startedAt });
+      if (res === null) return null;
+      return LiveNetworkSnapshotSchema.parse(res);
+    },
+
+    async setLiveNetworkRequestIncluded(startedAt: string, id: string, included: boolean): Promise<boolean> {
+      const res = await sendRuntimeMessage<boolean>({ type: 'SET_LIVE_NETWORK_REQUEST_INCLUDED', startedAt, id, included });
+      return res === true;
     },
 
     async focusRecordedTab(): Promise<void> {
@@ -577,10 +593,12 @@ export function createExtensionHostBridge(): HostBridge {
 
     async captureBugNow(options?: { skipNewScreenshot?: boolean }): Promise<EvidenceBundle | null> {
       try {
-        return await sendRuntimeMessage<EvidenceBundle | null>({
+        const res = await sendRuntimeMessage<unknown>({
           type: 'CAPTURE_BUG_NOW',
           ...(options?.skipNewScreenshot ? { skipNewScreenshot: true } : {}),
         });
+        const parsed = EvidenceBundleSchema.safeParse(res);
+        return parsed.success ? parsed.data : null;
       } catch {
         return null;
       }
@@ -626,7 +644,9 @@ export function createExtensionHostBridge(): HostBridge {
     subscribeBugCaptured(listener: (bundle: EvidenceBundle) => void): () => void {
       if (typeof chrome === 'undefined' || !chrome.runtime?.onMessage) return () => {};
       const handler = (msg: ExtensionBroadcastMessage) => {
-        if (msg?.type === 'BUG_CAPTURED') listener(msg.payload);
+        if (msg?.type !== 'BUG_CAPTURED') return;
+        const parsed = EvidenceBundleSchema.safeParse(msg.payload);
+        if (parsed.success) listener(parsed.data);
       };
       chrome.runtime.onMessage.addListener(handler);
       return () => chrome.runtime.onMessage.removeListener(handler);

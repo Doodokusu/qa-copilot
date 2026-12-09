@@ -16,8 +16,10 @@ import type {
 
 export type ExtensionRequestMessage =
   | { type: 'GET_SESSION_STATE' }
-  | { type: 'START_SESSION' }
+  | { type: 'START_SESSION'; networkDetails?: boolean | undefined }
   | { type: 'STOP_SESSION' }
+  | { type: 'GET_LIVE_NETWORK'; startedAt: string }
+  | { type: 'SET_LIVE_NETWORK_REQUEST_INCLUDED'; startedAt: string; id: string; included: boolean }
   | { type: 'CAPTURE_SCREENSHOT'; addToSession?: boolean | undefined }
   | { type: 'GET_SESSION_SCREENSHOTS' }
   | { type: 'REMOVE_SESSION_SCREENSHOT'; id: string }
@@ -30,8 +32,8 @@ export type ExtensionRequestMessage =
   | { type: 'RETRY_CAPTURE_INJECTION' }
   | { type: 'PUSH_USER_STEP'; payload: UserStep }
   | { type: 'PUSH_CONSOLE_ERROR'; payload: ConsoleError }
-  | { type: 'PUSH_NETWORK_ERROR'; payload: NetworkError }
-  | { type: 'PUSH_NETWORK_REQUEST'; payload: Omit<NetworkRequest, 'id' | 'responsePreview'> }
+  | { type: 'PUSH_NETWORK_ERROR'; payload: NetworkError; captureId?: string | undefined }
+  | { type: 'PUSH_NETWORK_REQUEST'; payload: Omit<NetworkRequest, 'id' | 'responsePreview'>; captureId?: string | undefined }
   | { type: 'INCREMENT_NOISE'; count: number }
   | { type: 'JIRA_HAS_PAT'; conn?: JiraConnectionSettings | undefined }
   | { type: 'JIRA_SET_PAT'; pat: string; conn?: JiraConnectionSettings | undefined }
@@ -126,4 +128,5 @@ export interface PageBridgeEvent {
   source: 'qa-copilot-page';
   kind: 'CONSOLE_ERROR' | 'NETWORK_ERROR' | 'NETWORK_REQUEST' | 'NOISE_FILTERED' | 'NAVIGATE';
   payload: unknown;
+  captureId?: string;
 }

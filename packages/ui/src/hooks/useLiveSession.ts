@@ -86,6 +86,8 @@ export function useLiveSession({
         if (restored.review) {
           lastSavedReview.current = JSON.stringify(restored.review);
           restoreReview(restored.review);
+        } else if (restored.bundle.capturedNetworkRequestIds?.length) {
+          setSelected((current) => ({ ...current, networkRequestIds: restored.bundle.capturedNetworkRequestIds }));
         }
         notify('Son yakalanan bulgu geri yüklendi');
       })
@@ -157,6 +159,9 @@ export function useLiveSession({
     setBundle(dedupeBundleEvidenceIds(captured));
     setLiveScreenshots([]);
     resetDraftOverrides();
+    if (captured.capturedNetworkRequestIds?.length) {
+      setSelected((current) => ({ ...current, networkRequestIds: captured.capturedNetworkRequestIds }));
+    }
     setStep(1);
     // Ayarlar'dayken üst çubuktan durdurulduysa kullanıcı Ayarlar'dan atılmaz; kapatınca Adım 1'i bulur
     if (!stopped) closeSettings();
@@ -234,11 +239,11 @@ export function useLiveSession({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [bridge]);
 
-  async function handleStartLiveSession() {
+  async function handleStartLiveSession(networkDetails = false) {
     if (!bridge.startSession) return;
     setInlineAlert(null);
     try {
-      const snap = await bridge.startSession();
+      const snap = await bridge.startSession(networkDetails ? { networkDetails: true } : undefined);
       setLiveSession(snap);
       setLiveScreenshots([]);
       if (!snap.recording) {

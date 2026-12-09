@@ -7,7 +7,7 @@ const fromPage = { id: RUNTIME, url: 'https://shop.test.internal/checkout' }; //
 const fromPanel = { id: RUNTIME, url: `chrome-extension://${RUNTIME}/sidepanel.html` }; // side panel / eklenti sayfası
 
 const step = { id: 's1', timestamp: '14:20:03', action: 'click', label: 'Kuponu Uygula' };
-const netErr = { id: 'n1', timestamp: '14:20:07', method: 'POST', url: 'https://a.test/x', status: 500 };
+const netErr = { id: 'n1', timestamp: '2026-12-09T11:20:07.000Z', method: 'POST', url: 'https://a.test/x', status: 500 };
 const conErr = { id: 'c1', timestamp: '14:20:07', level: 'error', message: 'TypeError' };
 
 describe('validateIncomingMessage — gönderici ve payload doğrulaması', () => {
@@ -37,6 +37,15 @@ describe('validateIncomingMessage — gönderici ve payload doğrulaması', () =
     expect(validateIncomingMessage({ type: 'PUSH_USER_STEP', payload: step }, fromPage, RUNTIME).ok).toBe(true);
     expect(validateIncomingMessage({ type: 'PUSH_NETWORK_ERROR', payload: netErr }, fromPage, RUNTIME).ok).toBe(true);
     expect(validateIncomingMessage({ type: 'PUSH_CONSOLE_ERROR', payload: conErr }, fromPage, RUNTIME).ok).toBe(true);
+  });
+
+  it('ağ ayrıntısı için oturum kimliğini ve istek başlangıç zamanını doğrular', () => {
+    const payload = { ...netErr, bodyCapture: { request: 'empty', response: 'captured' }, responseBody: 'Test yanıtı' };
+    const captureId = 'ed76548d-4352-4aa2-96ed-645712443f2f';
+    expect(validateIncomingMessage({ type: 'PUSH_NETWORK_ERROR', payload, captureId }, fromPage, RUNTIME).ok).toBe(true);
+    expect(validateIncomingMessage({ type: 'PUSH_NETWORK_ERROR', payload }, fromPage, RUNTIME).ok).toBe(false);
+    expect(validateIncomingMessage({ type: 'PUSH_NETWORK_ERROR', payload: { ...netErr, timestamp: '14:20:07' } }, fromPage, RUNTIME).ok)
+      .toBe(false);
   });
 
   it('canlı ağ isteği yalnızca sınırlı HTTP çağrı alanlarını taşıyabilir', () => {

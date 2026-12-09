@@ -2462,6 +2462,11 @@ select:focus-visible,
   font-size: var(--fs-xs);
 }
 
+.qc-inspector-meta.is-error {
+  color: var(--status-danger);
+  font-weight: 600;
+}
+
 .qc-inspector-drawer,
 .qc-inspector-kv,
 .qc-inspector-block,

@@ -1,6 +1,7 @@
 import {
   effectiveTrackedEndpoints,
   isNoisyNetworkRequest,
+  MAX_LIVE_NETWORK_REQUESTS,
   type CaptureSettings,
   type ConsoleError,
   type EvidenceBundle,
@@ -10,6 +11,7 @@ import {
   type UserStep,
 } from '@qa-copilot/core';
 import type { CaptureLimitReason, ScreenshotIssue, TabContext } from '@qa-copilot/ui';
+import type { NetworkCaptureScope } from './network-details.js';
 
 export interface InputFieldMeta {
   type?: string | undefined;
@@ -303,6 +305,7 @@ export function buildBundleFromSession(input: {
   session: Pick<ExtensionSessionData, 'steps' | 'networkErrors' | 'consoleErrors' | 'noiseFilteredCount' | 'untrackedCount'> & {
     tabUrl?: string | undefined;
     networkRequests?: NetworkRequest[];
+    selectedNetworkRequestIds?: string[] | undefined;
   };
   browser: string;
   /** İşletim sistemi ("Windows 11", "macOS 15"); bilinmiyorsa yazılmaz. */
@@ -335,6 +338,7 @@ export function buildBundleFromSession(input: {
     steps: [...input.session.steps],
     networkErrors: [...input.session.networkErrors],
     ...(input.session.networkRequests?.length ? { networkRequests: [...input.session.networkRequests] } : {}),
+    ...(input.session.selectedNetworkRequestIds?.length ? { capturedNetworkRequestIds: [...input.session.selectedNetworkRequestIds] } : {}),
     consoleErrors: [...input.session.consoleErrors],
     files: input.files,
     noiseFilteredCount: input.session.noiseFilteredCount,
@@ -437,6 +441,9 @@ export interface ExtensionSessionData {
   steps: UserStep[];
   networkErrors: NetworkError[];
   networkRequests: NetworkRequest[];
+  networkCapture?: NetworkCaptureScope | undefined;
+  networkRevision?: number | undefined;
+  selectedNetworkRequestIds?: string[] | undefined;
   consoleErrors: ConsoleError[];
   noiseFilteredCount: number;
   /** İzleme listesi dışında kaldığı için kaydedilmeyen gerçek hata sayısı ("normal kayıt" sayılmaz). */
@@ -455,6 +462,15 @@ export const DEFAULT_SESSION_DATA: ExtensionSessionData = {
   noiseFilteredCount: 0,
   screenshotsCount: 0,
 };
+
+/** Canlı incelemede seçilen çağrı, yeni kayıt geldikçe tamponun dışına itilmez. */
+export function keepLiveNetworkRequest(session: ExtensionSessionData, request: NetworkRequest): NetworkRequest[] {
+  const requests = session.networkRequests;
+  if (requests.length < MAX_LIVE_NETWORK_REQUESTS) return [...requests, request];
+  const selected = new Set(session.selectedNetworkRequestIds);
+  const oldest = requests.findIndex((entry) => !selected.has(entry.id));
+  return oldest < 0 ? requests : [...requests.slice(0, oldest), ...requests.slice(oldest + 1), request];
+}
 
 /** Bulgu yakalanacak sekmenin kararı. */
 export type CaptureTabDecision<T> =

@@ -4,6 +4,7 @@ import type {
   FindingReview,
   HostCount,
   JiraTarget,
+  LiveNetworkSnapshot,
   PendingFinding,
   TeamConfig,
 } from '@qa-copilot/core';
@@ -56,6 +57,8 @@ export interface LiveSessionSnapshot {
   stepsCount: number;
   errorsCount: number;
   networkRequestsCount?: number;
+  /** Canlı ağ listesi değiştiğinde artar. Ayrıntılar panelden istendiğinde okunur. */
+  networkRevision?: number;
   noiseFilteredCount: number;
   /** İzleme listesi dışında kalıp kaydedilmeyen gerçek hata sayısı. */
   untrackedCount?: number;
@@ -254,8 +257,10 @@ export interface HostBridge {
 
   // Canlı Web Kayıt Köprüsü (Extension modunda aktiftir)
   getSessionState?(): Promise<LiveSessionSnapshot>;
-  startSession?(): Promise<LiveSessionSnapshot>;
+  startSession?(options?: { networkDetails: boolean }): Promise<LiveSessionSnapshot>;
   stopSession?(): Promise<LiveSessionSnapshot>;
+  getLiveNetwork?(startedAt: string): Promise<LiveNetworkSnapshot | null>;
+  setLiveNetworkRequestIncluded?(startedAt: string, id: string, included: boolean): Promise<boolean>;
   /** Kayıtlı sekmeden tek kare ekran görüntüsü çeker; addToSession=true ise oturum tamponuna ekler. */
   captureScreenshot?(options?: { addToSession?: boolean }): Promise<CaptureScreenshotResult>;
   /** Canlı oturumda biriktirilmiş ekran görüntülerini IndexedDB'den yükler. */
