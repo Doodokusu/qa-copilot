@@ -21,7 +21,7 @@
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/bulgu-kaydi-koyu.png">
     <source media="(prefers-color-scheme: light)" srcset="docs/assets/bulgu-kaydi.png">
-    <img src="docs/assets/bulgu-kaydi.png" alt="Bulgu kaydı ekranı: başlık, bulgu türü, biçim ve yazım tonu satırı, yeniden üretme adımları, beklenen ve gerçekleşen sonuç, yanda paket özeti" width="860">
+    <img src="docs/assets/bulgu-kaydi.png" alt="Bulgu kaydı ekranı: kanıttan doldurulan başlık, bulgu türü, önem, yeniden üretme adımları, beklenen ve gerçekleşen sonuç; altında başlığa katlanmış ayrıntı bölümleri, yanda paket özeti" width="860">
   </picture>
   <br><sub>Bulgu kaydı, masaüstü web panelinde. Açık ve koyu tema sistem ayarına uyar.</sub>
 </p>
