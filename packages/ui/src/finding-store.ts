@@ -1,6 +1,9 @@
 import {
   EvidenceBundleSchema,
   EvidenceFileSchema,
+  FINDING_LINE_MAX,
+  FINDING_REVIEW_CHARTER_MAX,
+  FINDING_REVIEW_MISSING_INFO_MAX,
   FindingReviewSchema,
   MAX_BUNDLE_SCREENSHOTS,
   type EvidenceBundle,
@@ -25,6 +28,8 @@ export interface KeyValueStore {
 const LATEST_KEY = 'latest_bundle_v1';
 const REVIEW_KEY = 'latest_finding_review_v1';
 const SESSION_SHOTS_KEY = 'session_screenshots_v1';
+/** `FindingReviewSchema.triageReasoning` üst sınırı. */
+const TRIAGE_MAX = 4000;
 
 function createQueue() {
   let tail = Promise.resolve();
@@ -92,19 +97,36 @@ export function createBundleStore(
         if (currentId === undefined) await readBundle();
         if (currentId !== review.bundleId) return false;
         const options = await getOptions();
-        const mask = (value: string | null) =>
-          value === null ? null : redactText(value, options).sanitized;
-        const { preconditions, stepsToReproduce, ...reviewFields } = review;
-        await kv.set(REVIEW_KEY, {
+        // Maskeleme metni uzatabilir (TCKN 11 → `[REDACTED:TCKN_1]` 17): şema sınırı maskeden SONRA uygulanır,
+        // yoksa okumada şema reddeder ve tüm düzenleme sessizce silinir.
+        const mask = (value: string | null, max = Infinity) =>
+          value === null ? null : redactText(value, options).sanitized.slice(0, max);
+        const maskOptional = (value: string | null | undefined, max: number) =>
+          value === undefined ? {} : { value: mask(value, max) };
+        const { preconditions, stepsToReproduce, triageReasoning, missingInformation, sessionCharterTitle, ...reviewFields } =
+          review;
+        const reproduction = redactFindingReproduction({ preconditions, stepsToReproduce }, options).sanitized;
+        const clipLines = (lines: string[] | undefined) => lines?.map((line) => line.slice(0, FINDING_LINE_MAX));
+        const triage = maskOptional(triageReasoning, TRIAGE_MAX);
+        // Çok satırlı sır (ör. özel anahtar bloğu) satır satır maskelemede ham kalır: metin bütün olarak maskelenir
+        const missing = maskOptional(missingInformation, FINDING_REVIEW_MISSING_INFO_MAX);
+        const charter = maskOptional(sessionCharterTitle, FINDING_REVIEW_CHARTER_MAX);
+        const next = FindingReviewSchema.safeParse({
           ...reviewFields,
-          ...redactFindingReproduction({ preconditions, stepsToReproduce }, options).sanitized,
+          ...(reproduction.preconditions !== undefined ? { preconditions: clipLines(reproduction.preconditions) } : {}),
+          ...(reproduction.stepsToReproduce !== undefined
+            ? { stepsToReproduce: clipLines(reproduction.stepsToReproduce) }
+            : {}),
           title: mask(review.title),
           expected: mask(review.expected),
           actual: mask(review.actual),
-          ...(review.sessionCharterTitle !== undefined
-            ? { sessionCharterTitle: mask(review.sessionCharterTitle) }
-            : {}),
-        } satisfies FindingReview);
+          ...('value' in triage ? { triageReasoning: triage.value } : {}),
+          ...('value' in missing ? { missingInformation: missing.value } : {}),
+          ...('value' in charter ? { sessionCharterTitle: charter.value } : {}),
+        });
+        // Okumada reddedilecek kayıt hiç yazılmaz: çağıran "kaydedilemedi" uyarısını gösterir
+        if (!next.success) return false;
+        await kv.set(REVIEW_KEY, next.data);
         return true;
       });
     },
