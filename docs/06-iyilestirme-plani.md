@@ -403,3 +403,7 @@ B2 ve B3, "tek anahtar, yalnızca bellek" ilkesinden bilinçli bir ödün verir.
 - Sağlayıcı A → B → A geçişinde adres ve model geri gelir.
 - İçe aktarmada önceki sağlayıcının adresi yeni sağlayıcıya taşınmaz.
 - Uyarı penceresi yalnızca kaydedilemeyen bulguda çıkar.
+
+## v0.4.1 kapsamı (9 Aralık 2026, planlandı)
+
+Dört alanlı denetimden (akış/metin, eklenti yakalama, AI/Jira, maskeleme/depolama) ve canlı Web paneli gezintisinden çıkan bulgular önceliklendirildi. v0.4.1'e 24 küçük madde alındı: 8 gizlilik (G1 depoda maskesiz iki alan, G2 sessiz kayıt kaybı başta), 7 akış, 9 yakalama/Jira/AI. Ayrıntı, sıra ve v0.4.2'ye bırakılanlar: [docs/13 — v0.4.1 analizi ve planı](13-v0.4.1-analiz-ve-plan.md).
