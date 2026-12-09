@@ -117,3 +117,23 @@ describe('sanitizePreferences — llmProfiles (sağlayıcı başına sırsız ad
     expect(sanitizePreferences({ llmProfiles: 'x' }).llmProfiles).toEqual({});
   });
 });
+
+describe('sanitizePreferences — adreste anahtar (v0.4.1 G5)', () => {
+  const KEYED = 'https://generativelanguage.googleapis.com/v1beta/models/x:generateContent?key=AIzaUnitTestValue';
+  it('pozitif: sorgusunda anahtar olan adres ve profil saklanmaz', () => {
+    const out = sanitizePreferences({
+      ...DEFAULT_UI_PREFERENCES,
+      llmProvider: 'gemini-api',
+      llmEndpoint: KEYED,
+      llmProfiles: { 'gemini-api': { endpoint: KEYED, model: 'gemini-2.5-flash' } },
+    });
+    expect(out.llmEndpoint).toBe('');
+    expect(JSON.stringify(out)).not.toContain('AIzaUnitTestValue');
+  });
+
+  it('negatif: Azure api-version adresi korunur', () => {
+    const url = 'https://r.openai.azure.com/openai/deployments/qa/chat/completions?api-version=2024-10-21';
+    const out = sanitizePreferences({ ...DEFAULT_UI_PREFERENCES, llmProvider: 'azure-openai', llmEndpoint: url });
+    expect(out.llmEndpoint).toBe(url);
+  });
+});

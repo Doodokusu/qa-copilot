@@ -524,7 +524,7 @@ export function createWebHostBridge(options: WebHostBridgeOptions = {}): HostBri
 
     savePreferences(prefs: UiPreferences): void {
       try {
-        window.localStorage.setItem(PREFS_STORAGE_KEY, JSON.stringify(prefs));
+        window.localStorage.setItem(PREFS_STORAGE_KEY, JSON.stringify(sanitizePreferences(prefs)));
       } catch {
         // Private browsing storage kısıtı sessizce yoksayılır
       }

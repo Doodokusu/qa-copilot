@@ -65,6 +65,22 @@ describe('@qa-copilot/core — Zod sözleşmeleri', () => {
     };
     expect(TeamConfigSchema.safeParse(leakedWithPat).success).toBe(false);
   });
+
+  it('pozitif (v0.4.1 G5): AI adresinin sorgusunda anahtar olan ekip ayarı reddedilir', () => {
+    for (const endpoint of [
+      'https://generativelanguage.googleapis.com/v1beta/models/x:generateContent?key=AIzaSyA-unit-test-0000000000000000000',
+      'https://r.openai.azure.com/openai?api-version=2024-10-21&api-key=abc123secret',
+    ]) {
+      const leaked = { ...exampleTeamConfig, llm: { ...exampleTeamConfig.llm, endpoint } };
+      expect(TeamConfigSchema.safeParse(leaked).success, endpoint).toBe(false);
+    }
+  });
+
+  it('negatif (v0.4.1 G5): Azure api-version adresi kabul edilir', () => {
+    const endpoint = 'https://r.openai.azure.com/openai/deployments/qa/chat/completions?api-version=2024-10-21';
+    const ok = { ...exampleTeamConfig, llm: { ...exampleTeamConfig.llm, endpoint } };
+    expect(TeamConfigSchema.safeParse(ok).success).toBe(true);
+  });
 });
 
 describe('@qa-copilot/core — Gürültü Filtresi', () => {

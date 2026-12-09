@@ -188,7 +188,8 @@ export type RedactionCustomRule = z.infer<typeof RedactionCustomRuleSchema>;
 
 const FORBIDDEN_SECRET_KEY_RE =
   /^(pat|jiraPat|apiKey|api_key|token|accessToken|refreshToken|password|secret|authorization|cookie)$/i;
-const FORBIDDEN_SECRET_VALUE_RE = /\b(?:Bearer\s+[A-Za-z0-9._-]{12,}|ghp_[A-Za-z0-9]{20,}|sk-[A-Za-z0-9]{20,})\b/;
+const FORBIDDEN_SECRET_VALUE_RE =
+  /\b(?:Bearer\s+[A-Za-z0-9._-]{12,}|ghp_[A-Za-z0-9]{20,}|sk-[A-Za-z0-9]{20,}|AIza[0-9A-Za-z_-]{20,})\b|[?&](?:api[-_]?key|key|access_?token|token|sig)=[^&\s]+/i;
 
 function findSecretViolations(node: unknown, path: string[] = []): string[] {
   if (typeof node === 'string') {

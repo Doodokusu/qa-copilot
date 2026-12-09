@@ -99,6 +99,30 @@ export function normalizeAzureOpenAiEffectiveUrl(
  * Sağlayıcı fabrikası, oturum anahtarı eşleştirmesi ve eklenti izin kontrolünün paylaştığı
  * tek adres çözümleyici. Boş adres ile açıkça yazılmış varsayılan adres aynı etkin adresi üretir.
  */
+const CREDENTIAL_QUERY_PARAMS = new Set([
+  'key', 'apikey', 'api-key', 'api_key', 'access_token', 'accesstoken', 'token', 'sig', 'signature', 'code', 'password', 'secret',
+]);
+
+/**
+ * Adres kimlik bilgisi taşıyor mu (`kullanıcı:parola@` ya da `?key=…`, `&api-key=…`)? Böyle bir adres tercihlere ve
+ * ekip ayarına yazılırsa anahtar diske gider (AGENTS.md §3). `api-version` gibi sıradan parametreler etkilenmez.
+ */
+export function endpointCarriesCredential(value: string): boolean {
+  const trimmed = value.trim();
+  if (!trimmed) return false;
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    return /[?&](?:api[-_]?key|key|access_?token|token|sig|signature)=/i.test(trimmed);
+  }
+  if (parsed.username || parsed.password) return true;
+  for (const name of parsed.searchParams.keys()) {
+    if (CREDENTIAL_QUERY_PARAMS.has(name.toLowerCase())) return true;
+  }
+  return false;
+}
+
 export function resolveLlmEndpoint(providerId: LlmProviderId, customEndpoint?: string): ResolvedLlmEndpoint {
   const preset = PROVIDER_PRESETS[providerId];
   if (providerId === 'mock' || providerId === 'byo-chat') {
@@ -138,6 +162,9 @@ export function resolveLlmEndpoint(providerId: LlmProviderId, customEndpoint?: s
   }
   if (parsed.username || parsed.password) {
     throw new Error('Sunucu adresi kimlik bilgisi (kullanıcı:parola@) içeremez; anahtarı Ayarlar’dan girin.');
+  }
+  if (endpointCarriesCredential(value)) {
+    throw new Error('Sunucu adresi API anahtarı (?key=…) içeremez; adresten çıkar ve anahtarı Ayarlar’dan gir.');
   }
 
   parsed.hash = '';

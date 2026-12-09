@@ -29,6 +29,7 @@ import {
   MockLlmProvider,
   PROVIDER_PRESETS,
   ResilientLlmClient,
+  endpointCarriesCredential,
 } from '@qa-copilot/llm-adapters';
 import type { HostBridge, LlmConnectionTarget, UiPreferences } from './host-bridge.js';
 import { llmPrefsFromTeamConfig } from './llm-prefs.js';
@@ -778,7 +779,7 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
       llm: {
         provider: prefs.llmProvider,
         mode: 'serverless',
-        ...(prefs.llmEndpoint ? { endpoint: prefs.llmEndpoint } : {}),
+        ...(prefs.llmEndpoint && !endpointCarriesCredential(prefs.llmEndpoint) ? { endpoint: prefs.llmEndpoint } : {}),
         ...(prefs.llmModel ? { model: prefs.llmModel } : {}),
         maxImageWidthPx: 1600,
         maxLogChars: 12000,
@@ -797,9 +798,10 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
         enableBuiltinIban: prefs.enableIban,
         enableBuiltinCreditCard: prefs.enableCreditCard,
         enableBuiltinJwt: prefs.enableJwt,
-        enableBuiltinEmail: true,
-        enableBuiltinPhoneTr: true,
-        customRules: [],
+        // Yüklü ekip kuralları korunur (dışa aktarma ekibin PII kurallarını sessizce silmesin, v0.4.1 G8)
+        enableBuiltinEmail: teamConfig?.redaction.enableBuiltinEmail ?? true,
+        enableBuiltinPhoneTr: teamConfig?.redaction.enableBuiltinPhoneTr ?? true,
+        customRules: teamConfig?.redaction.customRules ?? [],
       },
     };
   }

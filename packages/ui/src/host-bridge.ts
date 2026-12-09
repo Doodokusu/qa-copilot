@@ -28,6 +28,7 @@ import {
   type LlmFailureKind,
   type LlmProviderId,
   type SessionReport,
+  endpointCarriesCredential,
 } from '@qa-copilot/llm-adapters';
 export type { LlmConnectionTarget };
 import type { RedactionOptions } from '@qa-copilot/redaction';
@@ -389,7 +390,7 @@ function sanitizeLlmProfiles(raw: unknown): LlmProfiles {
     const { endpoint, model } = entry as Record<string, unknown>;
     if (typeof endpoint !== 'string' || typeof model !== 'string') continue;
     if (endpoint.length > PREFERENCE_MAX_TEXT || model.length > PREFERENCE_MAX_TEXT) continue;
-    if (isTemplateEndpoint(endpoint)) continue;
+    if (isTemplateEndpoint(endpoint) || endpointCarriesCredential(endpoint)) continue;
     out[id] = { endpoint, model };
   }
   return out;
@@ -423,6 +424,8 @@ export function sanitizePreferences(raw: unknown): UiPreferences {
     if (key === 'llmTimeoutSec' && !isValidTimeoutSec(value as number)) continue;
     // Eski sürümler sağlayıcı seçilince şablon adresi (https://<kaynak>…) değer olarak yazıyordu; boş = varsayılan
     if (key === 'llmEndpoint' && isTemplateEndpoint(value as string)) continue;
+    // Sorgusunda anahtar olan adres diske yazılmaz (v0.4.1 G5)
+    if (key === 'llmEndpoint' && endpointCarriesCredential(value as string)) continue;
     out[key] = value;
   }
   out['llmProfiles'] = sanitizeLlmProfiles(source['llmProfiles']);

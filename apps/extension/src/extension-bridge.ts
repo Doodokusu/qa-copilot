@@ -452,7 +452,7 @@ export function createExtensionHostBridge(): HostBridge {
 
     savePreferences(prefs: UiPreferences): void {
       try {
-        window.localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
+        window.localStorage.setItem(PREFS_KEY, JSON.stringify(sanitizePreferences(prefs)));
       } catch {
         // Yoksay
       }
