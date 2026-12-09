@@ -22,7 +22,6 @@ export interface UseAiDraftArgs {
   /** Görsel kümesi değişince verilen rıza taşınmasın diye efekt anahtarı. */
   sanitizedImageIdsKey: string;
   setExternalDraft: Dispatch<SetStateAction<BugDraft | null>>;
-  setInlineAlert: Dispatch<SetStateAction<{ text: string; tone: 'warn' | 'danger' } | null>>;
   notify: (message: string) => void;
   /** Hedef anahtarı köprüde geçersizse/eksikse UI hazır durumunu senkronlar. */
   onKeyRequired?: (() => void) | undefined;
@@ -50,7 +49,6 @@ export function useAiDraft({
   aiCanSendScreenshot,
   sanitizedImageIdsKey,
   setExternalDraft,
-  setInlineAlert,
   notify,
   onKeyRequired,
   visibleDraft = null,
@@ -60,6 +58,7 @@ export function useAiDraft({
   // Ekran görüntüsü AI'ya YALNIZCA kullanıcı işaretlerse gider (görseldeki yazı metin maskelemesinden geçmez)
   const [sendScreenshotToAi, setSendScreenshotToAi] = useState(false);
   const [aiNotice, setAiNotice] = useState<string | null>(null);
+  const [aiError, setAiError] = useState<string | null>(null);
   /** Son yanıtın sağlayıcı token kullanımı (bildirimle birlikte gösterilir). */
   const [aiUsage, setAiUsage] = useState<UsageLine | null>(null);
   const aiAbortRef = useRef<AbortController | null>(null);
@@ -97,6 +96,7 @@ export function useAiDraft({
     setGeneratingAi(false);
     setSendScreenshotToAi(false);
     setAiNotice(null);
+    setAiError(null);
     setAiUsage(null);
     setAiChanges({ draft: null, fields: NO_CHANGES });
   }, []);
@@ -108,10 +108,10 @@ export function useAiDraft({
     aiAbortRef.current = ctrl;
     setGeneratingAi(true);
     setAiNotice(null);
+    setAiError(null);
     setAiUsage(null);
     // Önceki vurgu kalkar: yanıt gelince yeniden (bir kez) oynayabilsin
     setAiChanges({ draft: null, fields: NO_CHANGES });
-    setInlineAlert(null);
     try {
       const res = await bridge.llm.generateDraft({
         provider: prefs.llmProvider,
@@ -150,9 +150,7 @@ export function useAiDraft({
         if (err && typeof err === 'object' && 'code' in err && err.code === LLM_KEY_REQUIRED_CODE) {
           onKeyRequired?.();
         }
-        const msg = err instanceof Error ? err.message : 'AI taslağı oluşturulamadı.';
-        setInlineAlert({ text: msg, tone: 'warn' });
-        notify(msg);
+        setAiError(err instanceof Error ? err.message : 'AI taslağı oluşturulamadı. Tekrar dene.');
       }
     } finally {
       if (aiAbortRef.current === ctrl) {
@@ -169,6 +167,7 @@ export function useAiDraft({
     sendScreenshotToAi,
     setSendScreenshotToAi,
     aiNotice,
+    aiError,
     aiUsage,
     aiSendsScreenshot,
     aiChanges,

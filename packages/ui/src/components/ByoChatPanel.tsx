@@ -10,6 +10,7 @@ export interface ByoChatPanelProps {
   onApply: () => void;
   hasExternalDraft: boolean;
   onRevertToLocal: () => void;
+  error?: string | null;
 }
 
 /** "Kendi AI Sohbetim" modu: maskelenmiş istemi kopyala, sohbetten dönen JSON yanıtını taslağa uygula. */
@@ -23,6 +24,7 @@ export function ByoChatPanel({
   onApply,
   hasExternalDraft,
   onRevertToLocal,
+  error,
 }: ByoChatPanelProps) {
   return (
     <div style={{ paddingTop: 10, borderTop: '1px solid var(--border-subtle)', display: 'flex', flexDirection: 'column', gap: 10 }}>
@@ -72,6 +74,7 @@ export function ByoChatPanel({
           </div>
         </div>
       )}
+      {error && <div className="qc-inline-alert is-danger" role="alert">{error}</div>}
     </div>
   );
 }

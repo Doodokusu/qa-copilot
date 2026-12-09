@@ -47,7 +47,7 @@ import type { HostBridge, UiPreferences } from '../host-bridge.js';
 import { DynamicFieldInput } from './DynamicFieldInput.js';
 import { StateView } from './StateView.js';
 import { FieldMeta } from './FieldMeta.js';
-import { createJiraTransferStore, type JiraTransfer, type JiraTransferStore } from './jira-transfers.js';
+import { createJiraTransferStore, type JiraFormDetails, type JiraTransfer, type JiraTransferStore } from './jira-transfers.js';
 import {
   buildJiraFieldPrefScope,
   loadJiraFieldPrefs,
@@ -100,6 +100,9 @@ function uint8ToBase64(bytes: Uint8Array): string {
 }
 
 const PROJECT_KEY_RE = /^[A-Z][A-Z0-9_]{0,99}$/;
+const EMPTY_FIELDS: Record<string, JiraFieldValue> = {};
+const EMPTY_LINKS: Record<string, string> = {};
+const EMPTY_PROJECTS: ReadonlySet<string> = new Set();
 
 /**
  * Opsiyonel Jira Aktarım Görünümü (Zero-Confusion, 420px & 1280px uyumlu).
@@ -132,13 +135,30 @@ export function JiraExportView({
   onSubmissionRecorded,
 }: JiraExportViewProps) {
   const teamProfiles = projects ?? [];
-  const [projectInput, setProjectInput] = useState<string>(
-    () => prefs.jiraProjectKey || teamProfiles[0]?.projectKey || '',
+  const [transfers] = useState(() => transferStore ?? createJiraTransferStore());
+  const conn = useMemo(
+    () => ({
+      target: prefs.jiraTarget,
+      baseUrl: prefs.jiraBaseUrl,
+      ...(prefs.jiraGatewayUrl ? { gatewayUrl: prefs.jiraGatewayUrl } : {}),
+      ...(prefs.jiraEmail ? { email: prefs.jiraEmail } : {}),
+    }),
+    [prefs.jiraTarget, prefs.jiraBaseUrl, prefs.jiraGatewayUrl, prefs.jiraEmail],
   );
+  const connectionKey = tryJiraConnectionKey(conn);
+  const transferKey = JSON.stringify([sanitizedBundle.id, connectionKey]);
+  const transfer = useSyncExternalStore(transfers.subscribe, () => transfers.get(transferKey), () => undefined);
+  const form = useSyncExternalStore(transfers.subscribe, () => transfers.getForm(transferKey), () => undefined);
+  const projectInput = form?.projectInput ?? (prefs.jiraProjectKey || teamProfiles[0]?.projectKey || '');
+  const verifiedProjectKeys = form?.verifiedProjects ?? EMPTY_PROJECTS;
+
+  function setProjectInput(projectInput: string) {
+    transfers.updateForm(transferKey, { projectInput, details: undefined });
+  }
+
   const [jiraProjects, setJiraProjects] = useState<JiraProjectSummary[] | null>(null);
   const [projectsLoading, setProjectsLoading] = useState(false);
   const [projectsNotice, setProjectsNotice] = useState<string | null>(null);
-  const [verifiedProjectKeys, setVerifiedProjectKeys] = useState<Set<string>>(() => new Set());
   const [verifyingKey, setVerifyingKey] = useState(false);
   const [verifyKeyError, setVerifyKeyError] = useState<string | null>(null);
   const preloadedIssueTypesRef = useRef<{ key: string; types: JiraIssueTypeSummary[] } | null>(null);
@@ -205,20 +225,23 @@ export function JiraExportView({
   );
   const rules = teamProfile?.findingTypeRules ?? [];
 
-  const [selectedRuleId, setSelectedRuleId] = useState<string>('');
-  useEffect(() => {
-    const match = rules.find((r) => r.findingCategory === draft.findingCategory);
-    setSelectedRuleId(match?.id ?? teamProfile?.defaultFindingRuleId ?? rules[0]?.id ?? '');
-    setFieldValues({});
-    setTouchedFields(new Set());
-    setValidationMap({});
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [projectKey, teamProfile, draft.findingCategory]);
-
-  const selectedRule = useMemo(() => rules.find((r) => r.id === selectedRuleId), [rules, selectedRuleId]);
+  const ruleScope = JSON.stringify([projectKey, draft.findingCategory]);
+  const savedRule = form?.rule?.scope === ruleScope ? rules.find((r) => r.id === form.rule?.id) : undefined;
+  const defaultRuleId = rules.find((r) => r.findingCategory === draft.findingCategory)?.id
+    ?? teamProfile?.defaultFindingRuleId ?? rules[0]?.id ?? '';
+  const selectedRule = savedRule ?? rules.find((r) => r.id === defaultRuleId);
+  const selectedRuleId = selectedRule?.id ?? '';
 
   const [issueTypes, setIssueTypes] = useState<JiraIssueTypeSummary[] | null>(null);
-  const [issueTypeName, setIssueTypeName] = useState<string>(prefs.jiraIssueType);
+  const [suggestedIssueType, setSuggestedIssueType] = useState<string>(prefs.jiraIssueType);
+  const savedIssueType = form?.issueType?.scope === ruleScope ? form.issueType.name : undefined;
+  const issueTypeName = savedIssueType !== undefined && (!issueTypes?.some((type) => !type.subtask)
+    || issueTypes.some((type) => !type.subtask && type.name === savedIssueType))
+    ? savedIssueType : suggestedIssueType;
+
+  function setIssueTypeName(name: string) {
+    transfers.updateForm(transferKey, { issueType: { scope: ruleScope, name }, details: undefined });
+  }
   const [issueTypesNotice, setIssueTypesNotice] = useState<string | null>(null);
 
   // Liste yüklendiyse listedeki ya da kullanıcı tarafından Jira'da doğrulanan anahtar hazırdır
@@ -235,36 +258,18 @@ export function JiraExportView({
   const [loadingMeta, setLoadingMeta] = useState(false);
   const [metaNotice, setMetaNotice] = useState<string | null>(null);
 
-  const [fieldValues, setFieldValues] = useState<Record<string, JiraFieldValue>>({});
-  const [touchedFields, setTouchedFields] = useState<Set<string>>(() => new Set());
-  const [linkValues, setLinkValues] = useState<Record<string, string>>({});
   const [validationMap, setValidationMap] = useState<Record<string, string>>({});
-  const [showOptional, setShowOptional] = useState(false);
+  const showOptional = form?.showOptional ?? false;
   const [optionalQuery, setOptionalQuery] = useState('');
   const [showWikiPreview, setShowWikiPreview] = useState(false);
   const [pinnedFieldIds, setPinnedFieldIds] = useState<string[]>([]);
   const [learnedRequiredIds, setLearnedRequiredIds] = useState<string[]>([]);
 
-  const [attachScreenshot, setAttachScreenshot] = useState(true);
-  const [attachZip, setAttachZip] = useState(true);
+  const attachScreenshot = form?.attachScreenshot ?? true;
+  const attachZip = form?.attachZip ?? true;
 
-  const [transfers] = useState(() => transferStore ?? createJiraTransferStore());
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [copiedJira, setCopiedJira] = useState(false);
-
-  const conn = useMemo(
-    () => ({
-      target: prefs.jiraTarget,
-      baseUrl: prefs.jiraBaseUrl,
-      ...(prefs.jiraGatewayUrl ? { gatewayUrl: prefs.jiraGatewayUrl } : {}),
-      ...(prefs.jiraEmail ? { email: prefs.jiraEmail } : {}),
-    }),
-    [prefs.jiraTarget, prefs.jiraBaseUrl, prefs.jiraGatewayUrl, prefs.jiraEmail],
-  );
-
-  const connectionKey = tryJiraConnectionKey(conn);
-  const transferKey = JSON.stringify([sanitizedBundle.id, connectionKey]);
-  const transfer = useSyncExternalStore(transfers.subscribe, () => transfers.get(transferKey), () => undefined);
   const submitting = transfer?.submitting ?? false;
   const result = transfer?.result ?? createdSubmission ?? null;
   const jiraDraft = useMemo(() => ({ ...draft, title: normalizeSummary(draft.title) }), [draft]);
@@ -330,11 +335,8 @@ export function JiraExportView({
     try {
       const types = await bridge.jira.listIssueTypes(conn, key);
       preloadedIssueTypesRef.current = { key, types };
-      setVerifiedProjectKeys((prev) => {
-        const next = new Set(prev);
-        next.add(key);
-        return next;
-      });
+      const verifiedProjects = new Set(transfers.getForm(transferKey)?.verifiedProjects).add(key);
+      transfers.updateForm(transferKey, { verifiedProjects });
     } catch (err: unknown) {
       // Kullanıcı bu arada başka anahtar yazdıysa eski anahtarın hatası yeni girdinin altında görünmez
       if (projectKeyRef.current !== key) return;
@@ -358,7 +360,7 @@ export function JiraExportView({
         preloaded.types,
         selectedRule?.issueTypeOverride ?? (issueTypeName || teamProfile?.defaultIssueType),
       );
-      if (pick) setIssueTypeName(pick.name);
+      if (pick) setSuggestedIssueType(pick.name);
       else setIssueTypesNotice('Bu projede oluşturulabilecek kayıt tipi yok.');
       return;
     }
@@ -369,7 +371,7 @@ export function JiraExportView({
         if (!alive) return;
         setIssueTypes(types);
         const pick = pickDefaultIssueType(types, selectedRule?.issueTypeOverride ?? (issueTypeName || teamProfile?.defaultIssueType));
-        if (pick) setIssueTypeName(pick.name);
+        if (pick) setSuggestedIssueType(pick.name);
         else setIssueTypesNotice('Bu projede oluşturulabilecek kayıt tipi yok.');
       })
       .catch((err: unknown) => {
@@ -386,7 +388,7 @@ export function JiraExportView({
     const wanted = selectedRule?.issueTypeOverride;
     if (!wanted || !issueTypes) return;
     const hit = pickDefaultIssueType(issueTypes, wanted);
-    if (hit && hit.name.toLowerCase() === wanted.toLowerCase()) setIssueTypeName(hit.name);
+    if (hit && hit.name.toLowerCase() === wanted.toLowerCase()) setSuggestedIssueType(hit.name);
   }, [selectedRule?.issueTypeOverride, issueTypes]);
 
   /** Alan boşken gönderilecek kayıt türü: yer tutucu bunu söyler, örnek değer gibi durmaz. */
@@ -395,6 +397,16 @@ export function JiraExportView({
 
   const typeId = issueTypes?.find((type) => type.name === effectiveIssueType)?.id;
   const metaScope = JSON.stringify([connectionKey, projectKey, effectiveIssueType]);
+  const detailsScope = JSON.stringify([metaScope, draft.findingCategory, selectedRuleId]);
+  const details = form?.details?.scope === detailsScope ? form.details : undefined;
+  const fieldValues = details?.fieldValues ?? EMPTY_FIELDS;
+  const linkValues = details?.linkValues ?? EMPTY_LINKS;
+  const touchedFields = useMemo(() => new Set(Object.keys(fieldValues)), [fieldValues]);
+
+  function updateDetails(patch: Partial<Omit<JiraFormDetails, 'scope'>>) {
+    transfers.updateForm(transferKey, { details: { scope: detailsScope, fieldValues, linkValues, ...patch } });
+  }
+
   const createMeta = meta?.scope === metaScope ? meta.value : undefined;
   const canReadMeta = Boolean(hasPat && connectionKey && projectReady && !missingCloudEmail &&
     bridge.jira && (issueTypes !== null || !bridge.jira.listIssueTypes));
@@ -428,11 +440,8 @@ export function JiraExportView({
     : '';
 
   useEffect(() => {
-    setFieldValues({});
-    setTouchedFields(new Set());
     setValidationMap({});
-    setLinkValues({});
-  }, [metaScope]);
+  }, [detailsScope]);
 
   useEffect(() => {
     if (!fieldPrefScope) {
@@ -542,8 +551,7 @@ export function JiraExportView({
   );
 
   function handleFieldChange(fieldId: string, nextVal: JiraFieldValue) {
-    setFieldValues((prev) => ({ ...prev, [fieldId]: nextVal }));
-    setTouchedFields((prev) => new Set(prev).add(fieldId));
+    updateDetails({ fieldValues: { ...fieldValues, [fieldId]: nextVal } });
     setValidationMap((prev) => {
       if (!prev[fieldId]) return prev;
       const next = { ...prev };
@@ -717,7 +725,9 @@ export function JiraExportView({
           });
         }
         // Hatalı alan "İsteğe bağlı alanlar" içindeyse görünür olsun
-        if (resolved.visibleOptionalFields.some((f) => res.fieldErrors?.[f.id])) setShowOptional(true);
+        if (resolved.visibleOptionalFields.some((f) => res.fieldErrors?.[f.id])) {
+          transfers.updateForm(transferKey, { showOptional: true });
+        }
       }
       if (res.status === 'created') {
         onNotify(`${res.issueKey} oluşturuldu`);
@@ -912,6 +922,9 @@ export function JiraExportView({
                 Eksik ekleri tekrar dene
               </button>
             )}
+            <button type="button" className="qc-text-link" onClick={onBack}>
+              Bulguya dön
+            </button>
             {onStartNew && (
               <button type="button" className="qc-text-link" onClick={onStartNew}>
                 Yeni kayıt
@@ -1120,8 +1133,14 @@ export function JiraExportView({
                     className="qc-select"
                     value={selectedRuleId}
                     onChange={(e) => {
-                      setSelectedRuleId(e.target.value);
-                      setValidationMap({});
+                      const id = e.target.value;
+                      const override = rules.find((rule) => rule.id === id)?.issueTypeOverride;
+                      const match = issueTypes?.find((type) => !type.subtask && type.name.toLowerCase() === override?.toLowerCase());
+                      transfers.updateForm(transferKey, {
+                        rule: { scope: ruleScope, id },
+                        ...(match ? { issueType: { scope: ruleScope, name: match.name } } : {}),
+                        details: undefined,
+                      });
                     }}
                   >
                     {rules.map((r) => (
@@ -1220,7 +1239,7 @@ export function JiraExportView({
 
                         {collapsedOptional.length > 0 && (
                           <div>
-                            <button type="button" className="qc-link-btn" aria-expanded={showOptional} onClick={() => setShowOptional((v) => !v)}>
+                            <button type="button" className="qc-link-btn" aria-expanded={showOptional} onClick={() => transfers.updateForm(transferKey, { showOptional: !showOptional })}>
                               {showOptional
                                 ? 'İsteğe bağlı alanları gizle'
                                 : `İsteğe bağlı alanlar (${collapsedOptional.length})`}
@@ -1291,7 +1310,7 @@ export function JiraExportView({
                       placeholder={link.placeholder ?? 'Ör. DEMO-42'}
                       value={linkValues[link.label] ?? ''}
                       onChange={(e) => {
-                        setLinkValues((prev) => ({ ...prev, [link.label]: e.target.value }));
+                        updateDetails({ linkValues: { ...linkValues, [link.label]: e.target.value } });
                         setValidationMap((prev) => {
                           const next = { ...prev };
                           delete next[`link:${link.label}`];
@@ -1320,7 +1339,7 @@ export function JiraExportView({
                         type="checkbox"
                         className="qc-checkbox qc-mt-0"
                         checked={attachScreenshot}
-                        onChange={(e) => setAttachScreenshot(e.target.checked)}
+                        onChange={(e) => transfers.updateForm(transferKey, { attachScreenshot: e.target.checked })}
                       />
                       <span>
                         {screenshotFiles.length === 1
@@ -1335,7 +1354,7 @@ export function JiraExportView({
                       type="checkbox"
                       className="qc-checkbox qc-mt-0"
                       checked={attachZip}
-                      onChange={(e) => setAttachZip(e.target.checked)}
+                      onChange={(e) => transfers.updateForm(transferKey, { attachZip: e.target.checked })}
                     />
                     <span>Maskelenmiş kanıt paketi (.zip)</span>
                   </label>

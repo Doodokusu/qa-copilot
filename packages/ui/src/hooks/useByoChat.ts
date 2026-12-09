@@ -1,4 +1,4 @@
-import { useState, type Dispatch, type SetStateAction } from 'react';
+import { useCallback, useState, type Dispatch, type SetStateAction } from 'react';
 import type { EvidenceBundle } from '@qa-copilot/core';
 import { redactEvidenceBundle, type RedactionOptions } from '@qa-copilot/redaction';
 import { formatEnvironmentSummary, type BugDraft, type DraftTone } from '@qa-copilot/jira-kit';
@@ -12,7 +12,6 @@ export interface UseByoChatArgs {
   primaryNetworkErrorId?: string | undefined;
   tone: DraftTone;
   redactionOptions: RedactionOptions;
-  setInlineAlert: Dispatch<SetStateAction<{ text: string; tone: 'warn' | 'danger' } | null>>;
   setExternalDraft: Dispatch<SetStateAction<BugDraft | null>>;
   notify: (message: string) => void;
 }
@@ -31,34 +30,38 @@ export function useByoChat({
   primaryNetworkErrorId,
   tone,
   redactionOptions,
-  setInlineAlert,
   setExternalDraft,
   notify,
 }: UseByoChatArgs) {
   const [copiedByo, setCopiedByo] = useState(false);
   const [showByoImport, setShowByoImport] = useState(false);
   const [byoJsonInput, setByoJsonInput] = useState('');
+  const [byoError, setByoError] = useState<string | null>(null);
   // Kopyalama kaydı hangi pakete ait olduğunu da taşır: başka paket yüklenince eski kimlikler geçersizdir
   const [copiedGrounding, setCopiedGrounding] = useState<(ByoChatGrounding & { bundleId: string }) | null>(null);
 
+  const resetByoImport = useCallback(() => {
+    setByoJsonInput('');
+    setShowByoImport(false);
+    setByoError(null);
+  }, []);
+
   async function handleCopyByoPrompt() {
     if (!filteredBundle) return;
-    setInlineAlert(null);
+    setByoError(null);
     const { fullPrompt, redactionsCount, sentEvidenceIds, environmentSummary } = buildCopyableByoChatPrompt(filteredBundle, {
       tone,
       redactionOptions,
       ...(primaryNetworkErrorId === undefined ? {} : { primaryNetworkErrorId }),
     });
-    const ok = await bridge.copyText(fullPrompt);
+    const ok = await bridge.copyText(fullPrompt).catch(() => false);
     if (ok) {
       setCopiedGrounding({ sentEvidenceIds, redactionsCount, environmentSummary, bundleId: filteredBundle.id });
       setCopiedByo(true);
       window.setTimeout(() => setCopiedByo(false), 2000);
       notify(`Maskelenmiş istem kopyalandı (${redactionsCount} hassas veri temiz)`);
     } else {
-      const msg = 'Panoya kopyalanamadı; tarayıcı pano iznini kontrol et.';
-      setInlineAlert({ text: msg, tone: 'warn' });
-      notify(msg);
+      setByoError('Panoya kopyalanamadı. Tarayıcının pano iznini kontrol et.');
     }
   }
 
@@ -90,17 +93,13 @@ export function useByoChat({
   }
 
   function handleApplyByoResponse() {
-    setInlineAlert(null);
     try {
       const parsed = parseByoChatResponse(byoJsonInput, currentGrounding(), redactionOptions);
       setExternalDraft(parsed);
-      setByoJsonInput('');
-      setShowByoImport(false);
+      resetByoImport();
       notify('Sohbetten gelen bulgu taslağı doğrulandı');
     } catch {
-      const msg = 'Geçerli taslak JSON biçimi bulunamadı; tam yanıtı yapıştırdığından emin ol.';
-      setInlineAlert({ text: msg, tone: 'warn' });
-      notify(msg);
+      setByoError('Geçerli taslak JSON biçimi bulunamadı. Sohbetin tam yanıtını yapıştır.');
     }
   }
 
@@ -109,7 +108,9 @@ export function useByoChat({
     showByoImport,
     setShowByoImport,
     byoJsonInput,
+    byoError,
     setByoJsonInput,
+    resetByoImport,
     handleCopyByoPrompt,
     handleApplyByoResponse,
   };

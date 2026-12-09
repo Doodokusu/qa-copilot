@@ -53,7 +53,7 @@ import { EvidenceCard } from './components/EvidenceCard.js';
 
 import { JiraExportView } from './components/JiraExportView.js';
 import { createJiraTransferStore } from './components/jira-transfers.js';
-import { SessionSummaryCard } from './components/SessionSummaryCard.js';
+import { SessionSummaryCardView } from './components/SessionSummaryCard.js';
 import { SettingsView, type ConnectionSettingsTarget } from './components/SettingsView.js';
 
 import { TimelineView } from './components/TimelineView.js';
@@ -71,6 +71,7 @@ import { describeLlmUsage } from './usage-line.js';
 import { useByoChat } from './hooks/useByoChat.js';
 import { useEvidenceIngest } from './hooks/useEvidenceIngest.js';
 import { useLiveSession, type InlineAlertState } from './hooks/useLiveSession.js';
+import { useSessionSummary } from './hooks/useSessionSummary.js';
 
 const NO_AI_CHANGES: ReadonlySet<DraftFieldKey> = new Set();
 
@@ -255,6 +256,7 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
 
   function resetDraftOverrides() {
     invalidateExternalDraft();
+    jiraTransfers.clearForms();
     setSelected(DEFAULT_SELECTION);
     setPrimaryNetworkErrorIndex(undefined);
     setCustomTitle(null);
@@ -576,6 +578,7 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
     sendScreenshotToAi,
     setSendScreenshotToAi,
     aiNotice,
+    aiError,
     aiUsage,
     aiSendsScreenshot,
     aiChanges,
@@ -592,7 +595,6 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
     aiCanSendScreenshot,
     sanitizedImageIdsKey,
     setExternalDraft,
-    setInlineAlert,
     notify,
     onKeyRequired: () => {
       llmKeyLookupRun.current += 1;
@@ -658,7 +660,9 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
     showByoImport,
     setShowByoImport,
     byoJsonInput,
+    byoError,
     setByoJsonInput,
+    resetByoImport,
     handleCopyByoPrompt,
     handleApplyByoResponse,
   } = useByoChat({
@@ -667,7 +671,6 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
     primaryNetworkErrorId,
     tone,
     redactionOptions,
-    setInlineAlert,
     setExternalDraft,
     notify,
   });
@@ -676,9 +679,8 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
   // Sonraki ekranda kopyalama, ZIP veya Jira eylemleri çalışmadan önce önceki kapsamın taslağını kaldır.
   useLayoutEffect(() => {
     invalidateExternalDraft();
-    setByoJsonInput('');
-    setShowByoImport(false);
-  }, [filteredBundle, primaryNetworkErrorId, redactionOptions, tone, invalidateExternalDraft, setByoJsonInput, setShowByoImport]);
+    resetByoImport();
+  }, [filteredBundle, primaryNetworkErrorId, redactionOptions, tone, invalidateExternalDraft, resetByoImport]);
 
   function startWithSample() {
     const sampleImg = generateSampleScreenshotDataUrl();
@@ -735,6 +737,17 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
     });
     return { report: res.report, usedFallback: res.usedFallback };
   }
+
+  const summaryScope = useMemo(() => ({ filteredBundle, redactionOptions }), [filteredBundle, redactionOptions]);
+  const sessionSummary = useSessionSummary({
+    scope: summaryScope,
+    needsKey: llmNeedsKey,
+    onGenerate: handleGenerateSessionSummary,
+    onKeyRequired: () => {
+      llmKeyLookupRun.current += 1;
+      setHasLlmKey(false);
+    },
+  });
 
   async function handleCopyDraft() {
     if (!draft) return;
@@ -1006,7 +1019,11 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
             onRememberJiraTarget={(jiraProjectKey, jiraIssueType) =>
               setPrefs((prev) => ({ ...prev, jiraProjectKey, jiraIssueType }))
             }
-            onBack={() => setShowJiraExportView(false)}
+            onBack={() => {
+              focusPageHeading.current = true;
+              setShowJiraExportView(false);
+            }}
+            onStartNew={() => setConfirmNewRecord(true)}
             onOpenSettings={() => setSettingsEntry('jira')}
             onNotify={notify}
           />
@@ -1280,6 +1297,7 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
                           onApply={handleApplyByoResponse}
                           hasExternalDraft={externalDraft !== null}
                           onRevertToLocal={revertToLocalDraft}
+                          error={byoError}
                         />
                     )}
 
@@ -1291,6 +1309,7 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
                           generating={generatingAi}
                           hasExternalDraft={externalDraft !== null}
                           aiNotice={aiNotice}
+                          error={aiError}
                           usage={aiNotice ? aiUsage : null}
                           canSendScreenshot={aiCanSendScreenshot}
                           sendScreenshot={sendScreenshotToAi}
@@ -1427,7 +1446,7 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
                         />
 
                         {/* İsteğe Bağlı Keşif Oturumu Özeti (SessionReport — varsayılan kapalı) */}
-                        <SessionSummaryCard
+                        <SessionSummaryCardView
                           embedded
                           defaultCharter={draft.title}
                           needsKey={llmNeedsKey}
@@ -1435,15 +1454,11 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
                             setSendScreenshotToAi(false);
                             setSettingsEntry('ai');
                           }}
-                          onKeyRequired={() => {
-                            llmKeyLookupRun.current += 1;
-                            setHasLlmKey(false);
-                          }}
                           open={showSessionSummary}
                           onOpenChange={setShowSessionSummary}
                           charterTitle={customSessionCharter ?? draft.title}
                           onCharterTitleChange={setCustomSessionCharter}
-                          onGenerate={handleGenerateSessionSummary}
+                          summary={sessionSummary}
                           onCopyMarkdown={(md) => handleCopySnippet(md, 'Keşif oturumu özeti kopyalandı')}
                         />
                       </div>

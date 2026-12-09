@@ -11,6 +11,7 @@ export interface AiAssistPanelProps {
   /** AI taslağı aktif (yerel taslağa dönüş bağlantısı gösterilir). */
   hasExternalDraft: boolean;
   aiNotice: string | null;
+  error?: string | null;
   /** Son yanıtın sağlayıcı token kullanımı (bildirimin altında tek satır). */
   usage?: UsageLine | null | undefined;
   canSendScreenshot: boolean;
@@ -38,6 +39,7 @@ export function AiAssistPanel({
   generating: generatingAi,
   hasExternalDraft,
   aiNotice,
+  error,
   usage = null,
   canSendScreenshot,
   sendScreenshot,
@@ -190,6 +192,9 @@ export function AiAssistPanel({
         <div className="qc-row-meta qc-mt-0" role="status">
           {aiNotice}
         </div>
+      )}
+      {error && !generatingAi && (
+        <div className="qc-inline-alert is-danger" role="alert">{error}</div>
       )}
       {usage && !generatingAi && <UsageMeta usage={usage} />}
     </div>
