@@ -73,6 +73,8 @@ export async function runLlmDraftGeneration(
     ...(res.fallbackKind ? { fallbackKind: res.fallbackKind } : {}),
     ...(res.fallbackMessage ? { fallbackMessage: res.fallbackMessage } : {}),
     latencyMs: res.latencyMs,
+    estimatedTokens: res.estimatedTokens,
+    ...(res.usage ? { usage: res.usage } : {}),
   };
 }
 
@@ -107,6 +109,7 @@ export async function runLlmSessionSummary(
     ...(res.fallbackKind ? { fallbackKind: res.fallbackKind } : {}),
     ...(res.fallbackMessage ? { fallbackMessage: res.fallbackMessage } : {}),
     latencyMs: res.latencyMs,
+    ...(res.usage ? { usage: res.usage } : {}),
   };
 }
 

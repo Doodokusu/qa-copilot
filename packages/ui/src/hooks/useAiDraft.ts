@@ -5,6 +5,7 @@ import type { BugDraft, DraftTone } from '@qa-copilot/jira-kit';
 import { LLM_KEY_REQUIRED_CODE } from '@qa-copilot/llm-adapters';
 import type { HostBridge, UiPreferences } from '../host-bridge.js';
 import { aiChangeNotice, changedDraftFields, type DraftFieldKey } from '../draft-changes.js';
+import { describeLlmUsage, type UsageLine } from '../usage-line.js';
 
 const NO_CHANGES: ReadonlySet<DraftFieldKey> = new Set();
 
@@ -59,6 +60,8 @@ export function useAiDraft({
   // Ekran görüntüsü AI'ya YALNIZCA kullanıcı işaretlerse gider (görseldeki yazı metin maskelemesinden geçmez)
   const [sendScreenshotToAi, setSendScreenshotToAi] = useState(false);
   const [aiNotice, setAiNotice] = useState<string | null>(null);
+  /** Son yanıtın sağlayıcı token kullanımı (bildirimle birlikte gösterilir). */
+  const [aiUsage, setAiUsage] = useState<UsageLine | null>(null);
   const aiAbortRef = useRef<AbortController | null>(null);
   // AI'nın son yanıtta değiştirdiği alanlar (kısa vurgu + "AI güncelledi" rozeti), hangi taslağa ait olduklarıyla.
   // Taslak başka bir yoldan değişince (yerel taslağa dönüş, ton, kanıt seçimi, sohbet yanıtı) kendiliğinden geçersizdir.
@@ -93,6 +96,7 @@ export function useAiDraft({
     setGeneratingAi(false);
     setSendScreenshotToAi(false);
     setAiNotice(null);
+    setAiUsage(null);
     setAiChanges({ draft: null, fields: NO_CHANGES });
   }
 
@@ -103,6 +107,7 @@ export function useAiDraft({
     aiAbortRef.current = ctrl;
     setGeneratingAi(true);
     setAiNotice(null);
+    setAiUsage(null);
     // Önceki vurgu kalkar: yanıt gelince yeniden (bir kez) oynayabilsin
     setAiChanges({ draft: null, fields: NO_CHANGES });
     setInlineAlert(null);
@@ -127,6 +132,7 @@ export function useAiDraft({
       const { visibleDraft: before, editedFields: edited } = latestRef.current;
       const changed = !res.usedFallback && before ? changedDraftFields(before, res.draft, edited) : [];
       setAiChanges({ draft: res.draft, fields: new Set(changed) });
+      setAiUsage(describeLlmUsage(res.usage, { usedFallback: res.usedFallback, estimatedTokens: res.estimatedTokens }));
       if (res.usedFallback) {
         // Neden açıkça gösterilir (yanlış model/kota/kesinti ayırt edilebilsin); neden yoksa eski genel metin
         const text = res.fallbackMessage
@@ -162,6 +168,7 @@ export function useAiDraft({
     sendScreenshotToAi,
     setSendScreenshotToAi,
     aiNotice,
+    aiUsage,
     setAiNotice,
     aiSendsScreenshot,
     aiChanges,

@@ -1272,3 +1272,64 @@ test.describe('Adım 3 seçimleri kesilmez (600px, 1280px)', () => {
     });
   }
 });
+
+/**
+ * v0.4 T4: AI yanıtının sağlayıcı token kullanımı. Ollama rotası Playwright'ta tutulur; gerçek ağa çıkılmaz.
+ * Satır bildirimin altında tek sakin satırdır, dar ekranda yatay taşma yapmaz.
+ */
+test.describe('AI yanıtında token kullanımı satırı', () => {
+  const DRAFT = {
+    title: '[WEB] Kupon uygulanınca 500 hatası',
+    findingCategory: 'functional',
+    severity: 'high',
+    suspectedLayer: 'backend',
+    triageReasoning: 'Kupon isteği sunucuda hata veriyor.',
+    preconditions: [],
+    stepsToReproduce: ['Sepete ürün ekle.', 'Kupon kodunu uygula.'],
+    expectedResult: 'İndirim sepete yansır.',
+    actualResult: 'Sunucu 500 döner, indirim uygulanmaz.',
+    missingInformation: [],
+    evidenceRefs: [],
+  };
+
+  async function improve(page: Page, width: number, usage?: Record<string, unknown>) {
+    await page.route('http://localhost:11434/**', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          choices: [{ finish_reason: 'stop', message: { content: JSON.stringify(DRAFT) } }],
+          ...(usage ? { usage } : {}),
+        }),
+      }),
+    );
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto('/');
+    await page.evaluate(() => {
+      const key = 'qa-copilot:ui-prefs:v1';
+      const prefs = JSON.parse(localStorage.getItem(key) ?? '{}');
+      localStorage.setItem(key, JSON.stringify({ ...prefs, llmProvider: 'ollama' }));
+    });
+    await page.reload();
+    await page.getByRole('button', { name: 'Örnek vakayla dene' }).click();
+    await page.getByRole('navigation', { name: 'Bulgu kaydı adımları' }).getByRole('button', { name: /Bulgu Kaydı/ }).click();
+    await page.getByRole('button', { name: 'AI ile geliştir' }).click();
+  }
+
+  for (const width of [320, 1280]) {
+    test(`${width}px: sağlayıcının saydığı token tek satırda, tahmin ipucunda; yatay taşma yok`, async ({ page }) => {
+      await improve(page, width, { prompt_tokens: 1240, completion_tokens: 310, prompt_tokens_details: { cached_tokens: 900 } });
+      const line = page.getByTestId('llm-usage');
+      await expect(line.locator('span').first()).toHaveText('1.240 giriş (900 önbellekten), 310 çıkış tokenı');
+      await line.getByRole('button', { name: 'Token sayısı hakkında' }).click();
+      await expect(page.getByText(/Yerel tahmin: ~[\d.]+ token/)).toBeVisible();
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+      expect(overflow, 'yatay taşma (px)').toBeLessThanOrEqual(0);
+    });
+  }
+
+  test('sağlayıcı sayı göndermezse "bildirmedi" yazar', async ({ page }) => {
+    await improve(page, 420);
+    await expect(page.getByTestId('llm-usage').locator('span').first()).toHaveText('Sağlayıcı token kullanımını bildirmedi.');
+  });
+});

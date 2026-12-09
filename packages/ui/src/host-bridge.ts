@@ -171,11 +171,18 @@ export interface LlmGenerateDraftResponse {
   draft: BugDraft;
   providerId: LlmProviderId;
   usedFallback: boolean;
+  /** Yerel metin tahmini (sağlayıcı sayacı değil); yalnızca ipucunda gösterilir. */
+  estimatedTokens?: number | undefined;
   fallbackReason?: string | undefined;
   /** Yedeğe düşme nedeninin sınıfı ve kullanıcıya gösterilebilir Türkçe metni (UI bunları gösterir). */
   fallbackKind?: LlmFailureKind | undefined;
   fallbackMessage?: string | undefined;
   latencyMs: number;
+  /**
+   * Sağlayıcının bildirdiği token kullanımı. Eklentide mesajlaşmayla şemasız gelir: gösterilmeden önce
+   * `describeLlmUsage` içinde `LlmUsageSchema` ile süzülür.
+   */
+  usage?: unknown;
 }
 
 export interface LlmSummarizeSessionRequest {
@@ -200,6 +207,11 @@ export interface LlmSummarizeSessionResponse {
   fallbackKind?: LlmFailureKind | undefined;
   fallbackMessage?: string | undefined;
   latencyMs: number;
+  /**
+   * Sağlayıcının bildirdiği token kullanımı. Eklentide mesajlaşmayla şemasız gelir: gösterilmeden önce
+   * `describeLlmUsage` içinde `LlmUsageSchema` ile süzülür.
+   */
+  usage?: unknown;
 }
 
 /** "Bağlantıyı test et": kanıt göndermeden sağlayıcıya tek küçük istek. */

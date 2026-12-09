@@ -760,6 +760,17 @@ select:focus-visible,
   word-break: break-word;
 }
 
+/* AI yanıtının token kullanımı: `?` ipucu metnin yanında kalır, dar ekranda metin kırılır */
+.qc-usage-meta {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.qc-usage-meta > span {
+  min-width: 0;
+}
+
 .qc-detail-panel {
   margin-top: 10px;
   padding-top: 10px;

@@ -3,6 +3,8 @@ import { Check, Copy, Sparkles, X } from 'lucide-react';
 import { FINDING_REVIEW_CHARTER_MAX } from '@qa-copilot/core';
 import { LLM_KEY_REQUIRED_CODE, type SessionReport } from '@qa-copilot/llm-adapters';
 import { StateView } from './StateView.js';
+import { UsageMeta } from './UsageMeta.js';
+import type { UsageLine } from '../usage-line.js';
 import { useSwapFocus } from '../hooks/useSwapFocus.js';
 
 export function formatSessionReportMarkdown(report: SessionReport): string {
@@ -38,7 +40,7 @@ export interface SessionSummaryCardProps {
   onGenerate: (
     charterTitle: string,
     signal: AbortSignal,
-  ) => Promise<{ report: SessionReport; usedFallback: boolean; fallbackMessage?: string }>;
+  ) => Promise<{ report: SessionReport; usedFallback: boolean; fallbackMessage?: string; usage?: UsageLine }>;
   onCopyMarkdown: (markdown: string) => Promise<boolean>;
   /** Ortak "Kanıt ve zaman çizgisi" kartının içinde gömülü çizilir (ayrı .qc-card çerçevesi yok). */
   embedded?: boolean | undefined;
@@ -85,6 +87,7 @@ export function SessionSummaryCard({
   const [loading, setLoading] = useState(false);
   const [report, setReport] = useState<SessionReport | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [usage, setUsage] = useState<UsageLine | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
@@ -118,11 +121,13 @@ export function SessionSummaryCard({
     setLoading(true);
     setError(null);
     setNotice(null);
+    setUsage(null);
     try {
       const title = charterTitle.trim() || defaultCharter || 'Keşif testi oturumu';
       const res = await onGenerate(title, ctrl.signal);
       if (ctrl.signal.aborted) return;
       setReport(res.report);
+      setUsage(res.usage ?? null);
       if (res.usedFallback) {
         setNotice(
           res.fallbackMessage
@@ -247,6 +252,7 @@ export function SessionSummaryCard({
               {notice}
             </div>
           )}
+          {usage && !loading && <UsageMeta usage={usage} />}
 
           {error && (
             <div className="qc-inline-alert is-danger" role="alert">

@@ -66,6 +66,7 @@ import { privacyReviewState, reviewScopeKey } from './review-scope.js';
 import { NetworkErrorInspector } from './components/EvidenceInspectors.js';
 import { buildTimeline } from './timeline.js';
 import { useAiDraft } from './hooks/useAiDraft.js';
+import { describeLlmUsage } from './usage-line.js';
 import { useByoChat } from './hooks/useByoChat.js';
 import { useEvidenceIngest } from './hooks/useEvidenceIngest.js';
 import { useLiveSession, type InlineAlertState } from './hooks/useLiveSession.js';
@@ -576,6 +577,7 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
     setSendScreenshotToAi,
     aiNotice,
     setAiNotice,
+    aiUsage,
     aiSendsScreenshot,
     aiChanges,
     handleGenerateAiDraft,
@@ -703,10 +705,12 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
         redactionOptions,
         signal,
       });
+      const usage = describeLlmUsage(res.usage, { usedFallback: res.usedFallback });
       return {
         report: res.report,
         usedFallback: res.usedFallback,
         ...(res.fallbackMessage ? { fallbackMessage: res.fallbackMessage } : {}),
+        ...(usage ? { usage } : {}),
       };
     }
     const localClient = new ResilientLlmClient(new MockLlmProvider());
@@ -1279,6 +1283,7 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
                           generating={generatingAi}
                           hasExternalDraft={externalDraft !== null}
                           aiNotice={aiNotice}
+                          usage={aiNotice ? aiUsage : null}
                           canSendScreenshot={aiCanSendScreenshot}
                           sendScreenshot={sendScreenshotToAi}
                           onSendScreenshotChange={setSendScreenshotToAi}
