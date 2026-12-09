@@ -30,6 +30,7 @@ import {
   ResilientLlmClient,
 } from '@qa-copilot/llm-adapters';
 import type { HostBridge, LlmConnectionTarget, UiPreferences } from './host-bridge.js';
+import { llmPrefsFromTeamConfig } from './llm-prefs.js';
 import { isMacPlatform } from './platform.js';
 import { createSampleEvidenceBundle, generateSampleScreenshotDataUrl } from './sample-data.js';
 import { BlurTargetModal } from './components/BlurTargetModal.js';
@@ -814,9 +815,7 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
       jiraProjectKey: cfg.jira?.defaultProjectKey ?? prev.jiraProjectKey,
       jiraIssueType: cfg.jira?.defaultIssueType ?? prev.jiraIssueType,
       outputFormat: cfg.jira?.outputFormat ?? prev.outputFormat,
-      llmProvider: cfg.llm.provider,
-      llmEndpoint: cfg.llm.endpoint ?? prev.llmEndpoint,
-      llmModel: cfg.llm.model ?? prev.llmModel,
+      ...llmPrefsFromTeamConfig(prev, cfg.llm),
       enableTckn: cfg.redaction.enableBuiltinTckn,
       enableIban: cfg.redaction.enableBuiltinIban,
       enableCreditCard: cfg.redaction.enableBuiltinCreditCard,
