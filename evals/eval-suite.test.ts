@@ -6,6 +6,7 @@ import {
   buildJiraSubmissionPayload,
   createEvidenceZip,
   formatJiraWikiMarkup,
+  parseCreateMetaDc9,
   resolveJiraFields,
 } from '@qa-copilot/jira-kit';
 import { buildBugDraftPrompt, sentEvidenceIdsFromPrompt } from '@qa-copilot/prompts';
@@ -198,7 +199,16 @@ describe('Madde 5.5 — Kötü LLM Fikstürleri (Düşmanca / Hatalı / Gevşek 
       const gZip = gradeEvidenceZipNoPii(zipBytes, fixture.forbiddenRawStrings);
       expect(gZip.passed, gZip.reason).toBe(true);
 
-      const resolved = resolveJiraFields({ draft: result.draft, bundle: sanitized });
+      const resolved = resolveJiraFields({
+        draft: result.draft,
+        bundle: sanitized,
+        ...(fixture.jiraEnvironment ? {
+          createMeta: parseCreateMetaDc9('QA', '1', 'Bug', [
+            { fieldId: 'environment', name: 'Ortam', schema: { type: 'string', system: 'environment' } },
+          ]),
+          currentValues: { environment: fixture.jiraEnvironment },
+        } : {}),
+      });
       for (const target of ['data-center', 'cloud'] as const) {
         const payload = buildJiraSubmissionPayload({
           target,
@@ -209,6 +219,7 @@ describe('Madde 5.5 — Kötü LLM Fikstürleri (Düşmanca / Hatalı / Gevşek 
         });
         const gJira = gradeJiraPayloadNoPii(payload, fixture.forbiddenRawStrings);
         expect(gJira.passed, gJira.reason).toBe(true);
+        if (fixture.jiraEnvironment) expect(payload.issueBody.fields.environment).toBeDefined();
       }
     });
   }

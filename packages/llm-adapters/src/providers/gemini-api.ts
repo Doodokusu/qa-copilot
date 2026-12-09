@@ -2,7 +2,7 @@ import type { BugDraft } from '@qa-copilot/jira-kit';
 import { buildSessionSummaryPrompt, type SessionReport } from '@qa-copilot/prompts';
 import { assertNotTruncated, fetchWithResilience } from '../http-utils.js';
 import { readProviderUsage } from '../usage.js';
-import { throwIfNotOk } from '../errors.js';
+import { GEMINI_API_LABEL, throwIfNotOk } from '../errors.js';
 import { extractBase64FromDataUrl, parseJsonBugDraft, parseJsonSessionReport } from '../json-guard.js';
 import {
   DEFAULT_GEMINI_API_MODEL,
@@ -100,7 +100,7 @@ export class GeminiApiProvider implements LlmProvider {
       this.resilienceOptions(req),
     );
 
-    await throwIfNotOk(res, 'Gemini API', [this.cfg.apiKey]);
+    await throwIfNotOk(res, GEMINI_API_LABEL, [this.cfg.apiKey]);
     const data = (await res.json()) as { candidates?: GeminiCandidate[] };
     req.onUsage?.({
       ...readProviderUsage('gemini', data),
@@ -128,7 +128,7 @@ export class GeminiApiProvider implements LlmProvider {
       },
       this.resilienceOptions(req),
     );
-    await throwIfNotOk(res, 'Gemini API', [this.cfg.apiKey]);
+    await throwIfNotOk(res, GEMINI_API_LABEL, [this.cfg.apiKey]);
     const data = (await res.json()) as { candidates?: GeminiCandidate[] };
     req.onUsage?.({
       ...readProviderUsage('gemini', data),
@@ -155,7 +155,7 @@ export class GeminiApiProvider implements LlmProvider {
       },
       this.resilienceOptions(req),
     );
-    await throwIfNotOk(res, 'Gemini API', [this.cfg.apiKey]);
+    await throwIfNotOk(res, GEMINI_API_LABEL, [this.cfg.apiKey]);
   }
 
   async healthCheck(): Promise<ProviderHealth> {

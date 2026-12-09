@@ -14,7 +14,7 @@ import type {
   JiraFieldValue,
   JiraProjectProfile,
 } from '@qa-copilot/core';
-import type { RedactionReport } from '@qa-copilot/redaction';
+import type { RedactionOptions, RedactionReport } from '@qa-copilot/redaction';
 import {
   foldProjectSearchText,
   JIRA_SUMMARY_MAX,
@@ -60,6 +60,7 @@ export interface JiraExportViewProps {
   /** Güvenlik garantisi: Yalnızca maskelenmiş paket props olarak geçilir */
   sanitizedBundle: EvidenceBundle;
   redactionReport: RedactionReport;
+  redactionOptions?: RedactionOptions | undefined;
   draft: FindingReport;
   /** Ekip yapılandırmasındaki proje profilleri (isteğe bağlı). Proje listesi her zaman Jira'dan gelir. */
   projects?: JiraProjectProfile[] | undefined;
@@ -116,6 +117,7 @@ export function JiraExportView({
   prefs,
   sanitizedBundle,
   redactionReport,
+  redactionOptions,
   draft,
   projects,
   onRememberJiraTarget,
@@ -673,6 +675,7 @@ export function JiraExportView({
       idempotencyKey: sanitizedBundle.id,
       attachments,
       issueLinks,
+      redactionOptions,
     });
 
     const active: JiraTransfer = {

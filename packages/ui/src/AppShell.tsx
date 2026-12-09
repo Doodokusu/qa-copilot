@@ -72,6 +72,7 @@ import { useByoChat } from './hooks/useByoChat.js';
 import { useEvidenceIngest } from './hooks/useEvidenceIngest.js';
 import { useLiveSession, type InlineAlertState } from './hooks/useLiveSession.js';
 import { useSessionSummary } from './hooks/useSessionSummary.js';
+import { newEvidenceId } from './ingest.js';
 
 const NO_AI_CHANGES: ReadonlySet<DraftFieldKey> = new Set();
 
@@ -684,7 +685,7 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
 
   function startWithSample() {
     const sampleImg = generateSampleScreenshotDataUrl();
-    setBundle(createSampleEvidenceBundle(sampleImg));
+    setBundle({ ...createSampleEvidenceBundle(sampleImg), id: newEvidenceId('sample') });
     resetDraftOverrides();
     setReviewedKey(null);
     sealedKey.current = null;
@@ -1006,6 +1007,7 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
             prefs={prefs}
             sanitizedBundle={redactionResult.sanitized}
             redactionReport={redactionResult.report}
+            redactionOptions={redactionOptions}
             draft={draft}
             projects={teamConfig?.jira?.projects}
             jiraUser={jiraUser}

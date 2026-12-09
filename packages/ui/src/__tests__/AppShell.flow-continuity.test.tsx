@@ -34,7 +34,7 @@ function setup(prefs: Partial<UiPreferences> = {}) {
     apiFlavor: 'dc-9x',
     fields: [{ id: 'customfield_7', label: 'Test ortamı', type: 'text', required: true, visibility: 'always', order: 1 }],
   };
-  const submitIssue = vi.fn(async () => ({
+  const submitIssue = vi.fn<NonNullable<HostBridge['jira']>['submitIssue']>(async () => ({
     status: 'created' as const,
     issueKey: 'TEST-7',
     issueUrl: 'https://jira.test/browse/TEST-7',
@@ -82,9 +82,10 @@ describe('Bulgu kaydı ve Jira arasında çalışma kaldığı yerden sürer', (
     const { user, submitIssue } = setup({ jiraProjectKey: 'TEST' });
     await user.click(step(/^Bulgu Kaydı/));
     await openJira(user);
-    await user.type(await screen.findByLabelText(/Test ortamı/), 'Deneme ortamı');
+    await user.type(await screen.findByLabelText(/Test ortamı/), 'Deneme ortamı qa@example.test');
     await user.click(screen.getByRole('button', { name: 'Jira kaydı oluştur' }));
     await screen.findByText('TEST-7 Jira kaydı oluşturuldu.');
+    expect(submitIssue.mock.lastCall?.[1].issueBody.fields.customfield_7).toBe('Deneme ortamı [REDACTED:EMAIL_1]');
     await user.click(screen.getByRole('button', { name: 'Bulguya dön' }));
     expect(screen.getByRole('heading', { name: 'Bulgu kaydı' })).toHaveFocus();
 
@@ -94,6 +95,11 @@ describe('Bulgu kaydı ve Jira arasında çalışma kaldığı yerden sürer', (
     expect(submitIssue).toHaveBeenCalledTimes(1);
     await user.click(dialog.getByRole('button', { name: /Sil ve yeni kayıt/ }));
     expect(screen.getByRole('heading', { name: 'Yeni bulgu kaydı oluştur' })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Örnek vakayla dene' }));
+    await user.click(step(/^Bulgu Kaydı/));
+    await openJira(user);
+    expect(await screen.findByRole('button', { name: 'Jira kaydı oluştur' })).toBeEnabled();
   });
 
   it('Jira projesi, kayıt tipi ve alanlar aynı bulguya dönüldüğünde geri gelir', async () => {

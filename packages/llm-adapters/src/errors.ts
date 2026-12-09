@@ -1,4 +1,4 @@
-import { ZodError } from 'zod';
+import { ZodError, z } from 'zod';
 import { redactText } from '@qa-copilot/redaction';
 import { LlmTruncatedOutputError, isTimeoutError } from './http-utils.js';
 
@@ -9,7 +9,7 @@ import { LlmTruncatedOutputError, isTimeoutError } from './http-utils.js';
  * gösteriyordu; yanlış anahtar ile geçici kesinti ayırt edilemiyordu. Burada hata (a) sınıflandırılır,
  * (b) Türkçe kısa bir nedene çevrilir, (c) kalıcı yapılandırma hatalarında (anahtar/model/adres) sessiz Mock
  * yedeğine düşülmez. Sağlayıcı gövdesi SIZINTI riski taşır: tek satıra indirilir, bilinen anahtar ve PII
- * maskelenir, kimlik doğrulama hatasında ayrıntı hiç taşınmaz.
+ * maskelenir.
  */
 export type LlmFailureKind =
   | 'auth'
@@ -26,13 +26,16 @@ export type LlmFailureKind =
 
 const MAX_DETAIL_CHARS = 200;
 const MAX_BODY_READ_CHARS = 4000;
+const GEMINI_KEY_ERROR_RE = /\b(?:API_KEY_(?:INVALID|EXPIRED)|API key (?:not valid|expired))\b/i;
+const GeminiKeyErrorInfoSchema = z.object({ reason: z.enum(['API_KEY_INVALID', 'API_KEY_EXPIRED']) });
+export const GEMINI_API_LABEL = 'Gemini API';
 
 export class LlmHttpError extends Error {
   readonly status: number;
   readonly providerId: string;
   readonly detail?: string;
 
-  constructor(providerId: string, status: number, detail?: string) {
+  constructor(providerId: string, status: number, detail?: string, readonly apiKeyRejected = false) {
     super(`${providerId} HTTP ${status}${detail ? `: ${detail}` : ''}`);
     this.name = 'LlmHttpError';
     this.status = status;
@@ -54,23 +57,28 @@ export class LlmUserFacingError extends Error {
   }
 }
 
-function extractDetail(bodyText: string): string {
+function extractDetail(bodyText: string, checkGeminiKey: boolean): { text: string; apiKeyRejected: boolean } {
   let text = bodyText;
+  let keyErrorInfo = false;
   try {
     const parsed: unknown = JSON.parse(bodyText);
     if (parsed && typeof parsed === 'object') {
       const rec = parsed as Record<string, unknown>;
       const err = rec['error'];
+      const errorFields = err && typeof err === 'object' ? (err as Record<string, unknown>) : undefined;
       const msg =
-        (err && typeof err === 'object' ? (err as Record<string, unknown>)['message'] : undefined) ??
+        errorFields?.['message'] ??
         (typeof err === 'string' ? err : undefined) ??
         rec['message'];
       if (typeof msg === 'string') text = msg;
+      const details = errorFields?.['details'];
+      keyErrorInfo = checkGeminiKey && Array.isArray(details)
+        && details.some((entry) => GeminiKeyErrorInfoSchema.safeParse(entry).success);
     }
   } catch {
     // JSON değil: ham metin
   }
-  return text;
+  return { text, apiKeyRejected: keyErrorInfo || (checkGeminiKey && GEMINI_KEY_ERROR_RE.test(text)) };
 }
 
 /**
@@ -87,8 +95,11 @@ export async function throwIfNotOk(
   if (res.ok) return;
 
   let detail: string | undefined;
+  let apiKeyRejected = false;
   try {
-    let text = extractDetail((await res.text()).slice(0, MAX_BODY_READ_CHARS));
+    const extracted = extractDetail((await res.text()).slice(0, MAX_BODY_READ_CHARS), res.status === 400 && providerLabel === GEMINI_API_LABEL);
+    let text = extracted.text;
+    apiKeyRejected = extracted.apiKeyRejected;
     for (const secret of secrets) {
       if (secret && secret.length >= 6) text = text.split(secret).join('[gizli]');
     }
@@ -98,7 +109,7 @@ export async function throwIfNotOk(
   } catch {
     detail = undefined; // gövde okunamadı: yine de durum koduyla fırlat
   }
-  throw new LlmHttpError(providerLabel, res.status, detail);
+  throw new LlmHttpError(providerLabel, res.status, detail, apiKeyRejected);
 }
 
 const NETWORK_MESSAGE_RE = /fetch|network|load failed|connect|econn|enotfound|redirect/i;
@@ -107,7 +118,7 @@ const INVALID_OUTPUT_RE = /geçerli JSON|dengeli ve geçerli|boş yanıt/i;
 export function classifyLlmError(err: unknown): LlmFailureKind {
   if (err instanceof LlmHttpError) {
     const s = err.status;
-    if (s === 401 || s === 403) return 'auth';
+    if (s === 401 || s === 403 || (s === 400 && err.apiKeyRejected)) return 'auth';
     if (s === 404 || s === 405) return 'not-found';
     if (s === 429) return 'rate-limit';
     if (s >= 500) return 'server';

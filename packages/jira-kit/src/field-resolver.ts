@@ -9,7 +9,8 @@ import type {
   JiraProjectProfile,
   JiraTarget,
 } from '@qa-copilot/core';
-import { formatJiraCloudAdf, formatJiraWikiMarkup, normalizeSummary } from './formatters.js';
+import { redactText, type RedactionOptions } from '@qa-copilot/redaction';
+import { formatJiraCloudAdf, formatJiraCloudTextAdf, formatJiraWikiMarkup, normalizeSummary } from './formatters.js';
 import {
   JiraSubmissionPayloadSchema,
   type FindingReport,
@@ -449,6 +450,7 @@ export function serializeJiraFieldValue(
   field: JiraFieldDefinition,
   rawValue: JiraFieldValue | undefined,
   target: JiraTarget,
+  redactionOptions?: RedactionOptions,
 ): unknown {
   if (isEmptyFieldValue(rawValue)) return undefined;
 
@@ -456,7 +458,13 @@ export function serializeJiraFieldValue(
 
   switch (field.type) {
     case 'text':
-    case 'textarea':
+    case 'textarea': {
+      const raw = String(rawValue).trim();
+      if (field.jiraSchema?.custom?.toLowerCase().endsWith(':url')) return raw;
+      const text = redactText(raw, redactionOptions).sanitized;
+      const multiline = field.type === 'textarea' || field.id === 'environment' || field.jiraSchema?.system === 'environment';
+      return target === 'cloud' && multiline ? formatJiraCloudTextAdf(text) : text;
+    }
     case 'date':
     case 'datetime':
     case 'epic-link':
@@ -600,6 +608,7 @@ export interface BuildSubmissionPayloadInput {
   idempotencyKey?: string | undefined;
   attachments?: JiraAttachmentInput[];
   issueLinks?: JiraIssueLinkInput[];
+  redactionOptions?: RedactionOptions | undefined;
 }
 
 export function buildJiraSubmissionPayload(input: BuildSubmissionPayloadInput): JiraSubmissionPayload {
@@ -617,7 +626,7 @@ export function buildJiraSubmissionPayload(input: BuildSubmissionPayloadInput): 
     // Canlı şema varken şemada olmayan (yalnızca profilden gelen) alan gönderilmez: Jira 400 döner
     if (input.resolved.liveSchema && field.source === 'config') continue;
     const val = input.resolved.values[field.id];
-    const serialized = serializeJiraFieldValue(field, val, input.target);
+    const serialized = serializeJiraFieldValue(field, val, input.target, input.redactionOptions);
     if (serialized !== undefined) {
       fields[field.id] = serialized;
     }

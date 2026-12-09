@@ -252,6 +252,50 @@ describe('Madde 5.4 — Atlassian Document Format (ADF v1) üreticisi', () => {
     // Pano kopyalama için Markdown formatlayıcı korunur
     expect(formatJiraCloudMarkdown(draft)).toContain('## [WEB] Ödeme sayfasında HTTP 500 hatası');
   });
+
+  it('Cloud ortam ve çok satırlı alanları ADF, Data Center düz metin alır', () => {
+    const draft = sampleDraft();
+    const createMeta = parseCreateMetaDc9('PAY', '1', 'Bug', [
+      { fieldId: 'environment', name: 'Environment', schema: { type: 'string', system: 'environment' } },
+      { fieldId: 'customfield_1', name: 'Notes', schema: { type: 'string', custom: 'jira:textarea' } },
+      { fieldId: 'customfield_2', name: 'Version', schema: { type: 'string', custom: 'jira:textfield' } },
+    ], { apiFlavor: 'cloud-v3' });
+    const currentValues = { environment: 'Chrome\r\n\r\nmacOS', customfield_1: 'Adım 1\nAdım 2', customfield_2: 'v1.2' };
+    const resolved = resolveJiraFields({ draft, bundle: sampleBundle(), createMeta, currentValues });
+    const cloud = buildJiraSubmissionPayload({ target: 'cloud', projectKey: 'PAY', draft, resolved }).issueBody.fields;
+    const dc = buildJiraSubmissionPayload({ target: 'data-center', projectKey: 'PAY', draft, resolved }).issueBody.fields;
+    const paragraph = (text: string) => ({ type: 'paragraph', content: text ? [{ type: 'text', text }] : [] });
+
+    expect(cloud.environment).toEqual({ type: 'doc', version: 1, content: ['Chrome', '', 'macOS'].map(paragraph) });
+    expect(cloud.customfield_1).toEqual({ type: 'doc', version: 1, content: ['Adım 1', 'Adım 2'].map(paragraph) });
+    expect(cloud.customfield_2).toBe('v1.2');
+    expect(dc).toMatchObject(currentValues);
+    expect(createMeta.fields.find((field) => field.id === 'environment')?.type).toBe('textarea');
+  });
+
+  it.each(['cloud', 'data-center'] as const)('%s serbest Jira metnini gönderimden önce maskeler', (target) => {
+    const draft = sampleDraft();
+    const createMeta = parseCreateMetaDc9('PAY', '1', 'Bug', [
+      { fieldId: 'environment', name: 'Environment', schema: { type: 'string', system: 'environment' } },
+      { fieldId: 'customfield_1', name: 'Contact', schema: { type: 'string', custom: 'jira:textfield' } },
+      { fieldId: 'customfield_2', name: 'Link', schema: { type: 'string', custom: 'jira:url' } },
+    ]);
+    const currentValues = {
+      environment: 'Chrome\nİç kod şirket-abc',
+      customfield_1: 'Sipariş 12345678901, kişi tester@example.test',
+      customfield_2: 'https://docs.test/search?q=tester%40example.test',
+    };
+    const resolved = resolveJiraFields({ draft, bundle: sampleBundle(), createMeta, currentValues });
+    const { issueBody: { fields } } = buildJiraSubmissionPayload({
+      target, projectKey: 'PAY', draft, resolved,
+      redactionOptions: { customRules: [{ name: 'İç kod', pattern: 'şirket-abc', placeholderPrefix: 'INTERNAL' }] },
+    });
+    expect(fields.customfield_1).toBe('Sipariş 12345678901, kişi [REDACTED:EMAIL_1]');
+    expect(fields.customfield_2).toBe(currentValues.customfield_2);
+    expect(JSON.stringify(fields.environment)).toContain('[REDACTED:INTERNAL_1]');
+    expect(JSON.stringify(fields.environment)).not.toContain('şirket-abc');
+    expect(resolved.values).toMatchObject(currentValues);
+  });
 });
 
 describe('Madde 5.4 — Jira Cloud REST API v3 uçtan uca akış (mock fetch)', () => {
