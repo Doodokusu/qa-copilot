@@ -2333,8 +2333,9 @@ select:focus-visible,
   }
 }
 
+/* Gövde her zaman başlık alanlarının altındadır: üst dolgu ikisinin arasını çiftlemesin (aralık 16 px kalır) */
 .qc-report-body {
-  padding: var(--space-4);
+  padding: 0 var(--space-4) var(--space-4);
   gap: var(--space-4);
 }
 
