@@ -689,7 +689,7 @@ describe('AppShell — Aşama 3 canlı LLM geliştirme, iptal, yedekleme ve Otur
 
     // 2. Fallback akışı
     await userEvent.click(await screen.findByRole('button', { name: 'AI ile geliştir' }));
-    expect(await screen.findByText('AI yanıt vermedi; yerel taslak kullanıldı.')).toBeInTheDocument();
+    expect(await screen.findByText('AI yanıt vermedi. Mevcut taslak korundu.')).toBeInTheDocument();
   });
 
   function makePendingLlmBridge() {
@@ -775,7 +775,7 @@ describe('AppShell — Aşama 3 canlı LLM geliştirme, iptal, yedekleme ve Otur
     await userEvent.click(screen.getAllByRole('button', { name: /Bulgu Kaydı/ })[0]!);
     await userEvent.click(await screen.findByRole('button', { name: 'AI ile geliştir' }));
     expect(
-      await screen.findByText('Sağlayıcı şu an yanıt vermiyor (503); biraz sonra tekrar dene. Yerel taslak kullanıldı.'),
+      await screen.findByText('Sağlayıcı şu an yanıt vermiyor (503); biraz sonra tekrar dene. Mevcut taslak korundu.'),
     ).toBeInTheDocument();
   });
 

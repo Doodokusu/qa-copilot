@@ -5,7 +5,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { BugDraft } from '@qa-copilot/jira-kit';
 import { AppShell } from '../AppShell.js';
-import { DEFAULT_UI_PREFERENCES, type HostBridge, type LlmGenerateDraftResponse } from '../host-bridge.js';
+import { DEFAULT_UI_PREFERENCES, type HostBridge, type LlmGenerateDraftRequest, type LlmGenerateDraftResponse } from '../host-bridge.js';
 import { createSampleEvidenceBundle } from '../sample-data.js';
 
 afterEach(cleanup);
@@ -13,10 +13,11 @@ afterEach(cleanup);
 /** Yanıtı testin elle bitirdiği AI köprüsü (ilk anda ekrandaki taslağı okuyup ondan yanıt kurabilmek için). */
 function setup() {
   const pending: Array<(v: LlmGenerateDraftResponse) => void> = [];
-  const generateDraft = vi.fn(() => new Promise<LlmGenerateDraftResponse>((r) => pending.push(r)));
+  const generateDraft = vi.fn((_req: LlmGenerateDraftRequest) => new Promise<LlmGenerateDraftResponse>((r) => pending.push(r)));
+  const copyText = vi.fn<(text: string) => Promise<boolean>>().mockResolvedValue(true);
   const bridge: HostBridge = {
     mode: 'web',
-    copyText: vi.fn().mockResolvedValue(true),
+    copyText,
     downloadBinary: vi.fn(),
     loadPreferences: () => ({ ...DEFAULT_UI_PREFERENCES, llmProvider: 'ollama' }),
     savePreferences: vi.fn(),
@@ -30,7 +31,7 @@ function setup() {
   };
   const finish = (draft: BugDraft, usedFallback = false) =>
     act(async () => pending.shift()!({ draft, providerId: 'ollama', usedFallback, latencyMs: 5 }));
-  return { bridge, finish };
+  return { bridge, finish, copyText, generateDraft };
 }
 
 async function openStep3(bridge: HostBridge) {
@@ -149,14 +150,78 @@ describe('AI yanıtı: neyin değiştiği hem metinle hem alanın kendisinde gö
     expect(metaPill('draft-title-meta')).toBe('otomatik');
   });
 
-  it('AI yanıt vermeyip yerel taslağa düşüldüyse alan işaretlenmez', async () => {
+  it('ilk istek yedeğe düşerse yerel taslak ekranda kalır', async () => {
     const { bridge, finish } = setup();
     const user = await openStep3(bridge);
-    const ai = { ...visibleDraft(), title: 'Yerel yedek başlık' };
+    const local = visibleDraft();
     await user.click(screen.getByRole('button', { name: 'AI ile geliştir' }));
-    await finish(ai, true);
+    await finish({ ...local, title: 'Yedek başlık' }, true);
 
-    expect(await screen.findByText('AI yanıt vermedi; yerel taslak kullanıldı.')).toBeInTheDocument();
+    expect(await screen.findByText('AI yanıt vermedi. Mevcut taslak korundu.')).toBeInTheDocument();
+    expect(screen.getByLabelText('Bulgu başlığı')).toHaveValue(local.title);
+    expect(screen.queryByRole('button', { name: 'Yerel taslağa dön' })).toBeNull();
     expect(marked()).toHaveLength(0);
+  });
+
+  it('yeniden deneme yedeğe düşerse önceki AI taslağı kopyalanır', async () => {
+    const { bridge, finish, copyText } = setup();
+    const user = await openStep3(bridge);
+    const ai = { ...visibleDraft(), title: 'Önceki AI başlığı' };
+    await user.click(screen.getByRole('button', { name: 'AI ile geliştir' }));
+    await finish(ai);
+    await user.click(screen.getByRole('button', { name: 'AI ile geliştir' }));
+    await finish({ ...ai, title: 'Yedek başlık' }, true);
+
+    await user.click(screen.getByRole('button', { name: 'Raporu kopyala' }));
+    expect(copyText.mock.lastCall?.[0]).toContain(ai.title);
+    expect(copyText.mock.lastCall?.[0]).not.toContain('Yedek başlık');
+  });
+});
+
+describe('AI taslağı kanıt değiştiğinde geçersiz olur', () => {
+  const marker = 'https://example.test/disarida-tutulan-istek';
+  const go = (name: RegExp) => within(screen.getByRole('navigation', { name: 'Bulgu kaydı adımları' }))
+    .getByRole('button', { name });
+
+  it.each(['çıkarılır', 'eklenir'])('kanıt %s ve önceki AI metni rapordan düşer', async (change) => {
+    const { bridge, finish, copyText } = setup();
+    const user = await openStep3(bridge);
+    const ai = { ...visibleDraft(), actualResult: marker, technicalEvidenceJson: JSON.stringify({ url: marker }) };
+    await user.click(screen.getByRole('button', { name: 'AI ile geliştir' }));
+    await finish(ai);
+    expect(screen.getByLabelText('Gerçekleşen')).toHaveValue(marker);
+
+    await user.click(go(/^Yakala/));
+    if (change === 'çıkarılır') {
+      await user.click(screen.getByRole('checkbox', { name: 'Ağ & konsol hataları' }));
+    } else {
+      await user.click(screen.getByRole('button', { name: 'cURL veya log metni yapıştır' }));
+      await user.click(screen.getByLabelText('cURL, HAR JSON veya Logcat metni'));
+      await user.paste('curl https://example.test/yeni-istek');
+      await user.click(screen.getByRole('button', { name: 'Kanıta ekle' }));
+      await screen.findByText('yapıştırılan-kanıt.txt');
+    }
+    await user.click(go(/^Bulgu Kaydı/));
+    await user.click(screen.getByRole('button', { name: 'Raporu kopyala' }));
+    expect(copyText.mock.lastCall?.[0]).not.toContain(marker);
+    expect(screen.queryByRole('button', { name: 'Yerel taslağa dön' })).toBeNull();
+  });
+
+  it('kanıt çıkarılmadan önce başlayan istek yeni taslağa uygulanmaz', async () => {
+    const { bridge, finish, generateDraft } = setup();
+    const user = await openStep3(bridge);
+    const old = { ...visibleDraft(), actualResult: marker };
+    await user.click(screen.getByRole('button', { name: 'AI ile geliştir' }));
+    await user.click(go(/^Yakala/));
+    await user.click(screen.getByRole('checkbox', { name: 'Ağ & konsol hataları' }));
+    expect(generateDraft.mock.lastCall?.[0].signal?.aborted).toBe(true);
+
+    await user.click(go(/^Bulgu Kaydı/));
+    const current = visibleDraft();
+    await user.click(screen.getByRole('button', { name: 'AI ile geliştir' }));
+    await finish(old);
+    expect(screen.getByRole('status', { name: 'AI yanıtı bekleniyor' })).toBeInTheDocument();
+    await finish(current);
+    expect(screen.getByLabelText('Gerçekleşen')).toHaveValue(current.actualResult);
   });
 });

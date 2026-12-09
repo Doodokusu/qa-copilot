@@ -15,6 +15,8 @@ const props = (over: Partial<ByoChatPanelProps> = {}): ByoChatPanelProps => ({
   onJsonChange: vi.fn(),
   onCopyPrompt: vi.fn(),
   onApply: vi.fn(),
+  hasExternalDraft: false,
+  onRevertToLocal: vi.fn(),
   ...over,
 });
 

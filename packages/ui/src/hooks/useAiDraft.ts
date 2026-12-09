@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
+import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import type { EvidenceBundle } from '@qa-copilot/core';
 import type { RedactionOptions } from '@qa-copilot/redaction';
 import type { BugDraft, DraftTone } from '@qa-copilot/jira-kit';
@@ -77,6 +77,7 @@ export function useAiDraft({
   useEffect(() => {
     return () => {
       aiAbortRef.current?.abort();
+      aiAbortRef.current = null;
     };
   }, []);
 
@@ -90,7 +91,7 @@ export function useAiDraft({
   }
 
   /** Yeni kayıt/yakalama: bekleyen istek iptal edilir, rıza ve not temizlenir. */
-  function resetAiState() {
+  const resetAiState = useCallback(() => {
     aiAbortRef.current?.abort();
     aiAbortRef.current = null;
     setGeneratingAi(false);
@@ -98,7 +99,7 @@ export function useAiDraft({
     setAiNotice(null);
     setAiUsage(null);
     setAiChanges({ draft: null, fields: NO_CHANGES });
-  }
+  }, []);
 
   async function handleGenerateAiDraft() {
     if (!bridge.llm || !filteredBundle) return;
@@ -124,28 +125,24 @@ export function useAiDraft({
         ...(primaryNetworkErrorId !== undefined ? { primaryNetworkErrorId } : {}),
         signal: ctrl.signal,
       });
-      if (ctrl.signal.aborted) return;
-      // AGENTS.md §3: ekran görüntüsü rızası tek istek içindir; sonraki istekte yeniden açık onay gerekir
-      setSendScreenshotToAi(false);
-      // Testçinin elle yazdığı başlık ve seçtiği tür korunur (diğer alanlar gibi); "Öneriye dön" AI'ninkini getirir
-      setExternalDraft(res.draft);
-      const { visibleDraft: before, editedFields: edited } = latestRef.current;
-      const changed = !res.usedFallback && before ? changedDraftFields(before, res.draft, edited) : [];
-      setAiChanges({ draft: res.draft, fields: new Set(changed) });
+      if (aiAbortRef.current !== ctrl || ctrl.signal.aborted) return;
       setAiUsage(describeLlmUsage(res.usage, { usedFallback: res.usedFallback, estimatedTokens: res.estimatedTokens }));
       if (res.usedFallback) {
-        // Neden açıkça gösterilir (yanlış model/kota/kesinti ayırt edilebilsin); neden yoksa eski genel metin
-        const text = res.fallbackMessage
-          ? `${res.fallbackMessage} Yerel taslak kullanıldı.`
-          : 'AI yanıt vermedi; yerel taslak kullanıldı.';
+        const text = `${res.fallbackMessage || 'AI yanıt vermedi.'} Mevcut taslak korundu.`;
         setAiNotice(text);
         notify(text.replace(/\.$/, ''));
-      } else {
-        const text = aiChangeNotice(changed);
-        setAiNotice(text);
-        notify(text.replace(/\.$/, ''));
+        return;
       }
+      // Testçinin elle yazdığı alanlar korunur. "Öneriye dön" AI'nın önerisini getirir.
+      setExternalDraft(res.draft);
+      const { visibleDraft: before, editedFields: edited } = latestRef.current;
+      const changed = before ? changedDraftFields(before, res.draft, edited) : [];
+      setAiChanges({ draft: res.draft, fields: new Set(changed) });
+      const text = aiChangeNotice(changed);
+      setAiNotice(text);
+      notify(text.replace(/\.$/, ''));
     } catch (err) {
+      if (aiAbortRef.current !== ctrl) return;
       if (ctrl.signal.aborted || (err instanceof Error && err.name === 'AbortError')) {
         setAiNotice('AI isteği iptal edildi.');
         notify('AI isteği iptal edildi');
@@ -158,8 +155,12 @@ export function useAiDraft({
         notify(msg);
       }
     } finally {
-      if (aiAbortRef.current === ctrl) aiAbortRef.current = null;
-      setGeneratingAi(false);
+      if (aiAbortRef.current === ctrl) {
+        aiAbortRef.current = null;
+        // AGENTS.md §3: sonraki istek için yeniden açık onay gerekir.
+        setSendScreenshotToAi(false);
+        setGeneratingAi(false);
+      }
     }
   }
 
@@ -169,7 +170,6 @@ export function useAiDraft({
     setSendScreenshotToAi,
     aiNotice,
     aiUsage,
-    setAiNotice,
     aiSendsScreenshot,
     aiChanges,
     handleGenerateAiDraft,

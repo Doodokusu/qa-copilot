@@ -181,13 +181,17 @@ describe('AppShell — Beklenen / Gerçekleşen düzenlenebilir', () => {
     expect(md).toContain('[REDACTED:EMAIL');
   });
 
-  it('alan boşaltılınca rapor otomatik metne döner (boş değer şemayı bozmaz)', async () => {
+  it.each(['Bulgu başlığı', 'Beklenen', 'Gerçekleşen'])('%s boşaltılıp bırakıldığında kutu da rapordaki otomatik metne döner', async (label) => {
     const { bridge, copyText } = makeBridge();
-    const { expected } = await openStep3(bridge);
-    await userEvent.clear(expected);
-    expect(expected.value).toBe('');
+    await openStep3(bridge);
+    const field = screen.getByLabelText<HTMLInputElement | HTMLTextAreaElement>(label, { exact: true });
+    const baseline = field.value;
+    await userEvent.clear(field);
+    expect(field).toHaveValue('');
+    await userEvent.tab();
+    expect(field).toHaveValue(baseline);
     const md = await copiedMarkdown(copyText);
-    expect(md).toContain(`**Beklenen:** ${GENERIC_EXPECTED}`);
+    expect(md).toContain(baseline);
   });
 
   it('yazım tonu değişince elle yazılan metin korunur', async () => {

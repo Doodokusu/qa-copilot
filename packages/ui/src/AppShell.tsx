@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type SetStateAction } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type SetStateAction } from 'react';
 import { ArrowRight } from 'lucide-react';
 import {
   DEFAULT_CAPTURE_SETTINGS,
@@ -254,7 +254,7 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
   }, [bridge.llm, showSettings, llmTarget, aiRequiresKey]);
 
   function resetDraftOverrides() {
-    resetAiState();
+    invalidateExternalDraft();
     setSelected(DEFAULT_SELECTION);
     setPrimaryNetworkErrorIndex(undefined);
     setCustomTitle(null);
@@ -267,7 +267,6 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
     setCustomMissingInfo(null);
     setReproductionEdits({});
     setShowReproductionEditor(false);
-    setExternalDraft(null);
     setShowJiraExportView(false);
     setInlineAlert(null);
     setExpanded(null);
@@ -577,7 +576,6 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
     sendScreenshotToAi,
     setSendScreenshotToAi,
     aiNotice,
-    setAiNotice,
     aiUsage,
     aiSendsScreenshot,
     aiChanges,
@@ -603,14 +601,22 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
     visibleDraft: draft,
     editedFields,
   });
+  const invalidateExternalDraft = useCallback(() => {
+    resetAiState();
+    setExternalDraft(null);
+  }, [resetAiState]);
+
+  function revertToLocalDraft() {
+    invalidateExternalDraft();
+    notify('Yerel taslağa dönüldü');
+  }
+
   const aiChangedFields: ReadonlySet<DraftFieldKey> =
     aiChanges.draft !== null && aiChanges.draft === externalDraft ? aiChanges.fields : NO_AI_CHANGES;
   /** AI'nın son yanıtta değiştirdiği alanın kutusu bir kez vurgulanır (rozet ve bildirim kalıcı bilgiyi taşır). */
   const aiMark = (key: DraftFieldKey): string | undefined => (aiChangedFields.has(key) ? 'is-ai-changed' : undefined);
 
   function toggleEvidenceItem(key: 'networkRequestIds' | 'explicitFileIds', id: string, checked: boolean) {
-    resetAiState();
-    setExternalDraft(null);
     setSelected((current) => {
       const ids = new Set(current[key]);
       if (checked) ids.add(id);
@@ -665,6 +671,14 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
     setExternalDraft,
     notify,
   });
+
+  // Kanıtın tüm girişleri (seçim, silme, içe aktarma ve görsel gizleme) aynı paket üzerinden geçer.
+  // Sonraki ekranda kopyalama, ZIP veya Jira eylemleri çalışmadan önce önceki kapsamın taslağını kaldır.
+  useLayoutEffect(() => {
+    invalidateExternalDraft();
+    setByoJsonInput('');
+    setShowByoImport(false);
+  }, [filteredBundle, primaryNetworkErrorId, redactionOptions, tone, invalidateExternalDraft, setByoJsonInput, setShowByoImport]);
 
   function startWithSample() {
     const sampleImg = generateSampleScreenshotDataUrl();
@@ -1031,13 +1045,7 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
                 <CaptureStep
                   bundle={bundle}
                   selected={selected}
-                  onSelectedChange={(update) => {
-                    if (selected.explicitFileIds?.length) {
-                      resetAiState();
-                      setExternalDraft(null);
-                    }
-                    setSelected(update);
-                  }}
+                  onSelectedChange={setSelected}
                   screenshotFiles={screenshotFiles}
                   otherFiles={otherFiles}
                   activeErrorCount={activeErrorCount}
@@ -1048,11 +1056,7 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
                   onExplicitFileToggle={(id, checked) => toggleEvidenceItem('explicitFileIds', id, checked)}
                   splitNetworkDetails={splitNetworkDetails}
                   primaryNetworkErrorIndex={primaryNetworkErrorIndex}
-                  onPrimaryNetworkErrorChange={(index) => {
-                    resetAiState();
-                    setExternalDraft(null);
-                    setPrimaryNetworkErrorIndex(index);
-                  }}
+                  onPrimaryNetworkErrorChange={setPrimaryNetworkErrorIndex}
                   expanded={expanded}
                   onExpandedChange={setExpanded}
                   canCaptureViaExtension={bridge.mode === 'extension' && Boolean(bridge.captureScreenshot)}
@@ -1146,6 +1150,9 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
                           maxLength={500}
                           aria-describedby="draft-title-meta"
                           onChange={(e) => setCustomTitle(e.target.value)}
+                          onBlur={(e) => {
+                            if (e.currentTarget.value.trim() === '') setCustomTitle(null);
+                          }}
                         />
                       </div>
                       {/* Önem kanıttan tahmin edilir (ör. HTTP 500 → Yüksek) ve Jira'ya gider; testçi görür ve
@@ -1230,10 +1237,7 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
                                   key={k}
                                   type="button"
                                   aria-pressed={tone === k}
-                                  onClick={() => {
-                                    setExternalDraft(null);
-                                    setTone(k);
-                                  }}
+                                  onClick={() => setTone(k)}
                                 >
                                   {lbl}
                                 </button>
@@ -1274,6 +1278,8 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
                           onJsonChange={setByoJsonInput}
                           onCopyPrompt={handleCopyByoPrompt}
                           onApply={handleApplyByoResponse}
+                          hasExternalDraft={externalDraft !== null}
+                          onRevertToLocal={revertToLocalDraft}
                         />
                     )}
 
@@ -1300,11 +1306,7 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
                           }}
                           onCancel={cancelAiDraft}
                           onGenerate={() => void handleGenerateAiDraft()}
-                          onRevertToLocal={() => {
-                            setExternalDraft(null);
-                            setAiNotice(null);
-                            notify('Yerel taslağa dönüldü');
-                          }}
+                          onRevertToLocal={revertToLocalDraft}
                           onBlurTarget={setBlurTargetId}
                         />
                         )}

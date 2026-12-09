@@ -124,6 +124,9 @@ export function DraftReportBody({
               maxLength={2000}
               aria-describedby="draft-expected-meta"
               onChange={(e) => onChangeExpected(e.target.value)}
+              onBlur={(e) => {
+                if (e.currentTarget.value.trim() === '') expectedMeta.onReset();
+              }}
             />
           </div>
           <div className={mark('actualResult', 'qc-subbox')}>
@@ -150,6 +153,9 @@ export function DraftReportBody({
               maxLength={2000}
               aria-describedby="draft-actual-meta"
               onChange={(e) => onChangeActual(e.target.value)}
+              onBlur={(e) => {
+                if (e.currentTarget.value.trim() === '') actualMeta.onReset();
+              }}
             />
           </div>
         </div>
