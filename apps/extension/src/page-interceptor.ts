@@ -17,6 +17,7 @@ import {
   serializeRequestBody,
   shouldInspectForGraphQl,
   stackFromArgs,
+  stackFromError,
 } from './interceptor-utils.js';
 import { networkRequestAddress, type NetworkRequest } from '@qa-copilot/core';
 import type { PageBridgeEvent } from './messages.js';
@@ -115,17 +116,19 @@ import type { PageBridgeEvent } from './messages.js';
       message: (ev.message || 'Unhandled Error').slice(0, 500),
       source: ev.filename ? ev.filename.split('/').pop() : undefined,
       line: ev.lineno || undefined,
+      stack: stackFromError(ev.error, 2000),
     });
   });
 
   window.addEventListener('unhandledrejection', (ev) => {
-    const reason = ev.reason instanceof Error ? ev.reason.message : String(ev.reason ?? 'Unhandled Promise Rejection');
+    const reason = formatArgs([ev.reason ?? 'Unhandled Promise Rejection']) || 'Unhandled Promise Rejection';
     postToContent('CONSOLE_ERROR', {
       id: `rej-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       timestamp: nowTime(),
       level: 'error',
       message: `UnhandledRejection: ${reason}`.slice(0, 500),
       source: window.location.pathname,
+      stack: stackFromError(ev.reason, 2000),
     });
   });
 

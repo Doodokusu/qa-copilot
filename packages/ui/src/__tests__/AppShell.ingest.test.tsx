@@ -54,6 +54,12 @@ function jpegWithExif(secret: string): Uint8Array<ArrayBuffer> {
 }
 
 describe('AppShell — kanıt alımı (dosya, yapıştırma) güvenlik ve hata sözleşmesi', () => {
+  it('dosya seçici iOS çökme raporlarını ve Android logcat dosyalarını listeler', () => {
+    const { bridge } = makeBridge();
+    const { container } = render(<AppShell bridge={bridge} />);
+    expect(fileInputs(container).any.accept.split(',')).toEqual(expect.arrayContaining(['.ips', '.crash', '.logcat']));
+  });
+
   it('HAR istek seçimi, dosya özellikle seçilene kadar diğer çağrıları isteme taşımaz', async () => {
     const user = userEvent.setup();
     const { bridge, copyText } = makeBridge({ llmProvider: 'byo-chat' });

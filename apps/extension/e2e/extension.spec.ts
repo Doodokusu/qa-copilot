@@ -476,6 +476,50 @@ test('canlı kayıtta birden fazla ekran görüntüsü kayıt ekranından çıkm
   }
 });
 
+test('tek çekim eski sekmeye bağlanmaz ve yeni kayıt kapalı oturumun sekme bilgisini temizler', async () => {
+  const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'qa-copilot-mv3-single-'));
+  const context = await chromium.launchPersistentContext(userDataDir, {
+    channel: 'chromium',
+    headless: true,
+    args: [`--disable-extensions-except=${distPath}`, `--load-extension=${distPath}`],
+  });
+  try {
+    const sw = context.serviceWorkers()[0] ?? await context.waitForEvent('serviceworker');
+    const extId = new URL(sw.url()).host;
+    await sw.evaluate(() => {
+      const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+      chrome.tabs.captureVisibleTab = (() => Promise.resolve(png)) as typeof chrome.tabs.captureVisibleTab;
+    });
+    const panel = await context.newPage();
+    await panel.goto(`chrome-extension://${extId}/sidepanel.html`);
+    const recorded = await context.newPage();
+    await recorded.goto(`chrome-extension://${extId}/icons/icon-16.png?eski`);
+    await recorded.bringToFront();
+    const start = await panel.evaluate(() => chrome.runtime.sendMessage({ type: 'START_SESSION' }));
+    expect(start.tabUrl).toBe(recorded.url());
+    await panel.evaluate(() => chrome.runtime.sendMessage({ type: 'STOP_SESSION' }));
+
+    const current = await context.newPage();
+    await current.goto(`chrome-extension://${extId}/icons/icon-16.png?yeni`);
+    await current.bringToFront();
+    const captured = await panel.evaluate(() => chrome.runtime.sendMessage({ type: 'CAPTURE_BUG_NOW' }));
+    expect(captured.environment.url).toBe(current.url());
+    expect(captured.files).toEqual([expect.objectContaining({ kind: 'screenshot' })]);
+
+    await recorded.bringToFront();
+    const otherTab = await panel.evaluate(() => chrome.runtime.sendMessage({ type: 'CAPTURE_SCREENSHOT', addToSession: false }));
+    expect(otherTab).toMatchObject({ file: null, issue: 'background-tab' });
+    await panel.evaluate(() => chrome.runtime.sendMessage({ type: 'CLEAR_PENDING_BUNDLE' }));
+    const cleared = await panel.evaluate(() => chrome.runtime.sendMessage({ type: 'GET_SESSION_STATE' }));
+    expect(cleared).toMatchObject({ recording: false, stepsCount: 0, errorsCount: 0 });
+    expect(cleared.tabUrl).toBeUndefined();
+    expect(cleared.tabContext).toBeUndefined();
+  } finally {
+    await context.close();
+    fs.rmSync(userDataDir, { recursive: true, force: true });
+  }
+});
+
 test('panel yeniden açıldığında maskelenmiş taslak, adım ve kanıt seçimi geri gelir', async () => {
   const context = await chromium.launchPersistentContext('', {
     channel: 'chromium',
@@ -745,6 +789,36 @@ test('gerçek Chromium: hatalı istekte izleme kimliği yakalanır; çapraz kayn
     await fireFetch('http://api.other.test/exposed');
     const exposed = await waitFor('/exposed');
     expect(exposed.responseHeaders).toEqual({ 'x-request-id': 'cross-origin-1' });
+  } finally {
+    await browser.close();
+  }
+});
+
+test('gerçek Chromium: yakalanmamış hata ve Promise reddi yığın izini taşır', async () => {
+  const browser = await chromium.launch({ channel: 'chromium', headless: true });
+  try {
+    const page = await browser.newPage();
+    await page.addScriptTag({ path: path.join(distPath, 'page-interceptor.js') });
+    const events = await page.evaluate(() => new Promise<Array<{ message: string; stack?: string }>>((resolve) => {
+      const received: Array<{ message: string; stack?: string }> = [];
+      window.addEventListener('message', (event) => {
+        if (event.data?.source !== 'qa-copilot-page' || event.data.kind !== 'CONSOLE_ERROR') return;
+        received.push(event.data.payload);
+        if (received.length === 3) resolve(received);
+      });
+      const error = new Error('Sipariş ekranı açılamadı');
+      error.stack = `Error: ${error.message}\n    at openOrder (checkout.js:42)\n${'a'.repeat(2100)}`;
+      window.dispatchEvent(new ErrorEvent('error', { error, message: error.message }));
+      window.dispatchEvent(new PromiseRejectionEvent('unhandledrejection', { promise: Promise.resolve(), reason: error }));
+      window.dispatchEvent(new PromiseRejectionEvent('unhandledrejection', {
+        promise: Promise.resolve(), reason: { stage: 'checkout', status: 503 },
+      }));
+    }));
+    expect(events[0]?.stack).toContain('at openOrder (checkout.js:42)');
+    expect(events[1]?.stack).toHaveLength(2000);
+    expect(events[1]?.stack).toEqual(events[0]?.stack);
+    expect(events[2]?.message).toContain('{"stage":"checkout","status":503}');
+    expect(events[2]?.stack).toBeUndefined();
   } finally {
     await browser.close();
   }

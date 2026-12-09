@@ -118,6 +118,28 @@ describe('parseLogcat — brief/tag biçimleri ve zaman damgası', () => {
     expect(errors).toHaveLength(0);
     expect(filteredLines).toBe(2);
   });
+
+  it.each([
+    ['adb -v year', (level: string) => `2026-12-09 14:00:00.123456  1024  1055 ${level} AndroidRuntime : `],
+    ['Android Studio', (level: string) => `2026-12-09 14:00:00.123456  1024-1055 AndroidRuntime  com.example.app  ${level} `],
+    ['Android Studio kısa görünüm', (level: string) => `2026-12-09 14:00:00.123456  1024-1055/com.example.app ${level}/AndroidRuntime: `],
+  ] as const)('%s yıl ve saat bilgisini korur, FATAL bloğunu birleştirir', (_format, prefix) => {
+    const { errors, filteredLines } = parseLogcat(lines(
+      `${prefix('I')}Error: handled`,
+      `${prefix('E')}FATAL EXCEPTION: main`,
+      `${prefix('E')}Process: com.example.app, PID: 1024`,
+      `${prefix('E')}java.lang.IllegalStateException: invalid cart`,
+      `${prefix('E')}\tat com.example.app.Checkout.open(Checkout.kt:42)`,
+      `${prefix('E')}Caused by: java.lang.RuntimeException: empty`,
+    ));
+    expect(errors).toHaveLength(1);
+    expect(filteredLines).toBe(1);
+    expect(errors[0]).toMatchObject({
+      timestamp: '2026-12-09T14:00:00.123',
+      message: 'AndroidRuntime: FATAL EXCEPTION: main | java.lang.IllegalStateException: invalid cart',
+      stack: 'at com.example.app.Checkout.open(Checkout.kt:42)\nCaused by: java.lang.RuntimeException: empty',
+    });
+  });
 });
 
 describe('parseLogcat — iOS crash raporu', () => {

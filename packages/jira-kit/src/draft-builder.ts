@@ -130,7 +130,9 @@ export function buildDraftFromBundle(
 
   const rawSteps =
     sanitizedBundle.steps.length > 0
-      ? sanitizedBundle.steps.map((s) => s.label)
+      ? sanitizedBundle.steps.map((step) => step.action === 'sensitive-input-blocked'
+        ? step.label.replace(/ gizli alanı engellendi \(değer okunmadı\)$/, ' alanını doldur (değer kaydedilmedi)')
+        : step.label)
       : primaryNetworkError
         ? [`${primaryNetworkError.method} ${primaryNetworkError.url} isteğini tetikle ve yanıtı gözlemle.`]
         : ['İlgili ekranda test akışını tekrarla ve ekli kanıtları incele.'];

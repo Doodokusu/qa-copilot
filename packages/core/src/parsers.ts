@@ -29,8 +29,9 @@ function decodeAnsiCEscape(src: string, i: number): { text: string; next: number
 /**
  * Shell benzeri tırnaklı token ayrıştırıcı (cURL komutları için): '...', "...", $'...' (ANSI-C; Chrome
  * gövdede ', \n veya ASCII dışı karakter olduğunda bu biçimi üretir) ve satır sonu devamı (\).
+ * Tırnak dışında cmd.exe tırnak başlangıcı veya satır devamı görülürse ayrıştırma Windows'a bırakılır.
  */
-function tokenizeShell(input: string): string[] {
+function tokenizeShell(input: string): string[] | null {
   const normalized = input.replace(/\\\r?\n/g, ' ').trim();
   const tokens: string[] = [];
   let current = '';
@@ -65,6 +66,12 @@ function tokenizeShell(input: string): string[] {
       // POSIX: tırnak dışında ters eğik çizgi sonraki karakteri düz karakter yapar (`'it'\''s'` → it's)
       current += normalized[++i];
       started = true;
+    } else if (ch === '^' && (
+      (normalized[i + 1] === '"' && (!started || normalized[i - 1] === '='))
+      || normalized[i + 1] === '\n'
+      || (normalized[i + 1] === '\r' && normalized[i + 2] === '\n')
+    )) {
+      return null;
     } else if (ch === "'" || ch === '"') {
       quote = ch;
       started = true;
@@ -81,15 +88,6 @@ function tokenizeShell(input: string): string[] {
   }
   if (started) tokens.push(current);
   return tokens;
-}
-
-/**
- * Windows cmd.exe çıktısı mı? Chrome/Edge/Firefox "Copy as cURL (cmd)" kaçış için `^` kullanır:
- * `^"` (tırnak), `^\^"` (gövde içi tırnak) ve satır sonunda ` ^` (devam). POSIX ayrıştırıcısı bunları
- * yanlış okurdu (URL'ye `^` yapışır, gövde bozulur).
- */
-function looksLikeWindowsCmd(input: string): boolean {
-  return /\^"/.test(input) || /\^\r?\n/.test(input);
 }
 
 /**
@@ -189,19 +187,34 @@ function utf8ToBase64(text: string): string {
   return btoa(binary);
 }
 
+const HTTP_SCHEME_RE = /^https?:\/\//i;
+const CURL_HOST_RE = /^(?:\[[a-f\d:.]+\]|[a-z\d][a-z\d._-]*)(?::\d+)?(?:[/?#]\S*)?$/i;
+
+function normalizeCurlUrl(value: string): string | undefined {
+  const url = HTTP_SCHEME_RE.test(value) ? value : CURL_HOST_RE.test(value) ? `http://${value}` : '';
+  if (!url) return undefined;
+  try {
+    new URL(url);
+    return url;
+  } catch {
+    return undefined;
+  }
+}
+
 /**
  * Ham cURL komutunu yapısal HTTP isteğine dönüştürür (Chrome/Firefox "Copy as cURL" dahil).
  * Desteklenen: -X/-XPOST, -H, -d/--data*, --data-urlencode, --json, -F, -G, -I, -b, -u, -A, -e, --url.
  * Windows cmd (`^` kaçışlı "Copy as cURL (cmd)") ve POSIX (bash) biçimleri otomatik ayırt edilir.
  */
 export function parseCurl(raw: string): ParsedCurlRequest {
-  const tokens = looksLikeWindowsCmd(raw) ? tokenizeWindowsCmd(raw) : tokenizeShell(raw);
+  const tokens = tokenizeShell(raw) ?? tokenizeWindowsCmd(raw);
   if (tokens.length === 0 || tokens[0]?.toLowerCase() !== 'curl') {
     throw new Error('Geçerli bir cURL komutu bulunamadı (komut "curl" ile başlamalıdır).');
   }
 
   let method: string | undefined;
   let url = '';
+  let inferredUrl: string | undefined;
   let headMode = false;
   let getMode = false;
   const headers: Record<string, string> = {};
@@ -267,9 +280,13 @@ export function parseCurl(raw: string): ParsedCurlRequest {
     else if ((v = optionValue(tok, '-e', '--referer')) !== null) addHeader('Referer', v);
     else if ((v = optionValue(tok, null, '--url')) !== null) url = v;
     else if (SKIPPED_FLAGS_WITH_VALUE.has(tok)) i++;
-    else if (!tok.startsWith('-') && !url && /^https?:\/\//i.test(tok)) url = tok;
+    else if (!tok.startsWith('-') && !url) {
+      if (HTTP_SCHEME_RE.test(tok)) url = tok;
+      else inferredUrl ??= normalizeCurlUrl(tok);
+    }
   }
 
+  url = (url ? normalizeCurlUrl(url) : inferredUrl) ?? '';
   if (!url) {
     throw new Error('cURL komutu içinde geçerli bir HTTP/HTTPS URL bulunamadı.');
   }
@@ -569,11 +586,14 @@ function harSourceEnvironment(log: HarLog, entries: HarEntry[], allowRequestUrlF
 
 /**
  * Logcat satırı: threadtime ("12-03 14:18:03.450  1024  1055 E Tag: msg"), brief ("E/Tag( 1234): msg"),
- * tag ("E/Tag: msg") ve bunların karışık biçimleri. Boşlukla ayrılmış "E Tag:" biçimi yalnızca zaman damgası
+ * tag ("E/Tag: msg") ve bunların karışık biçimleri. Yıl ve Studio'nun PID-TID öneki de tanınır.
+ * Boşlukla ayrılmış "E Tag:" biçimi yalnızca zaman damgası
  * veya PID/TID varsa tanınır; aksi halde "I think: ..." gibi sıradan cümleler seviye sanılırdı.
  */
 const LOGCAT_LINE_RE =
-  /^(?:(\d{2}-\d{2})\s+(\d{2}:\d{2}:\d{2})(?:\.(\d{1,6}))?\s+)?(?:(\d+)\s+(\d+)\s+)?([VDIWEFA])(\/|\s+)([^\s:(]+)(?:\(\s*\d+\))?:\s?(.*)$/;
+  /^(?:((?:\d{4}-)?\d{2}-\d{2})\s+(\d{2}:\d{2}:\d{2})(?:\.(\d{1,6}))?\s+)?(?:(\d+)(?:\s+|-)\d+(?:\/\S+)?\s+)?([VDIWEFA])(\/|\s+)([^\s:(]+)(?:\(\s*\d+\))?\s*:\s?(.*)$/;
+const STUDIO_LOGCAT_LINE_RE =
+  /^(\d{4}-\d{2}-\d{2})\s+(\d{2}:\d{2}:\d{2})(?:\.(\d{1,6}))?\s+\d+-\d+\s+(\S+)\s+(?:(?![VDIWEFA]\s)\S+\s+)?([VDIWEFA])\s+(.*)$/;
 const ERROR_LEVELS = new Set(['E', 'F', 'A']);
 /**
  * W (uyarı) satırları çoğunlukla gürültüdür ("Skipped 31 frames"); yalnızca hata belirtisi taşıyanlar
@@ -596,16 +616,27 @@ interface ParsedLogLine {
 }
 
 function parseLogLine(rawLine: string): ParsedLogLine {
+  const studio = STUDIO_LOGCAT_LINE_RE.exec(rawLine);
+  if (studio) {
+    const [, date, hms, ms, tag, level, text] = studio;
+    return { timestamp: logcatTimestamp(date!, hms!, ms), tag: tag!, level: level!, text: text! };
+  }
   const m = LOGCAT_LINE_RE.exec(rawLine);
   if (m) {
-    const [, date, hms, ms, pid, , level, sep, tag, text] = m;
+    const [, date, hms, ms, pid, level, sep, tag, text] = m;
     const hasContext = Boolean(date) || Boolean(pid);
     if (sep === '/' || hasContext) {
-      const timestamp = date && hms ? `${date} ${hms}${ms ? `.${ms.padEnd(3, '0').slice(0, 3)}` : ''}` : undefined;
+      const timestamp = date && hms ? logcatTimestamp(date, hms, ms) : undefined;
       return { ...(timestamp ? { timestamp } : {}), level: level!, tag: tag!, text: text ?? '' };
     }
   }
   return { text: rawLine };
+}
+
+function logcatTimestamp(date: string, hms: string, fraction?: string): string {
+  const separator = date.length === 10 ? 'T' : ' ';
+  const millis = fraction ? `.${fraction.padEnd(3, '0').slice(0, 3)}` : '';
+  return `${date}${separator}${hms}${millis}`;
 }
 
 /**

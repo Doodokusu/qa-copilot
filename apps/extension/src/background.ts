@@ -326,20 +326,24 @@ async function injectAndReport(
   });
 }
 
+function captureTabFields(tab: chrome.tabs.Tab | null): Pick<ExtensionSessionData, 'tabId' | 'tabTitle' | 'tabUrl' | 'tabContext'> {
+  if (tab?.id === undefined) return {};
+  return {
+    tabId: tab.id,
+    tabContext: tab.active ? 'active' : 'background',
+    ...(tab.title ? { tabTitle: tab.title } : {}),
+    ...(tab.url ? { tabUrl: tab.url } : {}),
+  };
+}
+
 async function startSession(): Promise<LiveSessionSnapshot> {
   const tab = await getActiveTab();
   const next: ExtensionSessionData = {
     ...DEFAULT_SESSION_DATA,
+    ...captureTabFields(tab),
     recording: true,
     startedAt: new Date().toISOString(),
   };
-
-  if (tab?.id !== undefined) {
-    next.tabId = tab.id;
-    next.tabContext = 'active';
-    if (tab.title) next.tabTitle = tab.title;
-    if (tab.url) next.tabUrl = tab.url;
-  }
 
   // Önce kayıt durumu yazılır, SONRA script enjekte edilir: aksi halde sayfanın ilk olayları
   // recording=false görüp düşerdi.
@@ -459,15 +463,18 @@ function captureBugNow(options: { skipNewScreenshot?: boolean | undefined } = {}
 }
 
 async function captureBugNowUnlocked(options: { skipNewScreenshot?: boolean | undefined }): Promise<EvidenceBundle | null> {
-  const session = await updateSession(() => null); // bekleyen yazmalardan sonra güncel durum
+  const previous = await updateSession(() => null); // bekleyen yazmalardan sonra güncel durum
   const collected = await sessionShotsStore.loadAll().catch(() => []);
   const hasSessionData =
-    session.steps.length + session.networkErrors.length + session.consoleErrors.length + session.networkRequests.length + collected.length > 0;
+    previous.steps.length + previous.networkErrors.length + previous.consoleErrors.length + previous.networkRequests.length + collected.length > 0;
   // "Kaydı durdur" yolu: paketlenecek bir şey yoksa (ör. önceki çağrı zaten paketledi) yeni paket kurulmaz
   if (options.skipNewScreenshot && !hasSessionData) {
     await updateSession((s) => (s.recording ? { ...s, recording: false } : null));
     return null;
   }
+  // Tek çekimde eski oturumun sekmesi kullanılmaz. Saklanmamış kanıt varsa kendi sekmesine bağlı kalır.
+  const oneShot = !previous.recording && !hasSessionData;
+  const session = oneShot ? DEFAULT_SESSION_DATA : previous;
 
   let tab: chrome.tabs.Tab | null = null;
   const files: EvidenceBundle['files'] = [];
@@ -533,14 +540,25 @@ async function captureBugNowUnlocked(options: { skipNewScreenshot?: boolean | un
   }
   // Paketlenen veri oturumda kalmaz: tekrar "Durdur"/kısayol aynı adımlardan ikinci bir paket kuramaz.
   // Saklama başarısızsa tampon korunur (veri tek kopyada, panelde kalmasın).
-  await updateSession((s) => ({
-    ...s,
-    recording: false,
-    ...(collected.length > 0 ? { screenshotsCount: 0 } : {}),
-    ...(saved
-      ? { steps: [], networkErrors: [], consoleErrors: [], networkRequests: [], noiseFilteredCount: 0, untrackedCount: 0, errorHosts: [] }
-      : {}),
-  }));
+  await updateSession((s) => {
+    if (s.startedAt !== previous.startedAt) return null;
+    if (oneShot) {
+      // Pakete sonradan eklenen görüntüler bu çekimin sekmesine ait olmalıdır.
+      return {
+        ...DEFAULT_SESSION_DATA,
+        ...captureTabFields(tab),
+        ...(s.screenshotIssue ? { screenshotIssue: s.screenshotIssue } : {}),
+      };
+    }
+    return {
+      ...s,
+      recording: false,
+      ...(collected.length > 0 ? { screenshotsCount: 0 } : {}),
+      ...(saved
+        ? { steps: [], networkErrors: [], consoleErrors: [], networkRequests: [], noiseFilteredCount: 0, untrackedCount: 0, errorHosts: [] }
+        : {}),
+    };
+  });
 
   broadcast({ type: 'BUG_CAPTURED', payload: bundle });
   return bundle;
@@ -733,17 +751,9 @@ chrome.runtime.onMessage.addListener((rawMsg: unknown, sender, sendResponse) => 
         // "Yeni kayıt": saklanan bulgu, oturum görselleri ve henüz bulguya dönüşmemiş tampon birlikte atılır
         await bundleStore.clear().catch(() => undefined);
         await sessionShotsStore.clear().catch(() => undefined);
-        await updateSession((s) => ({
-          ...s,
-          steps: [],
-          networkErrors: [],
-          networkRequests: [],
-          consoleErrors: [],
-          noiseFilteredCount: 0,
-          untrackedCount: 0,
-          screenshotsCount: 0,
-          errorHosts: [],
-        }));
+        await updateSession((s) => s.recording
+          ? { ...s, ...DEFAULT_SESSION_DATA, recording: true, untrackedCount: 0, errorHosts: [] }
+          : { ...DEFAULT_SESSION_DATA });
         sendResponse(true);
         return;
       }

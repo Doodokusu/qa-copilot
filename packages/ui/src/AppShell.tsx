@@ -899,7 +899,7 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
         ref={fileInputRef}
         type="file"
         multiple
-        accept="image/*,.har,.json,.txt,.log,.curl"
+        accept="image/*,.har,.json,.txt,.log,.curl,.ips,.crash,.logcat"
         style={{ display: 'none' }}
         onChange={(e) => {
           handleIngestFiles(e.target.files);

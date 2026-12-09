@@ -74,6 +74,18 @@ function createSampleBundle(): EvidenceBundle {
   };
 }
 
+it('gizli alan adımını değer içermeyen bir yeniden üretme yönergesine dönüştürür', () => {
+  const bundle = createSampleBundle();
+  bundle.steps = [
+    { id: 'sensitive', timestamp: '14:20:07', action: 'sensitive-input-blocked', label: '"CVV" gizli alanı engellendi (değer okunmadı)', masked: true },
+    { id: 'next', timestamp: '14:20:08', action: 'click', label: '"Öde" düğmesine tıklandı' },
+  ];
+  const { sanitized, report } = redactEvidenceBundle(bundle);
+  const draft = buildDraftFromBundle(sanitized, report);
+  expect(draft.stepsToReproduce).toEqual(['"CVV" alanını doldur (değer kaydedilmedi)', '"Öde" düğmesine tıklandı']);
+  expect(formatStandardMarkdown(draft)).not.toContain('gizli alanı engellendi');
+});
+
 describe('@qa-copilot/jira-kit — Araç-Agnostik Bulgu Formatları, Jira Wiki & .zip Paketi', () => {
   it('kısa ton son tetikleme adımını korur ve gerçekleşen sonucu kısaltır', () => {
     const bundle = createSampleBundle();
