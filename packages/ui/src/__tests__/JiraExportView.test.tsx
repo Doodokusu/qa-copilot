@@ -525,7 +525,7 @@ describe('JiraExportView — kayıt başlığı Jira ekranında düzenlenir', ()
     render(<TitleHarness bridge={bridge} projects={[SIMPLE_PROJECT]} />);
     const input = await screen.findByLabelText('Kayıt başlığı');
     expect((input as HTMLInputElement).value.length).toBeGreaterThan(0);
-    expect(document.getElementById(input.getAttribute('aria-describedby')!)).toHaveTextContent('otomatik');
+    expect(document.getElementById(input.getAttribute('aria-describedby')!)).toHaveTextContent('Kanıttan dolduruldu');
     await userEvent.clear(input);
     await userEvent.type(input, 'x'.repeat(240));
     expect(document.getElementById(input.getAttribute('aria-describedby')!)).toHaveTextContent('240/255');

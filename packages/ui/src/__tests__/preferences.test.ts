@@ -137,3 +137,17 @@ describe('sanitizePreferences — adreste anahtar (v0.4.1 G5)', () => {
     expect(out.llmEndpoint).toBe(url);
   });
 });
+
+describe('sanitizePreferences — açık rapor bölümleri', () => {
+  it('pozitif: bilinen bölüm kimlikleri tekilleştirilerek korunur', () => {
+    const out = sanitizePreferences({ ...DEFAULT_UI_PREFERENCES, openReportSections: ['triage', 'tech', 'triage'] });
+    expect(out.openReportSections).toEqual(['triage', 'tech']);
+  });
+
+  it('negatif: bilinmeyen kimlik, dizi olmayan değer ve eski kayıt varsayılana (hepsi kapalı) döner', () => {
+    expect(sanitizePreferences({ ...DEFAULT_UI_PREFERENCES, openReportSections: ['triage', 'x', 3] }).openReportSections).toEqual(['triage']);
+    expect(sanitizePreferences({ ...DEFAULT_UI_PREFERENCES, openReportSections: { triage: true } }).openReportSections).toEqual([]);
+    const { openReportSections: _omit, ...legacy } = DEFAULT_UI_PREFERENCES;
+    expect(sanitizePreferences(legacy).openReportSections).toEqual([]);
+  });
+});

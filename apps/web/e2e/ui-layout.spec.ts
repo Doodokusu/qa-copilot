@@ -66,7 +66,7 @@ test.describe('420px Side Panel düzeni', () => {
       expect((await box(el)).height, await el.innerText()).toBeGreaterThanOrEqual(32);
     }
     await page.getByRole('button', { name: 'Bulgu Kaydı', exact: false }).first().click();
-    await page.getByRole('button', { name: 'Biçim ve tonu değiştir' }).click(); // ton seçimi bu satırın arkasında
+    await page.getByRole('button', { name: /^Biçim ve yazım tonu/ }).click(); // ton seçimi bu katlanır bölümün içinde
     const seg = page.locator('.qc-seg button');
     expect(await seg.count()).toBeGreaterThan(0);
     for (const el of await seg.all()) expect((await box(el)).height).toBeGreaterThanOrEqual(32);
@@ -211,11 +211,11 @@ test.describe('Bulgu kaydı ekranı: hizalama ve ölçek (320–1280px)', () => 
       await expect(page.getByRole('heading', { name: 'Bulgu kaydı' })).toBeVisible();
       await page.getByRole('button', { name: 'Kanıtı göster' }).click();
       await expect(page.getByRole('img', { name: 'Yakalanan ekran görüntüsü' })).toBeVisible();
-      await page.getByRole('button', { name: 'Biçim ve tonu değiştir' }).click();
+      await page.getByRole('button', { name: /^Biçim ve yazım tonu/ }).click();
 
       const problems = await page.evaluate(() => {
         const out: string[] = [];
-        for (const group of document.querySelectorAll('#report-format-panel .qc-seg')) {
+        for (const group of document.querySelectorAll('#format-section-body .qc-seg')) {
           const opts = [...group.querySelectorAll('button')];
           const name = group.getAttribute('aria-label');
           if (new Set(opts.map((b) => Math.round(b.getBoundingClientRect().top))).size > 1) out.push(`${name}: seçenekler aynı satırda değil`);
@@ -226,7 +226,7 @@ test.describe('Bulgu kaydı ekranı: hizalama ve ölçek (320–1280px)', () => 
           if (g.right > card.right + 0.5) out.push(`${name}: karttan taşıyor`);
         }
         // Biçim ve ton satırları her genişlikte aynı düzende: etiket üstte, seçenekler altta, ortak sol kenar
-        const rows = [...document.querySelectorAll('#report-format-panel .qc-report-tools')].map((row) => ({
+        const rows = [...document.querySelectorAll('#format-section-body .qc-report-tools')].map((row) => ({
           label: row.querySelector('.qc-report-tools-label')!.getBoundingClientRect(),
           seg: row.querySelector('.qc-seg')!.getBoundingClientRect(),
         }));
@@ -517,10 +517,35 @@ test.describe('Tasarım hizalama ve sunum bekçisi (Dalga 10: 320px, 420px, 1280
         const out: string[] = [];
         const report = document.querySelector('.qc-report')!.getBoundingClientRect();
         const evidence = document.querySelector('[aria-labelledby="evidence-section-title"]')!.getBoundingClientRect();
-        const format = document.querySelector('[aria-controls="report-format-panel"]')!.getBoundingClientRect();
+        const title = document.getElementById('draft-title')!.getBoundingClientRect();
         if (report.top >= evidence.top) out.push('rapor kartı kanıt bölümünden önce gelmeli');
-        if (format.bottom > window.innerHeight) {
-          out.push(`biçim satırı ilk ekranda değil: bottom=${Math.round(format.bottom)} > ${window.innerHeight}`);
+        if (title.bottom > window.innerHeight) {
+          out.push(`bulgu başlığı ilk ekranda değil: bottom=${Math.round(title.bottom)} > ${window.innerHeight}`);
+        }
+        // Ayrıntı bölümleri (tasarım §2.4): ok ve başlık metni her satırda aynı sol kenarda; kaynak göstergesi
+        // başlık metniyle aynı dikey merkezde
+        const toggles = [...document.querySelectorAll('.qc-disclosure-toggle')];
+        if (toggles.length < 4) out.push(`ayrıntı bölümü sayısı ${toggles.length}`);
+        const lefts = (sel: string) => new Set(toggles.map((t) => Math.round(t.querySelector(sel)!.getBoundingClientRect().left)));
+        if (lefts('.qc-disclosure-chevron').size > 1) out.push('ayrıntı okları aynı sol kenarda değil');
+        if (lefts('.qc-disclosure-label').size > 1) out.push('ayrıntı başlıkları aynı sol kenarda değil');
+        for (const head of document.querySelectorAll('.qc-field-head, .qc-disclosure-head')) {
+          const source = head.querySelector('.qc-source');
+          const label = head.querySelector('label, .qc-disclosure-label');
+          if (!source || !label) continue;
+          const a = source.getBoundingClientRect();
+          // Başlık dar panelde iki satıra inebilir: gösterge ilk satırın ortasına hizalanır
+          const walker = document.createTreeWalker(label, NodeFilter.SHOW_TEXT, (n) =>
+            n.textContent!.trim() ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP,
+          );
+          const text = walker.nextNode()!;
+          const range = document.createRange();
+          range.setStart(text, 0);
+          range.setEnd(text, 1);
+          const b = range.getClientRects()[0]!;
+          if (Math.abs(a.top + a.height / 2 - (b.top + b.height / 2)) > 2) {
+            out.push(`kaynak göstergesi etiketle hizasız: ${label.textContent}`);
+          }
         }
         return out;
       });
@@ -751,8 +776,12 @@ for (const scheme of ['light', 'dark'] as const) {
         const m = await page.evaluate(() => {
           const metas = [...document.querySelectorAll('.qc-field-meta')].map((el) => {
             const r = el.getBoundingClientRect();
-            // Rozet alanın baş satırındadır; kutu baş satırın kardeşidir
-            const field = el.closest('.qc-field-head')!.parentElement!.querySelector('textarea, input')!.getBoundingClientRect();
+            // Rozet alanın baş satırındadır; kutu baş satırın kardeşidir. Katlanan ayrıntıda baş satırın kendisi sınırdır.
+            const head = el.closest('.qc-field-head, .qc-disclosure-head')!;
+            const field = (head.classList.contains('qc-field-head')
+              ? head.parentElement!.querySelector('textarea, input')!
+              : head
+            ).getBoundingClientRect();
             return { left: r.left, right: r.right, fieldLeft: field.left, fieldRight: field.right, scrollOver: el.scrollWidth - el.clientWidth };
           });
           const ta = getComputedStyle(document.querySelector('textarea')!);
@@ -914,6 +943,9 @@ test.describe('Başlık simgesi metne yapışmaz (320px, 1280px)', () => {
  * görünmüyor ve değiştirilemiyordu (P6 ile aynı sınıf). Önem, Bulgu türünün yanına (aynı satır, +0 px); olası kaynak
  * Ön değerlendirme içine tek satır seçim olarak eklendi (+46 px) → ölçüm ~1631 px, çıta ≤ 1640 px. Düğme sayısı değişmedi.
  * Ön koşul ve adım düzenleyicisi için adım başlığına tek ikincil düğme eklendi (çıta ≤ 6 düğme).
+ * Güncelleme (9 Aralık 2026, kullanıcı geri bildirimi "temel alanlar açık, ayrıntılar başlığa katlansın"): Ön değerlendirme,
+ * doğrulama noktaları, ortam, biçim/ton ve teknik özet katlanan bölüm oldu (tasarım §2.4) → ölçüm ~1501 px, çıta ≤ 1540 px.
+ * Bölüm başlıkları eylem değil ad olduğu için düğme bütçesine girmez.
  */
 test.describe('Adım 3 odaklı düzen: yükseklik ve kontrol sayısı (420×900)', () => {
   test('kanıt bölümü kapalı açılır, sayfa çıtanın altında kalır, gizlilik uyarısı görünür kalır', async ({ page }) => {
@@ -930,12 +962,13 @@ test.describe('Adım 3 odaklı düzen: yükseklik ve kontrol sayısı (420×900)
 
     const m = await page.evaluate(() => {
       const main = document.querySelector('main')!;
+      // Katlanan bölüm başlıkları eylem değil, bölüm adıdır (tasarım §2.4); düğme bütçesine girmez
       const buttons = [...main.querySelectorAll('button')].filter(
-        (b) => (b as HTMLElement).offsetParent !== null && !b.closest('aside, nav'),
+        (b) => (b as HTMLElement).offsetParent !== null && !b.closest('aside, nav') && !b.classList.contains('qc-disclosure-toggle'),
       );
       return { height: document.scrollingElement!.scrollHeight, buttons: buttons.length };
     });
-    expect(m.height, 'Adım 3 sayfa yüksekliği (px)').toBeLessThanOrEqual(1640);
+    expect(m.height, 'Adım 3 sayfa yüksekliği (px)').toBeLessThanOrEqual(1540);
     expect(m.buttons, 'Adım 3 ana alandaki düğme sayısı').toBeLessThanOrEqual(6);
   });
 });
@@ -1013,7 +1046,7 @@ test.describe('Adım 3: kopyalama biçimi görünümü değiştirmez (320px, 420
       await page.goto('/');
       await page.getByRole('button', { name: 'Örnek vakayla dene' }).click();
       await page.getByRole('navigation', { name: 'Bulgu kaydı adımları' }).getByRole('button', { name: /Bulgu Kaydı/ }).click();
-      await page.getByRole('button', { name: 'Biçim ve tonu değiştir' }).click();
+      await page.getByRole('button', { name: /^Biçim ve yazım tonu/ }).click();
       await expect(page.getByRole('tab')).toHaveCount(0);
       const format = page.getByRole('group', { name: 'Kopyalama biçimi' });
       for (const [name, copy] of [['Düz metin', 'Metin kopyala'], ['JSON', 'JSON kopyala'], ['Markdown', 'Raporu kopyala']] as const) {

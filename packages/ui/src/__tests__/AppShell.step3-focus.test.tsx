@@ -78,39 +78,71 @@ describe('Adım 3 odaklı düzen: kanıt ve zaman çizgisi katlanır', () => {
   });
 });
 
+const formatToggle = () => screen.getByRole('button', { name: /^Biçim ve yazım tonu/ });
+
 describe('Adım 3 odaklı düzen: biçim ve yazım tonu katlanır (A2)', () => {
-  it('varsayılan kapalıdır ama neyin hangi biçimde kopyalanacağını ve tonu satırda yazar', async () => {
+  it('varsayılan kapalıdır ama neyin hangi biçimde kopyalanacağını ve tonu başlık satırında yazar', async () => {
     await openStep3();
-    const toggle = screen.getByRole('button', { name: 'Biçim ve tonu değiştir' });
-    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(formatToggle()).toHaveAttribute('aria-expanded', 'false');
+    expect(formatToggle()).toHaveTextContent('Markdown, standart ton');
     expect(screen.queryByRole('group', { name: 'Kopyalama biçimi' })).toBeNull();
     expect(screen.queryByRole('group', { name: 'Yazım tonu' })).toBeNull();
-    expect(screen.getByText('Markdown olarak kopyalanır, standart ton')).toBeInTheDocument();
     // Kapalıyken rapor gövdesi yine düzenlenebilir önizlemedir
-    expect(screen.getByLabelText('Gerçekleşen')).toBeInTheDocument();
+    expect(screen.getByLabelText('Gerçekleşen')).toBeVisible();
   });
 
-  it('açınca kopyalama biçimi ve ton görünür; seçim kapatınca satırda yazar', async () => {
+  it('açınca kopyalama biçimi ve ton görünür; kapatınca seçim başlık satırında yazar', async () => {
     const user = await openStep3();
-    await user.click(screen.getByRole('button', { name: 'Biçim ve tonu değiştir' }));
-    const close = screen.getByRole('button', { name: 'Biçim ve tonu kapat' });
-    expect(close).toHaveAttribute('aria-expanded', 'true');
-    expect(document.getElementById(close.getAttribute('aria-controls')!)).not.toBeNull();
+    await user.click(formatToggle());
+    expect(formatToggle()).toHaveAttribute('aria-expanded', 'true');
+    expect(document.getElementById(formatToggle().getAttribute('aria-controls')!)).toBeVisible();
     const format = screen.getByRole('group', { name: 'Kopyalama biçimi' });
     expect(within(format).getByRole('button', { name: 'Markdown' })).toHaveAttribute('aria-pressed', 'true');
     await user.click(within(format).getByRole('button', { name: 'JSON' }));
     expect(within(format).getByRole('button', { name: 'JSON' })).toHaveAttribute('aria-pressed', 'true');
     await user.click(within(screen.getByRole('group', { name: 'Yazım tonu' })).getByRole('button', { name: 'Kısa' }));
-    await user.click(close);
+    await user.click(formatToggle());
     expect(screen.queryByRole('group', { name: 'Kopyalama biçimi' })).toBeNull();
-    expect(screen.getByText('JSON olarak kopyalanır, kısa ton')).toBeInTheDocument();
+    expect(formatToggle()).toHaveTextContent('JSON, kısa ton');
+  });
+});
+
+describe('Adım 3: temel alanlar açık, ayrıntılar başlığa katlanır (tasarım §2.4)', () => {
+  it('temel alanlar görünür; ayrıntı bölümleri kapalı başlar ve özetini söyler', async () => {
+    await openStep3();
+    for (const label of ['Bulgu başlığı', 'Beklenen', 'Gerçekleşen']) expect(screen.getByLabelText(label), label).toBeVisible();
+    expect(screen.getByRole('heading', { name: 'Yeniden üretme adımları' })).toBeVisible();
+    const sections: Array<[RegExp, RegExp]> = [
+      [/^Ön değerlendirme/, /Sunucu veya API/],
+      [/^Doğrulanması önerilen noktalar/, /nokta/],
+      [/^Ortam ve maskeleme/, /veri maskelendi, Chrome 131/],
+      [/^Biçim ve yazım tonu/, /Markdown/],
+      [/^Teknik kanıt özeti/, /JSON/],
+    ];
+    for (const [name, summary] of sections) {
+      const toggle = screen.getByRole('button', { name });
+      expect(toggle, String(name)).toHaveAttribute('aria-expanded', 'false');
+      expect(toggle, String(name)).toHaveTextContent(summary);
+    }
+    expect(screen.getByLabelText('Ön değerlendirme')).not.toBeVisible();
+  });
+
+  it('kaynak göstergesi kapalı bölümde de görünür; açık bölüm tercihlere yazılır', async () => {
+    const bridge = makeBridge();
+    const user = userEvent.setup();
+    render(<AppShell bridge={bridge} initialBundle={createSampleEvidenceBundle()} />);
+    await user.click(screen.getAllByRole('button', { name: /Bulgu Kaydı/ })[0]!);
+    expect(document.getElementById('draft-triage-meta')).toBeVisible();
+    await user.click(screen.getByRole('button', { name: /^Ön değerlendirme/ }));
+    expect(screen.getByLabelText('Ön değerlendirme')).toBeVisible();
+    expect(bridge.savePreferences).toHaveBeenLastCalledWith(expect.objectContaining({ openReportSections: ['triage'] }));
   });
 });
 
 describe('Adım 3: görünüm ile kopyalama biçimi ayrıdır (Temel 1: seçim yazılan alanı gizlemez)', () => {
   it('sekme yoktur; biçim değişince düzenleme alanları yerinde kalır ve alt çubuk o biçimi kopyalar', async () => {
     const user = await openStep3();
-    await user.click(screen.getByRole('button', { name: 'Biçim ve tonu değiştir' }));
+    await user.click(formatToggle());
     expect(screen.queryByRole('tablist')).toBeNull();
     expect(screen.queryByRole('tab')).toBeNull();
     for (const name of ['Düz metin', 'JSON', 'Markdown']) {
@@ -124,7 +156,7 @@ describe('Adım 3: görünüm ile kopyalama biçimi ayrıdır (Temel 1: seçim y
 
   it('ham metin istenince ayrı açılır: seçili biçimin kopyalanacak metnini salt okunur gösterir', async () => {
     const user = await openStep3();
-    await user.click(screen.getByRole('button', { name: 'Biçim ve tonu değiştir' }));
+    await user.click(formatToggle());
     await user.click(within(screen.getByRole('group', { name: 'Kopyalama biçimi' })).getByRole('button', { name: 'JSON' }));
     const show = screen.getByRole('button', { name: 'Kopyalanacak metni göster' });
     expect(show).toHaveAttribute('aria-expanded', 'false');
@@ -173,7 +205,7 @@ describe('Adım 3 odaklı düzen: rapor kartı sıkı (A4)', () => {
       // Baş satır yalnız etiket + durum taşır; giriş kutusu altında kalır (durum için ayrı satır yok)
       expect(meta.parentElement!.contains(screen.getByLabelText(fieldLabel)), `${fieldLabel}: kutu baş satırda değil`).toBe(false);
       expect(screen.getByLabelText(fieldLabel)).toHaveAttribute('aria-describedby', metaId);
-      expect(meta).toHaveTextContent('otomatik');
+      expect(meta).toHaveTextContent('Kanıttan dolduruldu');
     }
   });
 
@@ -183,6 +215,6 @@ describe('Adım 3 odaklı düzen: rapor kartı sıkı (A4)', () => {
     const report = document.querySelector('.qc-report') as HTMLElement;
     const repeated = within(report).queryAllByText('Fonksiyonel Bulgu').filter((el) => el.tagName !== 'OPTION');
     expect(repeated).toHaveLength(0);
-    expect(screen.getByText(/\d+ veri maskelendi/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Ortam ve maskeleme/ })).toHaveTextContent(/\d+ veri maskelendi/);
   });
 });

@@ -124,8 +124,8 @@ for (const vp of [
       await assertNoHorizontalOverflow(page);
       await assertWcagAA(page, `${vp.name} / Adım 3 Araç-Agnostik (Light)`);
 
-      // Standart Markdown çıktısında sızıntı yok (kopyalama biçimi katlanır satırın arkasında)
-      await page.getByRole('button', { name: 'Biçim ve tonu değiştir' }).click();
+      // Standart Markdown çıktısında sızıntı yok (kopyalama biçimi katlanır bölümün içinde)
+      await page.getByRole('button', { name: /^Biçim ve yazım tonu/ }).click();
       const copyFormat = page.getByRole('group', { name: 'Kopyalama biçimi' });
       await copyFormat.getByRole('button', { name: 'Markdown', exact: true }).click();
       await page.getByRole('button', { name: 'Kopyalanacak metni göster' }).click();

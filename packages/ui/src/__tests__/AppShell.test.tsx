@@ -16,7 +16,7 @@ import { createSampleEvidenceBundle } from '../sample-data.js';
 
 /** Adım 3'te biçim sekmeleri ve ton katlanır satırın arkasındadır; kapalıysa açar. */
 async function openFormatPanel() {
-  const toggle = screen.queryByRole('button', { name: 'Biçim ve tonu değiştir' });
+  const toggle = screen.queryByRole('button', { name: /^Biçim ve yazım tonu/, expanded: false });
   if (toggle) await userEvent.click(toggle);
 }
 
@@ -521,14 +521,11 @@ describe('AppShell — Dalga 8.3 maskelenmiş kanıt inceleyici, kategori filtre
     expect(screen.getByText('[REDACTED:HEADER_SECRET_1]')).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole('button', { name: /Bulgu kaydını hazırla/ }));
-    const techToggle = screen.getByRole('button', { name: 'Teknik kanıt özeti (JSON)' });
+    const techToggle = screen.getByRole('button', { name: /^Teknik kanıt özeti/ });
     expect(techToggle).toHaveAttribute('aria-expanded', 'false');
     await userEvent.click(techToggle);
-    expect(screen.getByRole('button', { name: 'Teknik kanıt özetini gizle' })).toHaveAttribute(
-      'aria-expanded',
-      'true',
-    );
-    await userEvent.click(screen.getByRole('button', { name: 'Kopyala' }));
+    expect(techToggle).toHaveAttribute('aria-expanded', 'true');
+    await userEvent.click(screen.getByRole('button', { name: "JSON'u kopyala" }));
     expect(copyText).toHaveBeenCalledTimes(1);
     const copiedJson = copyText.mock.calls[0]?.[0] as string;
     expect(copiedJson).not.toContain('10000000146');
@@ -1154,8 +1151,8 @@ describe('AppShell — Kullanım kılavuzu (GuideModal) erişimi ve dar ekran uy
     await user.click(screen.getAllByRole('button', { name: /Bulgu Kaydı/ })[0]!);
     expect(await screen.findByRole('button', { name: 'AI ile geliştir' })).toBeEnabled();
 
-    // Biçim ve tonu değiştir
-    await user.click(screen.getByRole('button', { name: 'Biçim ve tonu değiştir' }));
+    // Biçim ve yazım tonu bölümünü aç
+    await user.click(screen.getByRole('button', { name: /^Biçim ve yazım tonu/ }));
     await user.click(screen.getByRole('button', { name: 'Teknik' }));
 
     // Ayarlar'da model adını değiştir

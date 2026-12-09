@@ -31,7 +31,7 @@ import {
   ResilientLlmClient,
   endpointCarriesCredential,
 } from '@qa-copilot/llm-adapters';
-import type { HostBridge, LlmConnectionTarget, UiPreferences } from './host-bridge.js';
+import type { HostBridge, LlmConnectionTarget, ReportSectionId, UiPreferences } from './host-bridge.js';
 import { llmPrefsFromTeamConfig } from './llm-prefs.js';
 import { isMacPlatform } from './platform.js';
 import { createSampleEvidenceBundle, generateSampleScreenshotDataUrl } from './sample-data.js';
@@ -59,7 +59,7 @@ import { SettingsView, type ConnectionSettingsTarget } from './components/Settin
 import { TimelineView } from './components/TimelineView.js';
 import { ConfirmNewRecordDialog } from './components/ConfirmNewRecordDialog.js';
 import { ShareSummary } from './components/ShareSummary.js';
-import { FieldMeta } from './components/FieldMeta.js';
+import { FieldMeta, prefilledClass } from './components/FieldMeta.js';
 import { fieldSource, maskedCountOf } from './field-state.js';
 import type { DraftFieldKey } from './draft-changes.js';
 
@@ -203,9 +203,15 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
   const [showEvidence, setShowEvidence] = useState(false);
   const [showSessionSummary, setShowSessionSummary] = useState(false);
   const [customSessionCharter, setCustomSessionCharter] = useState<string | null>(null);
-  /** Biçim sekmeleri ve yazım tonu tek satırın arkasında; satır seçili olanı söyler. */
-  const [showFormat, setShowFormat] = useState(false);
-  const [showTechJson, setShowTechJson] = useState(false);
+  /** Adım 3 ayrıntı bölümleri başlığa katlanır; açık bırakılanlar tercihlerde saklanır (tasarım §2.4). */
+  const openReportSections = useMemo(() => new Set(prefs.openReportSections), [prefs.openReportSections]);
+  const toggleReportSection = (id: ReportSectionId) =>
+    setPrefs((prev) => ({
+      ...prev,
+      openReportSections: prev.openReportSections.includes(id)
+        ? prev.openReportSections.filter((entry) => entry !== id)
+        : [...prev.openReportSections, id],
+    }));
   const [hasLlmKey, setHasLlmKey] = useState(false);
   const llmKeyLookupRun = useRef(0);
   const prevLlmTargetRef = useRef<string | null>(null);
@@ -278,7 +284,6 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
     setShowAllTimeline(false);
     setShowSessionSummary(false);
     setCustomSessionCharter(null);
-    setShowTechJson(false);
   }
 
   const bundleId = bundle?.id;
@@ -1167,7 +1172,7 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
                         </div>
                         <input
                           id="draft-title"
-                          className="qc-input"
+                          className={['qc-input', prefilledClass(fieldSource(customTitle, externalDraft !== null))].filter(Boolean).join(' ')}
                           value={customTitle ?? draft.title}
                           maxLength={500}
                           aria-describedby="draft-title-meta"
@@ -1217,77 +1222,8 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
                           </select>
                         </div>
                       </div>
-                      <div className="qc-handoff-row">
-                        <div className="qc-minw-0">
-                          <div className="qc-row-title">Biçim ve yazım tonu</div>
-                          <div className="qc-row-meta">
-                            {COPY_FORMATS.find(([k]) => k === copyFormat)![1]} olarak kopyalanır,{' '}
-                            {TONES.find(([k]) => k === tone)![1].toLowerCase()} ton
-                          </div>
-                        </div>
-                        <button
-                          type="button"
-                          className="qc-btn qc-btn-sm"
-                          aria-label={showFormat ? 'Biçim ve tonu kapat' : 'Biçim ve tonu değiştir'}
-                          aria-expanded={showFormat}
-                          aria-controls="report-format-panel"
-                          onClick={() => setShowFormat((v) => !v)}
-                        >
-                          {showFormat ? 'Kapat' : 'Değiştir'}
-                        </button>
-                      </div>
                     </div>
 
-                    {showFormat && (
-                      <div id="report-format-panel">
-                        <div className="qc-report-body">
-                          <div className="qc-report-tools">
-                            <span className="qc-report-tools-label">Kopyalama biçimi</span>
-                            <div className="qc-seg" role="group" aria-label="Kopyalama biçimi">
-                              {COPY_FORMATS.map(([k, lbl]) => (
-                                <button key={k} type="button" aria-pressed={copyFormat === k} onClick={() => setCopyFormat(k)}>
-                                  {lbl}
-                                </button>
-                              ))}
-                            </div>
-                          </div>
-                          <div className="qc-report-tools">
-                            <span className="qc-report-tools-label">Yazım tonu</span>
-                            <div className="qc-seg" role="group" aria-label="Yazım tonu">
-                              {TONES.map(([k, lbl]) => (
-                                <button
-                                  key={k}
-                                  type="button"
-                                  aria-pressed={tone === k}
-                                  onClick={() => setTone(k)}
-                                >
-                                  {lbl}
-                                </button>
-                              ))}
-                            </div>
-                          </div>
-                          <div className="qc-tech-evidence">
-                            <div className="qc-tech-evidence-head">
-                              <button
-                                type="button"
-                                className="qc-link-btn"
-                                aria-expanded={showCopyText}
-                                onClick={() => setShowCopyText((v) => !v)}
-                              >
-                                {showCopyText ? 'Kopyalanacak metni gizle' : 'Kopyalanacak metni göster'}
-                              </button>
-                            </div>
-                            {showCopyText && (
-                              <section aria-label="Kopyalanacak metin">
-                                <pre className="qc-code qc-code-compact" tabIndex={0}>
-                                  {copyTextOf(draft, copyFormat)}
-                                </pre>
-                              </section>
-                            )}
-                          </div>
-                        </div>
-                      </div>
-                    )}
 
                     <div className="qc-report-body">
 
@@ -1374,8 +1310,57 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
                             customMissingInfo === null ? 0 : maskedCountOf(customMissingInfo, redactionOptions),
                           onReset: () => setCustomMissingInfo(null),
                         }}
-                        showTechJson={showTechJson}
-                        onToggleTechJson={() => setShowTechJson((v) => !v)}
+                        openSections={openReportSections}
+                        onToggleSection={toggleReportSection}
+                        formatSection={{
+                          summary: `${COPY_FORMATS.find(([k]) => k === copyFormat)![1]}, ${TONES.find(([k]) => k === tone)![1].toLowerCase()} ton`,
+                          content: (
+                            <div className="qc-stack qc-gap-3">
+                              <div className="qc-report-tools">
+                                <span className="qc-report-tools-label">Kopyalama biçimi</span>
+                                <div className="qc-seg" role="group" aria-label="Kopyalama biçimi">
+                                  {COPY_FORMATS.map(([k, lbl]) => (
+                                    <button key={k} type="button" aria-pressed={copyFormat === k} onClick={() => setCopyFormat(k)}>
+                                      {lbl}
+                                    </button>
+                                  ))}
+                                </div>
+                              </div>
+                              <div className="qc-report-tools">
+                                <span className="qc-report-tools-label">Yazım tonu</span>
+                                <div className="qc-seg" role="group" aria-label="Yazım tonu">
+                                  {TONES.map(([k, lbl]) => (
+                                    <button
+                                      key={k}
+                                      type="button"
+                                      aria-pressed={tone === k}
+                                      onClick={() => setTone(k)}
+                                    >
+                                      {lbl}
+                                    </button>
+                                  ))}
+                                </div>
+                              </div>
+                              <div>
+                                <button
+                                  type="button"
+                                  className="qc-link-btn"
+                                  aria-expanded={showCopyText}
+                                  onClick={() => setShowCopyText((v) => !v)}
+                                >
+                                  {showCopyText ? 'Kopyalanacak metni gizle' : 'Kopyalanacak metni göster'}
+                                </button>
+                              </div>
+                              {showCopyText && (
+                                <section aria-label="Kopyalanacak metin">
+                                  <pre className="qc-code qc-code-compact" tabIndex={0}>
+                                    {copyTextOf(draft, copyFormat)}
+                                  </pre>
+                                </section>
+                              )}
+                            </div>
+                          ),
+                        }}
                         onCopySnippet={(text, message) => void handleCopySnippet(text, message)}
                       />
                     </div>

@@ -11,7 +11,7 @@ import { createSampleEvidenceBundle } from '../sample-data.js';
 
 /** Adım 3'te biçim sekmeleri ve ton katlanır satırın arkasındadır; kapalıysa açar. */
 async function openFormatPanel() {
-  const toggle = screen.queryByRole('button', { name: 'Biçim ve tonu değiştir' });
+  const toggle = screen.queryByRole('button', { name: /^Biçim ve yazım tonu/, expanded: false });
   if (toggle) await userEvent.click(toggle);
 }
 

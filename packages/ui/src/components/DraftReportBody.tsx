@@ -1,9 +1,12 @@
+import type { ReactNode } from 'react';
 import { AlertCircle, CheckCircle2, Copy } from 'lucide-react';
 import { FINDING_REVIEW_MISSING_INFO_MAX } from '@qa-copilot/core';
 import { LAYER_PLAIN_TR, type BugDraft, type SuspectedLayer } from '@qa-copilot/jira-kit';
 import type { FieldSource } from '../field-state.js';
 import type { DraftFieldKey } from '../draft-changes.js';
-import { FieldMeta } from './FieldMeta.js';
+import type { ReportSectionId } from '../host-bridge.js';
+import { DisclosureSection } from './DisclosureSection.js';
+import { FieldMeta, prefilledClass } from './FieldMeta.js';
 
 /** Kompakt metin alanı satır sayısı: içerik kadar (en fazla 4), uzun değerlendirme tek satıra gizlenmez. */
 function compactRows(value: string): number {
@@ -35,8 +38,11 @@ export interface DraftReportBodyProps {
   baselineIsAi: boolean;
   /** AI'nın son yanıtta değiştirdiği alanlar: kutusu bir kez vurgulanır, rozeti "AI güncelledi" olur. */
   aiChanged?: ReadonlySet<DraftFieldKey> | undefined;
-  showTechJson: boolean;
-  onToggleTechJson: () => void;
+  /** Açık ayrıntı bölümleri; temel alanlar her zaman açıktır (tasarım becerisi §2.4). */
+  openSections: ReadonlySet<ReportSectionId>;
+  onToggleSection: (id: ReportSectionId) => void;
+  /** Biçim ve yazım tonu: içerik AppShell'de, ayrıntılar arasında katlanır. */
+  formatSection: { summary: string; content: ReactNode };
   onCopySnippet: (text: string, successMessage: string) => void;
 }
 
@@ -63,19 +69,21 @@ export function DraftReportBody({
   missingInfoMeta,
   baselineIsAi,
   aiChanged,
-  showTechJson,
-  onToggleTechJson,
+  openSections,
+  onToggleSection,
+  formatSection,
   onCopySnippet,
 }: DraftReportBodyProps) {
   const changed = (key: DraftFieldKey) => aiChanged?.has(key) ?? false;
   const mark = (key: DraftFieldKey, base?: string) =>
     [base, changed(key) ? 'is-ai-changed' : undefined].filter(Boolean).join(' ') || undefined;
+  const section = (id: ReportSectionId) => ({ id, open: openSections.has(id), onToggle: () => onToggleSection(id) });
+  const envParts = draft.environmentSummary.split(' · ').filter(Boolean);
+  const maskedTotal = draft.redactionsApplied;
+  const maskedLabel = `${maskedTotal} veri maskelendi`;
+  const checkCount = missingInfoInput.split('\n').filter((line) => line.trim()).length;
   return (
       <div className="qc-stack qc-gap-14">
-        {/* Bulgu türü hemen üstteki seçimde yazıyor; önizleme yalnız ortamı ve maskeleme sayısını tekrarlar */}
-        <p className="qc-report-env">
-          <span className="qc-pill is-safe">{draft.redactionsApplied} veri maskelendi</span> {draft.environmentSummary}
-        </p>
 
         {showPreconditions && draft.preconditions.length > 0 && (
           <div>
@@ -100,7 +108,7 @@ export function DraftReportBody({
         </div>
 
         <div className="qc-two-col">
-          <div className={mark('expectedResult', 'qc-subbox')}>
+          <div className={mark('expectedResult')}>
             <div className="qc-field-head">
               <h2 className="qc-h3 qc-h3-icon">
                 {/* Simge etiketin DIŞINDA: başlığın flex aralığı simge ile metin arasına girsin (e2e ölçer) */}
@@ -119,7 +127,7 @@ export function DraftReportBody({
             </div>
             <textarea
               id="draft-expected"
-              className="qc-textarea"
+              className={['qc-textarea', prefilledClass(expectedMeta.source)].filter(Boolean).join(' ')}
               value={expectedInput}
               maxLength={2000}
               aria-describedby="draft-expected-meta"
@@ -129,7 +137,7 @@ export function DraftReportBody({
               }}
             />
           </div>
-          <div className={mark('actualResult', 'qc-subbox')}>
+          <div className={mark('actualResult')}>
             <div className="qc-field-head">
               <h2 className="qc-h3 qc-h3-icon">
                 {/* Simge etiketin DIŞINDA: başlığın flex aralığı simge ile metin arasına girsin (e2e ölçer) */}
@@ -148,7 +156,7 @@ export function DraftReportBody({
             </div>
             <textarea
               id="draft-actual"
-              className="qc-textarea"
+              className={['qc-textarea', prefilledClass(actualMeta.source)].filter(Boolean).join(' ')}
               value={actualInput}
               maxLength={2000}
               aria-describedby="draft-actual-meta"
@@ -160,117 +168,134 @@ export function DraftReportBody({
           </div>
         </div>
 
-        <div className={mark('triageReasoning')}>
-          <div className="qc-field-head">
-            <h2 className="qc-h3">
-              <label htmlFor="draft-triage">Ön değerlendirme</label>
-            </h2>
-            <FieldMeta
-              id="draft-triage-meta"
-              label="Ön değerlendirme"
-              baselineIsAi={baselineIsAi}
-              aiChanged={changed('triageReasoning')}
-              length={triageInput.length}
-              max={4000}
-              {...triageMeta}
-            />
-          </div>
-          {onChangeLayer && (
-            <div className={mark('suspectedLayer', 'qc-inline-field')}>
-              <label className="qc-label qc-m-0" htmlFor="draft-layer">
-                Olası kaynak
-              </label>
-              <select
-                id="draft-layer"
-                className="qc-select"
-                value={draft.suspectedLayer}
-                onChange={(e) => onChangeLayer(e.target.value as SuspectedLayer)}
-              >
-                {(Object.entries(LAYER_PLAIN_TR) as [SuspectedLayer, string][]).map(([key, label]) => (
-                  <option key={key} value={key}>
-                    {label}
-                  </option>
-                ))}
-              </select>
-            </div>
-          )}
-          <textarea
-            id="draft-triage"
-            className="qc-textarea qc-textarea-compact"
-            rows={compactRows(triageInput)}
-            value={triageInput}
-            maxLength={4000}
-            aria-describedby="draft-triage-meta"
-            onChange={(e) => onChangeTriage(e.target.value)}
-            // Boş bırakılan alan raporda otomatik metne döner; kutu da aynısını göstersin (görünen = giden)
-            onBlur={(e) => {
-              if (e.target.value.trim() === '') triageMeta.onReset();
-            }}
-          />
-        </div>
-
-        <div className={mark('missingInformation')}>
-          <div className="qc-field-head">
-            <h2 className="qc-h3">
-              <label htmlFor="draft-checks">Doğrulanması önerilen noktalar</label>
-            </h2>
-            <FieldMeta
-              id="draft-checks-meta"
-              label="Doğrulanması önerilen noktalar"
-              baselineIsAi={baselineIsAi}
-              aiChanged={changed('missingInformation')}
-              length={missingInfoInput.length}
-              max={FINDING_REVIEW_MISSING_INFO_MAX}
-              {...missingInfoMeta}
-            />
-          </div>
-          <textarea
-            id="draft-checks"
-            className="qc-textarea qc-textarea-compact"
-            rows={compactRows(missingInfoInput)}
-            placeholder="Her satıra bir doğrulama noktası yaz."
-            value={missingInfoInput}
-            maxLength={FINDING_REVIEW_MISSING_INFO_MAX}
-            aria-describedby="draft-checks-meta"
-            onChange={(e) => onChangeMissingInfo(e.target.value)}
-          />
-        </div>
-
-        {draft.technicalEvidenceJson && (
-          <div className="qc-tech-evidence">
-            <div className="qc-tech-evidence-head">
-              <button
-                type="button"
-                className="qc-link-btn"
-                aria-expanded={showTechJson}
-                onClick={() => onToggleTechJson()}
-              >
-                {showTechJson
-                  ? 'Teknik kanıt özetini gizle'
-                  : 'Teknik kanıt özeti (JSON)'}
-              </button>
-              {showTechJson && (
-                <button
-                  type="button"
-                  className="qc-btn qc-btn-sm"
-                  onClick={() =>
-                    onCopySnippet(
-                      draft.technicalEvidenceJson!,
-                      'Teknik kanıt JSON kopyalandı',
-                    )
-                  }
-                >
-                  <Copy size={13} aria-hidden="true" /> Kopyala
-                </button>
+        <div className="qc-disclosure-group">
+          <DisclosureSection
+            {...section('triage')}
+            title="Ön değerlendirme"
+            summary={LAYER_PLAIN_TR[draft.suspectedLayer]}
+            meta={
+              <FieldMeta
+                id="draft-triage-meta"
+                label="Ön değerlendirme"
+                baselineIsAi={baselineIsAi}
+                aiChanged={changed('triageReasoning')}
+                compact
+                empty={triageInput.trim() === ''}
+                length={triageInput.length}
+                max={4000}
+                {...triageMeta}
+              />
+            }
+          >
+            <div className={mark('triageReasoning', 'qc-stack qc-gap-3')}>
+              {onChangeLayer && (
+                <div className={mark('suspectedLayer', 'qc-inline-field')}>
+                  <label className="qc-label qc-m-0" htmlFor="draft-layer">
+                    Olası kaynak
+                  </label>
+                  <select
+                    id="draft-layer"
+                    className="qc-select"
+                    value={draft.suspectedLayer}
+                    onChange={(e) => onChangeLayer(e.target.value as SuspectedLayer)}
+                  >
+                    {(Object.entries(LAYER_PLAIN_TR) as [SuspectedLayer, string][]).map(([key, label]) => (
+                      <option key={key} value={key}>
+                        {label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
               )}
+              <textarea
+                id="draft-triage"
+                className={['qc-textarea qc-textarea-compact', prefilledClass(triageMeta.source)].filter(Boolean).join(' ')}
+                rows={compactRows(triageInput)}
+                value={triageInput}
+                maxLength={4000}
+                aria-labelledby="triage-section-title"
+                aria-describedby="draft-triage-meta"
+                onChange={(e) => onChangeTriage(e.target.value)}
+                // Boş bırakılan alan raporda otomatik metne döner; kutu da aynısını göstersin (görünen = giden)
+                onBlur={(e) => {
+                  if (e.target.value.trim() === '') triageMeta.onReset();
+                }}
+              />
             </div>
-            {showTechJson && (
-              <pre className="qc-code qc-code-compact" tabIndex={0}>
-                {draft.technicalEvidenceJson}
-              </pre>
-            )}
-          </div>
-        )}
+          </DisclosureSection>
+
+          <DisclosureSection
+            {...section('checks')}
+            title="Doğrulanması önerilen noktalar"
+            summary={checkCount > 0 ? `${checkCount} nokta` : 'Henüz nokta eklenmedi'}
+            meta={
+              <FieldMeta
+                id="draft-checks-meta"
+                label="Doğrulanması önerilen noktalar"
+                baselineIsAi={baselineIsAi}
+                aiChanged={changed('missingInformation')}
+                compact
+                empty={checkCount === 0}
+                length={missingInfoInput.length}
+                max={FINDING_REVIEW_MISSING_INFO_MAX}
+                {...missingInfoMeta}
+              />
+            }
+          >
+            <div className={mark('missingInformation')}>
+              <textarea
+                id="draft-checks"
+                className={['qc-textarea qc-textarea-compact', checkCount > 0 ? prefilledClass(missingInfoMeta.source) : undefined]
+                  .filter(Boolean).join(' ')}
+                rows={compactRows(missingInfoInput)}
+                placeholder="Her satıra bir doğrulama noktası yaz."
+                value={missingInfoInput}
+                maxLength={FINDING_REVIEW_MISSING_INFO_MAX}
+                aria-labelledby="checks-section-title"
+                aria-describedby="draft-checks-meta"
+                onChange={(e) => onChangeMissingInfo(e.target.value)}
+              />
+            </div>
+          </DisclosureSection>
+
+          <DisclosureSection
+            {...section('environment')}
+            title="Ortam ve maskeleme"
+            summary={[maskedLabel, ...envParts.slice(0, 2)].join(', ')}
+          >
+            <ul className="qc-env-list" aria-label="Ortam">
+              <li>
+                <span className="qc-pill is-safe">{maskedLabel}</span>
+              </li>
+              {envParts.map((part) => (
+                <li key={part} className={/^https?:\/\//.test(part) ? 'qc-mono' : undefined}>{part}</li>
+              ))}
+            </ul>
+          </DisclosureSection>
+
+          <DisclosureSection {...section('format')} title="Biçim ve yazım tonu" summary={formatSection.summary}>
+            {formatSection.content}
+          </DisclosureSection>
+
+          {draft.technicalEvidenceJson && (
+            <DisclosureSection {...section('tech')} title="Teknik kanıt özeti" summary="Geliştirici için JSON özeti">
+              <div className="qc-stack qc-gap-3">
+                <div>
+                  <button
+                    type="button"
+                    className="qc-btn qc-btn-sm"
+                    onClick={() => onCopySnippet(draft.technicalEvidenceJson!, 'Teknik kanıt JSON kopyalandı')}
+                  >
+                    <Copy size={13} aria-hidden="true" /> JSON'u kopyala
+                  </button>
+                </div>
+                <pre className="qc-code qc-code-compact" tabIndex={0} aria-label="Teknik kanıt özeti">
+                  {draft.technicalEvidenceJson}
+                </pre>
+              </div>
+            </DisclosureSection>
+          )}
+        </div>
       </div>
   );
 }

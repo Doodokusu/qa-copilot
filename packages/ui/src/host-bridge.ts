@@ -305,6 +305,10 @@ export interface HostBridge {
 /** Sağlayıcı başına son adres ve model; sağlayıcı değişince saklanır, geri dönünce dolar. Anahtar ASLA girmez. */
 export type LlmProfiles = Partial<Record<LlmProviderId, { endpoint: string; model: string }>>;
 
+/** Adım 3'te başlığa katlanan ayrıntı bölümleri (tasarım becerisi §2.4). Temel alanlar listede yoktur, hep açıktır. */
+export const REPORT_SECTION_IDS = ['triage', 'checks', 'environment', 'format', 'tech'] as const;
+export type ReportSectionId = (typeof REPORT_SECTION_IDS)[number];
+
 export interface UiPreferences {
   theme: 'light' | 'dark';
   showJiraExport: boolean;
@@ -327,6 +331,8 @@ export interface UiPreferences {
   enableIban: boolean;
   enableCreditCard: boolean;
   enableJwt: boolean;
+  /** Açık bırakılan ayrıntı bölümleri; varsayılan hepsi kapalı. */
+  openReportSections: ReportSectionId[];
 }
 
 export const DEFAULT_UI_PREFERENCES: UiPreferences = {
@@ -349,6 +355,7 @@ export const DEFAULT_UI_PREFERENCES: UiPreferences = {
   enableIban: true,
   enableCreditCard: true,
   enableJwt: true,
+  openReportSections: [],
 };
 
 /** Sistem tema tercihini algılar (Node/SSR/test ortamında deterministik olarak 'light' döner). */
@@ -420,7 +427,7 @@ export function sanitizePreferences(raw: unknown): UiPreferences {
 
   const source = raw as Record<string, unknown>;
   for (const key of Object.keys(DEFAULT_UI_PREFERENCES) as Array<keyof UiPreferences>) {
-    if (key === 'llmProfiles') continue; // nesne alanı: aşağıda ayrıca süzülür
+    if (key === 'llmProfiles' || key === 'openReportSections') continue; // nesne alanları: aşağıda ayrıca süzülür
     const value = source[key];
     if (value === undefined || typeof value !== typeof DEFAULT_UI_PREFERENCES[key]) continue;
     const allowed = PREFERENCE_ENUMS[key];
@@ -434,6 +441,10 @@ export function sanitizePreferences(raw: unknown): UiPreferences {
     out[key] = value;
   }
   out['llmProfiles'] = sanitizeLlmProfiles(source['llmProfiles']);
+  const sections = source['openReportSections'];
+  out['openReportSections'] = Array.isArray(sections)
+    ? REPORT_SECTION_IDS.filter((id) => sections.includes(id))
+    : [];
   // Eski varsayılan (ör. Foundry'de `claude-sonnet-4-5`) çoğu kaynakta yok ve ilk istek başarısız oluyordu
   const provider = out['llmProvider'] as LlmProviderId;
   if (LEGACY_DEFAULT_MODELS[provider] !== undefined && out['llmModel'] === LEGACY_DEFAULT_MODELS[provider]) {

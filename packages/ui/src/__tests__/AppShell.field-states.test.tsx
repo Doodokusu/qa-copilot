@@ -35,20 +35,38 @@ const meta = (label: string) => {
 const setValue = (label: string, value: string) => fireEvent.change(field(label), { target: { value } });
 
 const FIELDS = ['Bulgu başlığı', 'Beklenen', 'Gerçekleşen', 'Ön değerlendirme', 'Doğrulanması önerilen noktalar'] as const;
+/** Örnek vakada doğrulama noktası yoktur; boş alan kaynak söylemez (özetteki "Henüz nokta eklenmedi" ile çelişmesin). */
+const FILLED = FIELDS.filter((f) => f !== 'Doğrulanması önerilen noktalar');
 
 describe('Alan durumları (Dalga D): kaynak rozeti', () => {
-  it('dokunulmamış her alan "otomatik" der', async () => {
+  it('dokunulmamış her alan kanıttan dolduğunu söyler ve kutusunda iz çizgisi taşır (rozet değil)', async () => {
     await openStep3(makeBridge());
-    for (const f of FIELDS) expect(meta(f), f).toHaveTextContent('otomatik');
+    expect(meta('Doğrulanması önerilen noktalar').querySelector('.qc-source')).toBeNull();
+    for (const f of FILLED) {
+      expect(meta(f), f).toHaveTextContent('Kanıttan dolduruldu');
+      expect(meta(f).querySelector('.qc-pill'), `${f} rozet yok`).toBeNull();
+    }
+    for (const f of ['Bulgu başlığı', 'Beklenen', 'Gerçekleşen', 'Ön değerlendirme'] as const) {
+      expect(field(f), f).toHaveClass('is-prefilled');
+    }
+  });
+
+  it('düzenlenen alanın iz çizgisi kalkar; otomatik metne dönünce geri gelir', async () => {
+    await openStep3(makeBridge());
+    setValue('Beklenen', 'Elle yazilan');
+    expect(field('Beklenen')).not.toHaveClass('is-prefilled');
+    expect(field('Gerçekleşen')).toHaveClass('is-prefilled');
+    await userEvent.click(within(meta('Beklenen')).getByRole('button', { name: /otomatik metne dön/i }));
+    expect(field('Beklenen')).toHaveClass('is-prefilled');
   });
 
   it('yalnızca düzenlenen alan "düzenlendi" olur; diğerleri otomatik kalır', async () => {
     await openStep3(makeBridge());
     setValue('Beklenen', 'Kupon uygulanmali');
-    expect(meta('Beklenen')).toHaveTextContent('düzenlendi');
-    expect(meta('Beklenen')).not.toHaveTextContent('otomatik');
-    expect(meta('Gerçekleşen')).toHaveTextContent('otomatik');
-    expect(meta('Bulgu başlığı')).toHaveTextContent('otomatik');
+    expect(meta('Beklenen')).toHaveTextContent('Düzenlendi');
+    expect(meta('Beklenen')).not.toHaveTextContent('Kanıttan dolduruldu');
+    expect(meta('Gerçekleşen')).toHaveTextContent('Kanıttan dolduruldu');
+    expect(meta('Bulgu başlığı')).toHaveTextContent('Kanıttan dolduruldu');
   });
 
   it('"Otomatik metne dön" ham değeri ve rozeti geri getirir', async () => {
@@ -57,7 +75,7 @@ describe('Alan durumları (Dalga D): kaynak rozeti', () => {
     setValue('Beklenen', 'Elle yazilan');
     await userEvent.click(within(meta('Beklenen')).getByRole('button', { name: /Beklenen.*otomatik metne dön/i }));
     expect(field('Beklenen').value).toBe(original);
-    expect(meta('Beklenen')).toHaveTextContent('otomatik');
+    expect(meta('Beklenen')).toHaveTextContent('Kanıttan dolduruldu');
     expect(within(meta('Beklenen')).queryByRole('button')).toBeNull(); // dokunulmamışta sıfırlanacak bir şey yok
   });
 
@@ -92,14 +110,33 @@ describe('Alan durumları (Dalga D): kaynak rozeti', () => {
     await openStep3(bridge);
     await userEvent.click(screen.getByRole('button', { name: 'AI ile geliştir' }));
     await waitFor(() => expect(field('Beklenen').value).toBe('AI beklenen metin'));
-    for (const f of FIELDS) expect(meta(f), f).toHaveTextContent(/AI (önerisi|güncelledi)/);
+    for (const f of FILLED) expect(meta(f), f).toHaveTextContent(/AI (önerisi|güncelledi)/);
     expect(meta('Gerçekleşen')).toHaveTextContent('AI güncelledi');
 
     setValue('Gerçekleşen', 'Benim yazdigim');
-    expect(meta('Gerçekleşen')).toHaveTextContent('düzenlendi');
+    expect(meta('Gerçekleşen')).toHaveTextContent('Düzenlendi');
     await userEvent.click(within(meta('Gerçekleşen')).getByRole('button', { name: /öneriye dön/i }));
     expect(field('Gerçekleşen').value).toBe('AI gerceklesen metin');
     expect(meta('Gerçekleşen')).toHaveTextContent('AI güncelledi');
+  });
+});
+
+describe('Alan durumları: katlanan bölüm başlığında kaynak yalnız simgedir', () => {
+  it('metni ekran okuyucu ve ipucu için kalır; görünür metin yoktur', async () => {
+    await openStep3(makeBridge());
+    const source = meta('Ön değerlendirme').querySelector('.qc-source')!;
+    expect(source).toHaveAttribute('title', 'Kanıttan dolduruldu');
+    expect(source.querySelector('.qc-sr-only')).toHaveTextContent('Kanıttan dolduruldu');
+    // Temel alanda aynı gösterge yazıyla görünür (simgenin anlamı oradan öğrenilir)
+    expect(meta('Beklenen').querySelector('.qc-source')).not.toHaveAttribute('title');
+    expect(meta('Beklenen').querySelector('.qc-sr-only')).toBeNull();
+  });
+
+  it('boş alan yazılınca "Düzenlendi" der; boşken kaynak yoktur', async () => {
+    await openStep3(makeBridge());
+    await userEvent.click(screen.getByRole('button', { name: /^Doğrulanması önerilen noktalar/ }));
+    setValue('Doğrulanması önerilen noktalar', 'Kupon kodu loglanmalı');
+    expect(meta('Doğrulanması önerilen noktalar')).toHaveTextContent('Düzenlendi');
   });
 });
 

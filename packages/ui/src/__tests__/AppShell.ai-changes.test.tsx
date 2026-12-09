@@ -65,7 +65,7 @@ function visibleDraft(): BugDraft {
 }
 
 const marked = () => [...document.querySelectorAll('.is-ai-changed')];
-const metaPill = (id: string) => document.getElementById(id)!.querySelector('.qc-pill')!.textContent;
+const metaPill = (id: string) => document.getElementById(id)!.querySelector('.qc-source')!.textContent;
 
 describe('AI yanıtı: neyin değiştiği hem metinle hem alanın kendisinde görünür', () => {
   it('değişen alanları sayar ve adlandırır; yalnız onlar işaretlenir', async () => {
@@ -97,7 +97,7 @@ describe('AI yanıtı: neyin değiştiği hem metinle hem alanın kendisinde gö
 
     expect(await screen.findByText('AI 1 alanı güncelledi: beklenen.')).toBeInTheDocument();
     expect(title).toHaveValue('Benim başlığım');
-    expect(metaPill('draft-title-meta')).toBe('düzenlendi');
+    expect(metaPill('draft-title-meta')).toBe('Düzenlendi');
     expect(marked()).toHaveLength(1);
     expect(marked()[0]).toContainElement(document.getElementById('draft-expected'));
   });
@@ -147,7 +147,7 @@ describe('AI yanıtı: neyin değiştiği hem metinle hem alanın kendisinde gö
 
     await user.click(screen.getByRole('button', { name: 'Yerel taslağa dön' }));
     expect(marked()).toHaveLength(0);
-    expect(metaPill('draft-title-meta')).toBe('otomatik');
+    expect(metaPill('draft-title-meta')).toBe('Kanıttan dolduruldu');
   });
 
   it('ilk istek yedeğe düşerse yerel taslak ekranda kalır', async () => {

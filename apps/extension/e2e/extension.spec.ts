@@ -332,7 +332,9 @@ test('kayıtlı sekme kapanınca panel bilgilendirilir ve yakalama başka sekmen
     // Pakete B'nin adresi değil, kayıtlı (kapanan) sekmenin son adresi yazılır
     await other.getByRole('button', { name: /Kontrol Et/ }).first().click();
     await other.getByRole('button', { name: /Bulgu kaydını hazırla/ }).click();
-    const env = other.locator('.qc-report-env');
+    // Ortam "Ortam ve maskeleme" ayrıntı bölümündedir (başlığa katlanır)
+    await other.getByRole('button', { name: /^Ortam ve maskeleme/ }).click();
+    const env = other.getByRole('list', { name: 'Ortam' });
     await expect(env).toBeVisible();
     await expect(env).not.toContainText('diger-sekme');
     await expect(env).toContainText('/sidepanel.html');
@@ -628,7 +630,7 @@ test('ana ağ hatası dar panelde klavyeyle seçilir ve rapora geri yüklenir', 
     await expect(panel.getByLabel('Bulgu başlığı', { exact: true })).toHaveValue(/GET \/api\/catalog HTTP 404/);
     await panel.reload();
     await expect(panel.getByLabel('Bulgu başlığı', { exact: true })).toHaveValue(/GET \/api\/catalog HTTP 404/);
-    await panel.getByRole('button', { name: 'Biçim ve tonu değiştir' }).click();
+    await panel.getByRole('button', { name: /^Biçim ve yazım tonu/, expanded: false }).click();
     await panel.getByRole('group', { name: 'Kopyalama biçimi' }).getByRole('button', { name: 'JSON', exact: true }).click();
     await panel.getByRole('button', { name: 'Kopyalanacak metni göster' }).click();
     const draft = JSON.parse(await panel.getByRole('region', { name: 'Kopyalanacak metin' }).locator('pre').innerText());
