@@ -1,5 +1,5 @@
 import { JIRA_SUMMARY_MAX, normalizeSummary, truncateAtWordBoundary } from './formatters.js';
-import { FINDING_LINE_MAX, FINDING_STEPS_MAX, extractCorrelationIds, type EvidenceBundle, type FindingCategory, type NetworkError } from '@qa-copilot/core';
+import { FINDING_LINE_MAX, FINDING_STEPS_MAX, extractCorrelationIds, type EvidenceBundle, type FindingCategory, type NetworkError, type UserStep } from '@qa-copilot/core';
 import type { RedactionReport } from '@qa-copilot/redaction';
 import {
   BugDraftSchema,
@@ -11,6 +11,14 @@ import {
 
 function clip(text: string, max: number): string {
   return text.length > max ? `${text.slice(0, max - 1)}…` : text;
+}
+
+function reproductionStepLabel(step: UserStep): string {
+  if (step.action !== 'sensitive-input-blocked') return step.label;
+  // Eklenti, örnek vaka ve eski kayıtlar alan adını farklı biçimlerde yazdı.
+  const blocked = /^(?:"(.+)"|(.+?)) (?:gizli )?alanı(?: otomatik)? engellendi(?: \(değer okunmadı\))?$/.exec(step.label);
+  const field = blocked?.[1] ?? blocked?.[2];
+  return field ? `"${field}" alanını doldur (değer kaydedilmedi)` : step.label;
 }
 
 /**
@@ -130,9 +138,7 @@ export function buildDraftFromBundle(
 
   const rawSteps =
     sanitizedBundle.steps.length > 0
-      ? sanitizedBundle.steps.map((step) => step.action === 'sensitive-input-blocked'
-        ? step.label.replace(/ gizli alanı engellendi \(değer okunmadı\)$/, ' alanını doldur (değer kaydedilmedi)')
-        : step.label)
+      ? sanitizedBundle.steps.map(reproductionStepLabel)
       : primaryNetworkError
         ? [`${primaryNetworkError.method} ${primaryNetworkError.url} isteğini tetikle ve yanıtı gözlemle.`]
         : ['İlgili ekranda test akışını tekrarla ve ekli kanıtları incele.'];

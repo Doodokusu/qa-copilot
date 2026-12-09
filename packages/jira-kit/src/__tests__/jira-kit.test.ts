@@ -74,10 +74,14 @@ function createSampleBundle(): EvidenceBundle {
   };
 }
 
-it('gizli alan adımını değer içermeyen bir yeniden üretme yönergesine dönüştürür', () => {
+it.each([
+  '"CVV" gizli alanı engellendi (değer okunmadı)',
+  'CVV alanı otomatik engellendi (değer okunmadı)',
+  'CVV alanı engellendi',
+])('gizli alan adımını değer içermeyen bir yeniden üretme yönergesine dönüştürür (%s)', (label) => {
   const bundle = createSampleBundle();
   bundle.steps = [
-    { id: 'sensitive', timestamp: '14:20:07', action: 'sensitive-input-blocked', label: '"CVV" gizli alanı engellendi (değer okunmadı)', masked: true },
+    { id: 'sensitive', timestamp: '14:20:07', action: 'sensitive-input-blocked', label, masked: true },
     { id: 'next', timestamp: '14:20:08', action: 'click', label: '"Öde" düğmesine tıklandı' },
   ];
   const { sanitized, report } = redactEvidenceBundle(bundle);
