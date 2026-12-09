@@ -555,9 +555,12 @@ test.describe('Hedefe bağlı AI oturum anahtarı: yeniden doğrulama, akış ko
     await page.getByRole('button', { name: /Yakala/ }).first().click();
     await expect(page.getByRole('checkbox', { name: /Ağ.*konsol hataları/i })).not.toBeChecked();
 
-    // Sayfa yenileme RAM'deki anahtarı sıfırlar -> yeniden doğrulama gerekir
+    // Sayfa yenileme RAM'deki anahtarı sıfırlar -> yeniden doğrulama gerekir; bulgu ve kanıt seçimi ise geri gelir
     await page.reload();
-    await page.getByRole('button', { name: 'Ayarlar' }).click();
+    await expect(page.getByText('Son yakalanan bulgu geri yüklendi')).toBeVisible();
+    await page.getByRole('button', { name: /Yakala/ }).first().click();
+    await expect(page.getByRole('checkbox', { name: /Ağ.*konsol hataları/i })).not.toBeChecked();
+    await page.getByRole('banner').getByRole('button', { name: 'Ayarlar' }).click();
     await expect(page.locator('#pref-llm-endpoint')).toHaveValue('https://ai-target-b.e2e.test/v1');
     await expect(page.getByText(/Oturumda aktif/)).toHaveCount(0);
   });
@@ -591,6 +594,50 @@ test.describe('Sağlayıcı başına AI adresi ve modeli', () => {
     await provider.selectOption('azure-openai');
     await expect(endpoint).toHaveValue(azureUrl);
     await expect(model).toHaveValue('qa-prod');
+  });
+});
+
+test.describe('Web: açık bulgu sayfa yenilemesinden sonra geri gelir', () => {
+  test('düzenlenen başlık ve adım yenilemede korunur; Yeni kayıt sonrası boş başlanır', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 860 });
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Örnek vakayla dene' }).click();
+    await page.getByRole('contentinfo').getByRole('button', { name: 'Kontrol Et' }).click();
+    await page.getByRole('button', { name: 'Bulgu kaydını hazırla' }).click();
+    const title = page.getByLabel('Bulgu başlığı', { exact: true });
+    await title.fill('Ödeme özeti toplamı göstermiyor');
+    // Yazma eşzamansızdır: yenilemeden önce düzenlemenin IndexedDB'ye ulaştığını bekle
+    await expect
+      .poll(() =>
+        page.evaluate(
+          () =>
+            new Promise<string | null>((resolve) => {
+              const open = indexedDB.open('qa_copilot_web_findings', 1);
+              open.onsuccess = () => {
+                const db = open.result;
+                const get = db.transaction('kv', 'readonly').objectStore('kv').get('latest_finding_review_v1');
+                get.onsuccess = () => {
+                  resolve((get.result as { title?: string } | undefined)?.title ?? null);
+                  db.close();
+                };
+                get.onerror = () => resolve(null);
+              };
+              open.onerror = () => resolve(null);
+            }),
+        ),
+      )
+      .toBe('Ödeme özeti toplamı göstermiyor');
+
+    await page.reload();
+    await expect(page.getByText('Son yakalanan bulgu geri yüklendi')).toBeVisible();
+    await expect(page.getByLabel('Bulgu başlığı', { exact: true })).toHaveValue('Ödeme özeti toplamı göstermiyor');
+
+    await page.getByRole('button', { name: 'Yeni kayıt' }).click();
+    await page.getByRole('alertdialog', { name: /Yeni kayıt başlatılsın mı/ }).getByRole('button', { name: 'Sil ve yeni kayıt' }).click();
+    await expect(page.getByRole('button', { name: 'Örnek vakayla dene' })).toBeVisible();
+    await page.reload();
+    await expect(page.getByRole('button', { name: 'Örnek vakayla dene' })).toBeVisible();
+    await expect(page.getByText('Son yakalanan bulgu geri yüklendi')).toHaveCount(0);
   });
 });
 

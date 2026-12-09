@@ -1,4 +1,11 @@
-import { TeamConfigSchema, interpretGatewayResponse, type TeamConfig } from '@qa-copilot/core';
+import {
+  TeamConfigSchema,
+  interpretGatewayResponse,
+  type EvidenceBundle,
+  type FindingReview,
+  type PendingFinding,
+  type TeamConfig,
+} from '@qa-copilot/core';
 import {
   JiraCreateMetaSnapshotSchema,
   JiraFieldSearchOptionsSchema,
@@ -26,6 +33,7 @@ import {
   runLlmSessionSummary,
   type LlmSessionCredential,
 } from '@qa-copilot/ui/llm-runtime';
+import { createBundleStore, createIndexedDbKv, type KeyValueStore } from '@qa-copilot/ui/finding-store';
 import {
   sanitizePreferences,
   type HostBridge,
@@ -43,6 +51,49 @@ import {
 
 const PREFS_STORAGE_KEY = 'qa-copilot:ui-prefs:v1';
 const TEAM_CONFIG_STORAGE_KEY = 'qa-copilot:team-config:v1';
+/** Eklentinin deposundan ayrı ad: aynı tarayıcıda iki konak birbirinin bulgusunu ezmez. */
+const FINDINGS_DB_NAME = 'qa_copilot_web_findings';
+/**
+ * "Yeni kayıt" işareti. IndexedDB silmesi eşzamansızdır ve hemen ardından gelen sayfa yenilemesi onu yarıda
+ * bırakabilir; işaret eşzamanlı yazılır, açılışta görülürse eski bulgu yüklenmeden silinir.
+ */
+const FINDINGS_CLEARED_KEY = 'qa-copilot:findings-cleared:v1';
+
+function setClearedMark(on: boolean): void {
+  try {
+    if (on) window.localStorage.setItem(FINDINGS_CLEARED_KEY, '1');
+    else window.localStorage.removeItem(FINDINGS_CLEARED_KEY);
+  } catch {
+    // Depolama kısıtı: işaret olmadan da silme denenir
+  }
+}
+
+function hasClearedMark(): boolean {
+  try {
+    return window.localStorage.getItem(FINDINGS_CLEARED_KEY) !== null;
+  } catch {
+    return false;
+  }
+}
+
+function readTeamConfig(): TeamConfig | null {
+  try {
+    const raw = window.localStorage.getItem(TEAM_CONFIG_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = TeamConfigSchema.safeParse(JSON.parse(raw));
+    return parsed.success ? parsed.data : null;
+  } catch {
+    return null;
+  }
+}
+
+export interface WebHostBridgeOptions {
+  /**
+   * Açık bulgunun deposu. Verilmezse tarayıcı IndexedDB'si kullanılır; `null` (ya da IndexedDB yoksa)
+   * kalıcılık kapalıdır ve kalıcılık yöntemleri tanımsız kalır.
+   */
+  findingKv?: KeyValueStore | null;
+}
 
 async function callGatewayJson<T>(
   gatewayUrl: string,
@@ -89,8 +140,22 @@ function wrapDirectNetworkError(err: unknown): Error {
  * Standalone Web Paneli için HostBridge implementasyonu.
  * Tarayıcı Clipboard, Blob download ve localStorage kullanır; sıfır chrome.* bağımlılığı.
  * Güvenlik: Jira PAT ve AI API anahtarı yalnızca bellek içi (RAM) closure değişkenlerinde tutulur; diske/localStorage'a yazılmaz.
+ * Açık bulgu (paket + testçinin düzenlemeleri) IndexedDB'de tutulur ve sayfa yenilenince geri gelir; yazmadan önce
+ * ekip kurallarıyla maskelenir. Bu depoya anahtar girmez: yöntemler yalnızca kanıt paketi ve bulgu düzenlemesi alır.
  */
-export function createWebHostBridge(): HostBridge {
+export function createWebHostBridge(options: WebHostBridgeOptions = {}): HostBridge {
+  const findingKv =
+    options.findingKv !== undefined
+      ? options.findingKv
+      : typeof indexedDB === 'undefined'
+        ? null
+        : createIndexedDbKv(FINDINGS_DB_NAME);
+  const findingStore = findingKv
+    ? createBundleStore(findingKv, async () => {
+        const rules = readTeamConfig()?.redaction.customRules;
+        return rules ? { customRules: rules } : {};
+      })
+    : null;
   let jiraCredential: JiraSessionCredential | null = null;
   const credentials = createJiraSessionCredentials(
     async () => jiraCredential,
@@ -359,10 +424,42 @@ export function createWebHostBridge(): HostBridge {
     },
   };
 
+  const findings: Pick<HostBridge, 'loadPendingBundle' | 'savePendingBundle' | 'saveFindingReview' | 'clearPendingBundle'> =
+    findingStore
+      ? {
+          async loadPendingBundle(): Promise<PendingFinding | null> {
+            if (hasClearedMark()) {
+              // Önceki "Yeni kayıt" silmesi yarıda kalmış olabilir: eski bulgu geri gelmez
+              await findingStore.clear().catch(() => undefined);
+              setClearedMark(false);
+              return null;
+            }
+            // Depo okurken şemadan geçirir (AGENTS.md §2); bozuk kayıt silinir ve boş başlanır
+            return findingStore.loadPending().catch(() => null);
+          },
+          async savePendingBundle(bundle: EvidenceBundle): Promise<void> {
+            await findingStore.save(bundle);
+          },
+          async saveFindingReview(review: FindingReview): Promise<void> {
+            if (!(await findingStore.saveReview(review))) throw new Error('Bulgu taslağı kaydedilemedi.');
+          },
+          async clearPendingBundle(): Promise<void> {
+            setClearedMark(true);
+            try {
+              await findingStore.clear();
+              setClearedMark(false);
+            } catch {
+              // İşaret kalır: sonraki açılış silmeyi tamamlar
+            }
+          },
+        }
+      : {};
+
   return {
     mode: 'web',
     jira,
     llm,
+    ...findings,
 
     async copyText(text: string): Promise<boolean> {
       try {
@@ -417,14 +514,7 @@ export function createWebHostBridge(): HostBridge {
     },
 
     loadTeamConfig(): TeamConfig | null {
-      try {
-        const raw = window.localStorage.getItem(TEAM_CONFIG_STORAGE_KEY);
-        if (!raw) return null;
-        const parsed = TeamConfigSchema.safeParse(JSON.parse(raw));
-        return parsed.success ? parsed.data : null;
-      } catch {
-        return null;
-      }
+      return readTeamConfig();
     },
 
     saveTeamConfig(config: TeamConfig): void {

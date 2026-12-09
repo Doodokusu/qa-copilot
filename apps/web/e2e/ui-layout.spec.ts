@@ -651,8 +651,9 @@ test.describe('Paylaşılacaklar özeti ve mühür (320–1280px)', () => {
     expect(again?.cls).not.toContain('is-new');
     expect(again?.name).toBe('none');
 
-    // reduced-motion: ilk giriş bile hareketsiz
+    // reduced-motion: ilk giriş bile hareketsiz (yenilemede geri gelen bulgu silinir: boş başlangıç)
     await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.evaluate(() => indexedDB.deleteDatabase('qa_copilot_web_findings'));
     await page.goto('/');
     await page.getByRole('button', { name: 'Örnek vakayla dene' }).click();
     await page.getByRole('button', { name: /Kontrol Et/ }).first().click();
