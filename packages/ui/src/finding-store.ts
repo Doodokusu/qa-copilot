@@ -101,6 +101,9 @@ export function createBundleStore(
           title: mask(review.title),
           expected: mask(review.expected),
           actual: mask(review.actual),
+          ...(review.sessionCharterTitle !== undefined
+            ? { sessionCharterTitle: mask(review.sessionCharterTitle) }
+            : {}),
         } satisfies FindingReview);
         return true;
       });

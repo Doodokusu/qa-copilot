@@ -133,6 +133,9 @@ const FindingLineSchema = z.string().max(FINDING_LINE_MAX);
 export const FindingPreconditionsSchema = z.array(FindingLineSchema).max(FINDING_PRECONDITIONS_MAX);
 export const FindingStepsSchema = z.array(FindingLineSchema).min(1).max(FINDING_STEPS_MAX);
 
+/** Oturum özeti başlığının en uzun hâli (tek satırlık hedef cümlesi). */
+export const FINDING_REVIEW_CHARTER_MAX = 200;
+
 export const FindingReviewSchema = z.object({
   bundleId: z.string().min(1),
   step: z.union([z.literal(1), z.literal(2), z.literal(3)]),
@@ -164,6 +167,8 @@ export const FindingReviewSchema = z.object({
   primaryNetworkErrorIndex: z.number().int().nonnegative().optional(),
   /** Gizlilik kontrolünün yapıldığı kapsamın parmak izi (UI `reviewScopeKey`); yoksa kontrol yapılmadı. */
   reviewedKey: z.string().max(64).optional(),
+  /** Testçinin yazdığı oturum özeti başlığı (null/yok = bulgu başlığı kullanılır). Saklanırken maskelenir. */
+  sessionCharterTitle: z.string().max(FINDING_REVIEW_CHARTER_MAX).nullable().optional(),
 }).strict();
 export type FindingReview = z.infer<typeof FindingReviewSchema>;
 export type FindingReproductionEdits = Pick<FindingReview, 'preconditions' | 'stepsToReproduce'>;

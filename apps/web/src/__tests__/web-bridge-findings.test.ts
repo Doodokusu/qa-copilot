@@ -92,6 +92,17 @@ describe('createWebHostBridge — açık bulgu yenilemeden sonra geri gelir', ()
     expect(stored).not.toContain('10000000146');
   });
 
+  it('oturum özeti başlığı da maskelenerek saklanır ve geri gelir', async () => {
+    const kv = memoryKv();
+    const bundle = createSampleEvidenceBundle();
+    const bridge = createWebHostBridge({ findingKv: kv });
+    await bridge.savePendingBundle!(bundle);
+    await bridge.saveFindingReview!(review(bundle.id, { sessionCharterTitle: 'ayse.yilmaz@example.com kupon keşfi' }));
+    expect(JSON.stringify([...kv.data.values()])).not.toContain('ayse.yilmaz@example.com');
+    const restored = await createWebHostBridge({ findingKv: kv }).loadPendingBundle!();
+    expect(restored?.review?.sessionCharterTitle).toMatch(/kupon keşfi$/);
+  });
+
   it('negatif: TCKN’ye benzeyen 11 haneli sipariş numarası maskelenmeden kalır', async () => {
     const kv = memoryKv();
     const bundle = bundleWithPii();

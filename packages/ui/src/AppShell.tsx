@@ -4,6 +4,7 @@ import {
   DEFAULT_CAPTURE_SETTINGS,
   EvidenceBundleSchema,
   FINDING_CATEGORY_LABELS,
+  FINDING_REVIEW_CHARTER_MAX,
   type EvidenceBundle,
   type FindingCategory,
   type FindingReproductionEdits,
@@ -276,10 +277,16 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
   }
 
   const bundleId = bundle?.id;
+  /** Geri yüklenen bulgunun kimliği: paketle aynı anda gelen özet başlığı "yeni paket" sıfırlamasına uğramaz. */
+  const restoredReviewBundleRef = useRef<string | null>(null);
   useEffect(() => {
     if (prevBundleIdRef.current === bundleId) return;
     prevBundleIdRef.current = bundleId;
     setShowSessionSummary(false);
+    if (bundleId !== undefined && restoredReviewBundleRef.current === bundleId) {
+      restoredReviewBundleRef.current = null;
+      return;
+    }
     setCustomSessionCharter(null);
   }, [bundleId]);
   const currentScopeKey = useMemo(() => (bundle ? reviewScopeKey(bundle, selected) : ''), [bundle, selected]);
@@ -326,7 +333,10 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
     suspectedLayer: customLayer,
     ...(primaryNetworkErrorIndex !== undefined ? { primaryNetworkErrorIndex } : {}),
     ...(reviewedKey ? { reviewedKey } : {}),
-  } : null, [bundleId, step, selected, customTitle, customCategory, customSeverity, customLayer, customExpected, customActual, customTriageReasoning, customMissingInfo, reproductionEdits, primaryNetworkErrorIndex, reviewedKey]);
+    ...(customSessionCharter !== null
+      ? { sessionCharterTitle: customSessionCharter.slice(0, FINDING_REVIEW_CHARTER_MAX) }
+      : {}),
+  } : null, [bundleId, step, selected, customTitle, customCategory, customSeverity, customLayer, customExpected, customActual, customTriageReasoning, customMissingInfo, reproductionEdits, primaryNetworkErrorIndex, reviewedKey, customSessionCharter]);
 
   // Canlı eklenti kayıt oturumu (yalnızca extension modunda aktiftir)
   const {
@@ -361,6 +371,8 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
       setCustomTriageReasoning(review.triageReasoning ?? null);
       setCustomMissingInfo(review.missingInformation ?? null);
       setReproductionEdits({ preconditions: review.preconditions, stepsToReproduce: review.stepsToReproduce });
+      setCustomSessionCharter(review.sessionCharterTitle ?? null);
+      restoredReviewBundleRef.current = review.bundleId;
     },
     setBundle,
     setSelected,

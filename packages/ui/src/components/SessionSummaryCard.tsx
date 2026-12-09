@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Check, Copy, Sparkles, X } from 'lucide-react';
+import { FINDING_REVIEW_CHARTER_MAX } from '@qa-copilot/core';
 import { LLM_KEY_REQUIRED_CODE, type SessionReport } from '@qa-copilot/llm-adapters';
 import { StateView } from './StateView.js';
 import { useSwapFocus } from '../hooks/useSwapFocus.js';
@@ -191,6 +192,7 @@ export function SessionSummaryCard({
               id="session-charter-title"
               className="qc-input"
               value={charterTitle}
+              maxLength={FINDING_REVIEW_CHARTER_MAX}
               onChange={(e) => setCharterTitle(e.target.value)}
               placeholder="Ör. Sepet kupon ve ödeme akışı keşif testi"
             />
