@@ -4,6 +4,7 @@ import {
   DEFAULT_CAPTURE_SETTINGS,
   EvidenceBundleSchema,
   FINDING_CATEGORY_LABELS,
+  FINDING_REVIEW_AI_DRAFT_MAX_CHARS,
   FINDING_REVIEW_CHARTER_MAX,
   type EvidenceBundle,
   type FindingCategory,
@@ -18,6 +19,7 @@ import {
   formatFindingJson,
   formatPlainText,
   formatStandardMarkdown,
+  ModelBugDraftSchema,
   SEVERITY_PLAIN_TR,
   type BugDraft,
   type BugSeverity,
@@ -330,6 +332,14 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
     focusPageHeading.current = false;
     document.querySelector<HTMLElement>('.qc-main h1.qc-page-title')?.focus();
   }, [step, hasBundle, showSettings, showJiraExportView]);
+  // Son AI taslağı bulguyla saklanır: panel yeniden açılınca aynı kanıt için AI isteği tekrarlanmaz. Seçilen ağ
+  // çağrıları paketten gelir (saklanmaz); bütçeyi aşan taslak saklanmaz, diğer düzenlemeler yine saklanır.
+  const persistedAiDraft = useMemo<FindingReview['aiDraft']>(() => {
+    if (!externalDraftEntry) return undefined;
+    const { networkRequests: _requests, ...draft } = externalDraftEntry.draft;
+    if (JSON.stringify(draft).length > FINDING_REVIEW_AI_DRAFT_MAX_CHARS) return undefined;
+    return { scopeKey: externalDraftEntry.scopeKey, draft };
+  }, [externalDraftEntry]);
   const findingReview = useMemo<FindingReview | null>(() => bundleId ? {
     bundleId,
     step,
@@ -348,7 +358,8 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
     ...(customSessionCharter !== null
       ? { sessionCharterTitle: customSessionCharter.slice(0, FINDING_REVIEW_CHARTER_MAX) }
       : {}),
-  } : null, [bundleId, step, selected, customTitle, customCategory, customSeverity, customLayer, customExpected, customActual, customTriageReasoning, customMissingInfo, reproductionEdits, primaryNetworkErrorIndex, reviewedKey, customSessionCharter]);
+    ...(persistedAiDraft ? { aiDraft: persistedAiDraft } : {}),
+  } : null, [bundleId, step, selected, customTitle, customCategory, customSeverity, customLayer, customExpected, customActual, customTriageReasoning, customMissingInfo, reproductionEdits, primaryNetworkErrorIndex, reviewedKey, customSessionCharter, persistedAiDraft]);
 
   // Canlı eklenti kayıt oturumu (yalnızca extension modunda aktiftir)
   const {
@@ -384,6 +395,11 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
       setCustomMissingInfo(review.missingInformation ?? null);
       setReproductionEdits({ preconditions: review.preconditions, stepsToReproduce: review.stepsToReproduce });
       setCustomSessionCharter(review.sessionCharterTitle ?? null);
+      // Saklanan AI taslağı şemadan geçmeden ekrana girmez (AGENTS.md §2); kapsamı tutmazsa gösterilmez
+      const aiDraft = review.aiDraft ? ModelBugDraftSchema.safeParse(review.aiDraft.draft) : null;
+      setExternalDraftEntry(
+        aiDraft?.success && review.aiDraft ? { draft: aiDraft.data, scopeKey: review.aiDraft.scopeKey } : null,
+      );
       restoredReviewBundleRef.current = review.bundleId;
     },
     setBundle,
@@ -465,8 +481,14 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
   // ya da bir kanıtı çıkarıp geri koymak taslağı (ve harcanan AI isteğini) boşa çıkarmaz; kapsam farklıyken
   // eski taslak gösterilmez, kopyalanmaz ve Jira'ya gitmez.
   const currentAiScopeKey = useMemo(
-    () => aiScopeKey(filteredBundle, { primaryNetworkErrorId, redactionOptions, tone }),
-    [filteredBundle, primaryNetworkErrorId, redactionOptions, tone],
+    () =>
+      aiScopeKey(redactionResult?.sanitized ?? null, {
+        primaryNetworkErrorId,
+        redactionOptions,
+        tone,
+        sourceFiles: filteredBundle?.files,
+      }),
+    [redactionResult, filteredBundle, primaryNetworkErrorId, redactionOptions, tone],
   );
   const aiScopeKeyRef = useRef(currentAiScopeKey);
   aiScopeKeyRef.current = currentAiScopeKey;

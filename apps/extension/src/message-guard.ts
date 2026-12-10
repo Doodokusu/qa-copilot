@@ -4,6 +4,7 @@ import {
   FINDING_LINE_MAX,
   FINDING_PRECONDITIONS_MAX,
   FINDING_STEPS_MAX,
+  FINDING_REVIEW_AI_DRAFT_MAX_CHARS,
   FindingReviewSchema,
   NetworkErrorSchema,
   NetworkRequestSchema,
@@ -184,8 +185,13 @@ export function validateIncomingMessage(raw: unknown, sender: SenderLike, runtim
     case 'SAVE_FINDING_REVIEW': {
       const payload = msg.payload;
       if (payload && typeof payload === 'object' && !Array.isArray(payload)) {
-        const { preconditions, stepsToReproduce, ...review } = payload as Record<string, unknown>;
-        if (tooLarge(review) || tooLarge({ preconditions, stepsToReproduce }, MAX_REPRODUCTION_PAYLOAD_CHARS)) {
+        // AI taslağının kendi bütçesi var (şema da sınırlar): uzun taslak diğer düzenlemelerin bütçesini yemez
+        const { preconditions, stepsToReproduce, aiDraft, ...review } = payload as Record<string, unknown>;
+        if (
+          tooLarge(review) ||
+          tooLarge({ preconditions, stepsToReproduce }, MAX_REPRODUCTION_PAYLOAD_CHARS) ||
+          tooLarge(aiDraft ?? null, FINDING_REVIEW_AI_DRAFT_MAX_CHARS + 200)
+        ) {
           return { ok: false, reason: 'Bulgu taslağı çok büyük.' };
         }
       }

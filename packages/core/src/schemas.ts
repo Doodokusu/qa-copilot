@@ -169,6 +169,22 @@ export const FindingStepsSchema = z.array(FindingLineSchema).min(1).max(FINDING_
 /** Oturum özeti başlığının en uzun hâli (tek satırlık hedef cümlesi). */
 export const FINDING_REVIEW_CHARTER_MAX = 200;
 
+/** Saklanan AI taslağının JSON hâlinin üst sınırı (karakter). Aşan taslak saklanmaz; diğer düzenlemeler yine saklanır. */
+export const FINDING_REVIEW_AI_DRAFT_MAX_CHARS = 120_000;
+
+/**
+ * Panel yeniden açılınca aynı kanıt için AI isteği tekrarlanmasın diye saklanan son AI/BYO-Chat taslağı.
+ * `scopeKey` taslağın üretildiği kanıt kapsamının parmak izidir (UI `aiScopeKey`); kapsam farklıysa gösterilmez.
+ * Taslağın alan sözleşmesi jira-kit'tedir (çekirdek ona bağımlı olamaz): UI hem yazarken hem okurken
+ * `ModelBugDraftSchema` ile doğrular. Burada yalnızca biçim ve boyut sınırlanır.
+ */
+export const FindingReviewAiDraftSchema = z.object({
+  scopeKey: z.string().regex(/^[0-9a-f]{16}$/),
+  draft: z
+    .record(z.string(), z.unknown())
+    .refine((draft) => JSON.stringify(draft).length <= FINDING_REVIEW_AI_DRAFT_MAX_CHARS, 'AI taslağı çok büyük.'),
+}).strict();
+
 export const FindingReviewSchema = z.object({
   bundleId: z.string().min(1),
   step: z.union([z.literal(1), z.literal(2), z.literal(3)]),
@@ -202,6 +218,8 @@ export const FindingReviewSchema = z.object({
   reviewedKey: z.string().max(64).optional(),
   /** Testçinin yazdığı oturum özeti başlığı (null/yok = bulgu başlığı kullanılır). Saklanırken maskelenir. */
   sessionCharterTitle: z.string().max(FINDING_REVIEW_CHARTER_MAX).nullable().optional(),
+  /** Son AI/BYO-Chat taslağı (maskelenmiş). Yoksa yerel taslak kullanılır. */
+  aiDraft: FindingReviewAiDraftSchema.optional(),
 }).strict();
 export type FindingReview = z.infer<typeof FindingReviewSchema>;
 export type FindingReproductionEdits = Pick<FindingReview, 'preconditions' | 'stepsToReproduce'>;

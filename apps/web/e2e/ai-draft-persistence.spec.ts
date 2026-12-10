@@ -83,6 +83,15 @@ test.describe('AI taslağı adım geçişlerinde korunur', () => {
     expect(calls(), 'AI isteği sayısı').toBe(1);
   });
 
+  test('sayfa yenilenince AI taslağı yeni istek olmadan geri gelir', async ({ page }) => {
+    const { calls } = await openStep3WithAiDraft(page);
+    await page.waitForTimeout(300); // bulgu kaydı IndexedDB'ye yazılır
+    await page.reload();
+    await expect(page.locator('#draft-title')).toHaveValue(AI_TITLE);
+    await expect(page.getByRole('button', { name: 'Yerel taslağa dön' })).toBeVisible();
+    expect(calls(), 'AI isteği sayısı').toBe(1);
+  });
+
   test('görselde alan gizlenince kapsam değişir, eski AI taslağı gösterilmez', async ({ page }) => {
     await openStep3WithAiDraft(page);
     await stepNav(page, /Yakala/);

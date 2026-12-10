@@ -4,6 +4,7 @@ import {
   FINDING_LINE_MAX,
   FINDING_REVIEW_CHARTER_MAX,
   FINDING_REVIEW_MISSING_INFO_MAX,
+  FindingReviewAiDraftSchema,
   FindingReviewSchema,
   MAX_BUNDLE_SCREENSHOTS,
   type EvidenceBundle,
@@ -11,6 +12,7 @@ import {
   type FindingReview,
   type PendingFinding,
 } from '@qa-copilot/core';
+import { ModelBugDraftSchema } from '@qa-copilot/jira-kit';
 import { redactEvidenceBundle, redactFindingReproduction, redactText, type RedactionOptions } from '@qa-copilot/redaction';
 
 /**
@@ -30,6 +32,42 @@ const REVIEW_KEY = 'latest_finding_review_v1';
 const SESSION_SHOTS_KEY = 'session_screenshots_v1';
 /** `FindingReviewSchema.triageReasoning` üst sınırı. */
 const TRIAGE_MAX = 4000;
+
+/**
+ * Saklanacak AI taslağı: model alan sözleşmesinden geçer (testçinin seçtiği çağrılar saklanmaz, paketten gelir),
+ * metin alanları maskelenir ve yeniden doğrulanır. Maskeleme sonrası sınırı aşan ya da bozuk taslak saklanmaz;
+ * bulgunun diğer düzenlemeleri bundan etkilenmez.
+ */
+export function maskAiDraftForStorage(
+  aiDraft: NonNullable<FindingReview['aiDraft']>,
+  options: Pick<RedactionOptions, 'customRules'>,
+): FindingReview['aiDraft'] {
+  const parsed = ModelBugDraftSchema.safeParse(aiDraft.draft);
+  if (!parsed.success) return undefined;
+  const d = parsed.data;
+  const mask = (value: string) => redactText(value, options).sanitized;
+  const clip = (line: string) => line.slice(0, FINDING_LINE_MAX);
+  const reproduction = redactFindingReproduction(
+    { preconditions: d.preconditions, stepsToReproduce: d.stepsToReproduce },
+    options,
+  ).sanitized;
+  const masked = ModelBugDraftSchema.safeParse({
+    ...d,
+    title: mask(d.title),
+    triageReasoning: mask(d.triageReasoning),
+    environmentSummary: mask(d.environmentSummary),
+    expectedResult: mask(d.expectedResult),
+    actualResult: mask(d.actualResult),
+    // Liste satırı maskeyle uzayabilir (düzenlemelerdeki gibi satır sınırında kırpılır)
+    preconditions: (reproduction.preconditions ?? d.preconditions).map(clip),
+    stepsToReproduce: (reproduction.stepsToReproduce ?? d.stepsToReproduce).map(clip),
+    missingInformation: d.missingInformation.map((line) => clip(mask(line))),
+    ...(d.technicalEvidenceJson !== undefined ? { technicalEvidenceJson: mask(d.technicalEvidenceJson) } : {}),
+  });
+  if (!masked.success) return undefined;
+  const next = FindingReviewAiDraftSchema.safeParse({ scopeKey: aiDraft.scopeKey, draft: masked.data });
+  return next.success ? next.data : undefined;
+}
 
 function createQueue() {
   let tail = Promise.resolve();
@@ -103,8 +141,16 @@ export function createBundleStore(
           value === null ? null : redactText(value, options).sanitized.slice(0, max);
         const maskOptional = (value: string | null | undefined, max: number) =>
           value === undefined ? {} : { value: mask(value, max) };
-        const { preconditions, stepsToReproduce, triageReasoning, missingInformation, sessionCharterTitle, ...reviewFields } =
-          review;
+        const {
+          preconditions,
+          stepsToReproduce,
+          triageReasoning,
+          missingInformation,
+          sessionCharterTitle,
+          aiDraft,
+          ...reviewFields
+        } = review;
+        const maskedAiDraft = aiDraft ? maskAiDraftForStorage(aiDraft, options) : undefined;
         const reproduction = redactFindingReproduction({ preconditions, stepsToReproduce }, options).sanitized;
         const clipLines = (lines: string[] | undefined) => lines?.map((line) => line.slice(0, FINDING_LINE_MAX));
         const triage = maskOptional(triageReasoning, TRIAGE_MAX);
@@ -123,6 +169,7 @@ export function createBundleStore(
           ...('value' in triage ? { triageReasoning: triage.value } : {}),
           ...('value' in missing ? { missingInformation: missing.value } : {}),
           ...('value' in charter ? { sessionCharterTitle: charter.value } : {}),
+          ...(maskedAiDraft ? { aiDraft: maskedAiDraft } : {}),
         });
         // Okumada reddedilecek kayıt hiç yazılmaz: çağıran "kaydedilemedi" uyarısını gösterir
         if (!next.success) return false;

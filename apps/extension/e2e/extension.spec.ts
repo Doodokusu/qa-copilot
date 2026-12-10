@@ -1027,3 +1027,100 @@ test('gerçek eklenti: oturum LLM anahtarı chrome.storage.session ile panel aç
     await new Promise<void>((resolve) => server.close(() => resolve()));
   }
 });
+
+test('gerçek eklenti: panel yeniden açılınca AI taslağı yeni istek olmadan geri gelir, kanıt değişince gösterilmez', async () => {
+  const AI_TITLE = '[WEB] AI: Kupon uygulanınca 500 hatası';
+  const draft = {
+    title: AI_TITLE,
+    findingCategory: 'functional',
+    severity: 'high',
+    suspectedLayer: 'backend',
+    triageReasoning: 'Kupon isteği sunucuda hata veriyor.',
+    preconditions: [],
+    stepsToReproduce: ['Sepete ürün ekle.', 'Kupon kodunu uygula.'],
+    expectedResult: 'İndirim sepete yansır.',
+    actualResult: 'Hata tester@example.test için oluştu.',
+    missingInformation: [],
+    evidenceRefs: [],
+  };
+  let calls = 0;
+  const server = http.createServer((req, res) => {
+    const cors = {
+      'Access-Control-Allow-Origin': '*',
+      'Access-Control-Allow-Headers': 'Authorization, Content-Type',
+      'Access-Control-Allow-Methods': 'POST, OPTIONS',
+    };
+    if (req.method === 'OPTIONS') {
+      res.writeHead(204, cors);
+      res.end();
+      return;
+    }
+    req.resume();
+    req.on('end', () => {
+      calls += 1;
+      res.writeHead(200, { ...cors, 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ choices: [{ finish_reason: 'stop', message: { content: JSON.stringify(draft) } }] }));
+    });
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', () => resolve()));
+  const addr = server.address();
+  const port = typeof addr === 'object' && addr ? addr.port : 0;
+  const context = await chromium.launchPersistentContext('', {
+    channel: 'chromium',
+    headless: true,
+    args: [`--disable-extensions-except=${distPath}`, `--load-extension=${distPath}`],
+  });
+  try {
+    await context.addInitScript(() => {
+      if (typeof chrome === 'undefined' || !chrome.permissions) return;
+      try {
+        Object.defineProperty(chrome.permissions, 'contains', { configurable: true, value: async () => true });
+        Object.defineProperty(chrome.permissions, 'request', { configurable: true, value: async () => true });
+      } catch {
+        // salt okunursa yoksay
+      }
+    });
+    const worker = context.serviceWorkers()[0] ?? await context.waitForEvent('serviceworker');
+    const url = `chrome-extension://${new URL(worker.url()).host}/sidepanel.html`;
+    const panel = await context.newPage();
+    await panel.setViewportSize({ width: 420, height: 900 });
+    await panel.goto(url);
+    await panel.getByRole('button', { name: 'Ayarlar' }).click();
+    await panel.locator('#pref-llm-provider').selectOption('ollama');
+    await panel.locator('#pref-llm-endpoint').fill(`http://127.0.0.1:${port}/v1`);
+    await panel.getByRole('button', { name: /Teste dön|Geri/ }).first().click();
+    await panel.getByRole('button', { name: 'Örnek vakayla dene' }).click();
+    const nav = (page: typeof panel) => page.getByRole('navigation', { name: 'Bulgu kaydı adımları' });
+    await nav(panel).getByRole('button', { name: /Bulgu Kaydı/ }).click();
+    await panel.getByRole('button', { name: 'AI ile geliştir' }).click();
+    await expect(panel.getByLabel('Bulgu başlığı', { exact: true })).toHaveValue(AI_TITLE);
+    expect(calls).toBe(1);
+    await panel.waitForTimeout(300); // bulgu kaydı arka plana yazılır
+    await panel.close();
+
+    const reopened = await context.newPage();
+    await reopened.setViewportSize({ width: 420, height: 900 });
+    await reopened.goto(url);
+    await expect(reopened.getByRole('heading', { name: 'Bulgu kaydı', exact: true })).toBeVisible();
+    await expect(reopened.getByLabel('Bulgu başlığı', { exact: true })).toHaveValue(AI_TITLE);
+    await expect(reopened.getByRole('button', { name: 'Yerel taslağa dön' })).toBeVisible();
+    // Saklanan taslak maskelenir
+    await expect(reopened.getByLabel('Gerçekleşen', { exact: true })).toHaveValue('Hata [REDACTED:EMAIL_1] için oluştu.');
+    expect(calls, 'AI isteği sayısı').toBe(1);
+
+    // Kanıt kapsamı değişince eski taslak görünmez; aynı kapsam geri gelince döner
+    await nav(reopened).getByRole('button', { name: /Yakala/ }).click();
+    const steps = reopened.getByRole('checkbox', { name: 'Kullanıcı adımları' });
+    await steps.uncheck();
+    await nav(reopened).getByRole('button', { name: /Bulgu Kaydı/ }).click();
+    await expect(reopened.getByLabel('Bulgu başlığı', { exact: true })).not.toHaveValue(AI_TITLE);
+    await nav(reopened).getByRole('button', { name: /Yakala/ }).click();
+    await steps.check();
+    await nav(reopened).getByRole('button', { name: /Bulgu Kaydı/ }).click();
+    await expect(reopened.getByLabel('Bulgu başlığı', { exact: true })).toHaveValue(AI_TITLE);
+    expect(calls, 'AI isteği sayısı').toBe(1);
+  } finally {
+    await context.close();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+});

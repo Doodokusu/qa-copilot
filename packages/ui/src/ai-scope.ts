@@ -7,32 +7,56 @@ export interface AiScopeContext {
   primaryNetworkErrorId?: string | undefined;
   redactionOptions: RedactionOptions;
   tone: string;
+  /**
+   * Maskelemeden önceki dosya nesneleri. Görsel içeriği (data URL) maskelemede değişmez ve büyük olabilir:
+   * parmak izi bu nesnelere bağlı önbellekten okunur, dosya değişmedikçe yeniden hesaplanmaz.
+   */
+  sourceFiles?: readonly EvidenceFile[] | undefined;
 }
 
-/** Görsel/dosya içeriği (data URL) büyük olabilir: dosya nesnesi değişmedikçe parmak izi bir kez hesaplanır. */
-const fileKeys = new WeakMap<EvidenceFile, string>();
+const dataKeys = new WeakMap<EvidenceFile, string>();
 
-function fileKey(file: EvidenceFile): string {
-  let key = fileKeys.get(file);
+/**
+ * Anahtar sırasından bağımsız JSON: depodan okunan paket şemadan geçerken alanlar şema sırasına dizilir,
+ * düz `JSON.stringify` aynı içeriğe farklı anahtar verirdi. `undefined` alanlar JSON'daki gibi atlanır.
+ */
+function stableStringify(value: unknown): string {
+  if (value === null || typeof value !== 'object') return JSON.stringify(value) ?? 'null';
+  if (Array.isArray(value)) return `[${value.map(stableStringify).join(',')}]`;
+  const entries = Object.entries(value as Record<string, unknown>)
+    .filter(([, v]) => v !== undefined && typeof v !== 'function')
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+  return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${stableStringify(v)}`).join(',')}}`;
+}
+
+function dataKey(dataUrl: string, source: EvidenceFile | undefined): string {
+  if (!source || source.dataUrl !== dataUrl) return fingerprint(dataUrl);
+  let key = dataKeys.get(source);
   if (key === undefined) {
-    key = fingerprint(JSON.stringify(file));
-    fileKeys.set(file, key);
+    key = fingerprint(dataUrl);
+    dataKeys.set(source, key);
   }
   return key;
 }
 
 /**
- * AI taslağının hangi girdi için üretildiğini içerikten tanımlar: seçili kanıt (adım, ağ/konsol, dosyalar,
- * görselin gizlenmiş hâli, not, ortam), ana ağ hatası, maskeleme kuralları ve yazım tonu.
+ * AI taslağının hangi girdi için üretildiğini içerikten tanımlar: maskelenmiş seçili kanıt (adım, ağ/konsol,
+ * dosyalar, görselin gizlenmiş hâli, not, ortam), ana ağ hatası, maskeleme kuralları ve yazım tonu.
  *
  * Nesne kimliğine değil içeriğe bakar: Yakala adımında bir kanıtı çıkarıp geri koymak aynı anahtarı verir, böylece
- * aynı kanıt için alınmış AI taslağı yeniden istek gerekmeden geri gelir. İçerik değişirse anahtar da değişir ve
- * eski kapsamın taslağı gösterilmez.
+ * aynı kanıt için alınmış AI taslağı yeniden istek gerekmeden geri gelir. Maskelenmiş paketle hesaplandığı için
+ * depodan (maskelenmiş saklanır) geri yüklenen paket de aynı anahtarı verir. İçerik değişirse anahtar da değişir
+ * ve eski kapsamın taslağı gösterilmez.
  */
-export function aiScopeKey(bundle: EvidenceBundle | null, ctx: AiScopeContext): string {
-  if (!bundle) return '';
-  const { files, ...rest } = bundle;
+export function aiScopeKey(masked: EvidenceBundle | null, ctx: AiScopeContext): string {
+  if (!masked) return '';
+  const sources = new Map((ctx.sourceFiles ?? []).map((file) => [file.id, file]));
+  const { files, ...rest } = masked;
+  const fileKeys = files.map(({ dataUrl, ...meta }) => [
+    meta,
+    dataUrl === undefined ? null : dataKey(dataUrl, sources.get(meta.id)),
+  ]);
   return fingerprint(
-    JSON.stringify([rest, files.map(fileKey), ctx.primaryNetworkErrorId ?? null, ctx.redactionOptions, ctx.tone]),
+    stableStringify([rest, fileKeys, ctx.primaryNetworkErrorId ?? null, ctx.redactionOptions, ctx.tone]),
   );
 }
