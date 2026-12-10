@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { PerformanceEvidenceSchema, PerformanceThresholdsSchema } from './performance.js';
 import { FindingCategorySchema, JiraTeamConfigSchema } from './jira-schemas.js';
 import {
   MAX_LIVE_NETWORK_REQUESTS, MAX_NETWORK_DETAIL_BODY_BYTES, MAX_NETWORK_DETAIL_HEADERS,
@@ -150,6 +151,8 @@ export const EvidenceBundleSchema = z.object({
   noiseFilteredCount: z.number().int().nonnegative().default(0),
   /** İzleme listesi dışında kalıp kaydedilmeyen gerçek hata sayısı (yalnızca canlı kayıttan gelir). */
   untrackedCount: z.number().int().nonnegative().optional(),
+  /** Kayıt sırasında ölçülen performans (docs/15). Eski paketlerde yoktur. */
+  performance: PerformanceEvidenceSchema.optional(),
 });
 export type EvidenceBundle = z.infer<typeof EvidenceBundleSchema>;
 
@@ -195,6 +198,8 @@ export const FindingReviewSchema = z.object({
     files: z.boolean(),
     networkRequestIds: z.array(NetworkRequestSchema.shape.id).optional(),
     explicitFileIds: z.array(EvidenceFileSchema.shape.id).optional(),
+    /** Performans kanıtı pakete eklendi mi (yoksa: eski kayıt, ölçüm yok sayılır). */
+    performance: z.boolean().optional(),
   }).strict(),
   title: z.string().nullable(),
   category: FindingCategorySchema.nullable(),
@@ -297,6 +302,8 @@ export const TeamConfigSchema = z
       trackedEndpoints: z.array(z.string()).default([]),
       /** Anahtar: kapalıyken liste saklanır ama uygulanmaz (tüm servisler izlenir). */
       trackedEndpointsEnabled: z.boolean().default(false),
+      /** Performans eşikleri (docs/15); verilmeyen alan varsayılanı kullanır. */
+      performance: PerformanceThresholdsSchema.optional(),
     }),
     redaction: z.object({
       enableBuiltinTckn: z.boolean().default(true),
