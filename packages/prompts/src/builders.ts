@@ -1,4 +1,4 @@
-import type { EvidenceBundle } from '@qa-copilot/core';
+import { performanceThresholdsOf, summarizePerformance, type EvidenceBundle } from '@qa-copilot/core';
 import { stripImageMetadataFromDataUrl, type DraftTone } from '@qa-copilot/jira-kit';
 import type { RedactionReport } from '@qa-copilot/redaction';
 import {
@@ -14,8 +14,9 @@ import { BUG_DRAFT_JSON_CONTRACT, SESSION_REPORT_JSON_CONTRACT } from './contrac
  * 1.1.0: JSON yanıt sözleşmesi (alan adları, enum'lar) sistem istemine eklendi.
  * 1.2.0: Testçinin seçtiği ana ağ hatası bütçe kırpmasından korunur ve kanıt bloğu dışında odak yönergesi olur.
  * 1.3.0: Testçinin seçtiği başarılı ağ istekleri, akış bağlamı olarak kanıta eklenir.
+ * 1.4.0: Testçi performans kanıtını seçtiyse dereceli kısa özet (`perf-N`) kanıta eklenir (docs/15).
  */
-export const PROMPT_VERSION = '1.3.0';
+export const PROMPT_VERSION = '1.4.0';
 
 /** Kanıt bloğu DIŞINA yazılabilecek kimlik biçimi (yönergeye güvenilmez metin taşınmasın). */
 const SAFE_EVIDENCE_ID_RE = /^[A-Za-z0-9._:-]{1,64}$/;
@@ -91,11 +92,11 @@ const TONE_INSTRUCTION: Record<DraftTone, string> = {
   technical: 'Geliştirici odaklı teknik dil kullan; HTTP durumları, endpoint, hata sınıfı ve olası kök nedeni vurgula.',
 };
 
-const SENT_EVIDENCE_LISTS = ['steps', 'networkErrors', 'networkRequests', 'consoleErrors', 'textAttachments'] as const;
+const SENT_EVIDENCE_LISTS = ['steps', 'networkErrors', 'networkRequests', 'consoleErrors', 'textAttachments', 'performance'] as const;
 
 /** Bütçeden geçmiş kanıt JSON'unda modele giden kimlikler, listeye göre (geçersiz JSON → boş). */
 function sentIdsByList(evidenceJson: string): Record<(typeof SENT_EVIDENCE_LISTS)[number], string[]> {
-  const out = { steps: [], networkErrors: [], networkRequests: [], consoleErrors: [], textAttachments: [] } as Record<
+  const out = { steps: [], networkErrors: [], networkRequests: [], consoleErrors: [], textAttachments: [], performance: [] } as Record<
     (typeof SENT_EVIDENCE_LISTS)[number],
     string[]
   >;
@@ -184,6 +185,14 @@ export function buildBugDraftPrompt(
     textAttachments: sanitizedBundle.files
       .filter((f) => f.kind !== 'screenshot' && !f.mimeType.toLowerCase().startsWith('image/') && f.contentText)
       .map((f) => ({ id: f.id, name: f.name, kind: f.kind, contentText: f.contentText })),
+    // Yalnızca testçi seçtiyse pakette durur; ham ölçüm değil, en fazla 5 dereceli satır (token etkisi küçük)
+    ...(sanitizedBundle.performance ? {
+      performance: summarizePerformance(
+        sanitizedBundle.performance,
+        performanceThresholdsOf(sanitizedBundle.performance),
+        new Map(sanitizedBundle.steps.map((s) => [s.id, s.label])),
+      ).map(({ id, rating, text }) => ({ id, rating, text })),
+    } : {}),
   };
 
   // Kimlik pakette TAM BİR kez geçmeli; belirsiz seçim yok sayılır. UI içe aktarması çakışanı yeniden adlar
@@ -225,6 +234,9 @@ export function buildBugDraftPrompt(
     ...focusInstruction,
     ...(sentByList.networkRequests.length > 0 ? [
       '', 'networkRequests öğelerini HTTP akış bağlamı olarak değerlendir. Hata çıkarımını gözlemler ve hata kanıtlarıyla destekle.',
+    ] : []),
+    ...(sentByList.performance.length > 0 ? [
+      '', 'performance öğeleri bu oturumda, bu makinede ölçülen sürelerdir (rating: good / needs-improvement / poor). Yavaşlık iddiasını yalnızca bunlara dayandır ve kaynak olarak perf-N kimliğini göster; adım beklemesi kesin neden değil, adımdan sonra başlayan isteklere dayalı tahmindir.',
     ] : []),
   ].join('\n');
 

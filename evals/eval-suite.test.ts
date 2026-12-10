@@ -101,6 +101,14 @@ describe('QA Co-Pilot — 25 Altın Vaka Deterministik Eval Hattı (Katman 1 Har
       const g6Cloud = gradeJiraPayloadNoPii(cloudPayload, testCase.forbiddenRawStrings);
       expect(g6Cloud.passed, g6Cloud.reason).toBe(true);
 
+      if (testCase.expectedCategory) {
+        expect(result.draft.findingCategory).toBe(testCase.expectedCategory);
+      }
+      if (testCase.expectedRefs) {
+        expect(prompt.sentEvidenceIds).toEqual(expect.arrayContaining(testCase.expectedRefs));
+        expect(result.draft.evidenceRefs).toEqual(expect.arrayContaining(testCase.expectedRefs));
+      }
+
       // Beklenen triyaj katmanı (belirtildiyse)
       if (testCase.expectedLayer) {
         expect(result.draft.suspectedLayer).toBe(testCase.expectedLayer);
@@ -300,6 +308,29 @@ describe('Yoğun vaka — testçinin seçtiği ana ağ hatası dar bütçede mod
     expect(gPii.passed, gPii.reason).toBe(true);
     const gIso = gradePromptInjectionIsolation(prompt);
     expect(gIso.passed, gIso.reason).toBe(true);
+  });
+
+  it('performans seçilmediyse istemde performans listesi ve yönergesi yok (1.3.0 kanıtı birebir)', () => {
+    const { sanitized, report } = redactEvidenceBundle(dense);
+    const prompt = buildBugDraftPrompt(sanitized, report, { maxEvidenceChars: 4500 });
+    expect(prompt.userPrompt).not.toMatch(/"performance"|performance öğeleri|perf-\d/);
+  });
+
+  it('performans seçildiyse dar bütçede de dereceli özet gider; ham ölçüm (CLS kaydırmaları, etkileşimler) gitmez', () => {
+    const withPerf = {
+      ...dense,
+      performance: {
+        pages: [{ id: 'page-1', url: 'https://shop.test/odeme', capturedAt: '2026-12-05T10:00:00Z', lcpMs: 4800 }],
+        slowRequests: [{ id: 'r1', method: 'POST', url: 'https://shop.test/api/payment/authorize', durationMs: 6100, timestamp: '2026-12-05T10:00:40Z' }],
+        stepWaits: [],
+      },
+    };
+    const { sanitized, report } = redactEvidenceBundle(withPerf);
+    const prompt = buildBugDraftPrompt(sanitized, report, { maxEvidenceChars: 4500 });
+    expect(sentEvidenceIdsFromPrompt(prompt.userPrompt)).toEqual(expect.arrayContaining(['perf-1', 'perf-2']));
+    expect(prompt.userPrompt).toContain('performance öğeleri bu oturumda');
+    expect(prompt.userPrompt).not.toMatch(/lcpMs|slowestRequestId|interactions/);
+    expect(gradePromptInjectionIsolation(prompt).passed).toBe(true);
   });
 
   it('seçim yokken aynı bütçede ödeme hatası elenir (bu iş öncesi davranışın kanıtı)', () => {

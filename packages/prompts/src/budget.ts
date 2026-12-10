@@ -187,6 +187,7 @@ const HEAD_PRIORITY_ARRAY_FIELDS = new Set([
   'networkErrors',
   'networkRequests',
   'consoleErrors',
+  'performance',
   'capturedErrors',
   'notes',
   'urlsVisited',
