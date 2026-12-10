@@ -1,4 +1,11 @@
-import { TeamConfigSchema, interpretGatewayResponse, type TeamConfig } from '@qa-copilot/core';
+import {
+  TeamConfigSchema,
+  interpretGatewayResponse,
+  type EvidenceBundle,
+  type FindingReview,
+  type PendingFinding,
+  type TeamConfig,
+} from '@qa-copilot/core';
 import {
   JiraCreateMetaSnapshotSchema,
   JiraFieldSearchOptionsSchema,
@@ -19,7 +26,14 @@ import {
   type JiraSubmissionResult,
   type JiraUserIdentity,
 } from '@qa-copilot/jira-kit';
-import { runLlmConnectionTest, runLlmDraftGeneration, runLlmSessionSummary } from '@qa-copilot/ui/llm-runtime';
+import {
+  createLlmSessionCredentials,
+  runLlmConnectionTest,
+  runLlmDraftGeneration,
+  runLlmSessionSummary,
+  type LlmSessionCredential,
+} from '@qa-copilot/ui/llm-runtime';
+import { createBundleStore, createIndexedDbKv, type KeyValueStore } from '@qa-copilot/ui/finding-store';
 import {
   sanitizePreferences,
   type HostBridge,
@@ -37,6 +51,49 @@ import {
 
 const PREFS_STORAGE_KEY = 'qa-copilot:ui-prefs:v1';
 const TEAM_CONFIG_STORAGE_KEY = 'qa-copilot:team-config:v1';
+/** Eklentinin deposundan ayrı ad: aynı tarayıcıda iki konak birbirinin bulgusunu ezmez. */
+const FINDINGS_DB_NAME = 'qa_copilot_web_findings';
+/**
+ * "Yeni kayıt" işareti. IndexedDB silmesi eşzamansızdır ve hemen ardından gelen sayfa yenilemesi onu yarıda
+ * bırakabilir; işaret eşzamanlı yazılır, açılışta görülürse eski bulgu yüklenmeden silinir.
+ */
+const FINDINGS_CLEARED_KEY = 'qa-copilot:findings-cleared:v1';
+
+function setClearedMark(on: boolean): void {
+  try {
+    if (on) window.localStorage.setItem(FINDINGS_CLEARED_KEY, '1');
+    else window.localStorage.removeItem(FINDINGS_CLEARED_KEY);
+  } catch {
+    // Depolama kısıtı: işaret olmadan da silme denenir
+  }
+}
+
+function hasClearedMark(): boolean {
+  try {
+    return window.localStorage.getItem(FINDINGS_CLEARED_KEY) !== null;
+  } catch {
+    return false;
+  }
+}
+
+function readTeamConfig(): TeamConfig | null {
+  try {
+    const raw = window.localStorage.getItem(TEAM_CONFIG_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = TeamConfigSchema.safeParse(JSON.parse(raw));
+    return parsed.success ? parsed.data : null;
+  } catch {
+    return null;
+  }
+}
+
+export interface WebHostBridgeOptions {
+  /**
+   * Açık bulgunun deposu. Verilmezse tarayıcı IndexedDB'si kullanılır; `null` (ya da IndexedDB yoksa)
+   * kalıcılık kapalıdır ve kalıcılık yöntemleri tanımsız kalır.
+   */
+  findingKv?: KeyValueStore | null;
+}
 
 async function callGatewayJson<T>(
   gatewayUrl: string,
@@ -82,15 +139,33 @@ function wrapDirectNetworkError(err: unknown): Error {
 /**
  * Standalone Web Paneli için HostBridge implementasyonu.
  * Tarayıcı Clipboard, Blob download ve localStorage kullanır; sıfır chrome.* bağımlılığı.
- * Güvenlik: Jira PAT yalnızca bellek içi (RAM) closure değişkeninde tutulur; diske/localStorage'a yazılmaz.
+ * Güvenlik: Jira PAT ve AI API anahtarı yalnızca bellek içi (RAM) closure değişkenlerinde tutulur; diske/localStorage'a yazılmaz.
+ * Açık bulgu (paket + testçinin düzenlemeleri) IndexedDB'de tutulur ve sayfa yenilenince geri gelir; yazmadan önce
+ * ekip kurallarıyla maskelenir. Bu depoya anahtar girmez: yöntemler yalnızca kanıt paketi ve bulgu düzenlemesi alır.
  */
-export function createWebHostBridge(): HostBridge {
+export function createWebHostBridge(options: WebHostBridgeOptions = {}): HostBridge {
+  const findingKv =
+    options.findingKv !== undefined
+      ? options.findingKv
+      : typeof indexedDB === 'undefined'
+        ? null
+        : createIndexedDbKv(FINDINGS_DB_NAME);
+  const findingStore = findingKv
+    ? createBundleStore(findingKv, async () => {
+        const rules = readTeamConfig()?.redaction.customRules;
+        return rules ? { customRules: rules } : {};
+      })
+    : null;
   let jiraCredential: JiraSessionCredential | null = null;
   const credentials = createJiraSessionCredentials(
     async () => jiraCredential,
     async (credential) => { jiraCredential = credential; },
   );
-  let sessionLlmApiKey: string | null = null;
+  let llmCredential: LlmSessionCredential | null = null;
+  const llmCredentials = createLlmSessionCredentials(
+    async () => llmCredential,
+    async (credential) => { llmCredential = credential; },
+  );
 
   const jira: JiraHostBridge = {
     hasSessionPat: credentials.has,
@@ -330,36 +405,78 @@ export function createWebHostBridge(): HostBridge {
   };
 
   const llm: LlmHostBridge = {
-    async hasSessionApiKey(): Promise<boolean> {
-      return Boolean(sessionLlmApiKey);
-    },
+    hasSessionApiKey: llmCredentials.has,
 
-    async setSessionApiKey(apiKey: string): Promise<void> {
-      const cleaned = apiKey.trim();
-      sessionLlmApiKey = cleaned.length > 0 ? cleaned : null;
-    },
-
-    async clearSessionApiKey(): Promise<void> {
-      sessionLlmApiKey = null;
-    },
+    clearSessionApiKey: llmCredentials.clear,
 
     async generateDraft(req: LlmGenerateDraftRequest): Promise<LlmGenerateDraftResponse> {
-      return runLlmDraftGeneration(req, sessionLlmApiKey);
+      const apiKey = await llmCredentials.resolveKeyFor(req);
+      return runLlmDraftGeneration(req, apiKey);
     },
 
     async summarizeSession(req: LlmSummarizeSessionRequest): Promise<LlmSummarizeSessionResponse> {
-      return runLlmSessionSummary(req, sessionLlmApiKey);
+      const apiKey = await llmCredentials.resolveKeyFor(req);
+      return runLlmSessionSummary(req, apiKey);
     },
 
-    async testConnection(req: LlmTestConnectionRequest): Promise<LlmTestConnectionResponse> {
-      return runLlmConnectionTest(req, sessionLlmApiKey);
+    async testConnection(req: LlmTestConnectionRequest, candidateApiKey?: string): Promise<LlmTestConnectionResponse> {
+      return llmCredentials.test(req, (apiKey) => runLlmConnectionTest(req, apiKey), candidateApiKey);
     },
   };
+
+  const findings: Pick<HostBridge, 'loadPendingBundle' | 'savePendingBundle' | 'saveFindingReview' | 'clearPendingBundle'> =
+    findingStore
+      ? {
+          async loadPendingBundle(): Promise<PendingFinding | null> {
+            if (hasClearedMark()) {
+              // Önceki "Yeni kayıt" silmesi yarıda kalmış olabilir: eski bulgu geri gelmez
+              await findingStore.clear().catch(() => undefined);
+              setClearedMark(false);
+              return null;
+            }
+            // Depo okurken şemadan geçirir (AGENTS.md §2); bozuk kayıt silinir ve boş başlanır
+            return findingStore.loadPending().catch(() => null);
+          },
+          async savePendingBundle(bundle: EvidenceBundle): Promise<void> {
+            await findingStore.save(bundle);
+          },
+          async saveFindingReview(review: FindingReview): Promise<void> {
+            if (!(await findingStore.saveReview(review))) throw new Error('Bulgu taslağı kaydedilemedi.');
+          },
+          async clearPendingBundle(): Promise<void> {
+            setClearedMark(true);
+            try {
+              await findingStore.clear();
+              setClearedMark(false);
+            } catch {
+              // İşaret kalır: sonraki açılış silmeyi tamamlar
+            }
+          },
+        }
+      : {};
+
+  /** Kaydedilemeyen açık bulgu varken tarayıcının "sayfadan ayrıl" onayı (W5). */
+  let unloadGuard: ((event: BeforeUnloadEvent) => void) | null = null;
+  function setUnsavedWork(unsaved: boolean): void {
+    if (unsaved && !unloadGuard) {
+      unloadGuard = (event) => {
+        event.preventDefault();
+        // Eski Chromium/Safari onayı yalnızca returnValue ile açar
+        event.returnValue = '';
+      };
+      window.addEventListener('beforeunload', unloadGuard);
+    } else if (!unsaved && unloadGuard) {
+      window.removeEventListener('beforeunload', unloadGuard);
+      unloadGuard = null;
+    }
+  }
 
   return {
     mode: 'web',
     jira,
     llm,
+    ...findings,
+    setUnsavedWork,
 
     async copyText(text: string): Promise<boolean> {
       try {
@@ -407,21 +524,14 @@ export function createWebHostBridge(): HostBridge {
 
     savePreferences(prefs: UiPreferences): void {
       try {
-        window.localStorage.setItem(PREFS_STORAGE_KEY, JSON.stringify(prefs));
+        window.localStorage.setItem(PREFS_STORAGE_KEY, JSON.stringify(sanitizePreferences(prefs)));
       } catch {
         // Private browsing storage kısıtı sessizce yoksayılır
       }
     },
 
     loadTeamConfig(): TeamConfig | null {
-      try {
-        const raw = window.localStorage.getItem(TEAM_CONFIG_STORAGE_KEY);
-        if (!raw) return null;
-        const parsed = TeamConfigSchema.safeParse(JSON.parse(raw));
-        return parsed.success ? parsed.data : null;
-      } catch {
-        return null;
-      }
+      return readTeamConfig();
     },
 
     saveTeamConfig(config: TeamConfig): void {

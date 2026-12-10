@@ -1,11 +1,14 @@
 import {
   EvidenceFileSchema,
+  EvidenceBundleSchema,
+  LiveNetworkSnapshotSchema,
   PendingFindingSchema,
   TeamConfigSchema,
   resolveCaptureSettings,
   type EvidenceBundle,
   type EvidenceFile,
   type FindingReview,
+  type LiveNetworkSnapshot,
   type PendingFinding,
   type TeamConfig,
 } from '@qa-copilot/core';
@@ -37,6 +40,7 @@ import {
   type JiraConnectionSettings,
   type JiraHostBridge,
   type LiveSessionSnapshot,
+  type LlmConnectionTarget,
   type LlmGenerateDraftRequest,
   type LlmGenerateDraftResponse,
   type LlmHostBridge,
@@ -46,7 +50,7 @@ import {
   type LlmTestConnectionResponse,
   type UiPreferences,
 } from '@qa-copilot/ui';
-import { resolveLlmEndpointForPermission } from '@qa-copilot/ui/llm-runtime';
+import { PROVIDER_PRESETS, resolveLlmEndpointForPermission } from '@qa-copilot/ui/llm-runtime';
 import type {
   ExtensionBroadcastMessage,
   ExtensionRequestMessage,
@@ -92,7 +96,11 @@ async function sendJiraRpc<T>(msg: ExtensionRequestMessage): Promise<T> {
     if (res && !res.ok && res.aborted) {
       throw new DOMException(res.error || 'İstek iptal edildi.', 'AbortError');
     }
-    throw new Error(res?.error ?? 'Eklenti isteği başarısız oldu.');
+    const err = new Error(res?.error ?? 'Eklenti isteği başarısız oldu.');
+    if (res && !res.ok && res.code) {
+      (err as Error & { code?: string }).code = res.code;
+    }
+    throw err;
   }
   return res.data;
 }
@@ -317,26 +325,48 @@ export function createExtensionHostBridge(): HostBridge {
     },
   };
 
+  async function ensureLlmHostPermission(
+    permUrl: string,
+    req: { provider: LlmTestConnectionRequest['provider']; endpoint?: string | undefined },
+    hasCandidateKey: boolean,
+  ): Promise<void> {
+    if (
+      hasCandidateKey ||
+      !PROVIDER_PRESETS[req.provider].requiresApiKey ||
+      (await llm.hasSessionApiKey({ provider: req.provider, ...(req.endpoint ? { endpoint: req.endpoint } : {}) }))
+    ) {
+      await ensureHostOriginPermission(permUrl);
+    }
+  }
+
   const llm: LlmHostBridge = {
-    async hasSessionApiKey(): Promise<boolean> {
+    async hasSessionApiKey(target: LlmConnectionTarget): Promise<boolean> {
       try {
-        return await sendJiraRpc<boolean>({ type: 'LLM_HAS_KEY' });
+        return await sendJiraRpc<boolean>({ type: 'LLM_HAS_KEY', target });
       } catch {
         return false;
       }
-    },
-
-    async setSessionApiKey(apiKey: string): Promise<void> {
-      await sendJiraRpc<boolean>({ type: 'LLM_SET_KEY', apiKey });
     },
 
     async clearSessionApiKey(): Promise<void> {
       await sendJiraRpc<boolean>({ type: 'LLM_CLEAR_KEY' });
     },
 
-    async testConnection(req: LlmTestConnectionRequest): Promise<LlmTestConnectionResponse> {
+    async testConnection(req: LlmTestConnectionRequest, candidateApiKey?: string): Promise<LlmTestConnectionResponse> {
+      if (candidateApiKey !== undefined && !candidateApiKey.trim()) {
+        return {
+          ok: false,
+          kind: 'config',
+          code: 'LLM_KEY_REQUIRED',
+          message: "Bu AI bağlantısı için Ayarlar'dan API anahtarını doğrulayın.",
+          latencyMs: 0,
+        };
+      }
       const permUrl = resolveLlmEndpointForPermission(req.provider, req.endpoint);
-      if (permUrl) await ensureHostOriginPermission(permUrl);
+      if (permUrl) await ensureLlmHostPermission(permUrl, req, candidateApiKey !== undefined);
+      if (candidateApiKey !== undefined) {
+        return sendJiraRpc<LlmTestConnectionResponse>({ type: 'LLM_TEST_API_KEY', payload: req, apiKey: candidateApiKey });
+      }
       return sendJiraRpc<LlmTestConnectionResponse>({ type: 'LLM_TEST_CONNECTION', payload: req });
     },
 
@@ -346,7 +376,12 @@ export function createExtensionHostBridge(): HostBridge {
         throw new DOMException('İstek iptal edildi.', 'AbortError');
       }
       const permUrl = resolveLlmEndpointForPermission(req.provider, req.endpoint);
-      if (permUrl) await ensureHostOriginPermission(permUrl);
+      if (permUrl) {
+        await ensureLlmHostPermission(permUrl, req, false);
+        if (signal?.aborted) {
+          throw new DOMException('İstek iptal edildi.', 'AbortError');
+        }
+      }
 
       const requestId = makeLlmRequestId();
       const onAbort = () => {
@@ -370,7 +405,12 @@ export function createExtensionHostBridge(): HostBridge {
         throw new DOMException('İstek iptal edildi.', 'AbortError');
       }
       const permUrl = resolveLlmEndpointForPermission(req.provider, req.endpoint);
-      if (permUrl) await ensureHostOriginPermission(permUrl);
+      if (permUrl) {
+        await ensureLlmHostPermission(permUrl, req, false);
+        if (signal?.aborted) {
+          throw new DOMException('İstek iptal edildi.', 'AbortError');
+        }
+      }
 
       const requestId = makeLlmRequestId();
       const onAbort = () => {
@@ -441,7 +481,7 @@ export function createExtensionHostBridge(): HostBridge {
 
     savePreferences(prefs: UiPreferences): void {
       try {
-        window.localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
+        window.localStorage.setItem(PREFS_KEY, JSON.stringify(sanitizePreferences(prefs)));
       } catch {
         // Yoksay
       }
@@ -478,10 +518,12 @@ export function createExtensionHostBridge(): HostBridge {
       }
     },
 
-    async startSession(): Promise<LiveSessionSnapshot> {
+    async startSession(options?: { networkDetails: boolean }): Promise<LiveSessionSnapshot> {
       await ensureHostPermission();
       try {
-        const res = await sendRuntimeMessage<LiveSessionSnapshot>({ type: 'START_SESSION' });
+        const res = await sendRuntimeMessage<LiveSessionSnapshot>({
+          type: 'START_SESSION', ...(options?.networkDetails ? { networkDetails: true } : {}),
+        });
         return res ?? { ...EMPTY_SNAPSHOT, recording: true };
       } catch {
         return EMPTY_SNAPSHOT;
@@ -495,6 +537,17 @@ export function createExtensionHostBridge(): HostBridge {
       } catch {
         return EMPTY_SNAPSHOT;
       }
+    },
+
+    async getLiveNetwork(startedAt: string): Promise<LiveNetworkSnapshot | null> {
+      const res = await sendRuntimeMessage<unknown>({ type: 'GET_LIVE_NETWORK', startedAt });
+      if (res === null) return null;
+      return LiveNetworkSnapshotSchema.parse(res);
+    },
+
+    async setLiveNetworkRequestIncluded(startedAt: string, id: string, included: boolean): Promise<boolean> {
+      const res = await sendRuntimeMessage<boolean>({ type: 'SET_LIVE_NETWORK_REQUEST_INCLUDED', startedAt, id, included });
+      return res === true;
     },
 
     async focusRecordedTab(): Promise<void> {
@@ -560,10 +613,12 @@ export function createExtensionHostBridge(): HostBridge {
 
     async captureBugNow(options?: { skipNewScreenshot?: boolean }): Promise<EvidenceBundle | null> {
       try {
-        return await sendRuntimeMessage<EvidenceBundle | null>({
+        const res = await sendRuntimeMessage<unknown>({
           type: 'CAPTURE_BUG_NOW',
           ...(options?.skipNewScreenshot ? { skipNewScreenshot: true } : {}),
         });
+        const parsed = EvidenceBundleSchema.safeParse(res);
+        return parsed.success ? parsed.data : null;
       } catch {
         return null;
       }
@@ -609,7 +664,9 @@ export function createExtensionHostBridge(): HostBridge {
     subscribeBugCaptured(listener: (bundle: EvidenceBundle) => void): () => void {
       if (typeof chrome === 'undefined' || !chrome.runtime?.onMessage) return () => {};
       const handler = (msg: ExtensionBroadcastMessage) => {
-        if (msg?.type === 'BUG_CAPTURED') listener(msg.payload);
+        if (msg?.type !== 'BUG_CAPTURED') return;
+        const parsed = EvidenceBundleSchema.safeParse(msg.payload);
+        if (parsed.success) listener(parsed.data);
       };
       chrome.runtime.onMessage.addListener(handler);
       return () => chrome.runtime.onMessage.removeListener(handler);

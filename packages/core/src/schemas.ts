@@ -1,6 +1,9 @@
 import { z } from 'zod';
 import { FindingCategorySchema, JiraTeamConfigSchema } from './jira-schemas.js';
-import { MAX_NETWORK_REQUEST_URL_CHARS, MAX_NETWORK_RESPONSE_PREVIEW_CHARS } from './network-request.js';
+import {
+  MAX_LIVE_NETWORK_REQUESTS, MAX_NETWORK_DETAIL_BODY_BYTES, MAX_NETWORK_DETAIL_HEADERS,
+  MAX_NETWORK_DETAIL_HEADER_VALUE_CHARS, MAX_NETWORK_REQUEST_URL_CHARS, MAX_NETWORK_RESPONSE_PREVIEW_CHARS,
+} from './network-request.js';
 
 export const EvidenceChannelSchema = z.enum(['web', 'mobile', 'api']);
 export type EvidenceChannel = z.infer<typeof EvidenceChannelSchema>;
@@ -24,6 +27,20 @@ export const UserStepSchema = z.object({
 });
 export type UserStep = z.infer<typeof UserStepSchema>;
 
+const NetworkBodyCaptureStateSchema = z.enum(['captured', 'empty', 'unavailable', 'too-large']);
+export type NetworkBodyCaptureState = z.infer<typeof NetworkBodyCaptureStateSchema>;
+const NetworkBodyCaptureSchema = z.object({
+  request: NetworkBodyCaptureStateSchema,
+  response: NetworkBodyCaptureStateSchema,
+  requestForm: z.literal(true).optional(),
+  responseForm: z.literal(true).optional(),
+}).strict();
+
+const NetworkDetailHeaderMapSchema = z.record(
+  z.string().max(96).regex(/^[A-Za-z0-9!#$%&'*+.^_`|~-]+$/),
+  z.string().max(MAX_NETWORK_DETAIL_HEADER_VALUE_CHARS),
+).refine((headers) => Object.keys(headers).length <= MAX_NETWORK_DETAIL_HEADERS);
+
 export const NetworkErrorSchema = z.object({
   id: z.string().min(1),
   timestamp: z.string().min(1),
@@ -35,11 +52,12 @@ export const NetworkErrorSchema = z.object({
   requestBody: z.string().optional(),
   responseHeaders: z.record(z.string(), z.string()).optional(),
   responseBody: z.string().optional(),
+  bodyCapture: NetworkBodyCaptureSchema.optional(),
   errorText: z.string().optional(),
 });
 export type NetworkError = z.infer<typeof NetworkErrorSchema>;
 
-/** Başarılı HTTP çağrısının zaman ve durum bilgisi. Yanıt kesiti yalnızca içe aktarılan kanıttan gelir. */
+/** Başarılı HTTP çağrısının özeti, içe aktarılan kesiti veya oturumda açılan ayrıntıları. */
 export const NetworkRequestSchema = z.object({
   id: z.string().min(1).max(120),
   timestamp: z.string().max(64).datetime({ offset: true }),
@@ -48,8 +66,21 @@ export const NetworkRequestSchema = z.object({
   status: z.number().int().min(200).max(399),
   durationMs: z.number().finite().nonnegative().optional(),
   responsePreview: z.string().max(MAX_NETWORK_RESPONSE_PREVIEW_CHARS).optional(),
+  requestHeaders: NetworkDetailHeaderMapSchema.optional(),
+  responseHeaders: NetworkDetailHeaderMapSchema.optional(),
+  requestBody: z.string().max(MAX_NETWORK_DETAIL_BODY_BYTES).optional(),
+  responseBody: z.string().max(MAX_NETWORK_DETAIL_BODY_BYTES).optional(),
+  bodyCapture: NetworkBodyCaptureSchema.optional(),
 });
 export type NetworkRequest = z.infer<typeof NetworkRequestSchema>;
+
+export const LiveNetworkSnapshotSchema = z.object({
+  startedAt: z.string().datetime(),
+  selectedRequestIds: z.array(NetworkRequestSchema.shape.id).max(MAX_LIVE_NETWORK_REQUESTS),
+  requests: z.array(NetworkRequestSchema).max(MAX_LIVE_NETWORK_REQUESTS),
+  errors: z.array(NetworkErrorSchema).max(200),
+}).strict();
+export type LiveNetworkSnapshot = z.infer<typeof LiveNetworkSnapshotSchema>;
 
 export const ConsoleErrorSchema = z.object({
   id: z.string().min(1),
@@ -112,6 +143,8 @@ export const EvidenceBundleSchema = z.object({
   steps: z.array(UserStepSchema),
   networkErrors: z.array(NetworkErrorSchema),
   networkRequests: z.array(NetworkRequestSchema).optional(),
+  /** Canlı kayıttan gelen ilk seçim. Bulgunun güncel seçimi FindingReview'da tutulur. */
+  capturedNetworkRequestIds: z.array(NetworkRequestSchema.shape.id).max(MAX_LIVE_NETWORK_REQUESTS).optional(),
   consoleErrors: z.array(ConsoleErrorSchema),
   files: z.array(EvidenceFileSchema),
   noiseFilteredCount: z.number().int().nonnegative().default(0),
@@ -125,6 +158,16 @@ export type EvidenceBundle = z.infer<typeof EvidenceBundleSchema>;
  * + 29 satır sonu. Tam dolu bir listede tek düzenleme taslak kaydını reddettirmesin.
  */
 export const FINDING_REVIEW_MISSING_INFO_MAX = 30 * 500 + 29;
+
+export const FINDING_LINE_MAX = 500;
+export const FINDING_PRECONDITIONS_MAX = 30;
+export const FINDING_STEPS_MAX = 50;
+const FindingLineSchema = z.string().max(FINDING_LINE_MAX);
+export const FindingPreconditionsSchema = z.array(FindingLineSchema).max(FINDING_PRECONDITIONS_MAX);
+export const FindingStepsSchema = z.array(FindingLineSchema).min(1).max(FINDING_STEPS_MAX);
+
+/** Oturum özeti başlığının en uzun hâli (tek satırlık hedef cümlesi). */
+export const FINDING_REVIEW_CHARTER_MAX = 200;
 
 export const FindingReviewSchema = z.object({
   bundleId: z.string().min(1),
@@ -141,6 +184,9 @@ export const FindingReviewSchema = z.object({
   category: FindingCategorySchema.nullable(),
   expected: z.string().nullable(),
   actual: z.string().nullable(),
+  /** Alan yoksa rapor otomatik listeyi kullanır. Boş ön koşul listesi açık bir tercihtir. */
+  preconditions: FindingPreconditionsSchema.optional(),
+  stepsToReproduce: FindingStepsSchema.optional(),
   /** Testçinin düzenlediği ön değerlendirme ve doğrulama maddeleri (isteğe bağlı, eski kayıtlarla uyumlu). */
   triageReasoning: z.string().max(4000).nullable().optional(),
   missingInformation: z.string().max(FINDING_REVIEW_MISSING_INFO_MAX).nullable().optional(),
@@ -154,8 +200,11 @@ export const FindingReviewSchema = z.object({
   primaryNetworkErrorIndex: z.number().int().nonnegative().optional(),
   /** Gizlilik kontrolünün yapıldığı kapsamın parmak izi (UI `reviewScopeKey`); yoksa kontrol yapılmadı. */
   reviewedKey: z.string().max(64).optional(),
+  /** Testçinin yazdığı oturum özeti başlığı (null/yok = bulgu başlığı kullanılır). Saklanırken maskelenir. */
+  sessionCharterTitle: z.string().max(FINDING_REVIEW_CHARTER_MAX).nullable().optional(),
 }).strict();
 export type FindingReview = z.infer<typeof FindingReviewSchema>;
+export type FindingReproductionEdits = Pick<FindingReview, 'preconditions' | 'stepsToReproduce'>;
 
 export const PendingFindingSchema = z.object({
   bundle: EvidenceBundleSchema,
@@ -172,7 +221,8 @@ export type RedactionCustomRule = z.infer<typeof RedactionCustomRuleSchema>;
 
 const FORBIDDEN_SECRET_KEY_RE =
   /^(pat|jiraPat|apiKey|api_key|token|accessToken|refreshToken|password|secret|authorization|cookie)$/i;
-const FORBIDDEN_SECRET_VALUE_RE = /\b(?:Bearer\s+[A-Za-z0-9._-]{12,}|ghp_[A-Za-z0-9]{20,}|sk-[A-Za-z0-9]{20,})\b/;
+const FORBIDDEN_SECRET_VALUE_RE =
+  /\b(?:Bearer\s+[A-Za-z0-9._-]{12,}|ghp_[A-Za-z0-9]{20,}|sk-[A-Za-z0-9]{20,}|AIza[0-9A-Za-z_-]{20,})\b|[?&](?:api[-_]?key|key|access_?token|token|sig)=[^&\s]+/i;
 
 function findSecretViolations(node: unknown, path: string[] = []): string[] {
   if (typeof node === 'string') {

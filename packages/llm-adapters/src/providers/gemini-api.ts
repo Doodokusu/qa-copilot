@@ -1,7 +1,8 @@
 import type { BugDraft } from '@qa-copilot/jira-kit';
 import { buildSessionSummaryPrompt, type SessionReport } from '@qa-copilot/prompts';
 import { assertNotTruncated, fetchWithResilience } from '../http-utils.js';
-import { throwIfNotOk } from '../errors.js';
+import { readProviderUsage } from '../usage.js';
+import { GEMINI_API_LABEL, throwIfNotOk } from '../errors.js';
 import { extractBase64FromDataUrl, parseJsonBugDraft, parseJsonSessionReport } from '../json-guard.js';
 import {
   DEFAULT_GEMINI_API_MODEL,
@@ -57,7 +58,11 @@ export class GeminiApiProvider implements LlmProvider {
   }
 
   private get url(): string {
-    return `${this.cfg.baseUrl}/models/${encodeURIComponent(this.cfg.model)}:generateContent`;
+    const url = new URL(this.cfg.baseUrl);
+    url.hash = '';
+    const prefix = url.pathname.replace(/\/+$/, '');
+    url.pathname = `${prefix}/models/${encodeURIComponent(this.cfg.model)}:generateContent`;
+    return url.toString();
   }
 
   private resilienceOptions(req: LlmRequestControlOptions) {
@@ -67,6 +72,7 @@ export class GeminiApiProvider implements LlmProvider {
       timeoutMs: req.timeoutMs ?? this.cfg.timeoutMs,
       maxRetries: req.maxRetries ?? this.cfg.maxRetries,
       retryBaseDelayMs: req.retryBaseDelayMs ?? this.cfg.retryBaseDelayMs,
+      onAttempt: req.onAttempt,
     };
   }
 
@@ -94,8 +100,12 @@ export class GeminiApiProvider implements LlmProvider {
       this.resilienceOptions(req),
     );
 
-    await throwIfNotOk(res, 'Gemini API', [this.cfg.apiKey]);
+    await throwIfNotOk(res, GEMINI_API_LABEL, [this.cfg.apiKey]);
     const data = (await res.json()) as { candidates?: GeminiCandidate[] };
+    req.onUsage?.({
+      ...readProviderUsage('gemini', data),
+      ...(data.candidates?.[0]?.finishReason ? { finishReason: data.candidates[0].finishReason } : {}),
+    });
     const candidate = data.candidates?.[0];
     assertNotTruncated(candidate?.finishReason, ['MAX_TOKENS'], this.id);
     const text = candidate?.content?.parts?.[0]?.text;
@@ -118,8 +128,12 @@ export class GeminiApiProvider implements LlmProvider {
       },
       this.resilienceOptions(req),
     );
-    await throwIfNotOk(res, 'Gemini API', [this.cfg.apiKey]);
+    await throwIfNotOk(res, GEMINI_API_LABEL, [this.cfg.apiKey]);
     const data = (await res.json()) as { candidates?: GeminiCandidate[] };
+    req.onUsage?.({
+      ...readProviderUsage('gemini', data),
+      ...(data.candidates?.[0]?.finishReason ? { finishReason: data.candidates[0].finishReason } : {}),
+    });
     const candidate = data.candidates?.[0];
     assertNotTruncated(candidate?.finishReason, ['MAX_TOKENS'], this.id);
     const text = candidate?.content?.parts?.[0]?.text;
@@ -141,7 +155,7 @@ export class GeminiApiProvider implements LlmProvider {
       },
       this.resilienceOptions(req),
     );
-    await throwIfNotOk(res, 'Gemini API', [this.cfg.apiKey]);
+    await throwIfNotOk(res, GEMINI_API_LABEL, [this.cfg.apiKey]);
   }
 
   async healthCheck(): Promise<ProviderHealth> {

@@ -10,7 +10,7 @@ import { createSampleEvidenceBundle } from '../sample-data.js';
 
 /** Adım 3'te biçim sekmeleri ve ton katlanır satırın arkasındadır; kapalıysa açar. */
 async function openFormatPanel() {
-  const toggle = screen.queryByRole('button', { name: 'Biçim ve tonu değiştir' });
+  const toggle = screen.queryByRole('button', { name: /^Biçim ve yazım tonu/, expanded: false });
   if (toggle) await userEvent.click(toggle);
 }
 
@@ -117,6 +117,25 @@ describe('BYO-Chat kopyalanan istemle yapıştırılan yanıtı aynı kanıt kü
     expect(json.evidenceRefs).toEqual([]);
     expect(json.redactionsApplied).not.toBe(99);
     expect(json.environmentSummary).toBe(CAPTURED_ENV);
+  });
+
+  it('sohbet taslağından dönmek otomatik önerileri getirir ve elle yazılanı korur', async () => {
+    const { bridge, bundle } = setup();
+    const user = userEvent.setup();
+    render(<AppShell bridge={bridge} initialBundle={bundle} />);
+
+    await user.click(stepBtn(/Bulgu Kaydı/));
+    const title = screen.getByLabelText<HTMLInputElement>('Bulgu başlığı');
+    const localTitle = title.value;
+    const actual = screen.getByLabelText('Gerçekleşen', { exact: true });
+    await user.clear(actual);
+    await user.type(actual, 'Kendi gözlemim');
+    await pasteAndApply(user);
+    expect(title).toHaveValue('[WEB] BYO başlık');
+
+    await user.click(screen.getByRole('button', { name: 'Yerel taslağa dön' }));
+    expect(title).toHaveValue(localTitle);
+    expect(actual).toHaveValue('Kendi gözlemim');
   });
 
   it('sohbetten gelen taslak düzenlenen başlığı ve testçi metnini dışa aktarımda korur', async () => {

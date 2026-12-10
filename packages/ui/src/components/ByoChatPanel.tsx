@@ -8,6 +8,9 @@ export interface ByoChatPanelProps {
   onJsonChange: (value: string) => void;
   onCopyPrompt: () => void;
   onApply: () => void;
+  hasExternalDraft: boolean;
+  onRevertToLocal: () => void;
+  error?: string | null;
 }
 
 /** "Kendi AI Sohbetim" modu: maskelenmiş istemi kopyala, sohbetten dönen JSON yanıtını taslağa uygula. */
@@ -19,6 +22,9 @@ export function ByoChatPanel({
   onJsonChange,
   onCopyPrompt,
   onApply,
+  hasExternalDraft,
+  onRevertToLocal,
+  error,
 }: ByoChatPanelProps) {
   return (
     <div style={{ paddingTop: 10, borderTop: '1px solid var(--border-subtle)', display: 'flex', flexDirection: 'column', gap: 10 }}>
@@ -39,6 +45,11 @@ export function ByoChatPanel({
           >
             {showImport ? 'Kapat' : 'Yanıtı yapıştır'}
           </button>
+          {hasExternalDraft && (
+            <button type="button" className="qc-link-btn" onClick={onRevertToLocal}>
+              Yerel taslağa dön
+            </button>
+          )}
         </div>
       </div>
       {showImport && (
@@ -63,6 +74,7 @@ export function ByoChatPanel({
           </div>
         </div>
       )}
+      {error && <div className="qc-inline-alert is-danger" role="alert">{error}</div>}
     </div>
   );
 }

@@ -54,7 +54,6 @@ function setup() {
     savePreferences: vi.fn(),
     llm: {
       hasSessionApiKey: vi.fn(async () => false),
-      setSessionApiKey: vi.fn(),
       clearSessionApiKey: vi.fn(),
       generateDraft,
       summarizeSession: vi.fn(),
@@ -90,6 +89,16 @@ describe('AI ile geliştir: ne yapacağı ve beklerken ne olduğu belli', () => 
     await user.click(screen.getByRole('button', { name: 'Oturum özeti' }));
     expect(within(main).getByRole('button', { name: /Özet oluştur/ })).toBeInTheDocument();
     expect(within(main).queryByText(/Sağlayıcı:|Ollama|LM Studio/)).toBeNull();
+  });
+
+  it('AI yanıtı geldikten sonra da akış sağlayıcı adını ve teknik terimi yazmaz', async () => {
+    const { bridge, finish } = setup();
+    const user = await openStep3(bridge);
+    await user.click(screen.getByRole('button', { name: /AI ile geliştir/ }));
+    await act(async () => finish());
+    const main = screen.getByRole('main');
+    expect(await within(main).findByText(/^AI \d+ alanı güncelledi: .+\.$/)).toBeInTheDocument();
+    expect(within(main).queryByText(/Ollama|LM Studio|Offline|Mock/)).toBeNull();
   });
 
   it('istek sürerken: dönen gösterge, "AI yanıtı bekleniyor", geçen süre ve İptal; rapor meşgul işaretlidir', async () => {

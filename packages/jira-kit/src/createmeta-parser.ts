@@ -125,6 +125,7 @@ function mapJiraSchemaToFieldType(
   }
 
   // 2. Bilinen sistem ve standart Jira şema tipleri
+  if (system === 'environment') return 'textarea';
   if (system === 'labels') return 'labels';
   if (system === 'assignee' || type === 'user') return 'user';
   if (system === 'priority' || type === 'priority') return 'select';

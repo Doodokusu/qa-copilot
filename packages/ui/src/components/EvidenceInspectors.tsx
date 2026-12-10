@@ -2,6 +2,7 @@ import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Check, ChevronDown, ChevronRight, Copy, Lock, Trash2 } from 'lucide-react';
 import { buildCurl, extractCorrelationIds, type ConsoleError, type NetworkError, type UserStep } from '@qa-copilot/core';
 import { formatEvidenceTime } from '../timeline.js';
+import { formatMaskedBody, NetworkRequestDetails } from './NetworkRequestDetails.js';
 
 export const REDACTION_CATEGORY_LABELS: Record<string, string> = {
   HEADER_SECRET: 'İstek başlığı',
@@ -29,8 +30,6 @@ const STEP_ACTION_LABELS: Record<UserStep['action'], string> = {
   'sensitive-input-blocked': 'Engellendi',
 };
 
-const MAX_BODY_CHARS = 1500;
-
 function shortPathOf(url: string): string {
   try {
     const parsed = new URL(url);
@@ -38,22 +37,6 @@ function shortPathOf(url: string): string {
   } catch {
     return url.length > 72 ? `${url.slice(0, 72)}…` : url;
   }
-}
-
-function formatMaskedBody(raw: string): string {
-  const trimmed = raw.trim();
-  let formatted = trimmed;
-  if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
-    try {
-      formatted = JSON.stringify(JSON.parse(trimmed), null, 2);
-    } catch {
-      formatted = trimmed;
-    }
-  }
-  if (formatted.length > MAX_BODY_CHARS) {
-    return `${formatted.slice(0, MAX_BODY_CHARS)}\n… (kısaltıldı)`;
-  }
-  return formatted;
 }
 
 function formatNetworkCopyPayload(item: NetworkError, occurrences: number): string {
@@ -219,7 +202,8 @@ export function NetworkErrorInspector({
             </span>
           </div>
         )}
-        {headers.length > 0 && (
+        {ne.bodyCapture && <NetworkRequestDetails entry={ne} />}
+        {!ne.bodyCapture && headers.length > 0 && (
           <div className="qc-inspector-block">
             <span className="qc-inspector-k">İstek başlıkları (maskelenmiş)</span>
             <pre className="qc-code qc-code-compact" tabIndex={0}>
@@ -227,7 +211,7 @@ export function NetworkErrorInspector({
             </pre>
           </div>
         )}
-        {ne.requestBody && (
+        {!ne.bodyCapture && ne.requestBody && (
           <div className="qc-inspector-block">
             <span className="qc-inspector-k">İstek gövdesi (maskelenmiş)</span>
             <pre className="qc-code qc-code-compact" tabIndex={0}>
@@ -235,7 +219,7 @@ export function NetworkErrorInspector({
             </pre>
           </div>
         )}
-        {ne.responseBody && (
+        {!ne.bodyCapture && ne.responseBody && (
           <div className="qc-inspector-block">
             <span className="qc-inspector-k">Yanıt gövdesi (maskelenmiş)</span>
             <pre className="qc-code qc-code-compact" tabIndex={0}>

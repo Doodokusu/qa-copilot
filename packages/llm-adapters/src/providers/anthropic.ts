@@ -8,6 +8,7 @@ import {
   assertNotTruncated,
   fetchWithResilience,
 } from '../http-utils.js';
+import { readProviderUsage } from '../usage.js';
 import { isAdaptiveThinkingClaude } from '../claude-models.js';
 import { throwIfNotOk } from '../errors.js';
 import { extractBase64FromDataUrl, parseJsonBugDraft, parseJsonSessionReport } from '../json-guard.js';
@@ -38,6 +39,14 @@ interface AnthropicResponse {
   content?: Array<{ type?: string; text?: string }>;
 }
 
+/** Etkin adresi sorgu dizesini koruyarak normalize eder (sondaki eğik çizgi ve #parça temizlenir). */
+function normalizeDirectAnthropicEndpoint(endpoint: string): string {
+  const url = new URL(endpoint);
+  url.hash = '';
+  const cleanPath = url.pathname.replace(/\/+$/, '');
+  return `${url.origin}${cleanPath}${url.search}`;
+}
+
 /**
  * Anthropic Messages API Adaptörü — hem doğrudan Anthropic API hem de
  * Azure AI Foundry üzerinde çalışan Azure Claude için tek ortak çekirdek.
@@ -61,7 +70,7 @@ export class AnthropicMessagesProvider implements LlmProvider {
     this.id = config.providerId ?? 'anthropic';
     this.cfg = {
       providerId: this.id,
-      endpoint: (config.endpoint ?? 'https://api.anthropic.com/v1/messages').replace(/\/+$/, ''),
+      endpoint: normalizeDirectAnthropicEndpoint(config.endpoint ?? 'https://api.anthropic.com/v1/messages'),
       model: config.model,
       apiKey: config.apiKey,
       anthropicVersion: config.anthropicVersion ?? '2023-06-01',
@@ -106,6 +115,7 @@ export class AnthropicMessagesProvider implements LlmProvider {
       timeoutMs: req.timeoutMs ?? this.cfg.timeoutMs,
       maxRetries: req.maxRetries ?? this.cfg.maxRetries,
       retryBaseDelayMs: req.retryBaseDelayMs ?? this.cfg.retryBaseDelayMs,
+      onAttempt: req.onAttempt,
     };
   }
 
@@ -139,6 +149,7 @@ export class AnthropicMessagesProvider implements LlmProvider {
 
     await throwIfNotOk(res, this.id, [this.cfg.apiKey]);
     const data = (await res.json()) as AnthropicResponse;
+    req.onUsage?.({ ...readProviderUsage('anthropic', data), ...(data.stop_reason ? { finishReason: data.stop_reason } : {}) });
     assertNotTruncated(data.stop_reason, ['max_tokens'], this.id);
     const text = data.content?.find((c) => c.type === 'text')?.text ?? data.content?.[0]?.text;
     if (!text) throw new Error(`${this.id} boş yanıt döndürdü.`);
@@ -164,6 +175,7 @@ export class AnthropicMessagesProvider implements LlmProvider {
     );
     await throwIfNotOk(res, this.id, [this.cfg.apiKey]);
     const data = (await res.json()) as AnthropicResponse;
+    req.onUsage?.({ ...readProviderUsage('anthropic', data), ...(data.stop_reason ? { finishReason: data.stop_reason } : {}) });
     assertNotTruncated(data.stop_reason, ['max_tokens'], this.id);
     const text = data.content?.find((c) => c.type === 'text')?.text ?? data.content?.[0]?.text;
     if (!text) throw new Error(`${this.id} boş yanıt döndürdü.`);
@@ -196,7 +208,7 @@ export class AnthropicMessagesProvider implements LlmProvider {
     return {
       ok,
       providerId: this.id,
-      message: ok ? `${this.id} (${this.cfg.model}) hazır.` : `${this.id} için endpoint, model ve API key gerekir.`,
+      message: ok ? `${this.id} (${this.cfg.model}) hazır.` : `${this.id} için sunucu adresi, model ve API anahtarı gerekir.`,
     };
   }
 }

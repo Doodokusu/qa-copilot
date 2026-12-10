@@ -1,4 +1,14 @@
-import { ConsoleErrorSchema, EvidenceBundleSchema, FindingReviewSchema, NetworkErrorSchema, NetworkRequestSchema, UserStepSchema } from '@qa-copilot/core';
+import {
+  ConsoleErrorSchema,
+  EvidenceBundleSchema,
+  FINDING_LINE_MAX,
+  FINDING_PRECONDITIONS_MAX,
+  FINDING_STEPS_MAX,
+  FindingReviewSchema,
+  NetworkErrorSchema,
+  NetworkRequestSchema,
+  UserStepSchema,
+} from '@qa-copilot/core';
 import {
   LlmGenerateDraftRequestSchema,
   LlmRequestIdSchema,
@@ -7,6 +17,7 @@ import {
 } from '@qa-copilot/ui/llm-runtime';
 import type { ExtensionRequestMessage } from './messages.js';
 import { PANEL_MESSAGE_REJECTION, PANEL_MESSAGE_SCHEMAS, type PanelMessageType } from './panel-message-schemas.js';
+import { z } from 'zod';
 
 /** AGENTS.md §2: gelen her mesaj Zod şemasından geçmeden işlenmez. */
 export interface SenderLike {
@@ -22,11 +33,23 @@ export type GuardResult = { ok: true; msg: ExtensionRequestMessage } | { ok: fal
 
 /** Bir olay payload'ı için üst boyut (karakter); sayfa kontrollü veri sınırsız büyüyemesin. */
 const MAX_PAYLOAD_CHARS = 100_000;
+// JSON bir karakteri en çok altı karakterlik bir kaçışla yazar. Satır başına iki tırnak ve ayraç eklenir.
+const MAX_REPRODUCTION_PAYLOAD_CHARS = JSON.stringify({ preconditions: [], stepsToReproduce: [] }).length
+  + (FINDING_PRECONDITIONS_MAX + FINDING_STEPS_MAX) * (FINDING_LINE_MAX * 6 + 3);
 const MAX_NOISE_INCREMENT = 1000;
 
 /** Sayfa bağlamının (content script) gönderebileceği tek mesaj türleri. */
 const CONTENT_SCRIPT_TYPES = new Set(['PUSH_USER_STEP', 'PUSH_CONSOLE_ERROR', 'PUSH_NETWORK_ERROR', 'PUSH_NETWORK_REQUEST', 'INCREMENT_NOISE']);
 const CapturedNetworkRequestSchema = NetworkRequestSchema.omit({ id: true, responsePreview: true }).strict();
+const BasicNetworkRequestSchema = CapturedNetworkRequestSchema.omit({
+  requestHeaders: true, responseHeaders: true, requestBody: true, responseBody: true, bodyCapture: true,
+});
+const WireNetworkErrorSchema = NetworkErrorSchema.extend({ timestamp: NetworkRequestSchema.shape.timestamp }).strict();
+const BasicNetworkErrorSchema = WireNetworkErrorSchema.omit({ bodyCapture: true });
+const DetailedNetworkErrorSchema = WireNetworkErrorSchema.merge(NetworkRequestSchema.pick({
+  requestHeaders: true, responseHeaders: true, requestBody: true, responseBody: true, bodyCapture: true,
+})).required({ bodyCapture: true }).strict();
+const CaptureIdSchema = z.string().uuid().optional();
 
 /** Dedike `case` ile doğrulanan türler; geri kalan panel mesajları `PANEL_MESSAGE_SCHEMAS` ile doğrulanır. */
 type DedicatedType =
@@ -53,10 +76,10 @@ function isPanelMessageType(type: string): type is PanelMessageType {
 /** Panelin `{ ok, error }` yanıtı beklediği istekler (`sendJiraRpc`): reddedilince neden panele iletilir. */
 const RPC_TYPES = new Set([
   'LLM_TEST_CONNECTION',
+  'LLM_TEST_API_KEY',
   'LLM_GENERATE_DRAFT',
   'LLM_SUMMARIZE_SESSION',
   'LLM_HAS_KEY',
-  'LLM_SET_KEY',
   'LLM_CLEAR_KEY',
   'JIRA_HAS_PAT',
   'JIRA_SET_PAT',
@@ -93,9 +116,9 @@ export function rejectionResponse(
   return typeof type === 'string' && RPC_TYPES.has(type) ? { ok: false, error: reason } : undefined;
 }
 
-function tooLarge(value: unknown): boolean {
+function tooLarge(value: unknown, maxChars = MAX_PAYLOAD_CHARS): boolean {
   try {
-    return JSON.stringify(value).length > MAX_PAYLOAD_CHARS;
+    return JSON.stringify(value).length > maxChars;
   } catch {
     return true;
   }
@@ -107,7 +130,7 @@ export function validateIncomingMessage(raw: unknown, sender: SenderLike, runtim
     return { ok: false, reason: 'Geçersiz mesaj biçimi.' };
   }
 
-  const msg = raw as { type: string; payload?: unknown; count?: unknown };
+  const msg = raw as { type: string; payload?: unknown; count?: unknown; captureId?: unknown };
   const fromExtensionPage = typeof sender.url === 'string' && sender.url.startsWith(`chrome-extension://${runtimeId}/`);
   const fromPage = !fromExtensionPage;
 
@@ -128,14 +151,18 @@ export function validateIncomingMessage(raw: unknown, sender: SenderLike, runtim
     }
     case 'PUSH_NETWORK_ERROR': {
       if (tooLarge(msg.payload)) return { ok: false, reason: 'Payload çok büyük.' };
-      const parsed = NetworkErrorSchema.safeParse(msg.payload);
-      return parsed.success ? { ok: true, msg: { type: msg.type, payload: parsed.data } } : { ok: false, reason: 'Geçersiz ağ hatası.' };
+      const scope = CaptureIdSchema.safeParse(msg.captureId);
+      const parsed = (scope.success && scope.data ? DetailedNetworkErrorSchema : BasicNetworkErrorSchema).safeParse(msg.payload);
+      return scope.success && parsed.success
+        ? { ok: true, msg: { type: msg.type, payload: parsed.data, ...(scope.data ? { captureId: scope.data } : {}) } }
+        : { ok: false, reason: 'Geçersiz ağ hatası.' };
     }
     case 'PUSH_NETWORK_REQUEST': {
       if (tooLarge(msg.payload)) return { ok: false, reason: 'Payload çok büyük.' };
-      const parsed = CapturedNetworkRequestSchema.safeParse(msg.payload);
-      return parsed.success
-        ? { ok: true, msg: { type: msg.type, payload: parsed.data } }
+      const scope = CaptureIdSchema.safeParse(msg.captureId);
+      const parsed = (scope.success && scope.data ? CapturedNetworkRequestSchema : BasicNetworkRequestSchema).safeParse(msg.payload);
+      return scope.success && parsed.success
+        ? { ok: true, msg: { type: msg.type, payload: parsed.data, ...(scope.data ? { captureId: scope.data } : {}) } }
         : { ok: false, reason: 'Geçersiz ağ isteği.' };
     }
     case 'INCREMENT_NOISE': {
@@ -156,8 +183,14 @@ export function validateIncomingMessage(raw: unknown, sender: SenderLike, runtim
         : { ok: false, reason: 'Geçersiz bulgu paketi.' };
     }
     case 'SAVE_FINDING_REVIEW': {
-      if (tooLarge(msg.payload)) return { ok: false, reason: 'Bulgu taslağı çok büyük.' };
-      const parsed = FindingReviewSchema.safeParse(msg.payload);
+      const payload = msg.payload;
+      if (payload && typeof payload === 'object' && !Array.isArray(payload)) {
+        const { preconditions, stepsToReproduce, ...review } = payload as Record<string, unknown>;
+        if (tooLarge(review) || tooLarge({ preconditions, stepsToReproduce }, MAX_REPRODUCTION_PAYLOAD_CHARS)) {
+          return { ok: false, reason: 'Bulgu taslağı çok büyük.' };
+        }
+      }
+      const parsed = FindingReviewSchema.safeParse(payload);
       return parsed.success
         ? { ok: true, msg: { type: msg.type, payload: parsed.data } }
         : { ok: false, reason: 'Geçersiz bulgu taslağı.' };

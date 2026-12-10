@@ -40,7 +40,9 @@ function bridge(): HostBridge {
 async function reportText(): Promise<string> {
   const nav = await screen.findByRole('navigation', { name: 'Bulgu kaydı adımları' });
   await userEvent.click(within(nav).getByRole('button', { name: /Bulgu Kaydı/ }));
-  return document.querySelector('.qc-report')?.textContent ?? '';
+  // Ortam, katlanan "Ortam ve maskeleme" bölümünde her biri ayrı satırdır (ilk satır maskeleme sayısı)
+  const lines = [...document.querySelectorAll('ul[aria-label="Ortam"] li')].slice(1).map((li) => li.textContent ?? '');
+  return lines.join(' · ');
 }
 
 describe('HAR içe aktarma: ortam HAR\'ın kaynağından gelir', () => {

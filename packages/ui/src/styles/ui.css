@@ -150,7 +150,6 @@ select:focus-visible,
 .qc-live-hero-top,
 .qc-evidence-head,
 .qc-report-tools,
-.qc-tech-evidence-head,
 .qc-live-shots-head,
 .qc-img-audit-row {
   display: flex;
@@ -341,8 +340,23 @@ select:focus-visible,
   background: var(--border-strong);
 }
 
-.qc-stepper-li.is-done:not(:last-child)::before {
+/* Tamamlanınca vurgu dolgusu gri izin üstünde soldan sağa akar (Dalga F); geri dönülünce geri çekilir */
+.qc-stepper-li:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  top: 21px;
+  left: calc(50% + 14px);
+  right: calc(-50% + 14px);
+  height: 2px;
+  border-radius: 1px;
   background: var(--accent);
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform var(--dur-base) var(--dur-ease);
+}
+
+.qc-stepper-li.is-done:not(:last-child)::after {
+  transform: scaleX(1);
 }
 
 .qc-step-sep {
@@ -767,6 +781,17 @@ select:focus-visible,
   color: var(--text-secondary);
   margin-top: 2px;
   word-break: break-word;
+}
+
+/* AI yanıtının token kullanımı: `?` ipucu metnin yanında kalır, dar ekranda metin kırılır */
+.qc-usage-meta {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.qc-usage-meta > span {
+  min-width: 0;
 }
 
 .qc-detail-panel {
@@ -1219,6 +1244,7 @@ select:focus-visible,
   padding-left: 18px;
   gap: 4px;
   font-size: var(--fs-sm);
+  overflow-wrap: anywhere;
 }
 
 /* Etiketi solda, seçimi sağda tek satır (Ön değerlendirme › Olası kaynak) */
@@ -1377,6 +1403,17 @@ select:focus-visible,
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-modal);
   overflow: hidden;
+}
+
+.qc-reproduction-dialog {
+  margin: auto;
+  padding: 0;
+  width: min(560px, calc(100% - 32px));
+  color: var(--text-primary);
+}
+
+.qc-reproduction-dialog::backdrop {
+  background: var(--backdrop);
 }
 
 .qc-modal-head {
@@ -1766,6 +1803,12 @@ select:focus-visible,
 
   /* Sonsuz dönüş 0,01 ms'de titrer: durağan halka + metin bekleme durumunu yine anlatır */
   .qc-spin {
+    animation: none !important;
+  }
+
+  /* Vurgu bilgi taşımaz (rozet ve bildirim taşır): kısaltılmış bir yanıp sönme yerine hiç oynamaz.
+     Temel kural dosyada sonra geldiği için !important (eşit özgüllükte sonraki kural kazanır) */
+  .is-ai-changed::after {
     animation: none !important;
   }
 
@@ -2301,20 +2344,26 @@ select:focus-visible,
   grid-column: 1 / -1;
 }
 
+/* Geniş ekranda Bulgu türü ve Önem başlığın yanında; sütun seçimlerin içeriği kadar geniştir (sabit 210 px
+   iki seçimi ~100 px'e sıkıştırıp "Fonksiyonel Bulgu"yu kesiyordu). Başlık kalan genişliği alır. */
 @media (min-width: 600px) {
   .qc-report-fields {
-    grid-template-columns: minmax(0, 1fr) 210px;
+    grid-template-columns: minmax(0, 1fr) auto;
     align-items: end;
+  }
+
+  .qc-report-fields > .qc-pair {
+    grid-template-columns: auto auto;
   }
 }
 
+/* Gövde her zaman başlık alanlarının altındadır: üst dolgu ikisinin arasını çiftlemesin (aralık 16 px kalır) */
 .qc-report-body {
-  padding: var(--space-4);
+  padding: 0 var(--space-4) var(--space-4);
   gap: var(--space-4);
 }
 
-.qc-report-tools,
-.qc-tech-evidence-head {
+.qc-report-tools {
   flex-wrap: wrap;
   gap: var(--space-2);
 }
@@ -2335,12 +2384,6 @@ select:focus-visible,
   margin-left: auto;
 }
 
-.qc-report-env {
-  margin: 0;
-  font-size: var(--fs-sm);
-  color: var(--text-secondary);
-  overflow-wrap: anywhere;
-}
 
 /* Alt çubukta ≤ 559px ikincil eylem simgeye iner (temel .qc-btn dolgusunu ezer; simge küçülmez) */
 @media (max-width: 559px) {
@@ -2436,11 +2479,15 @@ select:focus-visible,
   font-size: var(--fs-xs);
 }
 
+.qc-inspector-meta.is-error {
+  color: var(--status-danger);
+  font-weight: 600;
+}
+
 .qc-inspector-drawer,
 .qc-inspector-kv,
 .qc-inspector-block,
-.qc-step-trace,
-.qc-tech-evidence {
+.qc-step-trace {
   display: flex;
   flex-direction: column;
 }
@@ -2558,12 +2605,6 @@ select:focus-visible,
 
 .qc-timeline-more-row .qc-timeline-more {
   margin: 0;
-}
-
-.qc-tech-evidence {
-  border-top: 1px solid var(--border-subtle);
-  padding-top: var(--space-3);
-  gap: var(--space-2);
 }
 
 /* 320px Side Panel alt sınır dayanıklılığı (WCAG 1.4.10 Reflow — en sonda yer alır) */
@@ -2791,7 +2832,13 @@ select:focus-visible,
   }
 }
 
+/* Metin içindeki sayı (Dalga F): satırın ağırlığını alır; transform için satır içi blok */
+.qc-num {
+  font-weight: inherit;
+}
+
 .qc-bump {
+  display: inline-block;
   --bump-from: var(--accent);
   animation: qc-bump var(--dur-fast) var(--dur-ease) both;
 }
@@ -2855,6 +2902,32 @@ select:focus-visible,
   }
 }
 
+/* AI değişiklik vurgusu (Dalga F): AI'nın son yanıtta değiştirdiği alanın kutusu bir kez yanıp söner.
+   Hangi alanın değiştiğini rozet ("AI güncelledi") ve bildirim söyler; hareket tek başına bilgi taşımaz.
+   Katman alanın içeriğinin arkasındadır (isolation + negatif katman): metni örtmez, kutuyu çevreler. */
+.is-ai-changed {
+  position: relative;
+  isolation: isolate;
+}
+
+.is-ai-changed::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  z-index: -1;
+  border-radius: var(--radius-md);
+  background: var(--accent-soft);
+  opacity: 0;
+  pointer-events: none;
+  animation: qc-ai-mark var(--dur-moment) var(--dur-ease) both;
+}
+
+@keyframes qc-ai-mark {
+  40% {
+    opacity: 1;
+  }
+}
+
 /* ============================================================================
    KART AĞIRLIKLARI + STEPPER ÇİZGİSİ (Dalga C): sakin (varsayılan) · odak (adımın tek ana görevi) · mühürlü
    ============================================================================ */
@@ -2892,6 +2965,115 @@ select:focus-visible,
   flex-wrap: wrap;
   align-items: center;
   gap: 4px 8px;
+}
+
+/* Alan kaynağı (tasarım §13): rozet değil, etiketle aynı hizada sakin simge + metin */
+.qc-source {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: var(--fs-xs);
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+/* Kanıttan ya da AI'dan dolan alan: sol kenarda nötr iz çizgisi; testçi düzenleyince kalkar */
+.qc-input.is-prefilled,
+.qc-textarea.is-prefilled {
+  box-shadow: inset 2px 0 0 var(--border-strong);
+}
+
+/* Başlığa katlanan ayrıntı bölümleri (tasarım §2.4): kart içinde ayraç çizgisi, kutu içinde kutu yok */
+.qc-disclosure-group,
+.qc-disclosure + .qc-disclosure {
+  border-top: 1px solid var(--border-subtle);
+}
+
+.qc-disclosure-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0 8px;
+}
+
+.qc-disclosure-title {
+  flex: 1 1 180px;
+  min-width: 0;
+  margin: 0;
+  font-size: var(--fs-md);
+  font-weight: 400;
+}
+
+.qc-disclosure-toggle {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 0;
+  border: 0;
+  background: none;
+  color: var(--text-primary);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.qc-disclosure-chevron {
+  flex: none;
+  margin-top: 2px;
+  color: var(--text-secondary);
+  transition: transform var(--dur-fast) var(--dur-ease);
+}
+
+.qc-disclosure.is-open .qc-disclosure-chevron {
+  transform: rotate(90deg);
+}
+
+.qc-disclosure-toggle:hover .qc-disclosure-chevron {
+  color: var(--text-primary);
+}
+
+.qc-disclosure-text {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+/* Başlık satırı 22 px; kaynak göstergesi özete değil bu satıra hizalanır */
+.qc-disclosure-label {
+  font-weight: 600;
+  line-height: 22px;
+}
+
+.qc-disclosure-head > .qc-field-meta {
+  min-height: 22px;
+  margin-top: 10px;
+}
+
+.qc-disclosure-summary {
+  overflow: hidden;
+  color: var(--text-secondary);
+  font-size: var(--fs-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* İçerik başlık metniyle aynı sol kenarda başlar (simge 16 + aralık 6) */
+.qc-disclosure-body {
+  padding: 0 0 14px 22px;
+}
+
+.qc-env-list {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--text-secondary);
+  font-size: var(--fs-sm);
+  overflow-wrap: anywhere;
 }
 
 /* Alan baş satırı: etiket solda, durum (otomatik / düzenlendi / sayaç) sağda; durum için ayrı satır yok */

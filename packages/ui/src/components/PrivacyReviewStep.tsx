@@ -1,3 +1,4 @@
+import { useRef } from 'react';
 import { ShieldCheck } from 'lucide-react';
 import type { EvidenceFile } from '@qa-copilot/core';
 import type { RedactionReport } from '@qa-copilot/redaction';
@@ -6,6 +7,7 @@ import { formatRedactionCategory } from './EvidenceInspectors.js';
 import { HelpTip } from './HelpTip.js';
 import { ScreenshotEditButton } from './ScreenshotEditButton.js';
 import { StateView } from './StateView.js';
+import { BumpValue } from './BumpValue.js';
 
 export interface PrivacyReviewStepProps {
   /** Yerel maskeleme raporu (kategori sayıları ve tek tek bulgular). */
@@ -35,6 +37,9 @@ export function PrivacyReviewStep({
   onCategoryFilterChange,
   onBlurTarget,
 }: PrivacyReviewStepProps) {
+  // Adıma girildiğindeki gizli alan sayısı: sonradan değişirse ("alan yok" → "2 alan") sayı belirirken oynar
+  const blurredOnEntry = useRef(totalBlurredAreas);
+  const blurChanged = totalBlurredAreas !== blurredOnEntry.current;
   return (
     <>
       <div>
@@ -52,9 +57,13 @@ export function PrivacyReviewStep({
       <div className="qc-safe-summary">
         <ShieldCheck size={16} aria-hidden="true" />
         <span>
-          {totalRedactions > 0
-            ? `${totalRedactions} hassas veri yerelde güvenli etiketlere çevrildi.`
-            : 'Metin ve loglarda hassas veri tespit edilmedi.'}
+          {totalRedactions > 0 ? (
+            <>
+              <BumpValue value={totalRedactions} className="qc-num" /> hassas veri yerelde güvenli etiketlere çevrildi.
+            </>
+          ) : (
+            'Metin ve loglarda hassas veri tespit edilmedi.'
+          )}
         </span>
       </div>
 
@@ -68,9 +77,14 @@ export function PrivacyReviewStep({
               <div>
                 <div className="qc-row-title">Görsel gizliliği</div>
                 <div className="qc-row-meta">
-                  {single.blurredAreasCount
-                    ? `Görselde ${single.blurredAreasCount} alan kalıcı olarak gizlendi.`
-                    : 'Görselde gizlenen alan yok.'}
+                  {single.blurredAreasCount ? (
+                    <>
+                      Görselde <BumpValue value={single.blurredAreasCount} className="qc-num" animateOnMount={blurChanged} /> alan kalıcı olarak
+                      gizlendi.
+                    </>
+                  ) : (
+                    'Görselde gizlenen alan yok.'
+                  )}
                 </div>
               </div>
               <ScreenshotEditButton onClick={() => onBlurTarget(single.id)} />

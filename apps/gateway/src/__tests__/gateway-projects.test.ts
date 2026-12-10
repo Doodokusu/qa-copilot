@@ -55,4 +55,19 @@ describe('Gateway — proje ve kayıt tipi listesi', () => {
     expect(res.status).toBe(502);
     expect(((await res.json()) as { error: string }).error).toContain('HTTP 403');
   });
+
+  it('kayıt tipi, alan listesi ve bağlantı hatalarında açıklamalı Jira nedeni genel metinle ezilmez', async () => {
+    const cases: Array<[string, Record<string, unknown>, number, string]> = [
+      ['/api/v1/jira/issuetypes', { projectKey: 'PAY' }, 401, 'erişim anahtarı geçersiz veya süresi dolmuş (HTTP 401)'],
+      ['/api/v1/jira/createmeta', { projectKey: 'PAY', issueTypeName: 'Bug' }, 429, 'istek sınırına ulaşıldı (HTTP 429)'],
+      ['/api/v1/jira/myself', {}, 404, 'Jira bu adresi bulamadı (HTTP 404)'],
+    ];
+    for (const [path, body, status, expected] of cases) {
+      const fetchImpl = vi.fn<JiraFetchLike>(async () => json({}, status));
+      const app = createGatewayApp({ allowedJiraOrigins: ['https://jira.corp'], fetchImpl });
+      const res = await post(app, path, { baseUrl: 'https://jira.corp', ...body });
+      expect(res.status, path).toBe(502);
+      expect(((await res.json()) as { error: string }).error, path).toContain(expected);
+    }
+  });
 });

@@ -16,5 +16,6 @@
   "dependencies": {
     "@qa-copilot/core": "workspace:*",
     "zod": "^3.24.2"
-  }
+  },
+  "sideEffects": false
 }

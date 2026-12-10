@@ -1,11 +1,18 @@
 import {
+  FINDING_LINE_MAX,
+  FINDING_PRECONDITIONS_MAX,
+  FINDING_STEPS_MAX,
+  MAX_NETWORK_DETAIL_BODY_BYTES,
+  MAX_NETWORK_DETAIL_HEADERS,
+  MAX_NETWORK_DETAIL_HEADER_VALUE_CHARS,
   MAX_NETWORK_REQUEST_URL_CHARS,
   MAX_NETWORK_RESPONSE_PREVIEW_CHARS,
   networkRequestAddress,
   type EvidenceBundle,
+  type FindingReproductionEdits,
 } from '@qa-copilot/core';
 import { isValidLuhn, isValidTckn, isValidTrIban } from './checksums.js';
-import { RedactionCategorySchema } from './types.js';
+import { REDACTION_CATEGORIES } from './categories.js';
 import type {
   RedactionCategory,
   RedactionFinding,
@@ -29,6 +36,7 @@ const SENSITIVE_HEADER_KEYS = new Set([
 const SENSITIVE_JSON_KEYS = new Set([
   'password',
   'passwd',
+  'pass',
   'pwd',
   'secret',
   'client_secret',
@@ -77,7 +85,7 @@ const SENSITIVE_QUERY_KEYS = new Set([
 ]);
 
 /** Anahtar adı bu eklerden biriyle BİTİYORSA hassastır (userPassword, csrfToken…; tokenCount, author değil). */
-const SENSITIVE_KEY_SUFFIX = 'password|passwd|secret|api[_-]?key|private[_-]?key|token';
+const SENSITIVE_KEY_SUFFIX = 'password|passwd|secret|api[_-]?key|private[_-]?key|token|sifre|şifre|parola';
 const SENSITIVE_KEY_SUFFIX_RE = new RegExp(`(?:${SENSITIVE_KEY_SUFFIX})$`, 'i');
 /** Başlık adı '-' ile bölününce bu parçalardan birini içeriyorsa hassastır (x-amz-security-token, x-custom-auth). */
 const SENSITIVE_HEADER_PARTS = new Set([
@@ -123,10 +131,10 @@ const CURL_USER_RE =
   /(^|[\s;|&])(-u|--user)(=|\s+)(?:'([^':\r\n]+:[^'\r\n]*)'|"([^":\r\n]+:[^"\r\n]*)"|([^\s;|&'":]+:[^\s;|&'"]*))/g;
 /** cURL -b / --cookie çerez değeri (yalnızca key=val biçimi; "git checkout -b feat" ve "-b cookies.txt" korunur). */
 const CURL_COOKIE_RE =
-  /(^|[\s;|&])(-b|--cookie)(=|\s+)(?:'([^'\r\n]*=[^'\r\n]*)'|"([^"\r\n]*=[^"\r\n]*)"|([^\s;|&'"]*=[^\s;|&'"]+))/g;
+  /(^|[\s;|&])(-b|--cookie)(=|\s+)(?:'([^'\r\n]*=[^'\r\n]*)'|"([^"\r\n]*=[^"\r\n]*)"|([^\s;|&'"^]*=[^\s;|&'"]+)|\^"([^"\r\n]*?=[^"\r\n]*?)\^")/g;
 /** cURL -H / --header hassas başlığı (X-Api-Key, Cookie, X-Custom-Auth vb.). */
 const CURL_HEADER_RE =
-  /(^|[\s;|&])(-H|--header)(=|\s+)(?:'([A-Za-z][A-Za-z0-9-]*)(\s*:\s*)([^'\r\n]+)'|"([A-Za-z][A-Za-z0-9-]*)(\s*:\s*)([^"\r\n]+)")/g;
+  /(^|[\s;|&])(-H|--header)(=|\s+)(?:'([A-Za-z][A-Za-z0-9-]*)(\s*:\s*)([^'\r\n]+)'|"([A-Za-z][A-Za-z0-9-]*)(\s*:\s*)([^"\r\n]+)"|\^"([A-Za-z][A-Za-z0-9-]*)(\s*:\s*)([^"\r\n]+?)\^")/g;
 /** Satır başında ham HTTP hassas başlığı (yalnızca kesin HTTP başlık adları: Cookie, X-Api-Key vb.). */
 const RAW_SENSITIVE_HEADER_LINE_RE = /(^|[\r\n])([A-Za-z][A-Za-z0-9-]*)(\s*:\s*)([^\r\n]+)/g;
 /**
@@ -134,28 +142,49 @@ const RAW_SENSITIVE_HEADER_LINE_RE = /(^|[\r\n])([A-Za-z][A-Za-z0-9-]*)(\s*:\s*)
  * satırı: password="abc def) satır sonuna kadar maskelenir. Başta '\' olan çıplak eşleşme reddedilir ki JSON bozulmasın.
  */
 const KV_SECRET_RE = new RegExp(
-  `\\b([\\w.-]*(?:${SENSITIVE_KEY_SUFFIX}|pwd))=(?:\\\\"([^"\\\\]+)\\\\"|"((?:[^"\\\\]|\\\\.)+)"|'((?:[^'\\\\]|\\\\.)+)'|"([^"\\r\\n]+)|'([^'\\r\\n]+)|([^&\\s"',;\\\\][^&\\s"',;]*))`,
+  `\\b([\\w.-]{0,64}(?:${SENSITIVE_KEY_SUFFIX}|pwd))=(?:\\\\"([^"\\\\]+)\\\\"|"((?:[^"\\\\]|\\\\.)+)"|'((?:[^'\\\\]|\\\\.)+)'|"([^"\\r\\n]+)|'([^'\\r\\n]+)|([^&\\s"',;\\\\][^&\\s"',;]*))`,
   'gi',
 );
 /** Düz metne gömülü JSON: "password":"x" veya "pin": 1234 */
+const EMBEDDED_SECRET_KEY = `(?:[\\w.-]{0,64}(?:${SENSITIVE_KEY_SUFFIX})|pwd|pass|cvv|cvc|pin|otp|tckn|iban|ssn)`;
 const EMBEDDED_JSON_SECRET_RE = new RegExp(
-  `("(?:[\\w.-]*(?:${SENSITIVE_KEY_SUFFIX})|pwd|cvv|cvc|pin|otp|tckn|iban|ssn)"\\s*:\\s*)("(?:[^"\\\\]|\\\\.)*"|\\d+)`,
+  `("${EMBEDDED_SECRET_KEY}"\\s*:\\s*)("(?:[^"\\\\]|\\\\.)*"|\\d+)`,
   'gi',
 );
+/** Python/JS nesne yazımı: {'password': 'x'} */
+const EMBEDDED_SQ_SECRET_RE = new RegExp(`('${EMBEDDED_SECRET_KEY}'\\s*:\\s*)('(?:[^'\\\\]|\\\\.)*')`, 'gi');
+/** Windows cmd cURL gövdesindeki kaçışlı JSON: ^\^"sifre^\^":^\^"x^\^" */
+const CMD_JSON_SECRET_RE = new RegExp(
+  `(\\^\\\\\\^"${EMBEDDED_SECRET_KEY}\\^\\\\\\^"\\s*:\\s*\\^\\\\\\^")((?:(?!\\^\\\\\\^")[^\\r\\n])+)(\\^\\\\\\^")`,
+  'gi',
+);
+/**
+ * `password: x` / `DB_PASSWORD: x` (log ve YAML). İki nokta yalnızca parola ve sır anahtarlarında ayraç sayılır:
+ * "Invalid token: please sign in" gibi düz cümleler bozulmaz. JSON'daki "password": zaten ayrı kuraldadır.
+ */
+const COLON_SECRET_RE =
+  /\b([\w.-]{0,64}(?:password|passwd|pwd|secret|sifre|şifre|parola))(:[ \t]*)(?:"([^"\r\n]+)"|'([^'\r\n]+)'|([^\s"',;&]+))/gi;
 /** Kırpılmış / ham metin HAR içindeki {"name":"Cookie","value":"..."} çiftleri */
 const HAR_NV_PAIR_RE = /("name"\s*:\s*"([^"\\]+)"\s*,\s*"value"\s*:\s*")((?:[^"\\]|\\.)+)(")/gi;
 const HAR_VN_PAIR_RE = /("value"\s*:\s*")((?:[^"\\]|\\.)+)("\s*,\s*"name"\s*:\s*"([^"\\]+)")/gi;
 const TR_IBAN_RE = /\bTR\d{2}(?:\s?[0-9A-Za-z]{4}){5}\s?[0-9A-Za-z]{2}\b/gi;
 const CARD_CANDIDATE_RE = /\b(?:\d[\s-]?){13,19}\b/g;
 const TCKN_CANDIDATE_RE = /\b[1-9]\d{10}\b/g;
-const EMAIL_RE = /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g;
+/** `@` ya da yüzde kodlamalı `%40` (adres sorgusu, form gövdesi). */
+const EMAIL_RE = /\b[A-Za-z0-9._%+-]{1,64}(?:@|%40)[A-Za-z0-9.-]{1,253}\.[A-Za-z]{2,24}\b/g;
 /**
  * TR cep telefonu. Prefix'li (+90/0090/0) yazım ayraçlı ya da ayraçsız yakalanır.
  * Prefix'siz yazım YALNIZCA ayraçlıysa (532 123 45 67) yakalanır; ayraçsız 10 hane
  * sipariş/takip numarası olabileceği için bilinçli olarak maskelenmez.
  */
 const PHONE_TR_RE =
-  /(?<!\d)(?:(?:\+90|0090|0)[\s-]?5\d{2}[\s-]?\d{3}[\s-]?\d{2}[\s-]?\d{2}|5\d{2}[\s-]\d{3}[\s-]\d{2}[\s-]\d{2})(?!\d)/g;
+  /(?<!\d)(?:(?:\+90|%2B90|0090|0)[\s+-]?5\d{2}[\s+-]?\d{3}[\s+-]?\d{2}[\s+-]?\d{2}|5\d{2}[\s+-]\d{3}[\s+-]\d{2}[\s+-]\d{2})(?!\d)/gi;
+
+/** `%2B90+532+…` form yazımı, aynı numaranın düz yazımıyla aynı yer tutucuyu alsın. */
+function normalizeEncodedPhone(raw: string): string {
+  const v = raw.replace(/^%2B/i, '+');
+  return v.charAt(0) + v.slice(1).replace(/\+/g, ' ');
+}
 
 const MAX_CUSTOM_PATTERN_LENGTH = 200;
 const QUANTIFIED_MARK = '\u0001';
@@ -266,8 +295,7 @@ class PlaceholderVault {
   reportExisting(value: unknown, location = ''): void {
     if (typeof value === 'string') {
       for (const [placeholder, prefix] of value.matchAll(MASK_LABEL_RE)) {
-        const parsed = RedactionCategorySchema.safeParse(prefix);
-        const category = prefix === 'QUERY_SECRET' ? 'JSON_SECRET' : parsed.success ? parsed.data : 'CUSTOM';
+        const category = prefix === 'QUERY_SECRET' ? 'JSON_SECRET' : REDACTION_CATEGORIES.find((entry) => entry === prefix) ?? 'CUSTOM';
         this.byCategory.set(category, (this.byCategory.get(category) ?? 0) + 1);
         this.findings.push({
           id: `red-${this.findings.length + 1}`,
@@ -399,12 +427,14 @@ function redactTextInternal(
       sq: string | undefined,
       dq: string | undefined,
       bare: string | undefined,
+      cq: string | undefined,
     ) => {
-      const val = sq ?? dq ?? bare ?? '';
+      const val = sq ?? dq ?? bare ?? cq ?? '';
       if (!val || val.includes('[REDACTED:')) return m;
       const ph = vault.redact(val, 'HEADER_SECRET', 'HEADER_SECRET', location, 'Çerez (cURL)');
       if (sq !== undefined) return `${lead}${flag}${sep}'${ph}'`;
       if (dq !== undefined) return `${lead}${flag}${sep}"${ph}"`;
+      if (cq !== undefined) return `${lead}${flag}${sep}^"${ph}^"`;
       return `${lead}${flag}${sep}${ph}`;
     },
   );
@@ -421,13 +451,17 @@ function redactTextInternal(
       dName: string | undefined,
       dColon: string | undefined,
       dVal: string | undefined,
+      cName: string | undefined,
+      cColon: string | undefined,
+      cVal: string | undefined,
     ) => {
-      const name = sName ?? dName ?? '';
-      const colon = sColon ?? dColon ?? ': ';
-      const val = sVal ?? dVal ?? '';
+      const name = sName ?? dName ?? cName ?? '';
+      const colon = sColon ?? dColon ?? cColon ?? ': ';
+      const val = sVal ?? dVal ?? cVal ?? '';
       if (!name || !isSensitiveHeaderName(name) || !val.trim() || val.includes('[REDACTED:')) return m;
       const ph = vault.redact(val.trim(), 'HEADER_SECRET', 'HEADER_SECRET', location, `Gizli başlık değeri (${name})`);
       if (sName !== undefined) return `${lead}${flag}${sep}'${name}${colon}${ph}'`;
+      if (cName !== undefined) return `${lead}${flag}${sep}^"${name}${colon}${ph}^"`;
       return `${lead}${flag}${sep}"${name}${colon}${ph}"`;
     },
   );
@@ -477,6 +511,25 @@ function redactTextInternal(
     const raw = val.startsWith('"') ? val.slice(1, -1) : val;
     return `${head}"${vault.redact(raw, 'JSON_SECRET', 'JSON_SECRET', location, 'Gizli alan değeri')}"`;
   });
+  out = out.replace(EMBEDDED_SQ_SECRET_RE, (m, head: string, val: string) => {
+    if (val === "''" || val.includes('[REDACTED:')) return m;
+    return `${head}'${vault.redact(val.slice(1, -1), 'JSON_SECRET', 'JSON_SECRET', location, 'Gizli alan değeri')}'`;
+  });
+  out = out.replace(CMD_JSON_SECRET_RE, (m, head: string, val: string, tail: string) => {
+    if (val.includes('[REDACTED:')) return m;
+    return `${head}${vault.redact(val, 'JSON_SECRET', 'JSON_SECRET', location, 'Gizli alan değeri')}${tail}`;
+  });
+  out = out.replace(
+    COLON_SECRET_RE,
+    (m, key: string, sep: string, dq: string | undefined, sq: string | undefined, bare: string | undefined) => {
+      const val = dq ?? sq ?? bare ?? '';
+      if (!val || val.includes('[REDACTED:')) return m;
+      const ph = vault.redact(val, 'JSON_SECRET', 'JSON_SECRET', location, `Gizli değer (${key})`);
+      if (dq !== undefined) return `${key}${sep}"${ph}"`;
+      if (sq !== undefined) return `${key}${sep}'${ph}'`;
+      return `${key}${sep}${ph}`;
+    },
+  );
   out = out.replace(HAR_NV_PAIR_RE, (m, head: string, name: string, val: string, tail: string) => {
     if ((!isSensitiveHeaderName(name) && !isSensitiveJsonKey(name)) || val.includes('[REDACTED:')) return m;
     const isHdr = isSensitiveHeaderName(name);
@@ -530,14 +583,14 @@ function redactTextInternal(
   // 7. E-posta
   if (options.enableBuiltinEmail !== false) {
     out = out.replace(EMAIL_RE, (m) =>
-      vault.redact(m.toLowerCase(), 'EMAIL', 'EMAIL', location, 'E-posta adresi'),
+      vault.redact(m.replace(/%40/i, '@').toLowerCase(), 'EMAIL', 'EMAIL', location, 'E-posta adresi'),
     );
   }
 
   // 8. TR Telefon
   if (options.enableBuiltinPhoneTr !== false) {
     out = out.replace(PHONE_TR_RE, (m) =>
-      vault.redact(m, 'PHONE_TR', 'PHONE_TR', location, 'Telefon numarası'),
+      vault.redact(normalizeEncodedPhone(m), 'PHONE_TR', 'PHONE_TR', location, 'Telefon numarası'),
     );
   }
 
@@ -667,10 +720,55 @@ function redactBodyString(
   return redactTextInternal(body, vault, options, location);
 }
 
+/** Formdaki kodlanmış ve yinelenen alanları değerlerini kaybetmeden maskeler. */
+function redactFormBody(body: string, vault: PlaceholderVault, options: RedactionOptions, location: string): string {
+  const masked = new URLSearchParams();
+  for (const [name, value] of new URLSearchParams(body)) {
+    const sensitive = name.split(/[.\[\]]+/).some((part) =>
+      isSensitiveJsonKey(part) || isSensitiveHeaderName(part) || SENSITIVE_QUERY_KEYS.has(part.toLowerCase())
+      || part.toLowerCase() === 'one-time-code',
+    );
+    const next = sensitive && value && !isAlreadyRedactedValue(value)
+      ? vault.redact(value, 'JSON_SECRET', 'JSON_SECRET', location, 'Gizli form alanı')
+      : redactTextInternal(value, vault, options, location);
+    masked.append(redactTextInternal(name, vault, options, location), next);
+  }
+  // Yer tutucular görüntüde ve gizlilik raporunda aynı yazımla kalsın.
+  return masked.toString().replace(/%5BREDACTED%3A([A-Z0-9_]+_\d+)%5D/gi, '[REDACTED:$1]');
+}
+
 /** Düz metni tüm etkin PII/secret kurallarıyla maskeler. */
 export function redactText(text: string, options: RedactionOptions = {}): RedactionResult<string> {
   const vault = new PlaceholderVault();
   const sanitized = redactTextInternal(text, vault, options, 'text');
+  return { sanitized, report: vault.toReport() };
+}
+
+/** Çok satırlı sırlar için tüm metni maskeledikten sonra boş olmayan satırları ayırır. */
+export function redactTextLines(text: string, options: RedactionOptions = {}): string[] {
+  return nonEmptyLines(redactText(text, options).sanitized);
+}
+
+function nonEmptyLines(text: string): string[] {
+  return text.split(/\r\n|\r|\n/).map((line) => line.trim()).filter(Boolean);
+}
+
+/** Mevcut taslak düzenlemelerine etkin maskeleme kurallarını rapor sınırları içinde uygular. */
+export function redactFindingReproduction(
+  edits: FindingReproductionEdits,
+  options: RedactionOptions = {},
+): RedactionResult<FindingReproductionEdits> {
+  const vault = new PlaceholderVault();
+  if (options.reportPreviouslyMasked) vault.reportExisting(edits);
+
+  const mask = (lines: string[], maxLines: number, field: string) => nonEmptyLines(redactTextInternal(lines.join('\n'), vault, options, field))
+    .slice(0, maxLines)
+    .map((line) => line.length > FINDING_LINE_MAX ? `${line.slice(0, FINDING_LINE_MAX - 1)}…` : line);
+  const steps = edits.stepsToReproduce && mask(edits.stepsToReproduce, FINDING_STEPS_MAX, 'stepsToReproduce');
+  const sanitized: FindingReproductionEdits = {
+    ...(edits.preconditions ? { preconditions: mask(edits.preconditions, FINDING_PRECONDITIONS_MAX, 'preconditions') } : {}),
+    ...(steps?.length ? { stepsToReproduce: steps } : {}),
+  };
   return { sanitized, report: vault.toReport() };
 }
 
@@ -682,6 +780,53 @@ export function redactHeaders(
   const vault = new PlaceholderVault();
   const sanitized = redactHeadersInternal(headers, vault, options, 'headers');
   return { sanitized, report: vault.toReport() };
+}
+
+type NetworkTextFields = Pick<EvidenceBundle['networkErrors'][number],
+  'requestHeaders' | 'responseHeaders' | 'requestBody' | 'responseBody' | 'bodyCapture'>;
+
+function boundNetworkDetails<T extends NetworkTextFields>(entry: T): T {
+  if (!entry.bodyCapture) return entry;
+  const bodyCapture = { ...entry.bodyCapture };
+  const next = { ...entry, bodyCapture };
+  for (const [side, field] of [['request', 'requestBody'], ['response', 'responseBody']] as const) {
+    const value = next[field];
+    if (value && (value.length > MAX_NETWORK_DETAIL_BODY_BYTES || new TextEncoder().encode(value).length > MAX_NETWORK_DETAIL_BODY_BYTES)) {
+      delete next[field];
+      bodyCapture[side] = 'too-large';
+    }
+  }
+  for (const field of ['requestHeaders', 'responseHeaders'] as const) {
+    if (!next[field]) continue;
+    const headers = Object.entries(next[field])
+      .filter(([name, value]) => /^[A-Za-z0-9!#$%&'*+.^_`|~-]{1,96}$/.test(name) && value.length <= MAX_NETWORK_DETAIL_HEADER_VALUE_CHARS)
+      .slice(0, MAX_NETWORK_DETAIL_HEADERS);
+    if (headers.length) next[field] = Object.fromEntries(headers);
+    else delete next[field];
+  }
+  return next;
+}
+
+function redactNetworkTextFields<T extends NetworkTextFields>(
+  entry: T, vault: PlaceholderVault, options: RedactionOptions, location: string,
+): T {
+  const next = { ...entry };
+  if (entry.requestHeaders) next.requestHeaders = redactHeadersInternal(entry.requestHeaders, vault, options, `${location}.requestHeaders`);
+  if (entry.responseHeaders) next.responseHeaders = redactHeadersInternal(entry.responseHeaders, vault, options, `${location}.responseHeaders`);
+  if (entry.requestBody) {
+    const mask = entry.bodyCapture?.requestForm ? redactFormBody : redactBodyString;
+    next.requestBody = mask(entry.requestBody, vault, options, `${location}.requestBody`);
+  }
+  if (entry.responseBody) {
+    const mask = entry.bodyCapture?.responseForm ? redactFormBody : redactBodyString;
+    next.responseBody = mask(entry.responseBody, vault, options, `${location}.responseBody`);
+  }
+  return boundNetworkDetails(next);
+}
+
+/** Canlı ağ ayrıntılarında metin ve başlık değerlerine aynı maskeleme kuralları uygulanır. */
+export function redactNetworkDetails<T extends NetworkTextFields>(entry: T, options: RedactionOptions = {}): T {
+  return redactNetworkTextFields(entry, new PlaceholderVault(), options, 'network');
 }
 
 /** İç içe JSON / JS nesnesini mutasyona uğratmadan (immutable) maskeler. */
@@ -746,22 +891,10 @@ export function redactEvidenceBundle(
     }),
     networkErrors: bundle.networkErrors.map((ne, idx) => {
       const loc = `networkErrors[${idx}]`;
-      const next = {
+      const next = redactNetworkTextFields({
         ...ne,
         url: redactTextInternal(redactUrlQueryInternal(ne.url, vault, `${loc}.url`), vault, options, `${loc}.url`),
-      };
-      if (ne.requestHeaders) {
-        next.requestHeaders = redactHeadersInternal(ne.requestHeaders, vault, options, `${loc}.requestHeaders`);
-      }
-      if (ne.responseHeaders) {
-        next.responseHeaders = redactHeadersInternal(ne.responseHeaders, vault, options, `${loc}.responseHeaders`);
-      }
-      if (ne.requestBody) {
-        next.requestBody = redactBodyString(ne.requestBody, vault, options, `${loc}.requestBody`);
-      }
-      if (ne.responseBody) {
-        next.responseBody = redactBodyString(ne.responseBody, vault, options, `${loc}.responseBody`);
-      }
+      }, vault, options, loc);
       if (ne.errorText) {
         next.errorText = redactTextInternal(ne.errorText, vault, options, `${loc}.errorText`);
       }
@@ -774,7 +907,7 @@ export function redactEvidenceBundle(
         const decoded = decodeNetworkRequestAddress(address);
         const masked = redactTextInternal(decoded, vault, options, `${location}.url`);
         return {
-          ...request,
+          ...redactNetworkTextFields(request, vault, options, location),
           url: (masked === decoded ? address : masked).slice(0, MAX_NETWORK_REQUEST_URL_CHARS),
           ...(request.responsePreview ? {
             responsePreview: redactBodyString(request.responsePreview, vault, options, `${location}.responsePreview`)

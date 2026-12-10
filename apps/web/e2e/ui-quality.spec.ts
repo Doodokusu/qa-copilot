@@ -112,8 +112,8 @@ for (const vp of [
       await expect(page.locator('body')).toContainText('[REDACTED:EMAIL_1]');
       await expect(page.locator('body')).toContainText('[REDACTED:JSON_SECRET_1]');
       // Ham hassas veri ekranda görünmemeli!
-      await expect(page.locator('body')).not.toContainText('10000000146');
-      await expect(page.locator('body')).not.toContainText('ahmet.ornek@test.internal');
+      await expect(page.locator('body')).not.toContainText('00000000000');
+      await expect(page.locator('body')).not.toContainText('jane.doe@test.internal');
       await assertNoHorizontalOverflow(page);
       await assertWcagAA(page, `${vp.name} / Adım 2 Kontrol Et (Light)`);
 
@@ -124,8 +124,8 @@ for (const vp of [
       await assertNoHorizontalOverflow(page);
       await assertWcagAA(page, `${vp.name} / Adım 3 Araç-Agnostik (Light)`);
 
-      // Standart Markdown çıktısında sızıntı yok (kopyalama biçimi katlanır satırın arkasında)
-      await page.getByRole('button', { name: 'Biçim ve tonu değiştir' }).click();
+      // Standart Markdown çıktısında sızıntı yok (kopyalama biçimi katlanır bölümün içinde)
+      await page.getByRole('button', { name: /^Biçim ve yazım tonu/ }).click();
       const copyFormat = page.getByRole('group', { name: 'Kopyalama biçimi' });
       await copyFormat.getByRole('button', { name: 'Markdown', exact: true }).click();
       await page.getByRole('button', { name: 'Kopyalanacak metni göster' }).click();
@@ -133,8 +133,8 @@ for (const vp of [
       const mdText = await copyText.innerText();
       expect(mdText).toContain('# [WEB] POST /api/cart/coupon HTTP 500 hatası');
       expect(mdText).toContain('[REDACTED:EMAIL_1]');
-      expect(mdText).not.toContain('10000000146');
-      expect(mdText).not.toContain('ahmet.ornek@test.internal');
+      expect(mdText).not.toContain('00000000000');
+      expect(mdText).not.toContain('jane.doe@test.internal');
 
       // JSON çıktısı geçerli ve hassas veri içermez
       await copyFormat.getByRole('button', { name: 'JSON', exact: true }).click();
@@ -185,8 +185,8 @@ for (const vp of [
       await page.getByRole('button', { name: /Jira Wiki \/ Markdown önizle/i }).click();
       const wikiText = await page.locator('pre.qc-code').innerText();
       expect(wikiText).toContain('h2. \\[WEB\\] POST /api/cart/coupon HTTP 500 hatası');
-      expect(wikiText).not.toContain('10000000146');
-      expect(wikiText).not.toContain('ahmet.ornek@test.internal');
+      expect(wikiText).not.toContain('00000000000');
+      expect(wikiText).not.toContain('jane.doe@test.internal');
 
       // Bulguya geri dön -> Ayarlar'dan Koyu tema aç -> Dark Mode WCAG AA doğrula
       await page.getByRole('button', { name: /Bulguya dön/i }).click();
@@ -395,17 +395,44 @@ test.describe('Canlı LLM ekran görüntüsü rızası: 320px Reflow & Light/Dar
       // OpenAI seç, anahtar girmeden Adım 3'e git -> onay kutusu gizli olmalı
       await page.getByRole('button', { name: 'Ayarlar' }).click();
       await page.locator('#pref-llm-provider').selectOption('openai');
+      const providerUrl = 'https://ai.e2e.test';
+      await page.locator('#pref-llm-endpoint').fill(providerUrl);
+      let connectionTests = 0;
+      await page.route(`${providerUrl}/**`, async (route) => {
+        const headers = {
+          'Access-Control-Allow-Origin': '*',
+          'Access-Control-Allow-Headers': 'Authorization, Content-Type',
+          'Access-Control-Allow-Methods': 'POST, OPTIONS',
+        };
+        const request = route.request();
+        if (request.method() === 'OPTIONS') {
+          await route.fulfill({ status: 204, headers });
+          return;
+        }
+        expect(request.method()).toBe('POST');
+        expect(request.postDataJSON()).toEqual({
+          model: expect.any(String),
+          messages: [{ role: 'user', content: 'Yalnızca OK yaz.' }],
+        });
+        connectionTests++;
+        await route.fulfill({ status: 200, headers, json: {} });
+      });
       await page.getByRole('button', { name: /Teste dön/i }).click();
       await page.getByRole('button', { name: /Bulgu Kaydı/ }).first().click();
       await expect(page.getByRole('button', { name: /Ayarlar'dan API anahtarı gir/i })).toBeVisible();
       await expect(page.getByRole('checkbox', { name: 'Ekran görüntüsünü de gönder' })).toHaveCount(0);
 
-      // Ayarlar'dan oturumluk sentetik API anahtarı kaydet
+      // Oturumluk sentetik anahtarı kanıtsız test et, aynı bulguya dön
       await page.getByRole('button', { name: /Ayarlar'dan API anahtarı gir/i }).click();
       const syntheticKey = ['test', 'session', 'llm', 'value'].join('-');
-      await page.locator('#pref-llm-api-key').fill(syntheticKey);
-      await page.getByRole('button', { name: 'Anahtarı kaydet' }).click();
-      await page.getByRole('button', { name: /Teste dön/i }).click();
+      const keyField = page.locator('#pref-llm-api-key');
+      await expect(keyField).toBeFocused();
+      await assertNoHorizontalOverflow(page);
+      await assertWcagAA(page, `${width}px / AI bağlantı ayarı`);
+      await keyField.fill(syntheticKey);
+      await page.getByRole('button', { name: 'Bağlantıyı test et' }).click();
+      await expect(page.getByRole('heading', { name: 'Bulgu kaydı' })).toBeFocused();
+      expect(connectionTests).toBe(1);
 
       // Varsayılan işaretsiz; işaretlenince uyarı + Alan gizle görünür (Light)
       const consent = page.getByRole('checkbox', { name: 'Ekran görüntüsünü de gönder' });
@@ -427,6 +454,226 @@ test.describe('Canlı LLM ekran görüntüsü rızası: 320px Reflow & Light/Dar
       await assertWcagAA(page, `${width}px / Canlı LLM Görsel Rızası (Dark)`);
     });
   }
+});
+
+test.describe('Hedefe bağlı AI oturum anahtarı: yeniden doğrulama, akış koruma ve sayfa yenileme', () => {
+  test('hedef değişimi ve sayfa yenileme yeni anahtar ister; özet/bulgu akışı düzenlemeleri korur', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 860 });
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Örnek vakayla dene' }).click();
+
+    const hitsA: string[] = [];
+    const hitsB: string[] = [];
+    const corsHeaders = {
+      'Access-Control-Allow-Origin': '*',
+      'Access-Control-Allow-Headers': 'Authorization, Content-Type',
+      'Access-Control-Allow-Methods': 'POST, OPTIONS',
+    };
+
+    await page.route('https://ai-target-a.e2e.test/**', async (route) => {
+      if (route.request().method() === 'OPTIONS') {
+        await route.fulfill({ status: 204, headers: corsHeaders });
+        return;
+      }
+      hitsA.push(route.request().url());
+      await route.fulfill({ status: 200, headers: corsHeaders, json: {} });
+    });
+
+    await page.route('https://ai-target-b.e2e.test/**', async (route) => {
+      if (route.request().method() === 'OPTIONS') {
+        await route.fulfill({ status: 204, headers: corsHeaders });
+        return;
+      }
+      hitsB.push(route.request().url());
+      const auth = route.request().headers()['authorization'] ?? '';
+      if (auth.includes('bad-b')) {
+        await route.fulfill({ status: 401, headers: corsHeaders, json: { error: 'unauthorized' } });
+        return;
+      }
+      await route.fulfill({ status: 200, headers: corsHeaders, json: {} });
+    });
+
+    // 1. Hedef A bağlantısını doğrula ("Anahtarı kaydet" düğmesi olmamalı)
+    await page.getByRole('button', { name: 'Ayarlar' }).click();
+    await expect(page.getByRole('button', { name: 'Anahtarı kaydet' })).toHaveCount(0);
+    await page.locator('#pref-llm-provider').selectOption('openai-compatible');
+    await page.locator('#pref-llm-endpoint').fill('https://ai-target-a.e2e.test/v1');
+    await page.locator('#pref-llm-model').fill('model-v1');
+    const keyA = ['e2e', 'web', 'key', 'a'].join('-');
+    await page.locator('#pref-llm-api-key').fill(keyA);
+    await page.getByRole('button', { name: 'Bağlantıyı test et' }).click();
+    await expect(page.getByText(/Oturumda aktif/)).toBeVisible();
+    expect(hitsA).toHaveLength(1);
+
+    // Model değişikliği yeniden doğrulama istemez
+    await page.locator('#pref-llm-model').fill('model-v2');
+    await expect(page.getByText(/Oturumda aktif/)).toBeVisible();
+
+    // 2. Hedef B'ye geçince hazır durumu düşer; B başarısız olsa da A korunur
+    await page.locator('#pref-llm-endpoint').fill('https://ai-target-b.e2e.test/v1');
+    await expect(page.getByText(/Oturumda aktif/)).toHaveCount(0);
+    await page.locator('#pref-llm-api-key').fill(['e2e', 'bad', 'b'].join('-'));
+    await page.getByRole('button', { name: 'Bağlantıyı test et' }).click();
+    await expect(page.getByRole('group', { name: 'AI bağlantı testi' }).getByRole('alert')).toBeVisible();
+
+    // A'ya dönünce A hâlâ aktif, sonra tekrar B'ye geçip akıştan bağlan
+    await page.locator('#pref-llm-endpoint').fill('https://ai-target-a.e2e.test/v1');
+    await expect(page.getByText(/Oturumda aktif/)).toBeVisible();
+    await page.locator('#pref-llm-endpoint').fill('https://ai-target-b.e2e.test/v1');
+    await page.getByRole('button', { name: /Teste dön/i }).click();
+
+    // Adım 1 seçimi & Adım 3 düzenlemeleri ve özet başlığı
+    await page.getByRole('checkbox', { name: /Ağ.*konsol hataları/i }).uncheck();
+    await page.getByRole('button', { name: /Bulgu Kaydı/ }).first().click();
+    await page.getByLabel('Gerçekleşen').fill('E2E özel gerçekleşen metin.');
+    await page.getByRole('button', { name: 'Adımları düzenle' }).click();
+    await page.getByRole('dialog').getByLabel('Yeniden üretme adımları').fill('E2E özel adım 1');
+    await page.getByRole('button', { name: 'Adımları kaydet' }).click();
+    await page.getByRole('button', { name: 'Kanıtı göster' }).click();
+    await page.getByRole('button', { name: 'Oturum özeti' }).click();
+    await page.getByLabel('Oturum hedefi').fill('E2E özel oturum hedefi');
+
+    // B hedefine dış istek atılmadan Özet kartındaki bağlantıdan Ayarlar'a git
+    const prevBHits = hitsB.length;
+    await page.getByRole('button', { name: /Ayarlar'dan API anahtarı gir/i }).last().click();
+    await page.locator('#pref-llm-api-key').fill(['e2e', 'good', 'b'].join('-'));
+    await page.getByRole('button', { name: 'Bağlantıyı test et' }).click();
+
+    // Dönüş: Adım 3, bulgu, özel adım, özel özet başlığı korunur; otomatik üretim olmaz
+    await expect(page.getByRole('heading', { name: 'Bulgu kaydı' })).toBeVisible();
+    await expect(page.getByLabel('Gerçekleşen', { exact: true })).toHaveValue('E2E özel gerçekleşen metin.');
+    await expect(page.getByText('E2E özel adım 1')).toBeVisible();
+    await expect(page.getByLabel('Oturum hedefi', { exact: true })).toHaveValue('E2E özel oturum hedefi');
+    await expect(page.getByRole('button', { name: 'AI ile geliştir' })).toBeEnabled();
+    await expect(page.getByRole('checkbox', { name: 'Ekran görüntüsünü de gönder' })).not.toBeChecked();
+    await expect(page.getByRole('button', { name: 'Özet oluştur' })).toBeEnabled();
+    expect(hitsB.length).toBe(prevBHits + 1);
+
+    // Kanıt seçiminin korunduğunu doğrula
+    await page.getByRole('button', { name: /Yakala/ }).first().click();
+    await expect(page.getByRole('checkbox', { name: /Ağ.*konsol hataları/i })).not.toBeChecked();
+
+    // Sayfa yenileme RAM'deki anahtarı sıfırlar -> yeniden doğrulama gerekir; bulgu ve kanıt seçimi ise geri gelir
+    await page.reload();
+    await expect(page.getByText('Son yakalanan bulgu geri yüklendi')).toBeVisible();
+    await page.getByRole('button', { name: /Yakala/ }).first().click();
+    await expect(page.getByRole('checkbox', { name: /Ağ.*konsol hataları/i })).not.toBeChecked();
+    await page.getByRole('banner').getByRole('button', { name: 'Ayarlar' }).click();
+    await expect(page.locator('#pref-llm-endpoint')).toHaveValue('https://ai-target-b.e2e.test/v1');
+    await expect(page.getByText(/Oturumda aktif/)).toHaveCount(0);
+  });
+});
+
+test.describe('Sağlayıcı başına AI adresi ve modeli', () => {
+  test('Azure → Anthropic → Azure geçişinde adres ve dağıtım adı geri gelir, yenilemeden sonra da kalır', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 860 });
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Ayarlar' }).click();
+    const provider = page.locator('#pref-llm-provider');
+    const endpoint = page.locator('#pref-llm-endpoint');
+    const model = page.locator('#pref-llm-model');
+    const azureUrl = 'https://kurum.openai.azure.com';
+
+    await provider.selectOption('azure-openai');
+    await endpoint.fill(azureUrl);
+    await model.fill('qa-prod');
+    await provider.selectOption('anthropic');
+    await expect(endpoint).toHaveValue('');
+    await expect(model).toHaveValue('claude-sonnet-5-5');
+
+    await provider.selectOption('azure-openai');
+    await expect(endpoint).toHaveValue(azureUrl);
+    await expect(model).toHaveValue('qa-prod');
+
+    await provider.selectOption('anthropic');
+    await page.reload();
+    await page.getByRole('button', { name: 'Ayarlar' }).click();
+    await expect(provider).toHaveValue('anthropic');
+    await provider.selectOption('azure-openai');
+    await expect(endpoint).toHaveValue(azureUrl);
+    await expect(model).toHaveValue('qa-prod');
+  });
+});
+
+test.describe('Web: açık bulgu sayfa yenilemesinden sonra geri gelir', () => {
+  test('düzenlenen başlık ve adım yenilemede korunur; Yeni kayıt sonrası boş başlanır', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 860 });
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Örnek vakayla dene' }).click();
+    await page.getByRole('contentinfo').getByRole('button', { name: 'Kontrol Et' }).click();
+    await page.getByRole('button', { name: 'Bulgu kaydını hazırla' }).click();
+    const title = page.getByLabel('Bulgu başlığı', { exact: true });
+    await title.fill('Ödeme özeti toplamı göstermiyor');
+    // Yazma eşzamansızdır: yenilemeden önce düzenlemenin IndexedDB'ye ulaştığını bekle
+    await expect
+      .poll(() =>
+        page.evaluate(
+          () =>
+            new Promise<string | null>((resolve) => {
+              const open = indexedDB.open('qa_copilot_web_findings', 1);
+              open.onsuccess = () => {
+                const db = open.result;
+                const get = db.transaction('kv', 'readonly').objectStore('kv').get('latest_finding_review_v1');
+                get.onsuccess = () => {
+                  resolve((get.result as { title?: string } | undefined)?.title ?? null);
+                  db.close();
+                };
+                get.onerror = () => resolve(null);
+              };
+              open.onerror = () => resolve(null);
+            }),
+        ),
+      )
+      .toBe('Ödeme özeti toplamı göstermiyor');
+
+    await page.reload();
+    await expect(page.getByText('Son yakalanan bulgu geri yüklendi')).toBeVisible();
+    await expect(page.getByLabel('Bulgu başlığı', { exact: true })).toHaveValue('Ödeme özeti toplamı göstermiyor');
+
+    await page.getByRole('button', { name: 'Yeni kayıt' }).click();
+    await page.getByRole('alertdialog', { name: /Yeni kayıt başlatılsın mı/ }).getByRole('button', { name: 'Sil ve yeni kayıt' }).click();
+    await expect(page.getByRole('button', { name: 'Örnek vakayla dene' })).toBeVisible();
+    await page.reload();
+    await expect(page.getByRole('button', { name: 'Örnek vakayla dene' })).toBeVisible();
+    await expect(page.getByText('Son yakalanan bulgu geri yüklendi')).toHaveCount(0);
+  });
+});
+
+test.describe('Web: kaydedilemeyen bulguda sayfa kapatma uyarısı', () => {
+  async function closeAndCollectDialogs(page: import('@playwright/test').Page): Promise<string[]> {
+    const dialogs: string[] = [];
+    page.on('dialog', (dialog) => {
+      dialogs.push(dialog.type());
+      void dialog.accept();
+    });
+    await page.close({ runBeforeUnload: true });
+    await expect.poll(() => page.isClosed()).toBe(true);
+    return dialogs;
+  }
+
+  test('IndexedDB açılamazsa açık bulgu kapatılırken tarayıcı onay ister', async ({ page }) => {
+    await page.addInitScript(() => {
+      // Gizli pencere / kota: depo açılamaz
+      Object.defineProperty(window.indexedDB, 'open', {
+        value: () => {
+          throw new DOMException('Depolama kapalı', 'InvalidStateError');
+        },
+      });
+    });
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Örnek vakayla dene' }).click();
+    await expect(page.getByRole('alert').filter({ hasText: /kaydedilemedi\./ })).toBeVisible();
+    expect(await closeAndCollectDialogs(page)).toEqual(['beforeunload']);
+  });
+
+  test('negatif: bulgu kaydedilebiliyorsa kapatırken onay istenmez', async ({ page }) => {
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Örnek vakayla dene' }).click();
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    expect(await closeAndCollectDialogs(page)).toEqual([]);
+  });
 });
 
 test.describe('Uygulama içi Kullanım kılavuzu (GuideModal): 320px/420px Light & Dark WCAG AA', () => {

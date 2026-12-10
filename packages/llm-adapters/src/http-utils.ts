@@ -28,6 +28,8 @@ export interface ResilientFetchOptions {
   maxRetries?: number | undefined;
   retryBaseDelayMs?: number | undefined;
   fetchImpl?: FetchLike | undefined;
+  /** Her HTTP denemesinden önce çağrılır (kullanım ölçümünde deneme sayısı). */
+  onAttempt?: (() => void) | undefined;
 }
 
 /**
@@ -233,6 +235,7 @@ export async function fetchWithResilience(
 
     const attemptHandle = createAttemptSignal(timeoutMs, externalSignal);
     try {
+      options.onAttempt?.();
       const response = await fetchImpl(url, {
         ...init,
         // Güvenlik: 301/302 yönlendirme takibi x-api-key / api-key / x-goog-api-key başlıklarını

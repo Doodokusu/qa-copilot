@@ -359,6 +359,19 @@ describe('JiraExportView — proje ve kayıt tipi Jira’dan gelir', () => {
     expect(await screen.findByText(/Proje listesi alınamadı \(HTTP 403\)/)).toBeInTheDocument();
   });
 
+  it('kayıt türü elle yazılırken yer tutucu örnek değer değil, boşken gönderilecek türü söyler', async () => {
+    setup({ hasPat: true });
+    expect(await screen.findByPlaceholderText('Boş bırakırsan: Bug')).toBeInTheDocument();
+    expect(screen.queryByPlaceholderText('Bug')).not.toBeInTheDocument();
+  });
+
+  it('açıklamalı Jira hatası ikinci kez sarmalanmadan gösterilir', async () => {
+    const message = 'Jira proje listesi alınamadı: bu hesabın bu işlem için izni yok (HTTP 403). Jira yöneticinden projeye erişim izni iste.';
+    setup({ hasPat: true, projects: new Error(message) });
+    expect(await screen.findByText(`${message} Proje anahtarını elle yazabilirsin.`)).toBeInTheDocument();
+    expect(screen.queryByText(/Proje listesi alınamadı \(Jira/)).not.toBeInTheDocument();
+  });
+
   it('son kullanılan proje hazır gelir; başarılı gönderimde proje ve tip hatırlanır, doğru proje/tip gider', async () => {
     const { jira, onRememberJiraTarget } = setup(
       { hasPat: true, projects: [{ key: 'QA', name: 'Kalite' }], issueTypes: ISSUE_TYPES, createMeta: meta([]) },
@@ -512,7 +525,7 @@ describe('JiraExportView — kayıt başlığı Jira ekranında düzenlenir', ()
     render(<TitleHarness bridge={bridge} projects={[SIMPLE_PROJECT]} />);
     const input = await screen.findByLabelText('Kayıt başlığı');
     expect((input as HTMLInputElement).value.length).toBeGreaterThan(0);
-    expect(document.getElementById(input.getAttribute('aria-describedby')!)).toHaveTextContent('otomatik');
+    expect(document.getElementById(input.getAttribute('aria-describedby')!)).toHaveTextContent('Kanıttan dolduruldu');
     await userEvent.clear(input);
     await userEvent.type(input, 'x'.repeat(240));
     expect(document.getElementById(input.getAttribute('aria-describedby')!)).toHaveTextContent('240/255');

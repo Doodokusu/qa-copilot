@@ -37,7 +37,6 @@ function setup(initial: EvidenceBundle) {
     bridge,
     tone: 'standard',
     redactionOptions: {},
-    setInlineAlert: vi.fn(),
     setExternalDraft: ((v: BugDraft | null) => {
       applied = v;
     }) as UseByoChatArgs['setExternalDraft'],

@@ -88,3 +88,66 @@ describe('sanitizePreferences — AI zaman aşımı (llmTimeoutSec)', () => {
     );
   });
 });
+
+describe('sanitizePreferences — llmProfiles (sağlayıcı başına sırsız adres/model)', () => {
+  it('pozitif: geçerli profiller korunur, eski kayıtta alan yoksa boş harita gelir', () => {
+    const profile = { endpoint: 'https://kurum.openai.azure.com', model: 'qa-prod' };
+    expect(sanitizePreferences({ llmProfiles: { 'azure-openai': profile } }).llmProfiles).toEqual({ 'azure-openai': profile });
+    expect(sanitizePreferences({ theme: 'dark' }).llmProfiles).toEqual({});
+  });
+
+  it('negatif: bilinmeyen sağlayıcı, yanlış tür, şablon adres ve fazladan alan (ör. anahtar) atılır', () => {
+    const out = sanitizePreferences({
+      theme: 'dark',
+      llmProfiles: {
+        'bilinmeyen-saglayici': { endpoint: 'https://x.test', model: 'm' },
+        openai: { endpoint: 5, model: 'gpt' },
+        'azure-openai': { endpoint: 'https://<kaynak>.openai.azure.com', model: 'qa' },
+        anthropic: { endpoint: 'https://vekil.test', model: 'claude', apiKey: 'sk-ant-gizli' },
+        ollama: { endpoint: 'x'.repeat(2001), model: 'qwen' },
+      },
+    });
+    expect(out.theme).toBe('dark');
+    expect(out.llmProfiles).toEqual({ anthropic: { endpoint: 'https://vekil.test', model: 'claude' } });
+    expect(JSON.stringify(out)).not.toContain('sk-ant-gizli');
+  });
+
+  it('negatif: dizi ya da düz değer olan llmProfiles boş haritaya döner, diğer tercihleri bozmaz', () => {
+    expect(sanitizePreferences({ llmProfiles: ['x'], theme: 'dark' })).toMatchObject({ llmProfiles: {}, theme: 'dark' });
+    expect(sanitizePreferences({ llmProfiles: 'x' }).llmProfiles).toEqual({});
+  });
+});
+
+describe('sanitizePreferences — adreste anahtar (v0.4.1 G5)', () => {
+  const KEYED = 'https://generativelanguage.googleapis.com/v1beta/models/x:generateContent?key=AIzaUnitTestValue';
+  it('pozitif: sorgusunda anahtar olan adres ve profil saklanmaz', () => {
+    const out = sanitizePreferences({
+      ...DEFAULT_UI_PREFERENCES,
+      llmProvider: 'gemini-api',
+      llmEndpoint: KEYED,
+      llmProfiles: { 'gemini-api': { endpoint: KEYED, model: 'gemini-2.5-flash' } },
+    });
+    expect(out.llmEndpoint).toBe('');
+    expect(JSON.stringify(out)).not.toContain('AIzaUnitTestValue');
+  });
+
+  it('negatif: Azure api-version adresi korunur', () => {
+    const url = 'https://r.openai.azure.com/openai/deployments/qa/chat/completions?api-version=2024-10-21';
+    const out = sanitizePreferences({ ...DEFAULT_UI_PREFERENCES, llmProvider: 'azure-openai', llmEndpoint: url });
+    expect(out.llmEndpoint).toBe(url);
+  });
+});
+
+describe('sanitizePreferences — açık rapor bölümleri', () => {
+  it('pozitif: bilinen bölüm kimlikleri tekilleştirilerek korunur', () => {
+    const out = sanitizePreferences({ ...DEFAULT_UI_PREFERENCES, openReportSections: ['triage', 'tech', 'triage'] });
+    expect(out.openReportSections).toEqual(['triage', 'tech']);
+  });
+
+  it('negatif: bilinmeyen kimlik, dizi olmayan değer ve eski kayıt varsayılana (hepsi kapalı) döner', () => {
+    expect(sanitizePreferences({ ...DEFAULT_UI_PREFERENCES, openReportSections: ['triage', 'x', 3] }).openReportSections).toEqual(['triage']);
+    expect(sanitizePreferences({ ...DEFAULT_UI_PREFERENCES, openReportSections: { triage: true } }).openReportSections).toEqual([]);
+    const { openReportSections: _omit, ...legacy } = DEFAULT_UI_PREFERENCES;
+    expect(sanitizePreferences(legacy).openReportSections).toEqual([]);
+  });
+});

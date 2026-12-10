@@ -5,6 +5,8 @@ export interface FlowFooterProps {
   step: FlowStep;
   selectedCount: number;
   copiedDraft: boolean;
+  /** .zip az önce indirildi: düğme 2 sn "İndirildi" der (onay yerinde görünür). */
+  zipSaved?: boolean | undefined;
   copyFormat: CopyFormat;
   onStepChange: (step: FlowStep) => void;
   onDownloadZip: () => void;
@@ -16,6 +18,7 @@ export function FlowFooter({
   step,
   selectedCount,
   copiedDraft,
+  zipSaved = false,
   copyFormat,
   onStepChange,
   onDownloadZip,
@@ -67,7 +70,8 @@ export function FlowFooter({
             </button>
             <div className="qc-footer-right">
               <button type="button" className="qc-btn" onClick={onDownloadZip}>
-                <Download size={14} /> .zip indir
+                {zipSaved ? <Check size={14} className="qc-pop" /> : <Download size={14} />}{' '}
+                {zipSaved ? 'İndirildi' : '.zip indir'}
               </button>
               <button type="button" className="qc-btn qc-btn-primary" onClick={onCopyDraft}>
                 {copiedDraft ? <Check size={14} className="qc-pop" /> : <Copy size={14} />}{' '}

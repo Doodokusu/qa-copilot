@@ -10,7 +10,7 @@ import { createSampleEvidenceBundle } from '../sample-data.js';
 
 /** Adım 3'te biçim sekmeleri ve ton katlanır satırın arkasındadır; kapalıysa açar. */
 async function openFormatPanel() {
-  const toggle = screen.queryByRole('button', { name: 'Biçim ve tonu değiştir' });
+  const toggle = screen.queryByRole('button', { name: /^Biçim ve yazım tonu/, expanded: false });
   if (toggle) await userEvent.click(toggle);
 }
 
@@ -33,8 +33,8 @@ function makeBridge(prefs: Partial<UiPreferences> = {}) {
   return { bridge, copyText };
 }
 
-async function openStep3(bridge: HostBridge) {
-  render(<AppShell bridge={bridge} initialBundle={createSampleEvidenceBundle(SAMPLE_IMG)} />);
+async function openStep3(bridge: HostBridge, bundle = createSampleEvidenceBundle(SAMPLE_IMG)) {
+  render(<AppShell bridge={bridge} initialBundle={bundle} />);
   await userEvent.click(screen.getAllByRole('button', { name: /Bulgu Kaydı/ })[0]!);
   return {
     expected: screen.getByLabelText('Beklenen') as HTMLTextAreaElement,
@@ -53,6 +53,71 @@ async function copiedMarkdown(copyText: ReturnType<typeof vi.fn>): Promise<strin
   await userEvent.click(screen.getByRole('button', { name: /Raporu kopyala|Kopyalandı/ }));
   return copyText.mock.calls.at(-1)![0] as string;
 }
+
+async function openReproductionEditor() {
+  await userEvent.click(screen.getByRole('button', { name: 'Adımları düzenle' }));
+  return within(screen.getByRole('dialog', { name: 'Ön koşulları ve adımları düzenle' }));
+}
+
+describe('AppShell — ön koşullar ve yeniden üretme adımları', () => {
+  it('düzenlenen sırayı korur ve maskeli listeleri hem incelemeye hem rapora yazar', async () => {
+    const saveFindingReview = vi.fn().mockResolvedValue(undefined);
+    const { bridge, copyText } = makeBridge();
+    bridge.saveFindingReview = saveFindingReview;
+    const user = userEvent.setup();
+    await openStep3(bridge, {
+      ...createSampleEvidenceBundle(SAMPLE_IMG),
+      userNote: undefined,
+      environment: { platform: 'web' },
+      networkErrors: [],
+      consoleErrors: [],
+    });
+    const editor = await openReproductionEditor();
+    const steps = editor.getByLabelText('Yeniden üretme adımları');
+    expect(steps).toHaveFocus();
+
+    const conditions = editor.getByLabelText('Ön koşullar');
+    await user.clear(conditions);
+    await user.click(conditions);
+    await user.paste('Test hesabı tester@example.test ile açık.');
+    await user.clear(steps);
+    await user.click(steps);
+    await user.paste('Sipariş 12345678901 kaydını aç.\nKupon alanını boş bırak.\nÖdemeyi onayla.');
+    await user.click(editor.getByRole('button', { name: 'Adımları kaydet' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Adımları düzenle' })).toHaveFocus();
+
+    const expected = ['Sipariş 12345678901 kaydını aç.', 'Kupon alanını boş bırak.', 'Ödemeyi onayla.'];
+    expect(within(screen.getByRole('list', { name: 'Yeniden üretme adımları' })).getAllByRole('listitem')
+      .map((item) => item.textContent)).toEqual(expected);
+    expect(screen.getByRole('region', { name: 'Paylaşılacaklar' })).toHaveTextContent('3 rapor adımı');
+    await openFormatPanel();
+    await user.click(screen.getByRole('button', { name: 'Kısa' }));
+    const markdown = await copiedMarkdown(copyText);
+    expect(markdown).toContain('Test hesabı [REDACTED:EMAIL_1] ile açık.');
+    expect(markdown).toContain('1 kişisel bilgi paylaşılmadan önce gizlendi.');
+    expect(markdown).toContain(expected.map((line, index) => `${index + 1}. ${line}`).join('\n'));
+    expect(markdown).not.toContain('tester@example.test');
+    const persisted = FindingReviewSchema.parse(saveFindingReview.mock.calls.at(-1)![0]);
+    expect(persisted.stepsToReproduce).toEqual(expected);
+    expect(persisted.preconditions).toEqual(['Test hesabı [REDACTED:EMAIL_1] ile açık.']);
+  });
+
+  it('boş adım listesini reddeder ve vazgeçildiğinde mevcut adımları korur', async () => {
+    const { bridge } = makeBridge();
+    const user = userEvent.setup();
+    await openStep3(bridge);
+    const automaticSteps = screen.getByRole('list', { name: 'Yeniden üretme adımları' }).textContent;
+    const editor = await openReproductionEditor();
+    const steps = editor.getByLabelText('Yeniden üretme adımları');
+    await user.clear(steps);
+    await user.click(editor.getByRole('button', { name: 'Adımları kaydet' }));
+    expect(editor.getByRole('alert')).toHaveTextContent('En az bir adım yaz.');
+    expect(steps).toHaveFocus();
+    await user.click(editor.getByRole('button', { name: 'Vazgeç' }));
+    expect(screen.getByRole('list', { name: 'Yeniden üretme adımları' }).textContent).toBe(automaticSteps);
+  });
+});
 
 describe('AppShell — Beklenen / Gerçekleşen düzenlenebilir', () => {
   it('zaman çizgisi aynı adresteki ikinci olayın maskelenmiş kanıtını açar', async () => {
@@ -116,13 +181,17 @@ describe('AppShell — Beklenen / Gerçekleşen düzenlenebilir', () => {
     expect(md).toContain('[REDACTED:EMAIL');
   });
 
-  it('alan boşaltılınca rapor otomatik metne döner (boş değer şemayı bozmaz)', async () => {
+  it.each(['Bulgu başlığı', 'Beklenen', 'Gerçekleşen'])('%s boşaltılıp bırakıldığında kutu da rapordaki otomatik metne döner', async (label) => {
     const { bridge, copyText } = makeBridge();
-    const { expected } = await openStep3(bridge);
-    await userEvent.clear(expected);
-    expect(expected.value).toBe('');
+    await openStep3(bridge);
+    const field = screen.getByLabelText<HTMLInputElement | HTMLTextAreaElement>(label, { exact: true });
+    const baseline = field.value;
+    await userEvent.clear(field);
+    expect(field).toHaveValue('');
+    await userEvent.tab();
+    expect(field).toHaveValue(baseline);
     const md = await copiedMarkdown(copyText);
-    expect(md).toContain(`**Beklenen:** ${GENERIC_EXPECTED}`);
+    expect(md).toContain(baseline);
   });
 
   it('yazım tonu değişince elle yazılan metin korunur', async () => {
@@ -161,7 +230,6 @@ describe('AppShell — Beklenen / Gerçekleşen düzenlenebilir', () => {
     }));
     bridge.llm = {
       hasSessionApiKey: vi.fn(async () => false),
-      setSessionApiKey: vi.fn(),
       clearSessionApiKey: vi.fn(),
       generateDraft,
       summarizeSession: vi.fn(),
@@ -177,8 +245,15 @@ describe('AppShell — Beklenen / Gerçekleşen düzenlenebilir', () => {
     await userEvent.type(expected, 'Sipariş onay ekranı açılır.');
     await userEvent.clear(actual);
     await userEvent.type(actual, 'Yükleme göstergesi dönmeye devam ediyor.');
+    const editor = await openReproductionEditor();
+    const steps = editor.getByLabelText('Yeniden üretme adımları');
+    await userEvent.clear(steps);
+    await userEvent.type(steps, 'Sepette ödemeyi onayla.');
+    await userEvent.click(editor.getByRole('button', { name: 'Adımları kaydet' }));
     await userEvent.click(screen.getByRole('button', { name: 'AI ile geliştir' }));
-    await screen.findByText('Bulgu taslağı AI ile güncellendi');
+    // Testçinin düzenlediği alanlar "değişti" diye sayılmaz: ekranda değişmediler
+    const notice = await screen.findByText(/^AI \d+ alanı güncelledi: .+\.$/);
+    expect(notice.textContent).not.toMatch(/başlık|bulgu türü|beklenen|gerçekleşen|adımlar/);
 
     expect(title).toHaveValue('Ödeme ekranı tepkisiz');
     expect(category).toHaveValue('ui-ux');
@@ -190,6 +265,8 @@ describe('AppShell — Beklenen / Gerçekleşen düzenlenebilir', () => {
     expect(actual).toHaveValue('Yükleme göstergesi dönmeye devam ediyor.');
 
     const md = await copiedMarkdown(copyText);
+    expect(md).toContain('1. Sepette ödemeyi onayla.');
+    expect(md).not.toContain('1. Kuponu uygula');
     expect(md).toContain('**Beklenen:** AI beklenen metin');
     expect(md).toContain('**Gerçekleşen:** Yükleme göstergesi dönmeye devam ediyor.');
   });

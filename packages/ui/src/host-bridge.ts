@@ -4,6 +4,7 @@ import type {
   FindingReview,
   HostCount,
   JiraTarget,
+  LiveNetworkSnapshot,
   PendingFinding,
   TeamConfig,
 } from '@qa-copilot/core';
@@ -26,10 +27,13 @@ import type {
 import {
   PROVIDER_PRESETS,
   type ConnectionTestResult,
+  type LlmConnectionTarget,
   type LlmFailureKind,
   type LlmProviderId,
   type SessionReport,
+  endpointCarriesCredential,
 } from '@qa-copilot/llm-adapters';
+export type { LlmConnectionTarget };
 import type { RedactionOptions } from '@qa-copilot/redaction';
 
 /** Canlı kaydın neden sınırlı olduğu (kayıt "açık" görünüp hiçbir şey yakalanmaması sessiz arıza olmasın). */
@@ -55,6 +59,8 @@ export interface LiveSessionSnapshot {
   stepsCount: number;
   errorsCount: number;
   networkRequestsCount?: number;
+  /** Canlı ağ listesi değiştiğinde artar. Ayrıntılar panelden istendiğinde okunur. */
+  networkRevision?: number;
   noiseFilteredCount: number;
   /** İzleme listesi dışında kalıp kaydedilmeyen gerçek hata sayısı. */
   untrackedCount?: number;
@@ -172,11 +178,18 @@ export interface LlmGenerateDraftResponse {
   draft: BugDraft;
   providerId: LlmProviderId;
   usedFallback: boolean;
+  /** Yerel metin tahmini (sağlayıcı sayacı değil); yalnızca ipucunda gösterilir. */
+  estimatedTokens?: number | undefined;
   fallbackReason?: string | undefined;
   /** Yedeğe düşme nedeninin sınıfı ve kullanıcıya gösterilebilir Türkçe metni (UI bunları gösterir). */
   fallbackKind?: LlmFailureKind | undefined;
   fallbackMessage?: string | undefined;
   latencyMs: number;
+  /**
+   * Sağlayıcının bildirdiği token kullanımı. Eklentide mesajlaşmayla şemasız gelir: gösterilmeden önce
+   * `describeLlmUsage` içinde `LlmUsageSchema` ile süzülür.
+   */
+  usage?: unknown;
 }
 
 export interface LlmSummarizeSessionRequest {
@@ -201,6 +214,11 @@ export interface LlmSummarizeSessionResponse {
   fallbackKind?: LlmFailureKind | undefined;
   fallbackMessage?: string | undefined;
   latencyMs: number;
+  /**
+   * Sağlayıcının bildirdiği token kullanımı. Eklentide mesajlaşmayla şemasız gelir: gösterilmeden önce
+   * `describeLlmUsage` içinde `LlmUsageSchema` ile süzülür.
+   */
+  usage?: unknown;
 }
 
 /** "Bağlantıyı test et": kanıt göndermeden sağlayıcıya tek küçük istek. */
@@ -219,13 +237,12 @@ export type LlmTestConnectionResponse = ConnectionTestResult;
  * API anahtarları asla team-config.json veya kalıcı diske yazılmaz (Web: RAM, Extension: chrome.storage.session).
  */
 export interface LlmHostBridge {
-  hasSessionApiKey(): Promise<boolean>;
-  setSessionApiKey(apiKey: string): Promise<void>;
+  hasSessionApiKey(target: LlmConnectionTarget): Promise<boolean>;
   clearSessionApiKey(): Promise<void>;
   generateDraft(req: LlmGenerateDraftRequest): Promise<LlmGenerateDraftResponse>;
   summarizeSession(req: LlmSummarizeSessionRequest): Promise<LlmSummarizeSessionResponse>;
-  /** Gerçek (küçük) istekle anahtar + model + adres doğrulaması; hata Türkçe nedene çevrilir. */
-  testConnection(req: LlmTestConnectionRequest): Promise<LlmTestConnectionResponse>;
+  /** Kanıtsız bağlantı testi. Aday anahtar verilirse doğrular ve aynı işlemde oturum kaydına yazar. */
+  testConnection(req: LlmTestConnectionRequest, candidateApiKey?: string): Promise<LlmTestConnectionResponse>;
 }
 
 /**
@@ -243,8 +260,10 @@ export interface HostBridge {
 
   // Canlı Web Kayıt Köprüsü (Extension modunda aktiftir)
   getSessionState?(): Promise<LiveSessionSnapshot>;
-  startSession?(): Promise<LiveSessionSnapshot>;
+  startSession?(options?: { networkDetails: boolean }): Promise<LiveSessionSnapshot>;
   stopSession?(): Promise<LiveSessionSnapshot>;
+  getLiveNetwork?(startedAt: string): Promise<LiveNetworkSnapshot | null>;
+  setLiveNetworkRequestIncluded?(startedAt: string, id: string, included: boolean): Promise<boolean>;
   /** Kayıtlı sekmeden tek kare ekran görüntüsü çeker; addToSession=true ise oturum tamponuna ekler. */
   captureScreenshot?(options?: { addToSession?: boolean }): Promise<CaptureScreenshotResult>;
   /** Aktif sekmeden, bulgu kaydından bağımsız bir kanıt görüntüsü çeker. */
@@ -270,6 +289,11 @@ export interface HostBridge {
   saveFindingReview?(review: FindingReview): Promise<void>;
   /** "Yeni kayıt": saklanan bulguyu ve tamponu atar. */
   clearPendingBundle?(): Promise<void>;
+  /**
+   * Açık bulgu kalıcı olarak kaydedilemiyor (depo yok ya da son yazma başarısız): konak sayfa kapatılırken uyarır.
+   * Bulgu kurtarılabildiği sürece `false` gelir; anahtar kaybı için uyarı istenmez. Eklenti uygulamaz.
+   */
+  setUnsavedWork?(unsaved: boolean): void;
   subscribeSessionUpdates?(listener: (snapshot: LiveSessionSnapshot) => void): () => void;
   subscribeBugCaptured?(listener: (bundle: EvidenceBundle) => void): () => void;
   subscribeScreenshotCaptured?(
@@ -282,6 +306,13 @@ export interface HostBridge {
   jira?: JiraHostBridge;
   llm?: LlmHostBridge;
 }
+
+/** Sağlayıcı başına son adres ve model; sağlayıcı değişince saklanır, geri dönünce dolar. Anahtar ASLA girmez. */
+export type LlmProfiles = Partial<Record<LlmProviderId, { endpoint: string; model: string }>>;
+
+/** Adım 3'te başlığa katlanan ayrıntı bölümleri (tasarım becerisi §2.4). Temel alanlar listede yoktur, hep açıktır. */
+export const REPORT_SECTION_IDS = ['triage', 'checks', 'environment', 'format', 'tech'] as const;
+export type ReportSectionId = (typeof REPORT_SECTION_IDS)[number];
 
 export interface UiPreferences {
   theme: 'light' | 'dark';
@@ -298,12 +329,15 @@ export interface UiPreferences {
   llmProvider: LlmProviderId;
   llmEndpoint: string;
   llmModel: string;
+  llmProfiles: LlmProfiles;
   /** AI istek zaman aşımı (sn); 0 = otomatik (bulut 30, yerel 120). Geçerli aralık 5–600. */
   llmTimeoutSec: number;
   enableTckn: boolean;
   enableIban: boolean;
   enableCreditCard: boolean;
   enableJwt: boolean;
+  /** Açık bırakılan ayrıntı bölümleri; varsayılan hepsi kapalı. */
+  openReportSections: ReportSectionId[];
 }
 
 export const DEFAULT_UI_PREFERENCES: UiPreferences = {
@@ -320,11 +354,13 @@ export const DEFAULT_UI_PREFERENCES: UiPreferences = {
   llmProvider: 'mock',
   llmEndpoint: '',
   llmModel: '',
+  llmProfiles: {},
   llmTimeoutSec: 0,
   enableTckn: true,
   enableIban: true,
   enableCreditCard: true,
   enableJwt: true,
+  openReportSections: [],
 };
 
 /** Sistem tema tercihini algılar (Node/SSR/test ortamında deterministik olarak 'light' döner). */
@@ -352,6 +388,31 @@ const LEGACY_DEFAULT_MODELS: Partial<Record<LlmProviderId, string>> = {
   'openai-compatible': 'anthropic/claude-3.7-sonnet',
 };
 
+/** Şablon adres (https://<kaynak>…) eski sürümlerin yazdığı yer tutucudur; değer sayılmaz. */
+function isTemplateEndpoint(v: string): boolean {
+  return /[<>]/.test(v);
+}
+
+/**
+ * `llmProfiles` alanını süzer: yalnızca bilinen sağlayıcılar ve `{ endpoint, model }` metinleri kalır.
+ * Nesne yeniden kurulduğu için fazladan alan (ör. yanlışlıkla yazılmış anahtar) asla geçmez.
+ */
+function sanitizeLlmProfiles(raw: unknown): LlmProfiles {
+  if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const source = raw as Record<string, unknown>;
+  const out: LlmProfiles = {};
+  for (const id of Object.keys(PROVIDER_PRESETS) as LlmProviderId[]) {
+    const entry = source[id];
+    if (entry === null || typeof entry !== 'object' || Array.isArray(entry)) continue;
+    const { endpoint, model } = entry as Record<string, unknown>;
+    if (typeof endpoint !== 'string' || typeof model !== 'string') continue;
+    if (endpoint.length > PREFERENCE_MAX_TEXT || model.length > PREFERENCE_MAX_TEXT) continue;
+    if (isTemplateEndpoint(endpoint) || endpointCarriesCredential(endpoint)) continue;
+    out[id] = { endpoint, model };
+  }
+  return out;
+}
+
 /** 0 (otomatik) ya da 5–600 tam sayı saniye. */
 function isValidTimeoutSec(v: number): boolean {
   return v === 0 || (Number.isInteger(v) && v >= 5 && v <= 600);
@@ -371,6 +432,7 @@ export function sanitizePreferences(raw: unknown): UiPreferences {
 
   const source = raw as Record<string, unknown>;
   for (const key of Object.keys(DEFAULT_UI_PREFERENCES) as Array<keyof UiPreferences>) {
+    if (key === 'llmProfiles' || key === 'openReportSections') continue; // nesne alanları: aşağıda ayrıca süzülür
     const value = source[key];
     if (value === undefined || typeof value !== typeof DEFAULT_UI_PREFERENCES[key]) continue;
     const allowed = PREFERENCE_ENUMS[key];
@@ -378,9 +440,16 @@ export function sanitizePreferences(raw: unknown): UiPreferences {
     if (typeof value === 'string' && value.length > PREFERENCE_MAX_TEXT) continue;
     if (key === 'llmTimeoutSec' && !isValidTimeoutSec(value as number)) continue;
     // Eski sürümler sağlayıcı seçilince şablon adresi (https://<kaynak>…) değer olarak yazıyordu; boş = varsayılan
-    if (key === 'llmEndpoint' && /[<>]/.test(value as string)) continue;
+    if (key === 'llmEndpoint' && isTemplateEndpoint(value as string)) continue;
+    // Sorgusunda anahtar olan adres diske yazılmaz (v0.4.1 G5)
+    if (key === 'llmEndpoint' && endpointCarriesCredential(value as string)) continue;
     out[key] = value;
   }
+  out['llmProfiles'] = sanitizeLlmProfiles(source['llmProfiles']);
+  const sections = source['openReportSections'];
+  out['openReportSections'] = Array.isArray(sections)
+    ? REPORT_SECTION_IDS.filter((id) => sections.includes(id))
+    : [];
   // Eski varsayılan (ör. Foundry'de `claude-sonnet-4-5`) çoğu kaynakta yok ve ilk istek başarısız oluyordu
   const provider = out['llmProvider'] as LlmProviderId;
   if (LEGACY_DEFAULT_MODELS[provider] !== undefined && out['llmModel'] === LEGACY_DEFAULT_MODELS[provider]) {

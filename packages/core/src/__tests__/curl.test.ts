@@ -95,6 +95,23 @@ describe('parseCurl — Chrome "Copy as cURL" ve yaygın bayraklar', () => {
     expect(() => parseCurl('curl -X POST')).toThrow(/URL/);
     expect(() => parseCurl('wget https://a.test')).toThrow(/curl/i);
   });
+
+  it('bash gövdesindeki Windows kaçışına benzeyen karakterleri korur', () => {
+    const body = '{"pattern":"^","operator":" ^"}';
+    expect(parseCurl(`curl 'https://a.test/x' --data-raw '${body}'`)).toMatchObject({
+      url: 'https://a.test/x', method: 'POST', body,
+    });
+  });
+
+  it.each(['localhost:8080/api', 'api.test/v1', '[::1]:8080/api'])('şemasız %s adresine http ekler', (address) => {
+    expect(parseCurl(`curl ${address}`).url).toBe(`http://${address}`);
+    expect(parseCurl(`curl --url '${address}'`).url).toBe(`http://${address}`);
+  });
+
+  it('desteklenmeyen şemayı reddeder ve açık adresi diğer argümanlara tercih eder', () => {
+    expect(() => parseCurl(`curl --url 'ftp://example.test/file'`)).toThrow(/URL/);
+    expect(parseCurl(`curl --unknown-option ignored https://example.test/api`).url).toBe('https://example.test/api');
+  });
 });
 
 describe('parseCurl — Windows cmd ("Copy as cURL (cmd)") biçimi', () => {
@@ -121,6 +138,10 @@ describe('parseCurl — Windows cmd ("Copy as cURL (cmd)") biçimi', () => {
 
   it('pozitif: LF satır sonlarıyla aynı sonucu verir', () => {
     expect(parseCurl(CMD.replace(/\r\n/g, '\n'))).toEqual(parseCurl(CMD));
+  });
+
+  it('tek satırlı cmd komutunda tırnaklı başlığı çözer', () => {
+    expect(parseCurl('curl "https://a.test/x" -H ^"X-A: value with spaces^"').headers['X-A']).toBe('value with spaces');
   });
 
   it('pozitif: gövde içi satır sonu (^ + boş satır) ve % işareti korunur', () => {

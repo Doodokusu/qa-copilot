@@ -147,13 +147,13 @@ describe('boşluk, hareket ve katman (z-index) tokenları', () => {
     expect(reduced?.[1]).toMatch(/\.qc-spin\s*\{\s*animation:\s*none/);
   });
 
-  it('"an" hareketi (--dur-moment) ≤ 400ms; yalnızca mühür, kayıt daveti ve canlı nokta yanması kullanır ve yalnızca transform/opacity oynatır (SKILL.md §7)', () => {
+  it('"an" hareketi (--dur-moment) ≤ 400ms; yalnızca mühür, kayıt daveti, canlı nokta yanması ve AI değişiklik vurgusu kullanır ve yalnızca transform/opacity oynatır (SKILL.md §7)', () => {
     const m = /--dur-moment:\s*([0-9]+)ms/.exec(tokensCss);
     expect(m, '--dur-moment tanımlı olmalı').not.toBeNull();
     expect(Number(m![1])).toBeLessThanOrEqual(400);
     expect(tokensCss).toContain('--ease-spring: linear(');
     // --dur-moment yalnızca izinli seçicilerde kullanılır (olay başına bir kez oynayan an animasyonları)
-    const ALLOWED = ['.qc-seal-end.is-new', '.qc-rec-mark::after', '.qc-live-dot.is-new::after'];
+    const ALLOWED = ['.qc-seal-end.is-new', '.qc-rec-mark::after', '.qc-live-dot.is-new::after', '.is-ai-changed::after'];
     const rules = [...uiCss.matchAll(/([^{}]+)\{([^{}]*var\(--dur-moment\)[^{}]*)\}/g)].map((x) => ({
       sel: x[1]!.replace(/\/\*[\s\S]*?\*\//g, '').trim(),
       body: x[2]!,
@@ -173,6 +173,8 @@ describe('boşluk, hareket ve katman (z-index) tokenları', () => {
     // Gecikmeli davet, reduced-motion altında gecikme boyunca halkayı göstermesin: tamamen kapanır
     const reduced = /@media \(prefers-reduced-motion: reduce\)\s*\{([\s\S]*?)\n\}/.exec(uiCss);
     expect(reduced?.[1]).toMatch(/\.qc-rec-mark::after\s*\{\s*animation:\s*none/);
+    // AI değişiklik vurgusu bilgi taşımaz: reduced-motion altında 0,01 ms'lik bir yanıp sönme bile kalmaz
+    expect(reduced?.[1]).toMatch(/\.is-ai-changed::after\s*\{\s*animation:\s*none/);
   });
 
   it('kayıt düğmesi etkileşime tepki verir: üzerine gelince/odakta nokta dolar, basınca düğme içe çöker (yalnızca transform)', () => {
@@ -184,6 +186,23 @@ describe('boşluk, hareket ve katman (z-index) tokenları', () => {
     expect(rule('.qc-rec-btn:hover:not(:disabled) .qc-rec-mark::before'), 'hover').toMatch(/transform:\s*scale\(1\)/);
     expect(rule('.qc-rec-btn:focus-visible .qc-rec-mark::before'), 'odak').toMatch(/transform:\s*scale\(1\)/);
     expect(rule('.qc-rec-btn:active:not(:disabled)'), 'basma').toMatch(/transform:\s*scale\(0\.98\)/);
+  });
+
+  it('adım geçişi (Dalga F): tamamlanan çizgi soldan dolar, geri dönülünce çekilir; yalnızca transform ve ≤ 200 ms', () => {
+    const body = (sel: string) => {
+      const esc = sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      return new RegExp(`(?:^|\\n)${esc}\\s*\\{([^}]*)\\}`).exec(uiCss)?.[1];
+    };
+    // Çizgi: gri iz (::before) sabit; vurgu dolgusu (::after) tamamlanınca soldan sağa ölçeklenir
+    const fill = body('.qc-stepper-li:not(:last-child)::after');
+    expect(fill, 'dolgu katmanı').toBeTruthy();
+    expect(fill).toMatch(/transform:\s*scaleX\(0\)/);
+    expect(fill).toMatch(/transform-origin:\s*left/);
+    expect(fill).toMatch(/transition:\s*transform var\(--dur-base\)/);
+    expect(body('.qc-stepper-li.is-done:not(:last-child)::after')).toMatch(/transform:\s*scaleX\(1\)/);
+    // Tamamlanan çizgi artık arka planı boyamaz (boyarsa dolgu görünmeden anında yeşil olurdu)
+    expect(body('.qc-stepper-li.is-done:not(:last-child)::before')).toBeUndefined();
+
   });
 
   it('katman (z-index) tokenları artan sırada tanımlı ve ui.css ham sayısal z-index içermez', () => {

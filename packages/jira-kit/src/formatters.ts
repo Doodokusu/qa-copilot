@@ -481,6 +481,18 @@ export interface AdfDocument {
   content: AdfBlockNode[];
 }
 
+/** Jira Cloud ortam ve çok satırlı metin alanlarında her satır bir ADF paragrafıdır. */
+export function formatJiraCloudTextAdf(text: string): AdfDocument {
+  return {
+    type: 'doc',
+    version: 1,
+    content: text.split(/\r\n?|\n/).map((line) => ({
+      type: 'paragraph',
+      content: line ? [{ type: 'text', text: line }] : [],
+    })),
+  };
+}
+
 function adfHeading(level: 1 | 2 | 3 | 4 | 5 | 6, text: string): AdfHeadingNode {
   return {
     type: 'heading',

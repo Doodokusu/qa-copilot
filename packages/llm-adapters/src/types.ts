@@ -2,6 +2,7 @@ import type { EvidenceBundle } from '@qa-copilot/core';
 import type { BugDraft, DraftTone } from '@qa-copilot/jira-kit';
 import type { RedactionReport } from '@qa-copilot/redaction';
 import type { LlmFailureKind } from './errors.js';
+import type { LlmUsage, ProviderUsageCounters } from './usage.js';
 import type { BuiltPrompt, SessionReport } from '@qa-copilot/prompts';
 
 export type { SessionReport };
@@ -52,23 +53,23 @@ export interface ProviderPreset {
 export const PROVIDER_PRESETS: Record<LlmProviderId, ProviderPreset> = {
   mock: {
     id: 'mock',
-    label: 'Yerel Taslak (Mock / Çevrimdışı)',
+    label: 'Yerel taslak (çevrimdışı)',
     group: 'offline',
     requiresApiKey: false,
     supportsDirectBrowserCall: true,
-    hint: 'Ağ çağrısı olmadan kanıtlardan deterministik taslak üretir.',
+    hint: 'Ağa çıkmadan, kanıtlardan her seferinde aynı taslağı üretir.',
   },
   'byo-chat': {
     id: 'byo-chat',
-    label: 'Kendi AI Sohbetim (ChatGPT / Claude / Copilot)',
+    label: 'Kendi AI sohbetim (ChatGPT, Claude, Copilot)',
     group: 'offline',
     requiresApiKey: false,
     supportsDirectBrowserCall: true,
-    hint: 'API anahtarı gerekmez: maskelenmiş promptu kopyalayıp kendi AI üyeliğine yapıştırırsın.',
+    hint: 'API anahtarı gerekmez: maskelenmiş istemi kopyalayıp kendi AI sohbetine yapıştırırsın.',
   },
   'azure-openai': {
     id: 'azure-openai',
-    label: 'Azure OpenAI (Kurumsal)',
+    label: 'Azure OpenAI (kurumsal)',
     group: 'corporate',
     defaultEndpoint: 'https://<kaynak>.openai.azure.com',
     modelIsDeploymentName: true,
@@ -90,32 +91,32 @@ export const PROVIDER_PRESETS: Record<LlmProviderId, ProviderPreset> = {
   },
   'vertex-ai': {
     id: 'vertex-ai',
-    label: 'Google Cloud Vertex AI (Kurumsal)',
+    label: 'Google Cloud Vertex AI (kurumsal)',
     group: 'corporate',
     defaultModel: 'gemini-2.5-flash',
     requiresApiKey: false,
     supportsDirectBrowserCall: false,
-    hint: 'Kurumsal IAM / ADC kimlik doğrulaması için Gateway üzerinden çalışır.',
+    hint: 'Kurum hesabıyla kimlik doğrulaması gerektiği için ara sunucu üzerinden çalışır.',
   },
   'aws-bedrock': {
     id: 'aws-bedrock',
-    label: 'AWS Bedrock — Converse API (Kurumsal)',
+    label: 'AWS Bedrock (kurumsal)',
     group: 'corporate',
     // Sonnet 5.5 Bedrock'ta yalnızca çıkarım profiliyle çağrılır (taban kimlik isteğe açık değil)
     defaultModel: 'global.anthropic.claude-sonnet-5-5',
     requiresApiKey: false,
     supportsDirectBrowserCall: false,
-    hint: 'AWS IAM / SigV4 imzalaması için Gateway üzerinden çalışır.',
+    hint: 'AWS imzalı istek gerektirdiği için ara sunucu üzerinden çalışır.',
   },
   'github-models': {
     id: 'github-models',
-    label: 'GitHub Models (GitHub PAT / Copilot Ekosistemi)',
+    label: 'GitHub Models (GitHub erişim anahtarı)',
     group: 'personal-local',
     defaultEndpoint: 'https://models.github.ai/inference',
     defaultModel: 'openai/gpt-4.1-mini',
     requiresApiKey: true,
     supportsDirectBrowserCall: true,
-    hint: 'Kendi GitHub Personal Access Token (models:read) ile GPT, Claude veya Llama çalıştır.',
+    hint: 'models:read izni olan kişisel GitHub erişim anahtarınla GPT, Claude veya Llama çalıştır.',
   },
   anthropic: {
     id: 'anthropic',
@@ -125,7 +126,7 @@ export const PROVIDER_PRESETS: Record<LlmProviderId, ProviderPreset> = {
     defaultModel: 'claude-sonnet-5-5',
     requiresApiKey: true,
     supportsDirectBrowserCall: false,
-    hint: 'Kişisel veya ekip Anthropic API anahtarı (Gateway veya Extension üzerinden).',
+    hint: 'Kişisel veya ekip Anthropic API anahtarıyla, eklentide ya da ara sunucu üzerinden çalışır.',
   },
   openai: {
     id: 'openai',
@@ -135,7 +136,7 @@ export const PROVIDER_PRESETS: Record<LlmProviderId, ProviderPreset> = {
     defaultModel: 'gpt-4.1-mini',
     requiresApiKey: true,
     supportsDirectBrowserCall: true,
-    hint: 'Standart OpenAI API anahtarı ile.',
+    hint: 'Standart OpenAI API anahtarıyla çalışır.',
   },
   'gemini-api': {
     id: 'gemini-api',
@@ -145,27 +146,27 @@ export const PROVIDER_PRESETS: Record<LlmProviderId, ProviderPreset> = {
     defaultModel: DEFAULT_GEMINI_API_MODEL,
     requiresApiKey: true,
     supportsDirectBrowserCall: true,
-    hint: 'Kişisel Google AI Studio API anahtarı ile.',
+    hint: 'Kişisel Google AI Studio API anahtarıyla çalışır.',
   },
   ollama: {
     id: 'ollama',
-    label: 'Ollama / LM Studio (Yerel %100 Offline)',
+    label: 'Ollama / LM Studio (yerel, çevrimdışı)',
     group: 'personal-local',
     defaultEndpoint: 'http://localhost:11434/v1',
     defaultModel: 'qwen2.5:14b',
     requiresApiKey: false,
     supportsDirectBrowserCall: true,
-    hint: 'Kendi bilgisayarında çalışan açık kaynak LLM — sıfır maliyet, sıfır veri çıkışı.',
+    hint: 'Kendi bilgisayarında çalışan açık kaynak model: ücretsiz, veri dışarı çıkmaz.',
   },
   'openai-compatible': {
     id: 'openai-compatible',
-    label: 'Özel OpenAI-Uyumlu Endpoint (OpenRouter / vLLM / LiteLLM)',
+    label: 'OpenAI uyumlu özel sunucu (OpenRouter, vLLM, LiteLLM)',
     group: 'personal-local',
     defaultEndpoint: 'https://openrouter.ai/api/v1',
     defaultModel: 'anthropic/claude-sonnet-5.5',
     requiresApiKey: true,
     supportsDirectBrowserCall: true,
-    hint: 'OpenAI /v1/chat/completions standardını destekleyen herhangi bir servis.',
+    hint: 'OpenAI sohbet biçimini (/v1/chat/completions) destekleyen herhangi bir servis.',
   },
 };
 
@@ -174,6 +175,13 @@ export interface LlmRequestControlOptions {
   timeoutMs?: number | undefined;
   maxRetries?: number | undefined;
   retryBaseDelayMs?: number | undefined;
+  /** Her HTTP denemesinde çağrılır (kullanım ölçümü: deneme sayısı). */
+  onAttempt?: (() => void) | undefined;
+  /**
+   * Okunan her sağlayıcı yanıtında, kesilme denetiminden ve JSON ayrıştırmadan ÖNCE çağrılır: başarısız ama
+   * faturalanan yanıtlar da ölçülür.
+   */
+  onUsage?: ((usage: ProviderUsageCounters) => void) | undefined;
 }
 
 export interface GenerateBugDraftRequest extends LlmRequestControlOptions {
@@ -195,6 +203,8 @@ export interface BugDraftGenerationResult {
   fallbackMessage?: string;
   latencyMs: number;
   estimatedTokens: number;
+  /** Sağlayıcının bildirdiği kullanım; yedeğe düşüldüyse uzak denemeninki. Uzak çağrı yoksa yok. */
+  usage?: LlmUsage;
 }
 
 /**
@@ -219,12 +229,22 @@ export interface SessionSummaryResult {
   /** Kullanıcıya gösterilebilir, Türkçe ve sır içermeyen kısa neden. */
   fallbackMessage?: string;
   latencyMs: number;
+  /** Sağlayıcının bildirdiği kullanım; yedeğe düşüldüyse uzak denemeninki. Uzak çağrı yoksa yok. */
+  usage?: LlmUsage;
 }
 
 export interface ProviderHealth {
   ok: boolean;
   providerId: LlmProviderId;
   message: string;
+}
+
+export interface ConnectionTestResult {
+  ok: boolean;
+  kind?: LlmFailureKind;
+  code?: 'LLM_KEY_REQUIRED' | (string & {});
+  message: string;
+  latencyMs: number;
 }
 
 export interface LlmProvider {

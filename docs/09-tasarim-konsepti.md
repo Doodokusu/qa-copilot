@@ -127,6 +127,7 @@ Yeni aile yok. İki ses, net iş bölümü:
 | **B — Kayıt anı** | İz şeridi, sayaç tıkı, canlı kayıt düzeni | En görünür kazanım; gerçek Chromium ölçümlü e2e |
 | **C — Mühür & ağırlıklar** | Mühür anı, kart ağırlıkları, stepper çizgisi | Adım 3 hissiyatı |
 | **D — Alan durumları** | Dokuz durum, kaynak/maskeli rozet, sayaç | Input deneyimi |
+| **F — Tepki ve süreklilik** (8 Ara 2026) | AI'nın değiştirdiği alanların sayı + adla bildirimi, "AI güncelledi" rozeti ve tek seferlik vurgu; adım çizgisinin dolması; paket özeti ve gizlilik adımında sayaç tıkı; .zip için yerinde onay | **Uygulandı.** Yön bilgili içerik kayması (View Transitions) denendi, ölçüm testlerini ve odağı bozduğu için çıkarıldı |
 | **E — Yüksek kontrast & cila** | `prefers-contrast: more`, açık tema/dar görünüm gözden geçirme | Erişilebilirlik kazanımı. **Uygulandı** (üretici hariç, bkz. §5 notu) |
 
 Aşama 2 (prototip) **B'yi** önce yapar: konseptin en çok risk taşıyan ve en çok değer katan parçası.

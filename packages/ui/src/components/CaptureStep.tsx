@@ -12,6 +12,7 @@ import type { BundleSetter, EvidenceSelection } from '../flow-types.js';
 import { formatEvidenceTime } from '../timeline.js';
 import { NetworkErrorInspector, StepTimelineList } from './EvidenceInspectors.js';
 import { ScreenshotEditButton } from './ScreenshotEditButton.js';
+import { NetworkRequestDetails } from './NetworkRequestDetails.js';
 
 /**
  * Checkbox satırının herhangi bir boş yerine veya açıklamasına tıklanınca seçimi tersler;
@@ -328,6 +329,12 @@ export function CaptureStep({
                           </span>
                         </span>
                       </label>
+                      {request.bodyCapture && (
+                        <details>
+                          <summary>İstek ayrıntıları</summary>
+                          <NetworkRequestDetails entry={request} />
+                        </details>
+                      )}
                       {request.responsePreview && (
                         <details>
                           <summary>Maskelenmiş yanıt kesiti</summary>

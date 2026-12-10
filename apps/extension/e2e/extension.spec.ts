@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { chromium, expect, test } from '@playwright/test';
@@ -418,7 +419,9 @@ test('kayıtlı sekme kapanınca panel bilgilendirilir ve yakalama başka sekmen
     // Pakete B'nin adresi değil, kayıtlı (kapanan) sekmenin son adresi yazılır
     await other.getByRole('button', { name: /Kontrol Et/ }).first().click();
     await other.getByRole('button', { name: /Bulgu kaydını hazırla/ }).click();
-    const env = other.locator('.qc-report-env');
+    // Ortam "Ortam ve maskeleme" ayrıntı bölümündedir (başlığa katlanır)
+    await other.getByRole('button', { name: /^Ortam ve maskeleme/ }).click();
+    const env = other.getByRole('list', { name: 'Ortam' });
     await expect(env).toBeVisible();
     await expect(env).not.toContainText('diger-sekme');
     await expect(env).toContainText('/sidepanel.html');
@@ -562,6 +565,50 @@ test('canlı kayıtta birden fazla ekran görüntüsü kayıt ekranından çıkm
   }
 });
 
+test('tek çekim eski sekmeye bağlanmaz ve yeni kayıt kapalı oturumun sekme bilgisini temizler', async () => {
+  const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'qa-copilot-mv3-single-'));
+  const context = await chromium.launchPersistentContext(userDataDir, {
+    channel: 'chromium',
+    headless: true,
+    args: [`--disable-extensions-except=${distPath}`, `--load-extension=${distPath}`],
+  });
+  try {
+    const sw = context.serviceWorkers()[0] ?? await context.waitForEvent('serviceworker');
+    const extId = new URL(sw.url()).host;
+    await sw.evaluate(() => {
+      const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+      chrome.tabs.captureVisibleTab = (() => Promise.resolve(png)) as typeof chrome.tabs.captureVisibleTab;
+    });
+    const panel = await context.newPage();
+    await panel.goto(`chrome-extension://${extId}/sidepanel.html`);
+    const recorded = await context.newPage();
+    await recorded.goto(`chrome-extension://${extId}/icons/icon-16.png?eski`);
+    await recorded.bringToFront();
+    const start = await panel.evaluate(() => chrome.runtime.sendMessage({ type: 'START_SESSION' }));
+    expect(start.tabUrl).toBe(recorded.url());
+    await panel.evaluate(() => chrome.runtime.sendMessage({ type: 'STOP_SESSION' }));
+
+    const current = await context.newPage();
+    await current.goto(`chrome-extension://${extId}/icons/icon-16.png?yeni`);
+    await current.bringToFront();
+    const captured = await panel.evaluate(() => chrome.runtime.sendMessage({ type: 'CAPTURE_BUG_NOW' }));
+    expect(captured.environment.url).toBe(current.url());
+    expect(captured.files).toEqual([expect.objectContaining({ kind: 'screenshot' })]);
+
+    await recorded.bringToFront();
+    const otherTab = await panel.evaluate(() => chrome.runtime.sendMessage({ type: 'CAPTURE_SCREENSHOT', addToSession: false }));
+    expect(otherTab).toMatchObject({ file: null, issue: 'background-tab' });
+    await panel.evaluate(() => chrome.runtime.sendMessage({ type: 'CLEAR_PENDING_BUNDLE' }));
+    const cleared = await panel.evaluate(() => chrome.runtime.sendMessage({ type: 'GET_SESSION_STATE' }));
+    expect(cleared).toMatchObject({ recording: false, stepsCount: 0, errorsCount: 0 });
+    expect(cleared.tabUrl).toBeUndefined();
+    expect(cleared.tabContext).toBeUndefined();
+  } finally {
+    await context.close();
+    fs.rmSync(userDataDir, { recursive: true, force: true });
+  }
+});
+
 test('panel yeniden açıldığında maskelenmiş taslak, adım ve kanıt seçimi geri gelir', async () => {
   const context = await chromium.launchPersistentContext('', {
     channel: 'chromium',
@@ -582,6 +629,26 @@ test('panel yeniden açıldığında maskelenmiş taslak, adım ve kanıt seçim
     await panel.getByLabel('Bulgu türü').selectOption('performance');
     await panel.getByLabel('Beklenen', { exact: true }).fill('Sipariş onayı gösterilmeli');
     await panel.getByLabel('Gerçekleşen', { exact: true }).fill('Hata tester@example.test için oluştu');
+    const editSteps = panel.getByRole('button', { name: 'Adımları düzenle' });
+    await editSteps.focus();
+    await panel.keyboard.press('Enter');
+    const editor = panel.getByRole('dialog', { name: 'Ön koşulları ve adımları düzenle' });
+    const steps = editor.getByLabel('Yeniden üretme adımları');
+    await expect(steps).toBeFocused();
+    await editor.getByRole('button', { name: 'Vazgeç' }).focus();
+    await panel.keyboard.press('Tab');
+    await expect(editor.getByLabel('Ön koşullar')).toBeFocused();
+    await panel.keyboard.press('Shift+Tab');
+    await expect(editor.getByRole('button', { name: 'Vazgeç' })).toBeFocused();
+    await steps.fill('Bu düzenlemeden vazgeç.');
+    await panel.keyboard.press('Escape');
+    await expect(editor).toHaveCount(0);
+    await expect(editSteps).toBeFocused();
+    await editSteps.click();
+    await editor.getByLabel('Ön koşullar').fill('Test oturumu tester@example.test ile açık.');
+    await steps.fill('Sepeti aç.\nÖdemeyi onayla.');
+    await editor.getByRole('button', { name: 'Adımları kaydet' }).click();
+    await expect(editSteps).toBeFocused();
     await panel.close();
 
     const reopened = await context.newPage();
@@ -592,6 +659,9 @@ test('panel yeniden açıldığında maskelenmiş taslak, adım ve kanıt seçim
     await expect(reopened.getByLabel('Bulgu türü')).toHaveValue('performance');
     await expect(reopened.getByLabel('Beklenen', { exact: true })).toHaveValue('Sipariş onayı gösterilmeli');
     await expect(reopened.getByLabel('Gerçekleşen', { exact: true })).toHaveValue('Hata [REDACTED:EMAIL_1] için oluştu');
+    await expect(reopened.getByRole('list', { name: 'Ön koşullar' })).toContainText('Test oturumu [REDACTED:EMAIL_1] ile açık.');
+    await expect(reopened.getByRole('list', { name: 'Yeniden üretme adımları' }).getByRole('listitem'))
+      .toHaveText(['Sepeti aç.', 'Ödemeyi onayla.']);
     await reopened.getByRole('button', { name: 'Kanıtı göster' }).click();
     const timeline = reopened.getByRole('list', { name: 'Olay zaman çizgisi' });
     const evidence = timeline.getByRole('button', { name: /Kanıtı aç.*POST/ });
@@ -647,7 +717,7 @@ test('ana ağ hatası dar panelde klavyeyle seçilir ve rapora geri yüklenir', 
     await expect(panel.getByLabel('Bulgu başlığı', { exact: true })).toHaveValue(/GET \/api\/catalog HTTP 404/);
     await panel.reload();
     await expect(panel.getByLabel('Bulgu başlığı', { exact: true })).toHaveValue(/GET \/api\/catalog HTTP 404/);
-    await panel.getByRole('button', { name: 'Biçim ve tonu değiştir' }).click();
+    await panel.getByRole('button', { name: /^Biçim ve yazım tonu/, expanded: false }).click();
     await panel.getByRole('group', { name: 'Kopyalama biçimi' }).getByRole('button', { name: 'JSON', exact: true }).click();
     await panel.getByRole('button', { name: 'Kopyalanacak metni göster' }).click();
     const draft = JSON.parse(await panel.getByRole('region', { name: 'Kopyalanacak metin' }).locator('pre').innerText());
@@ -813,6 +883,36 @@ test('gerçek Chromium: hatalı istekte izleme kimliği yakalanır; çapraz kayn
   }
 });
 
+test('gerçek Chromium: yakalanmamış hata ve Promise reddi yığın izini taşır', async () => {
+  const browser = await chromium.launch({ channel: 'chromium', headless: true });
+  try {
+    const page = await browser.newPage();
+    await page.addScriptTag({ path: path.join(distPath, 'page-interceptor.js') });
+    const events = await page.evaluate(() => new Promise<Array<{ message: string; stack?: string }>>((resolve) => {
+      const received: Array<{ message: string; stack?: string }> = [];
+      window.addEventListener('message', (event) => {
+        if (event.data?.source !== 'qa-copilot-page' || event.data.kind !== 'CONSOLE_ERROR') return;
+        received.push(event.data.payload);
+        if (received.length === 3) resolve(received);
+      });
+      const error = new Error('Sipariş ekranı açılamadı');
+      error.stack = `Error: ${error.message}\n    at openOrder (checkout.js:42)\n${'a'.repeat(2100)}`;
+      window.dispatchEvent(new ErrorEvent('error', { error, message: error.message }));
+      window.dispatchEvent(new PromiseRejectionEvent('unhandledrejection', { promise: Promise.resolve(), reason: error }));
+      window.dispatchEvent(new PromiseRejectionEvent('unhandledrejection', {
+        promise: Promise.resolve(), reason: { stage: 'checkout', status: 503 },
+      }));
+    }));
+    expect(events[0]?.stack).toContain('at openOrder (checkout.js:42)');
+    expect(events[1]?.stack).toHaveLength(2000);
+    expect(events[1]?.stack).toEqual(events[0]?.stack);
+    expect(events[2]?.message).toContain('{"stage":"checkout","status":503}');
+    expect(events[2]?.stack).toBeUndefined();
+  } finally {
+    await browser.close();
+  }
+});
+
 test('gerçek eklenti: izleme listesi açıkken liste dışı hata "normal kayıt" sayılmaz, canlı panelde ayrı görünür ve 320px\'te taşmaz', async () => {
   const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'qa-copilot-mv3-'));
   const context = await chromium.launchPersistentContext(userDataDir, {
@@ -878,5 +978,139 @@ test('gerçek eklenti: izleme listesi açıkken liste dışı hata "normal kayı
     expect((await analyzeSettled(panel)).violations).toEqual([]);
   } finally {
     await context.close();
+  }
+});
+
+test('gerçek eklenti: oturum LLM anahtarı chrome.storage.session ile panel açılışında korunur, hedefsiz eski kaydı ve farklı yolu reddeder', async () => {
+  const pathAHits: Array<{ auth: string | undefined; body: unknown }> = [];
+  const pathBHits: number[] = [];
+  const server = http.createServer((req, res) => {
+    const cors = {
+      'Access-Control-Allow-Origin': '*',
+      'Access-Control-Allow-Headers': 'Authorization, Content-Type',
+      'Access-Control-Allow-Methods': 'POST, OPTIONS',
+    };
+    if (req.method === 'OPTIONS') {
+      res.writeHead(204, cors);
+      res.end();
+      return;
+    }
+    const chunks: Buffer[] = [];
+    req.on('data', (c) => chunks.push(Buffer.isBuffer(c) ? c : Buffer.from(c)));
+    req.on('end', () => {
+      const raw = Buffer.concat(chunks).toString('utf-8');
+      const parsed = raw ? JSON.parse(raw) : null;
+      if (req.url?.startsWith('/path-a/')) {
+        pathAHits.push({ auth: req.headers.authorization, body: parsed });
+        res.writeHead(200, { ...cors, 'Content-Type': 'application/json' });
+        res.end('{}');
+        return;
+      }
+      if (req.url?.startsWith('/path-b/')) {
+        pathBHits.push(1);
+        res.writeHead(200, { ...cors, 'Content-Type': 'application/json' });
+        res.end('{}');
+        return;
+      }
+      res.writeHead(404, cors);
+      res.end();
+    });
+  });
+
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', () => resolve()));
+  const addr = server.address();
+  const port = typeof addr === 'object' && addr ? addr.port : 0;
+  const endpointA = `http://127.0.0.1:${port}/path-a/v1`;
+  const endpointB = `http://127.0.0.1:${port}/path-b/v1`;
+
+  const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'qa-copilot-llm-ext-'));
+  const context = await chromium.launchPersistentContext(userDataDir, {
+    channel: 'chromium',
+    headless: true,
+    args: [`--disable-extensions-except=${distPath}`, `--load-extension=${distPath}`],
+  });
+
+  try {
+    await context.addInitScript(() => {
+      if (typeof chrome !== 'undefined' && chrome.permissions) {
+        try {
+          Object.defineProperty(chrome.permissions, 'contains', {
+            configurable: true,
+            value: async () => true,
+          });
+          Object.defineProperty(chrome.permissions, 'request', {
+            configurable: true,
+            value: async () => true,
+          });
+        } catch {
+          // salt okunursa yoksay
+        }
+      }
+    });
+    let [sw] = context.serviceWorkers();
+    if (!sw) sw = await context.waitForEvent('serviceworker', { timeout: 15_000 });
+    const extId = new URL(sw.url()).host;
+
+    // 1. Eski hedefsiz chrome.storage.session kaydını yaz -> panelde aktif sayılmamalı ve ağa çıkmamalı
+    await sw.evaluate(async () => {
+      await chrome.storage.session.set({
+        qa_copilot_llm_api_key_session_v1: 'legacy-unscoped-value',
+      });
+    });
+
+    const panel1 = await context.newPage();
+    await panel1.setViewportSize({ width: 420, height: 780 });
+    await panel1.goto(`chrome-extension://${extId}/sidepanel.html`);
+
+    await panel1.getByRole('button', { name: 'Ayarlar' }).click();
+    await expect(panel1.getByRole('button', { name: 'Anahtarı kaydet' })).toHaveCount(0);
+    await panel1.locator('#pref-llm-provider').selectOption('openai-compatible');
+    await panel1.locator('#pref-llm-endpoint').fill(endpointA);
+    await expect(panel1.getByText(/Oturumda aktif/)).toHaveCount(0);
+
+    await panel1.getByRole('button', { name: 'Bağlantıyı test et' }).click();
+    await expect(panel1.getByRole('group', { name: 'AI bağlantı testi' }).getByRole('alert')).toBeVisible();
+    expect(pathAHits).toHaveLength(0);
+
+    // 2. Gerçek aday anahtarla doğrulama -> chrome.storage.session hedefe bağlı kaydı saklar
+    const syntheticKey = ['ext', 'e2e', 'key', 'a'].join('-');
+    await panel1.locator('#pref-llm-api-key').fill(syntheticKey);
+    await panel1.getByRole('button', { name: 'Bağlantıyı test et' }).click();
+    await expect(panel1.getByText(/Oturumda aktif/)).toBeVisible();
+    expect(pathAHits).toHaveLength(1);
+    expect(pathAHits[0]?.auth).toBe(`Bearer ${syntheticKey}`);
+    expect(pathAHits[0]?.body).toEqual({
+      model: expect.any(String),
+      messages: [{ role: 'user', content: 'Yalnızca OK yaz.' }],
+    });
+
+    const stored = await sw.evaluate(async () => {
+      const r = await chrome.storage.session.get('qa_copilot_llm_api_key_session_v1');
+      return r.qa_copilot_llm_api_key_session_v1;
+    });
+    expect(stored).toEqual({
+      apiKey: syntheticKey,
+      target: {
+        provider: 'openai-compatible',
+        endpoint: `${endpointA}/chat/completions`,
+      },
+    });
+    await panel1.close();
+
+    // 3. Aynı tarayıcı oturumunda panel yeniden açılır -> /path-a aktif kalır; /path-b re-auth ister (0 istek)
+    const panel2 = await context.newPage();
+    await panel2.setViewportSize({ width: 420, height: 780 });
+    await panel2.goto(`chrome-extension://${extId}/sidepanel.html`);
+    await panel2.getByRole('button', { name: 'Ayarlar' }).click();
+    await expect(panel2.getByText(/Oturumda aktif/)).toBeVisible();
+
+    await panel2.locator('#pref-llm-endpoint').fill(endpointB);
+    await expect(panel2.getByText(/Oturumda aktif/)).toHaveCount(0);
+    await panel2.getByRole('button', { name: 'Bağlantıyı test et' }).click();
+    await expect(panel2.getByRole('group', { name: 'AI bağlantı testi' }).getByRole('alert')).toBeVisible();
+    expect(pathBHits).toHaveLength(0);
+  } finally {
+    await context.close();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
   }
 });

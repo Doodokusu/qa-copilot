@@ -182,6 +182,29 @@ describe('describeLlmFailure / explainLlmError — kullanıcıya Türkçe, kısa
 });
 
 describe('ResilientLlmClient — kalıcı yapılandırma hatasında sessiz Mock YOK, geçici hatada yedek + neden var', () => {
+  it.each([
+    ['geçersiz', { error: { message: 'API key not valid. Please pass a valid API key.' } }],
+    ['süresi dolmuş', { error: { message: `API key expired. Renew this key: ${KEY}` } }],
+    ['yapısal hata kodu', { error: { message: 'Invalid argument', details: [{ locale: 'en' }, { reason: 'API_KEY_INVALID' }] } }],
+  ])('Gemini 400 anahtar hatasını bağlantı testinde ve taslak üretiminde auth sayar (%s)', async (_case, body) => {
+    const provider = new GeminiApiProvider({ apiKey: KEY, fetchImpl: async () => resp(400, body), maxRetries: 0 });
+    const ping = await testLlmConnection(provider);
+    expect(ping).toMatchObject({ ok: false, kind: 'auth' });
+    expect(ping.message).not.toContain(KEY);
+
+    const err = await new ResilientLlmClient(provider).generateFromRawBundle(bundle()).catch((e) => e);
+    expect(err).toBeInstanceOf(LlmUserFacingError);
+    expect(err.kind).toBe('auth');
+    expect(err.message).not.toContain(KEY);
+  });
+
+  it('Gemini 400 parametre hatası bad-request kalır', async () => {
+    const provider = new GeminiApiProvider({
+      apiKey: KEY, fetchImpl: async () => resp(400, { error: { message: 'Invalid generation parameter' } }), maxRetries: 0,
+    });
+    expect(await testLlmConnection(provider)).toMatchObject({ ok: false, kind: 'bad-request' });
+  });
+
   it('401 → açık hata fırlatır (Mock’a düşmez); mesajda anahtar yoktur', async () => {
     const client = new ResilientLlmClient(openai((async () => resp(401, `bad key ${KEY}`)) as unknown as typeof fetch));
     const err = await client.generateFromRawBundle(bundle()).catch((e) => e);

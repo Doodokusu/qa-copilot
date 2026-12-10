@@ -1,6 +1,6 @@
-import { JiraTargetSchema } from '@qa-copilot/core';
+import { JiraTargetSchema, NetworkRequestSchema } from '@qa-copilot/core';
 import { ExecutionEvidenceInputSchema, JiraAttachmentInputSchema, JiraIssueKeySchema, JiraIssueLinkInputSchema, JiraSubmissionPayloadSchema, JiraTeamProviderSchema } from '@qa-copilot/jira-kit';
-import { LlmRequestIdSchema } from '@qa-copilot/ui/llm-runtime';
+import { LlmConnectionTargetSchema, LlmRequestIdSchema, LlmTestConnectionRequestSchema } from '@qa-copilot/ui/llm-runtime';
 import { z } from 'zod';
 
 /**
@@ -35,8 +35,13 @@ const bare = <T extends string>(type: T) => z.object({ type: z.literal(type) }).
 
 export const PANEL_MESSAGE_SCHEMAS = {
   GET_SESSION_STATE: bare('GET_SESSION_STATE'),
-  START_SESSION: bare('START_SESSION'),
+  START_SESSION: z.object({ type: z.literal('START_SESSION'), networkDetails: z.boolean().optional() }).strict(),
   STOP_SESSION: bare('STOP_SESSION'),
+  GET_LIVE_NETWORK: z.object({ type: z.literal('GET_LIVE_NETWORK'), startedAt: z.string().datetime() }).strict(),
+  SET_LIVE_NETWORK_REQUEST_INCLUDED: z.object({
+    type: z.literal('SET_LIVE_NETWORK_REQUEST_INCLUDED'), startedAt: z.string().datetime(),
+    id: NetworkRequestSchema.shape.id, included: z.boolean(),
+  }).strict(),
   CAPTURE_SCREENSHOT: z
     .object({ type: z.literal('CAPTURE_SCREENSHOT'), addToSession: z.boolean().optional() })
     .strict(),
@@ -149,8 +154,12 @@ export const PANEL_MESSAGE_SCHEMAS = {
       query: z.string().max(120),
     })
     .strict(),
-  LLM_HAS_KEY: bare('LLM_HAS_KEY'),
-  LLM_SET_KEY: z.object({ type: z.literal('LLM_SET_KEY'), apiKey: SessionSecretSchema }).strict(),
+  LLM_HAS_KEY: z.object({ type: z.literal('LLM_HAS_KEY'), target: LlmConnectionTargetSchema }).strict(),
+  LLM_TEST_API_KEY: z.object({
+    type: z.literal('LLM_TEST_API_KEY'),
+    payload: LlmTestConnectionRequestSchema,
+    apiKey: SessionSecretSchema,
+  }).strict(),
   LLM_CLEAR_KEY: bare('LLM_CLEAR_KEY'),
   LLM_ABORT: z.object({ type: z.literal('LLM_ABORT'), requestId: LlmRequestIdSchema }).strict(),
 } as const;
@@ -160,7 +169,8 @@ export type PanelMessageType = keyof typeof PANEL_MESSAGE_SCHEMAS;
 /** Reddedilince neden metni (panel `{ ok, error }` yanıtında gösterir). */
 export const PANEL_MESSAGE_REJECTION: Partial<Record<PanelMessageType, string>> = {
   JIRA_SET_PAT: 'Geçersiz Jira erişim anahtarı.',
-  LLM_SET_KEY: 'Geçersiz AI API anahtarı.',
+  LLM_HAS_KEY: 'Geçersiz AI bağlantı hedefi.',
+  LLM_TEST_API_KEY: 'Geçersiz bağlantı testi isteği.',
   JIRA_TEST_CONNECTION: 'Geçersiz Jira bağlantı ayarı.',
   JIRA_SAVE_EXECUTION_EVIDENCE: 'Koşum kimliklerini ve ekran görüntülerini kontrol et.',
   JIRA_LIST_PROJECTS: 'Geçersiz Jira bağlantı ayarı.',

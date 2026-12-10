@@ -1,6 +1,11 @@
 import type { EvidenceBundle } from '@qa-copilot/core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { resolveLlmEndpointForPermission, runLlmConnectionTest, runLlmDraftGeneration } from '../llm-runtime.js';
+import {
+  resolveLlmEndpointForPermission,
+  runLlmConnectionTest,
+  runLlmDraftGeneration,
+  runLlmSessionSummary,
+} from '../llm-runtime.js';
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -199,5 +204,55 @@ describe('LLM istek süresi (timeoutMs) çalışma zamanında uygulanır', () =>
     await runLlmDraftGeneration({ ...req, timeoutMs: 90_000 }, FAKE_KEY);
     expect(spy).toHaveBeenCalledWith(90_000);
     spy.mockRestore();
+  });
+});
+
+describe('runLlm* — sağlayıcı token kullanımı konağa taşınır (v0.4 T3)', () => {
+  const draft = {
+    title: 'Kupon uygulanınca toplam güncellenmiyor',
+    findingCategory: 'functional',
+    severity: 'high',
+    suspectedLayer: 'frontend',
+    triageReasoning: 'Kupon tıklandı, toplam değişmedi.',
+    preconditions: [],
+    stepsToReproduce: ['Kuponu uygula.'],
+    expectedResult: 'Toplam güncellenir.',
+    actualResult: 'Toplam aynı kalır.',
+    missingInformation: [],
+    evidenceRefs: [],
+  };
+  const report = {
+    charterTitle: 'Kupon',
+    summary: 'Kupon denendi.',
+    bugsCapturedCount: 1,
+    coveredAreas: ['Kupon'],
+    risksAndQuestions: [],
+    suggestedEdgeCases: [],
+  };
+  function ollamaReply(content: unknown) {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        Response.json({
+          choices: [{ finish_reason: 'stop', message: { content: JSON.stringify(content) } }],
+          usage: { prompt_tokens: 812, completion_tokens: 205 },
+        }),
+      ),
+    );
+  }
+
+  it('taslak yanıtı ölçülen kullanımı ve yerel tahmini taşır; mesajlaşma serileştirmesinden sağ çıkar', async () => {
+    ollamaReply(draft);
+    const res = await runLlmDraftGeneration({ provider: 'ollama', bundle: bundle(), tone: 'technical' }, null);
+    const overWire = JSON.parse(JSON.stringify(res)) as typeof res;
+    expect(overWire.usedFallback).toBe(false);
+    expect(overWire.usage).toEqual({ status: 'measured', inputTokens: 812, outputTokens: 205, attempts: 1, finishReason: 'stop' });
+    expect(overWire.estimatedTokens).toBeGreaterThan(0);
+  });
+
+  it('oturum özeti yanıtı da kullanımı taşır', async () => {
+    ollamaReply(report);
+    const res = await runLlmSessionSummary({ provider: 'ollama', charterTitle: 'Kupon', bundles: [bundle()] }, null);
+    expect(res.usage).toMatchObject({ status: 'measured', inputTokens: 812, outputTokens: 205 });
   });
 });

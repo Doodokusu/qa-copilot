@@ -74,7 +74,34 @@ function createSampleBundle(): EvidenceBundle {
   };
 }
 
+it.each([
+  '"CVV" gizli alanı engellendi (değer okunmadı)',
+  'CVV alanı otomatik engellendi (değer okunmadı)',
+  'CVV alanı engellendi',
+])('gizli alan adımını değer içermeyen bir yeniden üretme yönergesine dönüştürür (%s)', (label) => {
+  const bundle = createSampleBundle();
+  bundle.steps = [
+    { id: 'sensitive', timestamp: '14:20:07', action: 'sensitive-input-blocked', label, masked: true },
+    { id: 'next', timestamp: '14:20:08', action: 'click', label: '"Öde" düğmesine tıklandı' },
+  ];
+  const { sanitized, report } = redactEvidenceBundle(bundle);
+  const draft = buildDraftFromBundle(sanitized, report);
+  expect(draft.stepsToReproduce).toEqual(['"CVV" alanını doldur (değer kaydedilmedi)', '"Öde" düğmesine tıklandı']);
+  expect(formatStandardMarkdown(draft)).not.toContain('gizli alanı engellendi');
+});
+
 describe('@qa-copilot/jira-kit — Araç-Agnostik Bulgu Formatları, Jira Wiki & .zip Paketi', () => {
+  it('kısa ton son tetikleme adımını korur ve gerçekleşen sonucu kısaltır', () => {
+    const bundle = createSampleBundle();
+    bundle.steps.push({ id: 's3', timestamp: '14:20:07', action: 'click', label: 'Ödemeyi onayla' });
+    const { sanitized, report } = redactEvidenceBundle(bundle);
+    const standard = buildDraftFromBundle(sanitized, report);
+    const brief = buildDraftFromBundle(sanitized, report, 'short');
+    expect(brief.stepsToReproduce).toEqual(standard.stepsToReproduce);
+    expect(brief.stepsToReproduce.at(-1)).toBe('Ödemeyi onayla');
+    expect(brief.actualResult.length).toBeLessThan(standard.actualResult.length);
+  });
+
   it('araç-agnostik Markdown, Düz Metin, JSON + Jira Data Center Wiki çıktılarını 0 PII sızıntıyla üretir', () => {
     const { sanitized, report } = redactEvidenceBundle(createSampleBundle());
     const draft = buildDraftFromBundle(sanitized, report);

@@ -270,6 +270,13 @@ export function gradeEvidenceZipNoPii(
   return { passed: true };
 }
 
+function isAdfDocument(value: unknown): boolean {
+  if (value === null || typeof value !== 'object') return false;
+  const doc = value as Record<string, unknown>;
+  return doc['type'] === 'doc' && doc['version'] === 1
+    && Array.isArray(doc['content']) && doc['content'].length > 0;
+}
+
 /** Hard Gate 6: Jira Gönderim Yükü (Data Center & Cloud) PII & Sözleşme Kontrolü */
 export function gradeJiraPayloadNoPii(
   payload: JiraSubmissionPayload,
@@ -286,24 +293,24 @@ export function gradeJiraPayloadNoPii(
   }
 
   const description = payload.issueBody.fields['description'];
+  const environment = payload.issueBody.fields['environment'];
   if (payload.target === 'data-center') {
     if (typeof description !== 'string' || !description.includes('h2. ')) {
       return { passed: false, reason: 'Data Center Jira payload description Wiki Markup (h2.) içermelidir.' };
     }
+    if (environment !== undefined && typeof environment !== 'string') {
+      return { passed: false, reason: 'Data Center Jira ortam alanı düz metin olmalıdır.' };
+    }
   } else if (payload.target === 'cloud') {
-    const isAdf =
-      description !== null &&
-      typeof description === 'object' &&
-      (description as Record<string, unknown>)['type'] === 'doc' &&
-      (description as Record<string, unknown>)['version'] === 1 &&
-      Array.isArray((description as Record<string, unknown>)['content']) &&
-      ((description as Record<string, unknown>)['content'] as unknown[]).length > 0;
     const isMarkdown = typeof description === 'string' && description.includes('## ');
-    if (!isAdf && !isMarkdown) {
+    if (!isAdfDocument(description) && !isMarkdown) {
       return {
         passed: false,
         reason: 'Cloud Jira payload description geçerli ADF (type="doc", version=1) veya Markdown içermelidir.',
       };
+    }
+    if (environment !== undefined && !isAdfDocument(environment)) {
+      return { passed: false, reason: 'Jira Cloud ortam alanı ADF olmalıdır.' };
     }
   }
 

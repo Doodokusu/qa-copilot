@@ -44,21 +44,3 @@ export function LiveTrace({ stepsCount, errorsCount, noiseFilteredCount, started
     </div>
   );
 }
-
-/**
- * Sayaç rakamı: değer değiştiğinde öğe yenilenir ve CSS animasyonu bir kez oynar (ilk render'da oynamaz).
- */
-export function BumpValue({ value }: { value: number }) {
-  const prev = useRef(value);
-  const [bumps, setBumps] = useState(0);
-  useEffect(() => {
-    if (prev.current === value) return;
-    prev.current = value;
-    setBumps((n) => n + 1);
-  }, [value]);
-  return (
-    <b key={bumps} className={bumps > 0 ? 'qc-tabular qc-bump' : 'qc-tabular'}>
-      {value}
-    </b>
-  );
-}

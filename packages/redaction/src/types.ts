@@ -1,19 +1,8 @@
 import { z } from 'zod';
 import type { RedactionCustomRule } from '@qa-copilot/core';
+import { REDACTION_CATEGORIES } from './categories.js';
 
-export const RedactionCategorySchema = z.enum([
-  'HEADER_SECRET',
-  'JSON_SECRET',
-  'JWT',
-  'API_KEY',
-  'PRIVATE_KEY',
-  'TCKN',
-  'IBAN',
-  'CREDIT_CARD',
-  'EMAIL',
-  'PHONE_TR',
-  'CUSTOM',
-]);
+export const RedactionCategorySchema = z.enum(REDACTION_CATEGORIES);
 export type RedactionCategory = z.infer<typeof RedactionCategorySchema>;
 
 export const RedactionFindingSchema = z.object({

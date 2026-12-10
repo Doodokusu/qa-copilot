@@ -209,6 +209,8 @@ export function createGatewayApp(options: GatewayAppOptions = {}) {
       if (err instanceof JiraHttpError && (err.status === 401 || err.status === 403)) {
         return c.json({ error: err.message }, err.status);
       }
+      // Açıklamalı Jira hatası (adres, CAPTCHA, kota…) genel metinle ezilmez; anahtar içermez.
+      if (err instanceof JiraHttpError) return c.json({ error: err.message }, 502);
       return c.json({ error: 'Jira bağlantısı doğrulanamadı. Adresi ve erişim anahtarını kontrol et.' }, 502);
     }
   });
@@ -257,9 +259,9 @@ export function createGatewayApp(options: GatewayAppOptions = {}) {
       );
       audit({ timestamp: new Date().toISOString(), action: 'jira.issuetypes', targetOrigin: check.normalizedOrigin, projectKey: parsed.data.projectKey, status: 'ok', durationMs: Date.now() - started });
       return c.json(types);
-    } catch {
+    } catch (err) {
       audit({ timestamp: new Date().toISOString(), action: 'jira.issuetypes', targetOrigin: check.normalizedOrigin, projectKey: parsed.data.projectKey, status: 'error', durationMs: Date.now() - started });
-      return c.json({ error: 'Jira kayıt tipleri alınamadı.' }, 502);
+      return c.json({ error: err instanceof JiraHttpError ? err.message : 'Jira kayıt tipleri alınamadı.' }, 502);
     }
   });
 
@@ -304,7 +306,7 @@ export function createGatewayApp(options: GatewayAppOptions = {}) {
       if (err instanceof JiraIssueTypeNotFoundError) {
         return c.json({ error: err.message, availableIssueTypes: err.availableIssueTypes }, 422);
       }
-      return c.json({ error: 'Jira alan listesi doğrulanamadı.' }, 502);
+      return c.json({ error: err instanceof JiraHttpError ? err.message : 'Jira alan listesi doğrulanamadı.' }, 502);
     }
   });
 
@@ -463,7 +465,7 @@ export function createGatewayApp(options: GatewayAppOptions = {}) {
           durationMs: Date.now() - started,
         });
         if (err instanceof JiraUrlError) return c.json({ error: err.message }, 400);
-        return c.json({ error: failureMessage }, 502);
+        return c.json({ error: err instanceof JiraHttpError ? err.message : failureMessage }, 502);
       }
     });
   }

@@ -171,6 +171,32 @@ describe('Adım modeli: konum ile tamamlanma ayrıdır (T1)', () => {
   });
 });
 
+describe('Oturum özeti başlığı bulguyla birlikte kalır', () => {
+  it('yazılan başlık kaydedilir; panel yeniden açılınca (geri yükleme) aynı başlık gelir', async () => {
+    const bundle = createSampleEvidenceBundle();
+    const saved: FindingReview[] = [];
+    const user = userEvent.setup();
+    const { unmount } = render(
+      <AppShell bridge={makeBridge({ saveFindingReview: async (r) => { saved.push(r); } })} initialBundle={bundle} />,
+    );
+    await user.click(stepBtn(/Bulgu Kaydı/));
+    await user.click(screen.getByRole('button', { name: 'Kanıtı göster' }));
+    await user.click(screen.getByRole('button', { name: 'Oturum özeti' }));
+    const charter = screen.getByLabelText('Oturum hedefi');
+    await user.clear(charter);
+    await user.type(charter, 'Kupon ve ödeme keşfi');
+    const last = saved.at(-1)!;
+    expect(last.sessionCharterTitle).toBe('Kupon ve ödeme keşfi');
+    unmount();
+
+    render(<AppShell bridge={makeBridge({ loadPendingBundle: async () => ({ bundle, review: last }) })} />);
+    await screen.findByText('Son yakalanan bulgu geri yüklendi');
+    await user.click(screen.getByRole('button', { name: 'Kanıtı göster' }));
+    await user.click(screen.getByRole('button', { name: 'Oturum özeti' }));
+    expect(screen.getByLabelText('Oturum hedefi')).toHaveValue('Kupon ve ödeme keşfi');
+  });
+});
+
 describe('Tek mesaj, tek yer (SKILL §1 Temel 2)', () => {
   it('örnek vaka yüklenince bildirim içeriğin üstüne binmez; odak yeni adımın başlığına geçer', async () => {
     render(<AppShell bridge={makeBridge()} />);

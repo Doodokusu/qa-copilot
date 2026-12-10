@@ -1067,8 +1067,8 @@
       extraFiles: [],
       redactions: [
         { id: 'r1', cat: 'JWT Token', method: 'Authorization Header Kuralı', source: 'POST /api/cart/coupon', raw: 'Bearer eyJhbGciOiJIUzI1...9xKq', masked: 'Bearer [REDACTED:JWT_1]', included: true },
-        { id: 'r2', cat: 'E-posta', method: 'RFC E-posta Deseni', source: 'Request JSON body', raw: 'ahmet.ornek@test.internal', masked: '[REDACTED:EMAIL_1]', included: true },
-        { id: 'r3', cat: 'TCKN', method: '10-11. Hane Checksum', source: 'Profile API yanıtı', raw: '10000000146 (sentetik)', masked: '[REDACTED:TCKN_1]', included: true },
+        { id: 'r2', cat: 'E-posta', method: 'RFC E-posta Deseni', source: 'Request JSON body', raw: 'jane.doe@test.internal', masked: '[REDACTED:EMAIL_1]', included: true },
+        { id: 'r3', cat: 'TCKN', method: 'JSON alan adı (tckn)', source: 'Profile API yanıtı', raw: '00000000000 (sentetik)', masked: '[REDACTED:TCKN_1]', included: true },
         { id: 'r4', cat: 'CVV / Şifre', method: 'DOM Kayıt Anı Blokajı', source: 'Ödeme formu (Content Script)', raw: 'Hiç okunmadı', masked: '[KAYDEDİLMEDİ]', included: true }
       ]
     };
@@ -1157,9 +1157,9 @@
 
       ctx.fillStyle = '#334155';
       ctx.font = '14px sans-serif';
-      ctx.fillText('Ad Soyad: Ahmet Örnek  ·  TCKN: 10000000146', 44, 126);
-      ctx.fillText('E-posta: ahmet.ornek@test.internal', 44, 154);
-      ctx.fillText('Kart: 4532 1100 2200 8910  ·  Bakiye: ₺42.850', 44, 182);
+      ctx.fillText('Ad Soyad: Jane Doe  ·  TCKN: 00000000000', 44, 126);
+      ctx.fillText('E-posta: jane.doe@test.internal', 44, 154);
+      ctx.fillText('Kart: 0000 0000 0000 0000  ·  Bakiye: ₺42.850', 44, 182);
 
       // İnce kesikli rehber (henüz blur yoksa kullanıcıya nerede hassas veri olduğunu fısıldar)
       if (state.blurRects.length === 0) {

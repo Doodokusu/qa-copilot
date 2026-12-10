@@ -46,3 +46,27 @@ describe('FindingReviewSchema.reviewedKey (gizlilik kontrolü kapsam izi)', () =
     expect(FindingReviewSchema.safeParse({ ...base, missingInformation: fullList }).success).toBe(true);
   });
 });
+
+it('düzenlenen ön koşullar ve adımlar ayrı ayrı saklanır ve rapor sınırlarına uyar', () => {
+  const stepsToReproduce = ['Sepete geç', 'Ödemeyi onayla'];
+  expect(FindingReviewSchema.parse({ ...base, stepsToReproduce }).stepsToReproduce).toEqual(stepsToReproduce);
+  expect(FindingReviewSchema.parse({ ...base, preconditions: [] }).preconditions).toEqual([]);
+  expect(FindingReviewSchema.parse(base)).not.toHaveProperty('preconditions');
+  expect(FindingReviewSchema.safeParse({ ...base, stepsToReproduce: [] }).success).toBe(false);
+  expect(FindingReviewSchema.safeParse({ ...base, stepsToReproduce: Array(51).fill('Adım') }).success).toBe(false);
+  expect(FindingReviewSchema.safeParse({ ...base, preconditions: ['a'.repeat(501)] }).success).toBe(false);
+});
+
+describe('FindingReviewSchema.sessionCharterTitle (oturum özeti başlığı)', () => {
+  it('pozitif: başlık kabul edilir; alan olmayan eski kayıt geçerli kalır', () => {
+    expect(FindingReviewSchema.parse({ ...base, sessionCharterTitle: 'Kupon ve ödeme keşfi' }).sessionCharterTitle).toBe(
+      'Kupon ve ödeme keşfi',
+    );
+    expect(FindingReviewSchema.safeParse(base).success).toBe(true);
+    expect(FindingReviewSchema.safeParse({ ...base, sessionCharterTitle: null }).success).toBe(true);
+  });
+
+  it('negatif: 200 karakteri aşan başlık reddedilir', () => {
+    expect(FindingReviewSchema.safeParse({ ...base, sessionCharterTitle: 'a'.repeat(201) }).success).toBe(false);
+  });
+});

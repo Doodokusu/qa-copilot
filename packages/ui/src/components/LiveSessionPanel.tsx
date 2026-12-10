@@ -4,7 +4,9 @@ import { captureLimitMessage, screenshotIssueMessage, tabContextMessage } from '
 import type { LiveSessionSnapshot } from '../host-bridge.js';
 import { captureShortcutAriaLabel, captureShortcutLabel } from '../platform.js';
 import { useElapsed } from './LiveBadge.js';
-import { BumpValue, LiveTrace } from './LiveTrace.js';
+import { LiveTrace } from './LiveTrace.js';
+import { BumpValue } from './BumpValue.js';
+import type { ReactNode } from 'react';
 
 export interface LiveSessionPanelProps {
   session: LiveSessionSnapshot;
@@ -29,6 +31,7 @@ export interface LiveSessionPanelProps {
   onRequestSitePermission?: (() => void) | undefined;
   /** Kayıt az önce bu panelden başlatıldı: canlı nokta bir kez "yanar" (an hareketi). */
   justStarted?: boolean | undefined;
+  networkInspector?: ReactNode;
 }
 
 /**
@@ -48,6 +51,7 @@ export function LiveSessionPanel({
   onRequestSitePermission,
   trackedCount = 0,
   justStarted = false,
+  networkInspector,
 }: LiveSessionPanelProps) {
   const elapsed = useElapsed(session.startedAt);
   // Banner yığını yok: tek yönlendirme. Sekme arka plandaysa bu en önemlisidir.
@@ -220,6 +224,7 @@ export function LiveSessionPanel({
         </button>
       </div>
 
+      {networkInspector}
       <p className="qc-live-note">
         <Lock size={14} aria-hidden="true" />
         <span>Şifre, kart ve kod alanlarının değeri hiç okunmaz.</span>

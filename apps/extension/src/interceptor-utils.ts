@@ -97,6 +97,15 @@ export function serializeRequestBody(body: unknown, maxChars: number): string | 
 
 /** console.error argümanları içindeki ilk Error'un stack'i (sınırlı). */
 export function stackFromArgs(args: unknown[], maxChars: number): string | undefined {
-  const err = args.find((a): a is Error => a instanceof Error);
-  return err?.stack ? err.stack.slice(0, maxChars) : undefined;
+  return stackFromError(args.find((arg) => arg instanceof Error), maxChars);
+}
+
+export function stackFromError(error: unknown, maxChars: number): string | undefined {
+  if (error === null || typeof error !== 'object') return undefined;
+  try {
+    const { stack } = error as { stack?: unknown };
+    return typeof stack === 'string' && stack ? stack.slice(0, maxChars) : undefined;
+  } catch {
+    return undefined;
+  }
 }

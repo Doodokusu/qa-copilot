@@ -134,7 +134,7 @@ export class VertexAiProvider implements LlmProvider {
     return {
       ok,
       providerId: this.id,
-      message: ok ? `Vertex AI (${this.cfg.model}) hazır.` : 'Vertex AI için Gateway veya IAM erişim tokenı gerekir.',
+      message: ok ? `Vertex AI (${this.cfg.model}) hazır.` : 'Vertex AI için ara sunucu ya da kurum erişim anahtarı gerekir.',
     };
   }
 }

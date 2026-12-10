@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Sparkles, X } from 'lucide-react';
 import { useSwapFocus } from '../hooks/useSwapFocus.js';
+import type { UsageLine } from '../usage-line.js';
+import { UsageMeta } from './UsageMeta.js';
 
 export interface AiAssistPanelProps {
   /** Bulut sağlayıcı için oturum anahtarı yok: üretim yerine Ayarlar bağlantısı gösterilir. */
@@ -9,6 +11,9 @@ export interface AiAssistPanelProps {
   /** AI taslağı aktif (yerel taslağa dönüş bağlantısı gösterilir). */
   hasExternalDraft: boolean;
   aiNotice: string | null;
+  error?: string | null;
+  /** Son yanıtın sağlayıcı token kullanımı (bildirimin altında tek satır). */
+  usage?: UsageLine | null | undefined;
   canSendScreenshot: boolean;
   sendScreenshot: boolean;
   onSendScreenshotChange: (value: boolean) => void;
@@ -34,6 +39,8 @@ export function AiAssistPanel({
   generating: generatingAi,
   hasExternalDraft,
   aiNotice,
+  error,
+  usage = null,
   canSendScreenshot,
   sendScreenshot,
   onSendScreenshotChange,
@@ -186,6 +193,10 @@ export function AiAssistPanel({
           {aiNotice}
         </div>
       )}
+      {error && !generatingAi && (
+        <div className="qc-inline-alert is-danger" role="alert">{error}</div>
+      )}
+      {usage && !generatingAi && <UsageMeta usage={usage} />}
     </div>
   );
 }

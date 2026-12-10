@@ -1,11 +1,10 @@
 import {
-  PROVIDER_PRESETS,
   ResilientLlmClient,
   createLlmProvider,
   describeLlmFailure,
-  isLoopbackHostname,
   resolveLlmTimeoutMs,
   testLlmConnection,
+  tryResolveLlmEndpoint,
   type LlmProviderId,
 } from '@qa-copilot/llm-adapters';
 import type {
@@ -23,11 +22,23 @@ import type {
  * yerel maskeleme + şema doğrulama + Mock yedekleme zincirini tek yerden çalıştırır.
  */
 export {
+  LLM_KEY_REQUIRED_CODE,
+  LlmConnectionTargetSchema,
   LlmGenerateDraftRequestSchema,
+  LlmKeyRequiredError,
   LlmRequestIdSchema,
+  LlmSessionCredentialSchema,
   LlmSummarizeSessionRequestSchema,
   LlmTestConnectionRequestSchema,
+  PROVIDER_PRESETS,
+  createLlmSessionCredentials,
+  llmConnectionKey,
+  resolveLlmEndpoint,
+  tryLlmConnectionKey,
+  tryResolveLlmEndpoint,
+  type LlmConnectionTarget,
   type LlmGenerateDraftRequestInput,
+  type LlmSessionCredential,
   type LlmSummarizeSessionRequestInput,
   type RedactionOptionsInput,
 } from '@qa-copilot/llm-adapters';
@@ -62,6 +73,8 @@ export async function runLlmDraftGeneration(
     ...(res.fallbackKind ? { fallbackKind: res.fallbackKind } : {}),
     ...(res.fallbackMessage ? { fallbackMessage: res.fallbackMessage } : {}),
     latencyMs: res.latencyMs,
+    estimatedTokens: res.estimatedTokens,
+    ...(res.usage ? { usage: res.usage } : {}),
   };
 }
 
@@ -96,6 +109,7 @@ export async function runLlmSessionSummary(
     ...(res.fallbackKind ? { fallbackKind: res.fallbackKind } : {}),
     ...(res.fallbackMessage ? { fallbackMessage: res.fallbackMessage } : {}),
     latencyMs: res.latencyMs,
+    ...(res.usage ? { usage: res.usage } : {}),
   };
 }
 
@@ -131,17 +145,5 @@ export function resolveLlmEndpointForPermission(
   providerId: LlmProviderId,
   customEndpoint?: string,
 ): string | null {
-  if (providerId === 'mock' || providerId === 'byo-chat') return null;
-  const raw = (customEndpoint?.trim() || PROVIDER_PRESETS[providerId].defaultEndpoint || '').trim();
-  if (!raw || raw.includes('<') || raw.includes('>')) return null;
-  try {
-    const parsed = new URL(raw);
-    if (parsed.username || parsed.password) return null;
-    if (parsed.hostname.startsWith('[')) return null; // IPv6 literali: izin deseni üretilemez
-    if (parsed.protocol === 'https:') return raw;
-    // Düz http yalnızca loopback: uzak sunucu için izin penceresi hiç açılmaz
-    return parsed.protocol === 'http:' && isLoopbackHostname(parsed.hostname) ? raw : null;
-  } catch {
-    return null;
-  }
+  return tryResolveLlmEndpoint(providerId, customEndpoint)?.baseUrl ?? null;
 }

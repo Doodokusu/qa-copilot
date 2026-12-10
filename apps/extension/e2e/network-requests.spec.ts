@@ -120,7 +120,7 @@ test('gerçek eklenti: hatasız çağrılar tek tek seçilir ve önceki sekme ka
     await expect(stock).not.toBeChecked();
     await panel.getByRole('contentinfo').getByRole('button', { name: 'Kontrol Et' }).click();
     await panel.getByRole('button', { name: 'Bulgu kaydını hazırla' }).click();
-    await panel.getByRole('button', { name: 'Biçim ve tonu değiştir' }).click();
+    await panel.getByRole('button', { name: /^Biçim ve yazım tonu/, expanded: false }).click();
     await panel.getByRole('group', { name: 'Kopyalama biçimi' }).getByRole('button', { name: 'JSON', exact: true }).click();
     await panel.getByRole('button', { name: 'Kopyalanacak metni göster' }).click();
     const report = JSON.parse(await panel.getByRole('region', { name: 'Kopyalanacak metin' }).locator('pre').innerText());

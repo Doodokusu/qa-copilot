@@ -1,3 +1,4 @@
+import { FINDING_LINE_MAX, FINDING_PRECONDITIONS_MAX, FINDING_REVIEW_MISSING_INFO_MAX, FINDING_STEPS_MAX } from '@qa-copilot/core';
 import { describe, expect, it } from 'vitest';
 import { rejectionResponse, validateIncomingMessage } from '../message-guard.js';
 
@@ -6,14 +7,45 @@ const fromPage = { id: RUNTIME, url: 'https://shop.test.internal/checkout' }; //
 const fromPanel = { id: RUNTIME, url: `chrome-extension://${RUNTIME}/sidepanel.html` }; // side panel / eklenti sayfası
 
 const step = { id: 's1', timestamp: '14:20:03', action: 'click', label: 'Kuponu Uygula' };
-const netErr = { id: 'n1', timestamp: '14:20:07', method: 'POST', url: 'https://a.test/x', status: 500 };
+const netErr = { id: 'n1', timestamp: '2026-12-09T11:20:07.000Z', method: 'POST', url: 'https://a.test/x', status: 500 };
 const conErr = { id: 'c1', timestamp: '14:20:07', level: 'error', message: 'TypeError' };
 
 describe('validateIncomingMessage — gönderici ve payload doğrulaması', () => {
+  it('JSON kaçışlarıyla büyüyen, şema sınırlarındaki ön koşul ve adımları saklamaya izin verir', () => {
+    const line = '"'.repeat(FINDING_LINE_MAX);
+    const payload = {
+      bundleId: 'ext-1',
+      step: 3,
+      selected: { screenshot: true, errors: true, steps: true, files: true },
+      title: null,
+      category: null,
+      expected: null,
+      actual: null,
+      missingInformation: '"'.repeat(FINDING_REVIEW_MISSING_INFO_MAX),
+      preconditions: Array(FINDING_PRECONDITIONS_MAX).fill(line),
+      stepsToReproduce: Array(FINDING_STEPS_MAX).fill(line),
+    };
+    const message = { type: 'SAVE_FINDING_REVIEW', payload };
+    expect(JSON.stringify(payload).length).toBeGreaterThan(100_000);
+    expect(validateIncomingMessage(message, fromPanel, RUNTIME).ok).toBe(true);
+    expect(validateIncomingMessage(message, fromPage, RUNTIME).ok).toBe(false);
+    expect(validateIncomingMessage({ ...message, payload: { ...payload, title: 'a'.repeat(100_001) } }, fromPanel, RUNTIME).ok).toBe(false);
+    expect(validateIncomingMessage({ ...message, payload: { ...payload, stepsToReproduce: [...payload.stepsToReproduce, line] } }, fromPanel, RUNTIME).ok).toBe(false);
+  });
+
   it('pozitif: content script geçerli PUSH_* olaylarını gönderebilir', () => {
     expect(validateIncomingMessage({ type: 'PUSH_USER_STEP', payload: step }, fromPage, RUNTIME).ok).toBe(true);
     expect(validateIncomingMessage({ type: 'PUSH_NETWORK_ERROR', payload: netErr }, fromPage, RUNTIME).ok).toBe(true);
     expect(validateIncomingMessage({ type: 'PUSH_CONSOLE_ERROR', payload: conErr }, fromPage, RUNTIME).ok).toBe(true);
+  });
+
+  it('ağ ayrıntısı için oturum kimliğini ve istek başlangıç zamanını doğrular', () => {
+    const payload = { ...netErr, bodyCapture: { request: 'empty', response: 'captured' }, responseBody: 'Test yanıtı' };
+    const captureId = 'ed76548d-4352-4aa2-96ed-645712443f2f';
+    expect(validateIncomingMessage({ type: 'PUSH_NETWORK_ERROR', payload, captureId }, fromPage, RUNTIME).ok).toBe(true);
+    expect(validateIncomingMessage({ type: 'PUSH_NETWORK_ERROR', payload }, fromPage, RUNTIME).ok).toBe(false);
+    expect(validateIncomingMessage({ type: 'PUSH_NETWORK_ERROR', payload: { ...netErr, timestamp: '14:20:07' } }, fromPage, RUNTIME).ok)
+      .toBe(false);
   });
 
   it('canlı ağ isteği yalnızca sınırlı HTTP çağrı alanlarını taşıyabilir', () => {
@@ -90,8 +122,7 @@ describe('validateIncomingMessage — gönderici ve payload doğrulaması', () =
 
   it('LLM oturum anahtarı ve üretim mesajları yalnızca side panelden kabul edilir; sayfa bağlamı reddedilir', () => {
     const llmMessages = [
-      { type: 'LLM_HAS_KEY' },
-      { type: 'LLM_SET_KEY', apiKey: 'k' },
+      { type: 'LLM_HAS_KEY', target: { provider: 'openai' } },
       { type: 'LLM_CLEAR_KEY' },
       { type: 'LLM_ABORT', requestId: 'llm-1-abc' },
     ];
@@ -227,7 +258,7 @@ describe('validateIncomingMessage — gönderici ve payload doğrulaması', () =
       { type: 'JIRA_SUBMIT_ISSUE', conn, payload: submitPayload },
       { type: 'JIRA_RETRY_ARTIFACTS', conn, issueKey: 'QA-12', attachments: [attachment], issueLinks: [link] },
       { type: 'JIRA_SET_PAT', pat: 'p' },
-      { type: 'LLM_SET_KEY', apiKey: 'k' },
+      { type: 'LLM_HAS_KEY', target: { provider: 'openai', endpoint: 'https://api.openai.com/v1' } },
       { type: 'LLM_ABORT', requestId: 'llm-1-abc' },
       { type: 'CAPTURE_SCREENSHOT' },
       { type: 'CAPTURE_SCREENSHOT', addToSession: false },
@@ -259,9 +290,10 @@ describe('validateIncomingMessage — gönderici ve payload doğrulaması', () =
         { type: 'JIRA_SET_PAT' },
         { type: 'JIRA_SET_PAT', pat: '' },
         { type: 'JIRA_SET_PAT', pat: '   ' },
-        { type: 'LLM_SET_KEY', apiKey: '\t\n' },
         { type: 'JIRA_SET_PAT', pat: 5 },
-        { type: 'LLM_SET_KEY', apiKey: '' },
+        { type: 'LLM_HAS_KEY' },
+        { type: 'LLM_HAS_KEY', target: { provider: 'evil' } },
+        { type: 'LLM_HAS_KEY', target: { provider: 'openai', extra: 1 } },
         { type: 'LLM_ABORT' },
         { type: 'LLM_ABORT', requestId: '' },
         { type: 'CAPTURE_SCREENSHOT', addToSession: 'evet' },
@@ -273,7 +305,7 @@ describe('validateIncomingMessage — gönderici ve payload doğrulaması', () =
     });
 
     it('reddedilen Jira ve anahtar isteğinde panel Türkçe nedeni alır; oturum mesajları yanıt almaz', () => {
-      for (const m of [{ type: 'JIRA_SUBMIT_ISSUE', conn }, { type: 'JIRA_SET_PAT', pat: '' }, { type: 'LLM_SET_KEY' }]) {
+      for (const m of [{ type: 'JIRA_SUBMIT_ISSUE', conn }, { type: 'JIRA_SET_PAT', pat: '' }, { type: 'LLM_HAS_KEY' }, { type: 'LLM_TEST_API_KEY', payload: { provider: 'openai' }, apiKey: ' ' }]) {
         const r = validateIncomingMessage(m, fromPanel, RUNTIME);
         expect(r.ok).toBe(false);
         const res = rejectionResponse(m, fromPanel, RUNTIME, r.ok ? '' : r.reason);
@@ -295,6 +327,15 @@ describe('validateIncomingMessage — gönderici ve payload doğrulaması', () =
     for (const payload of [{ provider: 'openai', timeoutMs: -1 }, { provider: 'openai', timeoutMs: 1.5 }, { provider: 'openai', timeoutMs: 99_999_999 }, { provider: 'openai', timeoutMs: '5' }, undefined, {}, { provider: 'evil' }, { provider: 'openai', apiKey: 'x' }, { provider: 'openai', endpoint: 'h'.repeat(3000) }, { provider: 'openai', model: 5 }, 'openai']) {
       expect(validateIncomingMessage({ type: 'LLM_TEST_CONNECTION', payload }, fromPanel, RUNTIME).ok, JSON.stringify(payload)?.slice(0, 40)).toBe(false);
     }
+  });
+
+  it('AI aday anahtarını yalnızca panelin kanıtsız bağlantı testinde kabul eder', () => {
+    const message = { type: 'LLM_TEST_API_KEY', payload: { provider: 'openai' }, apiKey: 'sentetik-değer' };
+    expect(validateIncomingMessage(message, fromPanel, RUNTIME)).toEqual({ ok: true, msg: message });
+    expect(validateIncomingMessage(message, fromPage, RUNTIME).ok).toBe(false);
+    expect(validateIncomingMessage({ ...message, apiKey: ' ' }, fromPanel, RUNTIME).ok).toBe(false);
+    expect(validateIncomingMessage({ ...message, bundle: {} }, fromPanel, RUNTIME).ok).toBe(false);
+    expect(validateIncomingMessage({ ...message, payload: { ...message.payload, bundle: {} } }, fromPanel, RUNTIME).ok).toBe(false);
   });
 
   it('çoklu ekran görüntüsü ve paket saklama mesajları yalnızca panelden ve geçerli şemayla kabul edilir', () => {

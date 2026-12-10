@@ -1,8 +1,8 @@
 import { EvidenceBundleSchema, RedactionCustomRuleSchema } from '@qa-copilot/core';
 import { DraftToneSchema } from '@qa-copilot/jira-kit';
 import { z } from 'zod';
+import { LlmProviderIdSchema } from './llm-session.js';
 import { MAX_LLM_TIMEOUT_MS } from './timeouts.js';
-import { PROVIDER_PRESETS, type LlmProviderId } from './types.js';
 
 /**
  * Eklenti mesaj sınırında (message-guard) panelden servis çalışanına gelen LLM isteklerinin şemaları.
@@ -16,7 +16,7 @@ import { PROVIDER_PRESETS, type LlmProviderId } from './types.js';
 
 /** Sağlayıcı hedefi: bağlantı testi, taslak ve özet isteklerinde ortak. */
 export const llmTargetFields = {
-  provider: z.enum(Object.keys(PROVIDER_PRESETS) as [LlmProviderId, ...LlmProviderId[]]),
+  provider: LlmProviderIdSchema,
   endpoint: z.string().max(2048).optional(),
   model: z.string().max(200).optional(),
   timeoutMs: z.number().int().min(1).max(MAX_LLM_TIMEOUT_MS).optional(),

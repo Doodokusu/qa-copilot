@@ -23,7 +23,7 @@ export interface UseLiveSessionArgs {
   setSelected: Dispatch<SetStateAction<EvidenceSelection>>;
   setInlineAlert: Dispatch<SetStateAction<InlineAlertState | null>>;
   setStep: Dispatch<SetStateAction<FlowStep>>;
-  setShowSettings: Dispatch<SetStateAction<boolean>>;
+  closeSettings: () => void;
   notify: (message: string) => void;
   resetDraftOverrides: () => void;
 }
@@ -47,7 +47,7 @@ export function useLiveSession({
   setSelected,
   setInlineAlert,
   setStep,
-  setShowSettings,
+  closeSettings,
   notify,
   resetDraftOverrides,
 }: UseLiveSessionArgs) {
@@ -68,6 +68,9 @@ export function useLiveSession({
   const lastAppliedShotIdRef = useRef<string | null>(null);
   /** "Kaydı durdur" sürüyor: çift tıklama ikinci kez durdurup paketlemez; yakalanan paket Ayarlar'ı kapatmaz. */
   const stoppingRef = useRef(false);
+  /** Son paket / düzenleme yazması başarısız: açık bulgu yenilemede geri gelmez (W5 kapatma uyarısı). */
+  const [bundleSaveFailed, setBundleSaveFailed] = useState(false);
+  const [reviewSaveFailed, setReviewSaveFailed] = useState(false);
   const screenshotFilesCount = bundle ? bundle.files.filter((f) => f.kind === 'screenshot').length : 0;
 
   // Panel kapalıyken (kısayol) veya önceki oturumda yakalanan son bulgu geri yüklenir; canlı bulgu varsa ezilmez
@@ -83,6 +86,8 @@ export function useLiveSession({
         if (restored.review) {
           lastSavedReview.current = JSON.stringify(restored.review);
           restoreReview(restored.review);
+        } else if (restored.bundle.capturedNetworkRequestIds?.length) {
+          setSelected((current) => ({ ...current, networkRequestIds: restored.bundle.capturedNetworkRequestIds }));
         }
         notify('Son yakalanan bulgu geri yüklendi');
       })
@@ -100,11 +105,17 @@ export function useLiveSession({
       skipNextPersistRef.current = false;
       return;
     }
-    void bridge.savePendingBundle(bundle).catch(() => {
-      if (bundleRef.current?.id === bundle.id) {
-        setInlineAlert({ text: 'Kanıt paketi kaydedilemedi.', tone: 'warn' });
-      }
-    });
+    void bridge.savePendingBundle(bundle).then(
+      () => {
+        if (bundleRef.current?.id === bundle.id) setBundleSaveFailed(false);
+      },
+      () => {
+        if (bundleRef.current?.id === bundle.id) {
+          setBundleSaveFailed(true);
+          setInlineAlert({ text: 'Kanıt paketi kaydedilemedi.', tone: 'warn' });
+        }
+      },
+    );
   }, [bundle, bridge]);
 
   useEffect(() => {
@@ -112,12 +123,32 @@ export function useLiveSession({
     const snapshot = JSON.stringify(review);
     if (lastSavedReview.current === snapshot) return;
     lastSavedReview.current = snapshot;
-    void bridge.saveFindingReview(review).catch(() => {
-      if (lastSavedReview.current !== snapshot || bundleRef.current?.id !== review.bundleId) return;
-      lastSavedReview.current = null;
-      setInlineAlert({ text: 'Bulgu taslağı kaydedilemedi.', tone: 'warn' });
-    });
+    void bridge.saveFindingReview(review).then(
+      () => {
+        if (lastSavedReview.current === snapshot) setReviewSaveFailed(false);
+      },
+      () => {
+        if (lastSavedReview.current !== snapshot || bundleRef.current?.id !== review.bundleId) return;
+        lastSavedReview.current = null;
+        setReviewSaveFailed(true);
+        setInlineAlert({ text: 'Bulgu taslağı kaydedilemedi.', tone: 'warn' });
+      },
+    );
   }, [review, bridge, setInlineAlert]);
+
+  // Kaydedilemeyen açık bulgu: konak sayfa kapatılırken uyarır. Bulgu kalkınca (Yeni kayıt) uyarı da kalkar.
+  const unsavedWork =
+    bundle !== null && (!bridge.savePendingBundle || bundleSaveFailed || reviewSaveFailed);
+  useEffect(() => {
+    if (bundle === null) {
+      setBundleSaveFailed(false);
+      setReviewSaveFailed(false);
+    }
+  }, [bundle]);
+  useEffect(() => {
+    bridge.setUnsavedWork?.(unsavedWork);
+  }, [bridge, unsavedWork]);
+  useEffect(() => () => bridge.setUnsavedWork?.(false), [bridge]);
 
   async function applyCapturedLiveBundle(captured: EvidenceBundle) {
     if (lastAppliedCaptureIdRef.current === captured.id) return;
@@ -128,9 +159,12 @@ export function useLiveSession({
     setBundle(dedupeBundleEvidenceIds(captured));
     setLiveScreenshots([]);
     resetDraftOverrides();
+    if (captured.capturedNetworkRequestIds?.length) {
+      setSelected((current) => ({ ...current, networkRequestIds: captured.capturedNetworkRequestIds }));
+    }
     setStep(1);
     // Ayarlar'dayken üst çubuktan durdurulduysa kullanıcı Ayarlar'dan atılmaz; kapatınca Adım 1'i bulur
-    if (!stopped) setShowSettings(false);
+    if (!stopped) closeSettings();
     const shotCount = captured.files.filter((f) => f.kind === 'screenshot').length;
     // Ekran görüntüsü alınamadıysa neden kaybolmasın: hem düğme hem kısayol (BUG_CAPTURED) yolunda Adım 1'de kalır
     const after = await bridge.getSessionState?.().catch(() => undefined);
@@ -205,11 +239,11 @@ export function useLiveSession({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [bridge]);
 
-  async function handleStartLiveSession() {
+  async function handleStartLiveSession(networkDetails = false) {
     if (!bridge.startSession) return;
     setInlineAlert(null);
     try {
-      const snap = await bridge.startSession();
+      const snap = await bridge.startSession(networkDetails ? { networkDetails: true } : undefined);
       setLiveSession(snap);
       setLiveScreenshots([]);
       if (!snap.recording) {

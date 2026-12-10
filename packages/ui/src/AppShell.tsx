@@ -1,15 +1,17 @@
-import { useEffect, useId, useMemo, useRef, useState, type SetStateAction } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type SetStateAction } from 'react';
 import { ArrowRight } from 'lucide-react';
 import {
   DEFAULT_CAPTURE_SETTINGS,
   EvidenceBundleSchema,
   FINDING_CATEGORY_LABELS,
+  FINDING_REVIEW_CHARTER_MAX,
   type EvidenceBundle,
   type FindingCategory,
+  type FindingReproductionEdits,
   type FindingReview,
   type TeamConfig,
 } from '@qa-copilot/core';
-import { redactEvidenceBundle, redactText, type RedactionOptions } from '@qa-copilot/redaction';
+import { redactEvidenceBundle, redactFindingReproduction, redactText, type RedactionOptions } from '@qa-copilot/redaction';
 import {
   buildDraftFromBundle,
   createEvidenceZip,
@@ -27,8 +29,10 @@ import {
   MockLlmProvider,
   PROVIDER_PRESETS,
   ResilientLlmClient,
+  endpointCarriesCredential,
 } from '@qa-copilot/llm-adapters';
-import type { HostBridge, UiPreferences } from './host-bridge.js';
+import type { HostBridge, LlmConnectionTarget, ReportSectionId, UiPreferences } from './host-bridge.js';
+import { llmPrefsFromTeamConfig } from './llm-prefs.js';
 import { isMacPlatform } from './platform.js';
 import { createSampleEvidenceBundle, generateSampleScreenshotDataUrl } from './sample-data.js';
 import { ScreenshotEditorModal } from './components/ScreenshotEditorModal.js';
@@ -38,6 +42,7 @@ import { BundleSummaryAside } from './components/BundleSummaryAside.js';
 import { AiAssistPanel } from './components/AiAssistPanel.js';
 import { ByoChatPanel } from './components/ByoChatPanel.js';
 import { DraftReportBody } from './components/DraftReportBody.js';
+import { ReproductionDialog } from './components/ReproductionDialog.js';
 import { CaptureStep } from './components/CaptureStep.js';
 import { OnboardingView } from './components/OnboardingView.js';
 import { PrivacyReviewStep } from './components/PrivacyReviewStep.js';
@@ -50,21 +55,29 @@ import { EvidenceCard } from './components/EvidenceCard.js';
 
 import { JiraExportView } from './components/JiraExportView.js';
 import { createJiraTransferStore } from './components/jira-transfers.js';
-import { SessionSummaryCard } from './components/SessionSummaryCard.js';
-import { SettingsView } from './components/SettingsView.js';
+import { SessionSummaryCardView } from './components/SessionSummaryCard.js';
+import { SettingsView, type ConnectionSettingsTarget } from './components/SettingsView.js';
 
 import { TimelineView } from './components/TimelineView.js';
 import { ConfirmNewRecordDialog } from './components/ConfirmNewRecordDialog.js';
 import { ShareSummary } from './components/ShareSummary.js';
-import { FieldMeta } from './components/FieldMeta.js';
+import { FieldMeta, prefilledClass } from './components/FieldMeta.js';
 import { fieldSource, maskedCountOf } from './field-state.js';
+import type { DraftFieldKey } from './draft-changes.js';
+
 import { privacyReviewState, reviewScopeKey } from './review-scope.js';
 import { NetworkErrorInspector } from './components/EvidenceInspectors.js';
 import { buildTimeline } from './timeline.js';
 import { useAiDraft } from './hooks/useAiDraft.js';
+import { describeLlmUsage } from './usage-line.js';
 import { useByoChat } from './hooks/useByoChat.js';
 import { useEvidenceIngest } from './hooks/useEvidenceIngest.js';
 import { useLiveSession, type InlineAlertState } from './hooks/useLiveSession.js';
+import { useSessionSummary } from './hooks/useSessionSummary.js';
+import { newEvidenceId } from './ingest.js';
+import { LiveNetworkInspector } from './components/LiveNetworkInspector.js';
+
+const NO_AI_CHANGES: ReadonlySet<DraftFieldKey> = new Set();
 
 export interface AppShellProps {
   bridge: HostBridge;
@@ -101,7 +114,8 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
     return initial;
   });
   const [teamConfig, setTeamConfig] = useState<TeamConfig | null>(() => bridge.loadTeamConfig?.() ?? null);
-  const [showSettings, setShowSettings] = useState(false);
+  const [settingsEntry, setSettingsEntry] = useState<'general' | ConnectionSettingsTarget | null>(null);
+  const showSettings = settingsEntry !== null;
   const [showJiraExportView, setShowJiraExportView] = useState(false);
   const workTabsId = useId();
   const [workView, setWorkView] = useState<WorkView>('finding');
@@ -111,6 +125,10 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
   const [bundle, setBundleUnchecked] = useState<EvidenceBundle | null>(initialBundle);
   const [inlineAlert, setInlineAlert] = useState<InlineAlertState | null>(null);
   const [copiedDraft, setCopiedDraft] = useState(false);
+  // .zip indirme onayı düğmenin yerinde 2 sn görünür (kopyalamadaki "Kopyalandı" gibi)
+  const [zipSaved, setZipSaved] = useState(false);
+  const zipSavedTimer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(zipSavedTimer.current), []);
   const [jiraUser, setJiraUser] = useState<JiraUserIdentity | null>(null);
   const [jiraTransfers] = useState(createJiraTransferStore);
 
@@ -154,8 +172,8 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
   // Gizlilik kontrolünün (Adım 2) yapıldığı kapsamın parmak izi; konum (step) ile tamamlanma ayrı tutulur
   const [reviewedKey, setReviewedKey] = useState<string | null>(null);
   const [confirmNewRecord, setConfirmNewRecord] = useState(false);
-  /** Kullanıcı adım değiştirdiğinde odak yeni adımın başlığına taşınır; ilk yükleme/geri yükleme odak çalmaz. */
-  const focusHeadingOnStep = useRef(false);
+  /** Kullanıcının başlattığı geçişte odak yeni sayfanın başlığına taşınır. */
+  const focusPageHeading = useRef(false);
   /** Mührün (kontrol edilmiş kapsamla rapor hazır) en son oynatıldığı kapsam; aynı kapsam için bir kez oynar. */
   const sealedKey = useRef<string | null>(null);
   const [sealNew, setSealNew] = useState(false);
@@ -171,6 +189,7 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
   // Görsel blur ve kullanım kılavuzu modalları
   const [blurTargetId, setBlurTargetId] = useState<string | null>(null);
   const [showGuide, setShowGuide] = useState(false);
+  const [showReproductionEditor, setShowReproductionEditor] = useState(false);
 
   // Adım 3 düzenleme (araç-agnostik Bulgu Kaydı)
   const [tone, setTone] = useState<DraftTone>('standard');
@@ -185,15 +204,27 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
   const [customActual, setCustomActual] = useState<string | null>(null);
   const [customTriageReasoning, setCustomTriageReasoning] = useState<string | null>(null);
   const [customMissingInfo, setCustomMissingInfo] = useState<string | null>(null);
+  const [reproductionEdits, setReproductionEdits] = useState<FindingReproductionEdits>({});
   const [externalDraft, setExternalDraft] = useState<BugDraft | null>(null);
   const [redactionCategoryFilter, setRedactionCategoryFilter] = useState<string | null>(null);
   const [showAllTimeline, setShowAllTimeline] = useState(false);
   /** Adım 3 odaklı düzen: kanıt kartı, zaman çizgisi ve oturum özeti tek satırın arkasında, varsayılan kapalı. */
   const [showEvidence, setShowEvidence] = useState(false);
-  /** Biçim sekmeleri ve yazım tonu tek satırın arkasında; satır seçili olanı söyler. */
-  const [showFormat, setShowFormat] = useState(false);
-  const [showTechJson, setShowTechJson] = useState(false);
+  const [showSessionSummary, setShowSessionSummary] = useState(false);
+  const [customSessionCharter, setCustomSessionCharter] = useState<string | null>(null);
+  /** Adım 3 ayrıntı bölümleri başlığa katlanır; açık bırakılanlar tercihlerde saklanır (tasarım §2.4). */
+  const openReportSections = useMemo(() => new Set(prefs.openReportSections), [prefs.openReportSections]);
+  const toggleReportSection = (id: ReportSectionId) =>
+    setPrefs((prev) => ({
+      ...prev,
+      openReportSections: prev.openReportSections.includes(id)
+        ? prev.openReportSections.filter((entry) => entry !== id)
+        : [...prev.openReportSections, id],
+    }));
   const [hasLlmKey, setHasLlmKey] = useState(false);
+  const llmKeyLookupRun = useRef(0);
+  const prevLlmTargetRef = useRef<string | null>(null);
+  const prevBundleIdRef = useRef<string | undefined>(undefined);
 
   // Toast bildirimi
   const [toast, setToast] = useState<string | null>(null);
@@ -213,16 +244,43 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
     bridge.savePreferences(prefs);
   }, [prefs, bridge]);
 
+  const llmTarget = useMemo<LlmConnectionTarget>(
+    () => ({
+      provider: prefs.llmProvider,
+      ...(prefs.llmEndpoint.trim() ? { endpoint: prefs.llmEndpoint.trim() } : {}),
+    }),
+    [prefs.llmProvider, prefs.llmEndpoint],
+  );
+  const aiRequiresKey = PROVIDER_PRESETS[prefs.llmProvider].requiresApiKey;
+  const llmTargetKey = JSON.stringify([llmTarget.provider, llmTarget.endpoint ?? '']);
+
+  useLayoutEffect(() => {
+    if (prevLlmTargetRef.current !== llmTargetKey) {
+      prevLlmTargetRef.current = llmTargetKey;
+      setHasLlmKey(false);
+    }
+    return () => {
+      llmKeyLookupRun.current += 1;
+    };
+  }, [bridge.llm, llmTargetKey, aiRequiresKey]);
+
   useEffect(() => {
-    if (!bridge.llm) {
+    const lookup = ++llmKeyLookupRun.current;
+    if (!bridge.llm || !aiRequiresKey) {
       setHasLlmKey(false);
       return;
     }
-    bridge.llm.hasSessionApiKey().then(setHasLlmKey).catch(() => setHasLlmKey(false));
-  }, [bridge, showSettings, prefs.llmProvider]);
+    bridge.llm
+      .hasSessionApiKey(llmTarget)
+      .catch(() => false)
+      .then((found) => {
+        if (llmKeyLookupRun.current === lookup) setHasLlmKey(found);
+      });
+  }, [bridge.llm, showSettings, llmTarget, aiRequiresKey]);
 
   function resetDraftOverrides() {
-    resetAiState();
+    invalidateExternalDraft();
+    jiraTransfers.clearForms();
     setSelected(DEFAULT_SELECTION);
     setPrimaryNetworkErrorIndex(undefined);
     setCustomTitle(null);
@@ -233,16 +291,30 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
     setCustomActual(null);
     setCustomTriageReasoning(null);
     setCustomMissingInfo(null);
-    setExternalDraft(null);
+    setReproductionEdits({});
+    setShowReproductionEditor(false);
     setShowJiraExportView(false);
     setInlineAlert(null);
     setExpanded(null);
     setRedactionCategoryFilter(null);
     setShowAllTimeline(false);
-    setShowTechJson(false);
+    setShowSessionSummary(false);
+    setCustomSessionCharter(null);
   }
 
   const bundleId = bundle?.id;
+  /** Geri yüklenen bulgunun kimliği: paketle aynı anda gelen özet başlığı "yeni paket" sıfırlamasına uğramaz. */
+  const restoredReviewBundleRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (prevBundleIdRef.current === bundleId) return;
+    prevBundleIdRef.current = bundleId;
+    setShowSessionSummary(false);
+    if (bundleId !== undefined && restoredReviewBundleRef.current === bundleId) {
+      restoredReviewBundleRef.current = null;
+      return;
+    }
+    setCustomSessionCharter(null);
+  }, [bundleId]);
   const currentScopeKey = useMemo(() => (bundle ? reviewScopeKey(bundle, selected) : ''), [bundle, selected]);
   const privacyReview = privacyReviewState(reviewedKey, currentScopeKey);
   /** Adım değişimi: Adım 2'den ileri çıkmak, o adım için yapılan kontrolü bu kapsamda tamamlar. */
@@ -256,16 +328,22 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
     } else if (next !== 3) {
       setSealNew(false);
     }
-    focusHeadingOnStep.current = true;
+    focusPageHeading.current = true;
     setStep(next);
   }
+
+  function closeSettings() {
+    if (settingsEntry === 'jira' || settingsEntry === 'ai') focusPageHeading.current = true;
+    setSettingsEntry(null);
+  }
+
   // Örnek vaka adımı değiştirmeden (1 → 1) ekranı değiştirir; başlık odağı paketin gelişinde de çalışır
   const hasBundle = bundle !== null;
   useEffect(() => {
-    if (!focusHeadingOnStep.current) return;
-    focusHeadingOnStep.current = false;
+    if (!focusPageHeading.current) return;
+    focusPageHeading.current = false;
     document.querySelector<HTMLElement>('.qc-main h1.qc-page-title')?.focus();
-  }, [step, hasBundle]);
+  }, [step, hasBundle, showSettings, showJiraExportView]);
   const findingReview = useMemo<FindingReview | null>(() => bundleId ? {
     bundleId,
     step,
@@ -276,11 +354,15 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
     actual: customActual,
     triageReasoning: customTriageReasoning,
     missingInformation: customMissingInfo,
+    ...reproductionEdits,
     severity: customSeverity,
     suspectedLayer: customLayer,
     ...(primaryNetworkErrorIndex !== undefined ? { primaryNetworkErrorIndex } : {}),
     ...(reviewedKey ? { reviewedKey } : {}),
-  } : null, [bundleId, step, selected, customTitle, customCategory, customSeverity, customLayer, customExpected, customActual, customTriageReasoning, customMissingInfo, primaryNetworkErrorIndex, reviewedKey]);
+    ...(customSessionCharter !== null
+      ? { sessionCharterTitle: customSessionCharter.slice(0, FINDING_REVIEW_CHARTER_MAX) }
+      : {}),
+  } : null, [bundleId, step, selected, customTitle, customCategory, customSeverity, customLayer, customExpected, customActual, customTriageReasoning, customMissingInfo, reproductionEdits, primaryNetworkErrorIndex, reviewedKey, customSessionCharter]);
 
   // Canlı eklenti kayıt oturumu (yalnızca extension modunda aktiftir)
   const {
@@ -314,12 +396,15 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
       setCustomActual(review.actual);
       setCustomTriageReasoning(review.triageReasoning ?? null);
       setCustomMissingInfo(review.missingInformation ?? null);
+      setReproductionEdits({ preconditions: review.preconditions, stepsToReproduce: review.stepsToReproduce });
+      setCustomSessionCharter(review.sessionCharterTitle ?? null);
+      restoredReviewBundleRef.current = review.bundleId;
     },
     setBundle,
     setSelected,
     setInlineAlert,
     setStep,
-    setShowSettings,
+    closeSettings: () => setSettingsEntry(null),
     notify,
     resetDraftOverrides,
   });
@@ -365,10 +450,11 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
   // Seçili kanıtlara göre filtrelenmiş paket
   const filteredBundle = useMemo<EvidenceBundle | null>(() => {
     if (!bundle) return null;
+    const { capturedNetworkRequestIds: _captureSelection, ...evidence } = bundle;
     const selectedRequests = new Set(selected.networkRequestIds);
     const explicitFileIds = new Set(selected.explicitFileIds);
     return {
-      ...bundle,
+      ...evidence,
       steps: selected.steps ? bundle.steps : [],
       networkErrors: selected.errors ? bundle.networkErrors : [],
       ...(bundle.networkRequests ? {
@@ -446,8 +532,15 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
             .map((line) => line.trim().slice(0, 500))
             .filter((line) => line.length > 0)
             .slice(0, 30);
+    const { sanitized: reproduction, report: reproductionReport } = redactFindingReproduction(reproductionEdits, {
+      ...redactionOptions,
+      reportPreviouslyMasked: true,
+    });
     return {
       ...base,
+      preconditions: reproduction.preconditions ?? base.preconditions,
+      stepsToReproduce: reproduction.stepsToReproduce ?? base.stepsToReproduce,
+      redactionsApplied: base.redactionsApplied + reproductionReport.totalRedactions,
       ...(requests?.length || base.networkRequests ? { networkRequests: requests?.length ? requests : undefined } : {}),
       ...(title !== null ? { title } : {}),
       ...(customCategory !== null ? { findingCategory: customCategory } : {}),
@@ -458,7 +551,7 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
       ...(triageReasoning !== null ? { triageReasoning } : {}),
       ...(missingInformation !== null ? { missingInformation } : {}),
     };
-  }, [externalDraft, redactionResult, tone, primaryNetworkErrorIndex, customTitle, customCategory, customSeverity, customLayer, customExpected, customActual, customTriageReasoning, customMissingInfo, redactionOptions]);
+  }, [externalDraft, redactionResult, tone, primaryNetworkErrorIndex, customTitle, customCategory, customSeverity, customLayer, customExpected, customActual, customTriageReasoning, customMissingInfo, reproductionEdits, redactionOptions]);
 
   const screenshotFiles = useMemo(
     () => bundle?.files.filter((f) => f.kind === 'screenshot') ?? [],
@@ -486,19 +579,36 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
     [redactionResult],
   );
   const sanitizedImageIdsKey = sanitizedImageFiles.map((f) => f.id).join(',');
-  const llmNeedsKey = PROVIDER_PRESETS[prefs.llmProvider].requiresApiKey && !hasLlmKey;
+  const llmNeedsKey = Boolean(bridge.llm) && aiRequiresKey && !hasLlmKey;
   const aiCanSendScreenshot = sanitizedImageFiles.length > 0 && prefs.llmProvider !== 'ollama' && !llmNeedsKey;
   // Dizin yerel taslakla aynı diziye bakar (maskeleme sırayı korur); AI'ya ve BYO-Chat'e kayması olmayan kimlik gider.
   const primaryNetworkErrorId =
     primaryNetworkErrorIndex === undefined ? undefined : filteredBundle?.networkErrors[primaryNetworkErrorIndex]?.id;
+
+  const editedFields = useMemo(() => {
+    const edited = new Set<DraftFieldKey>();
+    const mark = (key: DraftFieldKey, isEdited: boolean) => isEdited && edited.add(key);
+    mark('title', customTitle !== null);
+    mark('findingCategory', customCategory !== null);
+    mark('severity', customSeverity !== null);
+    mark('suspectedLayer', customLayer !== null);
+    mark('expectedResult', customExpected !== null);
+    mark('actualResult', customActual !== null);
+    mark('triageReasoning', customTriageReasoning !== null);
+    mark('missingInformation', customMissingInfo !== null);
+    mark('stepsToReproduce', reproductionEdits.stepsToReproduce !== undefined);
+    return edited;
+  }, [customTitle, customCategory, customSeverity, customLayer, customExpected, customActual, customTriageReasoning, customMissingInfo, reproductionEdits]);
 
   const {
     generatingAi,
     sendScreenshotToAi,
     setSendScreenshotToAi,
     aiNotice,
-    setAiNotice,
+    aiError,
+    aiUsage,
     aiSendsScreenshot,
+    aiChanges,
     handleGenerateAiDraft,
     cancelAiDraft,
     resetAiState,
@@ -512,13 +622,30 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
     aiCanSendScreenshot,
     sanitizedImageIdsKey,
     setExternalDraft,
-    setInlineAlert,
     notify,
+    onKeyRequired: () => {
+      llmKeyLookupRun.current += 1;
+      setHasLlmKey(false);
+    },
+    visibleDraft: draft,
+    editedFields,
   });
-
-  function toggleEvidenceItem(key: 'networkRequestIds' | 'explicitFileIds', id: string, checked: boolean) {
+  const invalidateExternalDraft = useCallback(() => {
     resetAiState();
     setExternalDraft(null);
+  }, [resetAiState]);
+
+  function revertToLocalDraft() {
+    invalidateExternalDraft();
+    notify('Yerel taslağa dönüldü');
+  }
+
+  const aiChangedFields: ReadonlySet<DraftFieldKey> =
+    aiChanges.draft !== null && aiChanges.draft === externalDraft ? aiChanges.fields : NO_AI_CHANGES;
+  /** AI'nın son yanıtta değiştirdiği alanın kutusu bir kez vurgulanır (rozet ve bildirim kalıcı bilgiyi taşır). */
+  const aiMark = (key: DraftFieldKey): string | undefined => (aiChangedFields.has(key) ? 'is-ai-changed' : undefined);
+
+  function toggleEvidenceItem(key: 'networkRequestIds' | 'explicitFileIds', id: string, checked: boolean) {
     setSelected((current) => {
       const ids = new Set(current[key]);
       if (checked) ids.add(id);
@@ -551,8 +678,8 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
     setStep,
     notify,
     teamConfig,
-    // Ayarlar, Jira, blur ve kılavuz ekranlarında global yapıştırma yok sayılır
-    pasteBlocked: showSettings || showJiraExportView || showExecutionView || blurTargetId !== null || showGuide,
+    // Diğer ekran ve diyaloglardaki yapıştırma yeni kanıt olarak yakalanmaz.
+    pasteBlocked: showSettings || showJiraExportView || showExecutionView || blurTargetId !== null || showGuide || showReproductionEditor,
   });
 
   const {
@@ -560,7 +687,9 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
     showByoImport,
     setShowByoImport,
     byoJsonInput,
+    byoError,
     setByoJsonInput,
+    resetByoImport,
     handleCopyByoPrompt,
     handleApplyByoResponse,
   } = useByoChat({
@@ -569,21 +698,27 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
     primaryNetworkErrorId,
     tone,
     redactionOptions,
-    setInlineAlert,
     setExternalDraft,
     notify,
   });
 
+  // Kanıtın tüm girişleri (seçim, silme, içe aktarma ve görsel gizleme) aynı paket üzerinden geçer.
+  // Sonraki ekranda kopyalama, ZIP veya Jira eylemleri çalışmadan önce önceki kapsamın taslağını kaldır.
+  useLayoutEffect(() => {
+    invalidateExternalDraft();
+    resetByoImport();
+  }, [filteredBundle, primaryNetworkErrorId, redactionOptions, tone, invalidateExternalDraft, resetByoImport]);
+
   function startWithSample() {
     const sampleImg = generateSampleScreenshotDataUrl();
-    setBundle(createSampleEvidenceBundle(sampleImg));
+    setBundle({ ...createSampleEvidenceBundle(sampleImg), id: newEvidenceId('sample') });
     resetDraftOverrides();
     setReviewedKey(null);
     sealedKey.current = null;
     setSealNew(false);
     setStep(1);
     // Ekranın kendisi değişti; bildirim içeriğin üstüne binerdi. Ekran okuyucu yeni başlığı odaktan duyar.
-    focusHeadingOnStep.current = true;
+    focusPageHeading.current = true;
   }
 
 
@@ -614,10 +749,12 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
         redactionOptions,
         signal,
       });
+      const usage = describeLlmUsage(res.usage, { usedFallback: res.usedFallback });
       return {
         report: res.report,
         usedFallback: res.usedFallback,
         ...(res.fallbackMessage ? { fallbackMessage: res.fallbackMessage } : {}),
+        ...(usage ? { usage } : {}),
       };
     }
     const localClient = new ResilientLlmClient(new MockLlmProvider());
@@ -627,6 +764,17 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
     });
     return { report: res.report, usedFallback: res.usedFallback };
   }
+
+  const summaryScope = useMemo(() => ({ filteredBundle, redactionOptions }), [filteredBundle, redactionOptions]);
+  const sessionSummary = useSessionSummary({
+    scope: summaryScope,
+    needsKey: llmNeedsKey,
+    onGenerate: handleGenerateSessionSummary,
+    onKeyRequired: () => {
+      llmKeyLookupRun.current += 1;
+      setHasLlmKey(false);
+    },
+  });
 
   async function handleCopyDraft() {
     if (!draft) return;
@@ -657,6 +805,9 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
       redactionOptions,
     });
     bridge.downloadBinary(`qa-evidence-${Date.now()}.zip`, zipBytes, 'application/zip');
+    setZipSaved(true);
+    window.clearTimeout(zipSavedTimer.current);
+    zipSavedTimer.current = window.setTimeout(() => setZipSaved(false), 2000);
     notify('Maskelenmiş kanıt paketi (.zip) indirildi');
   }
 
@@ -682,7 +833,7 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
       llm: {
         provider: prefs.llmProvider,
         mode: 'serverless',
-        ...(prefs.llmEndpoint ? { endpoint: prefs.llmEndpoint } : {}),
+        ...(prefs.llmEndpoint && !endpointCarriesCredential(prefs.llmEndpoint) ? { endpoint: prefs.llmEndpoint } : {}),
         ...(prefs.llmModel ? { model: prefs.llmModel } : {}),
         maxImageWidthPx: 1600,
         maxLogChars: 12000,
@@ -701,9 +852,10 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
         enableBuiltinIban: prefs.enableIban,
         enableBuiltinCreditCard: prefs.enableCreditCard,
         enableBuiltinJwt: prefs.enableJwt,
-        enableBuiltinEmail: true,
-        enableBuiltinPhoneTr: true,
-        customRules: [],
+        // Yüklü ekip kuralları korunur (dışa aktarma ekibin PII kurallarını sessizce silmesin, v0.4.1 G8)
+        enableBuiltinEmail: teamConfig?.redaction.enableBuiltinEmail ?? true,
+        enableBuiltinPhoneTr: teamConfig?.redaction.enableBuiltinPhoneTr ?? true,
+        customRules: teamConfig?.redaction.customRules ?? [],
       },
     };
   }
@@ -735,9 +887,7 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
       jiraProjectKey: cfg.jira?.defaultProjectKey ?? prev.jiraProjectKey,
       jiraIssueType: cfg.jira?.defaultIssueType ?? prev.jiraIssueType,
       outputFormat: cfg.jira?.outputFormat ?? prev.outputFormat,
-      llmProvider: cfg.llm.provider,
-      llmEndpoint: cfg.llm.endpoint ?? prev.llmEndpoint,
-      llmModel: cfg.llm.model ?? prev.llmModel,
+      ...llmPrefsFromTeamConfig(prev, cfg.llm),
       enableTckn: cfg.redaction.enableBuiltinTckn,
       enableIban: cfg.redaction.enableBuiltinIban,
       enableCreditCard: cfg.redaction.enableBuiltinCreditCard,
@@ -775,7 +925,7 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
         ref={fileInputRef}
         type="file"
         multiple
-        accept="image/*,.har,.json,.txt,.log,.curl"
+        accept="image/*,.har,.json,.txt,.log,.curl,.ips,.crash,.logcat"
         style={{ display: 'none' }}
         onChange={(e) => {
           handleIngestFiles(e.target.files);
@@ -806,7 +956,7 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
         onStopLive={handleStopLiveSession}
         onNewRecord={() => setConfirmNewRecord(true)}
         onOpenGuide={() => setShowGuide(true)}
-        onToggleSettings={() => setShowSettings((prev) => !prev)}
+        onToggleSettings={() => showSettings ? closeSettings() : setSettingsEntry('general')}
         appVersion={bridge.appVersion}
       />
 
@@ -866,7 +1016,18 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
             onChangePrefs={setPrefs}
             jiraUser={jiraUser}
             onJiraUserChange={setJiraUser}
-            onBack={() => setShowSettings(false)}
+            onBack={closeSettings}
+            connection={settingsEntry === 'jira' || settingsEntry === 'ai' ? {
+              target: settingsEntry,
+              onConnected: () => {
+                if (settingsEntry === 'ai' && aiRequiresKey) {
+                  llmKeyLookupRun.current += 1;
+                  setHasLlmKey(true);
+                }
+                notify(settingsEntry === 'jira' ? 'Jira bağlantısı doğrulandı' : 'AI bağlantısı doğrulandı');
+                closeSettings();
+              },
+            } : undefined}
             onNotify={notify}
             onDownloadConfig={handleDownloadSampleConfig}
             onImportConfig={handleImportConfig}
@@ -883,6 +1044,7 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
             prefs={prefs}
             sanitizedBundle={redactionResult.sanitized}
             redactionReport={redactionResult.report}
+            redactionOptions={redactionOptions}
             draft={draft}
             projects={teamConfig?.jira?.projects}
             jiraUser={jiraUser}
@@ -896,11 +1058,12 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
             onRememberJiraTarget={(jiraProjectKey, jiraIssueType) =>
               setPrefs((prev) => ({ ...prev, jiraProjectKey, jiraIssueType }))
             }
-            onBack={() => setShowJiraExportView(false)}
-            onOpenSettings={() => {
+            onBack={() => {
+              focusPageHeading.current = true;
               setShowJiraExportView(false);
-              setShowSettings(true);
             }}
+            onStartNew={() => setConfirmNewRecord(true)}
+            onOpenSettings={() => setSettingsEntry('jira')}
             onNotify={notify}
           />
         ) : !bundle ? (
@@ -922,6 +1085,7 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
             onCaptureBug={handleCaptureLiveBug}
             onStopLive={handleStopLiveSession}
             onStartLive={handleStartLiveSession}
+            networkInspector={bridge.getLiveNetwork ? <LiveNetworkInspector key={liveSession.startedAt} bridge={bridge} session={liveSession} /> : undefined}
             isDragOver={isDragOver}
             onDragOverChange={setIsDragOver}
             onFilesDropped={handleIngestFiles}
@@ -938,13 +1102,7 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
                 <CaptureStep
                   bundle={bundle}
                   selected={selected}
-                  onSelectedChange={(update) => {
-                    if (selected.explicitFileIds?.length) {
-                      resetAiState();
-                      setExternalDraft(null);
-                    }
-                    setSelected(update);
-                  }}
+                  onSelectedChange={setSelected}
                   screenshotFiles={screenshotFiles}
                   otherFiles={otherFiles}
                   activeErrorCount={activeErrorCount}
@@ -955,11 +1113,7 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
                   onExplicitFileToggle={(id, checked) => toggleEvidenceItem('explicitFileIds', id, checked)}
                   splitNetworkDetails={splitNetworkDetails}
                   primaryNetworkErrorIndex={primaryNetworkErrorIndex}
-                  onPrimaryNetworkErrorChange={(index) => {
-                    resetAiState();
-                    setExternalDraft(null);
-                    setPrimaryNetworkErrorIndex(index);
-                  }}
+                  onPrimaryNetworkErrorChange={setPrimaryNetworkErrorIndex}
                   expanded={expanded}
                   onExpandedChange={setExpanded}
                   canCaptureViaExtension={bridge.mode === 'extension' && Boolean(bridge.captureScreenshot)}
@@ -1029,7 +1183,7 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
 
                   <div className="qc-card is-focus qc-report" aria-busy={generatingAi || undefined}>
                     <div className="qc-report-fields">
-                      <div>
+                      <div className={aiMark('title')}>
                         <div className="qc-field-head">
                           <label className="qc-label" htmlFor="draft-title">
                             Bulgu başlığı
@@ -1039,6 +1193,7 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
                             label="Bulgu başlığı"
                             source={fieldSource(customTitle, externalDraft !== null)}
                             baselineIsAi={externalDraft !== null}
+                            aiChanged={aiChangedFields.has('title')}
                             maskedCount={customTitle === null ? 0 : maskedCountOf(customTitle, redactionOptions)}
                             length={(customTitle ?? draft.title).length}
                             max={500}
@@ -1047,17 +1202,20 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
                         </div>
                         <input
                           id="draft-title"
-                          className="qc-input"
+                          className={['qc-input', prefilledClass(fieldSource(customTitle, externalDraft !== null))].filter(Boolean).join(' ')}
                           value={customTitle ?? draft.title}
                           maxLength={500}
                           aria-describedby="draft-title-meta"
                           onChange={(e) => setCustomTitle(e.target.value)}
+                          onBlur={(e) => {
+                            if (e.currentTarget.value.trim() === '') setCustomTitle(null);
+                          }}
                         />
                       </div>
                       {/* Önem kanıttan tahmin edilir (ör. HTTP 500 → Yüksek) ve Jira'ya gider; testçi görür ve
                           değiştirir. Bulgu türüyle aynı satırda: dar ekranda da yükseklik eklemez. */}
                       <div className="qc-pair">
-                        <div>
+                        <div className={aiMark('findingCategory')}>
                           <label className="qc-label" htmlFor="draft-category">
                             Bulgu türü
                           </label>
@@ -1076,7 +1234,7 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
                             )}
                           </select>
                         </div>
-                        <div>
+                        <div className={aiMark('severity')}>
                           <label className="qc-label" htmlFor="draft-severity">
                             Önem
                           </label>
@@ -1094,80 +1252,8 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
                           </select>
                         </div>
                       </div>
-                      <div className="qc-handoff-row">
-                        <div className="qc-minw-0">
-                          <div className="qc-row-title">Biçim ve yazım tonu</div>
-                          <div className="qc-row-meta">
-                            {COPY_FORMATS.find(([k]) => k === copyFormat)![1]} olarak kopyalanır,{' '}
-                            {TONES.find(([k]) => k === tone)![1].toLowerCase()} ton
-                          </div>
-                        </div>
-                        <button
-                          type="button"
-                          className="qc-btn qc-btn-sm"
-                          aria-label={showFormat ? 'Biçim ve tonu kapat' : 'Biçim ve tonu değiştir'}
-                          aria-expanded={showFormat}
-                          aria-controls="report-format-panel"
-                          onClick={() => setShowFormat((v) => !v)}
-                        >
-                          {showFormat ? 'Kapat' : 'Değiştir'}
-                        </button>
-                      </div>
                     </div>
 
-                    {showFormat && (
-                      <div id="report-format-panel">
-                        <div className="qc-report-body">
-                          <div className="qc-report-tools">
-                            <span className="qc-report-tools-label">Kopyalama biçimi</span>
-                            <div className="qc-seg" role="group" aria-label="Kopyalama biçimi">
-                              {COPY_FORMATS.map(([k, lbl]) => (
-                                <button key={k} type="button" aria-pressed={copyFormat === k} onClick={() => setCopyFormat(k)}>
-                                  {lbl}
-                                </button>
-                              ))}
-                            </div>
-                          </div>
-                          <div className="qc-report-tools">
-                            <span className="qc-report-tools-label">Yazım tonu</span>
-                            <div className="qc-seg" role="group" aria-label="Yazım tonu">
-                              {TONES.map(([k, lbl]) => (
-                                <button
-                                  key={k}
-                                  type="button"
-                                  aria-pressed={tone === k}
-                                  onClick={() => {
-                                    setExternalDraft(null);
-                                    setTone(k);
-                                  }}
-                                >
-                                  {lbl}
-                                </button>
-                              ))}
-                            </div>
-                          </div>
-                          <div className="qc-tech-evidence">
-                            <div className="qc-tech-evidence-head">
-                              <button
-                                type="button"
-                                className="qc-link-btn"
-                                aria-expanded={showCopyText}
-                                onClick={() => setShowCopyText((v) => !v)}
-                              >
-                                {showCopyText ? 'Kopyalanacak metni gizle' : 'Kopyalanacak metni göster'}
-                              </button>
-                            </div>
-                            {showCopyText && (
-                              <section aria-label="Kopyalanacak metin">
-                                <pre className="qc-code qc-code-compact" tabIndex={0}>
-                                  {copyTextOf(draft, copyFormat)}
-                                </pre>
-                              </section>
-                            )}
-                          </div>
-                        </div>
-                      </div>
-                    )}
 
                     <div className="qc-report-body">
 
@@ -1180,6 +1266,9 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
                           onJsonChange={setByoJsonInput}
                           onCopyPrompt={handleCopyByoPrompt}
                           onApply={handleApplyByoResponse}
+                          hasExternalDraft={externalDraft !== null}
+                          onRevertToLocal={revertToLocalDraft}
+                          error={byoError}
                         />
                     )}
 
@@ -1191,6 +1280,8 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
                           generating={generatingAi}
                           hasExternalDraft={externalDraft !== null}
                           aiNotice={aiNotice}
+                          error={aiError}
+                          usage={aiNotice ? aiUsage : null}
                           canSendScreenshot={aiCanSendScreenshot}
                           sendScreenshot={sendScreenshotToAi}
                           onSendScreenshotChange={setSendScreenshotToAi}
@@ -1199,20 +1290,21 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
                           hasUnblurredImage={hasUnblurredAiImage}
                           unblurredImageCount={unblurredAiImages.length}
                           firstUnblurredImageId={unblurredAiImages[0]?.id}
-                          onOpenSettings={() => setShowSettings(true)}
+                          onOpenSettings={() => {
+                            setSendScreenshotToAi(false);
+                            setSettingsEntry('ai');
+                          }}
                           onCancel={cancelAiDraft}
                           onGenerate={() => void handleGenerateAiDraft()}
-                          onRevertToLocal={() => {
-                            setExternalDraft(null);
-                            setAiNotice(null);
-                            notify('Yerel taslağa dönüldü');
-                          }}
+                          onRevertToLocal={revertToLocalDraft}
                           onBlurTarget={setBlurTargetId}
                         />
                         )}
 
                       <DraftReportBody
                         draft={draft}
+                        onEditReproduction={() => setShowReproductionEditor(true)}
+                        showPreconditions={reproductionEdits.preconditions !== undefined}
                         expectedInput={customExpected ?? draft.expectedResult}
                         actualInput={customActual ?? draft.actualResult}
                         triageInput={customTriageReasoning ?? draft.triageReasoning}
@@ -1223,6 +1315,7 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
                         onChangeMissingInfo={setCustomMissingInfo}
                         onChangeLayer={setCustomLayer}
                         baselineIsAi={externalDraft !== null}
+                        aiChanged={aiChangedFields}
                         expectedMeta={{
                           source: fieldSource(customExpected, externalDraft !== null),
                           maskedCount: customExpected === null ? 0 : maskedCountOf(customExpected, redactionOptions),
@@ -1247,8 +1340,57 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
                             customMissingInfo === null ? 0 : maskedCountOf(customMissingInfo, redactionOptions),
                           onReset: () => setCustomMissingInfo(null),
                         }}
-                        showTechJson={showTechJson}
-                        onToggleTechJson={() => setShowTechJson((v) => !v)}
+                        openSections={openReportSections}
+                        onToggleSection={toggleReportSection}
+                        formatSection={{
+                          summary: `${COPY_FORMATS.find(([k]) => k === copyFormat)![1]}, ${TONES.find(([k]) => k === tone)![1].toLowerCase()} ton`,
+                          content: (
+                            <div className="qc-stack qc-gap-3">
+                              <div className="qc-report-tools">
+                                <span className="qc-report-tools-label">Kopyalama biçimi</span>
+                                <div className="qc-seg" role="group" aria-label="Kopyalama biçimi">
+                                  {COPY_FORMATS.map(([k, lbl]) => (
+                                    <button key={k} type="button" aria-pressed={copyFormat === k} onClick={() => setCopyFormat(k)}>
+                                      {lbl}
+                                    </button>
+                                  ))}
+                                </div>
+                              </div>
+                              <div className="qc-report-tools">
+                                <span className="qc-report-tools-label">Yazım tonu</span>
+                                <div className="qc-seg" role="group" aria-label="Yazım tonu">
+                                  {TONES.map(([k, lbl]) => (
+                                    <button
+                                      key={k}
+                                      type="button"
+                                      aria-pressed={tone === k}
+                                      onClick={() => setTone(k)}
+                                    >
+                                      {lbl}
+                                    </button>
+                                  ))}
+                                </div>
+                              </div>
+                              <div>
+                                <button
+                                  type="button"
+                                  className="qc-link-btn"
+                                  aria-expanded={showCopyText}
+                                  onClick={() => setShowCopyText((v) => !v)}
+                                >
+                                  {showCopyText ? 'Kopyalanacak metni gizle' : 'Kopyalanacak metni göster'}
+                                </button>
+                              </div>
+                              {showCopyText && (
+                                <section aria-label="Kopyalanacak metin">
+                                  <pre className="qc-code qc-code-compact" tabIndex={0}>
+                                    {copyTextOf(draft, copyFormat)}
+                                  </pre>
+                                </section>
+                              )}
+                            </div>
+                          ),
+                        }}
                         onCopySnippet={(text, message) => void handleCopySnippet(text, message)}
                       />
                     </div>
@@ -1262,6 +1404,7 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
                     networkRequestCount={redactionResult.sanitized.networkRequests?.length ?? 0}
                     consoleCount={redactionResult.sanitized.consoleErrors.length}
                     stepCount={redactionResult.sanitized.steps.length}
+                    reportStepCount={reproductionEdits.stepsToReproduce ? draft.stepsToReproduce.length : undefined}
                     otherFileCount={redactionResult.sanitized.files.filter((f) => f.kind !== 'screenshot').length}
                     pageUrl={redactionResult.sanitized.environment.url}
                     privacyReview={privacyReview}
@@ -1323,10 +1466,19 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
                         />
 
                         {/* İsteğe Bağlı Keşif Oturumu Özeti (SessionReport — varsayılan kapalı) */}
-                        <SessionSummaryCard
+                        <SessionSummaryCardView
                           embedded
                           defaultCharter={draft.title}
-                          onGenerate={handleGenerateSessionSummary}
+                          needsKey={llmNeedsKey}
+                          onOpenSettings={() => {
+                            setSendScreenshotToAi(false);
+                            setSettingsEntry('ai');
+                          }}
+                          open={showSessionSummary}
+                          onOpenChange={setShowSessionSummary}
+                          charterTitle={customSessionCharter ?? draft.title}
+                          onCharterTitleChange={setCustomSessionCharter}
+                          summary={sessionSummary}
                           onCopyMarkdown={(md) => handleCopySnippet(md, 'Keşif oturumu özeti kopyalandı')}
                         />
                       </div>
@@ -1384,6 +1536,7 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
           step={step}
           selectedCount={selectedCount}
           copiedDraft={copiedDraft}
+          zipSaved={zipSaved}
           copyFormat={copyFormat}
           onStepChange={goToStep}
           onDownloadZip={handleDownloadZip}
@@ -1406,6 +1559,27 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
 
       {/* KULLANIM KILAVUZU MODALI */}
       {showGuide && <GuideModal mode={bridge.mode} onClose={() => setShowGuide(false)} />}
+
+      {showReproductionEditor && draft && (
+        <ReproductionDialog
+          draft={draft}
+          redactionOptions={redactionOptions}
+          onClose={() => setShowReproductionEditor(false)}
+          onApply={(edits) => {
+            setShowReproductionEditor(false);
+            if (!edits.preconditions && !edits.stepsToReproduce) return;
+            setReproductionEdits((current) => ({ ...current, ...edits }));
+            setCopiedDraft(false);
+            notify('Adım düzenlemeleri kaydedildi');
+          }}
+          onReset={reproductionEdits.preconditions || reproductionEdits.stepsToReproduce ? () => {
+            setReproductionEdits({});
+            setShowReproductionEditor(false);
+            setCopiedDraft(false);
+            notify('Önerilen adımlar geri yüklendi');
+          } : undefined}
+        />
+      )}
 
       {/* Kalıcı aria-live bölgesi: ekran okuyucular toast değişimlerini kaçırmaz (Dalga 4.4) */}
       <div className="qc-toast-region" role="status" aria-live="polite" aria-atomic="true">

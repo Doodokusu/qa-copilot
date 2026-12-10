@@ -1,8 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Check, Copy, Sparkles, X } from 'lucide-react';
+import { FINDING_REVIEW_CHARTER_MAX } from '@qa-copilot/core';
 import type { SessionReport } from '@qa-copilot/llm-adapters';
 import { StateView } from './StateView.js';
+import { UsageMeta } from './UsageMeta.js';
 import { useSwapFocus } from '../hooks/useSwapFocus.js';
+import { useSessionSummary, type GenerateSessionSummary } from '../hooks/useSessionSummary.js';
 
 export function formatSessionReportMarkdown(report: SessionReport): string {
   const lines: string[] = [
@@ -32,84 +35,66 @@ export function formatSessionReportMarkdown(report: SessionReport): string {
   return lines.join('\n');
 }
 
-export interface SessionSummaryCardProps {
+interface SessionSummaryCardViewProps {
   defaultCharter: string;
-  onGenerate: (
-    charterTitle: string,
-    signal: AbortSignal,
-  ) => Promise<{ report: SessionReport; usedFallback: boolean; fallbackMessage?: string }>;
   onCopyMarkdown: (markdown: string) => Promise<boolean>;
   /** Ortak "Kanıt ve zaman çizgisi" kartının içinde gömülü çizilir (ayrı .qc-card çerçevesi yok). */
   embedded?: boolean | undefined;
+  /** Sağlayıcı için doğrulanmış oturum anahtarı yoksa üretim yerine Ayarlar bağlantısı gösterilir. */
+  needsKey?: boolean | undefined;
+  onOpenSettings?: (() => void) | undefined;
+  /** Ayarlar bağlantısı sonrasında dönüşte açık kalma durumu ve yazılmış oturum başlığını korumak için. */
+  open?: boolean | undefined;
+  onOpenChange?: ((open: boolean) => void) | undefined;
+  charterTitle?: string | undefined;
+  onCharterTitleChange?: ((value: string) => void) | undefined;
+}
+
+export interface SessionSummaryCardProps extends SessionSummaryCardViewProps {
+  onGenerate: GenerateSessionSummary;
+  onKeyRequired?: (() => void) | undefined;
+}
+
+export function SessionSummaryCard({ onGenerate, onKeyRequired, ...props }: SessionSummaryCardProps) {
+  const summary = useSessionSummary({ onGenerate, onKeyRequired, needsKey: props.needsKey });
+  return <SessionSummaryCardView {...props} summary={summary} />;
 }
 
 /**
  * Adım 3 altında varsayılan kapalı duran Keşif Oturumu Özeti (SessionReport) kartı.
  * Ana kopyalama aksiyonunu bölmeden charter bazlı kapsam, risk ve kenar durumu özeti üretir.
  */
-export function SessionSummaryCard({
+export function SessionSummaryCardView({
   defaultCharter,
-  onGenerate,
+  summary,
   onCopyMarkdown,
   embedded = false,
-}: SessionSummaryCardProps) {
-  const [open, setOpen] = useState(false);
-  const [charterTitle, setCharterTitle] = useState(defaultCharter);
-  const [loading, setLoading] = useState(false);
-  const [report, setReport] = useState<SessionReport | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  needsKey = false,
+  onOpenSettings,
+  open: controlledOpen,
+  onOpenChange,
+  charterTitle: controlledCharter,
+  onCharterTitleChange,
+}: SessionSummaryCardViewProps & { summary: ReturnType<typeof useSessionSummary> }) {
+  const [localOpen, setLocalOpen] = useState(false);
+  const open = controlledOpen ?? localOpen;
+  const setOpen = (next: boolean) => {
+    if (onOpenChange) onOpenChange(next);
+    else setLocalOpen(next);
+  };
+  const [localCharter, setLocalCharter] = useState(defaultCharter);
+  const charterTitle = controlledCharter ?? localCharter;
+  const setCharterTitle = (next: string) => {
+    if (onCharterTitleChange) onCharterTitleChange(next);
+    else setLocalCharter(next);
+  };
   const [copied, setCopied] = useState(false);
-  const abortRef = useRef<AbortController | null>(null);
+  const { loading, report, notice, usage, error, run, cancel } = summary;
   const { startRef, cancelRef, arm } = useSwapFocus(loading);
 
   useEffect(() => {
-    setCharterTitle(defaultCharter);
-    setReport(null);
-    setNotice(null);
-    setError(null);
-  }, [defaultCharter]);
-
-  useEffect(() => {
-    return () => {
-      abortRef.current?.abort();
-    };
-  }, []);
-
-  async function handleRun() {
-    abortRef.current?.abort();
-    const ctrl = new AbortController();
-    abortRef.current = ctrl;
-    setLoading(true);
-    setError(null);
-    setNotice(null);
-    try {
-      const title = charterTitle.trim() || defaultCharter || 'Keşif testi oturumu';
-      const res = await onGenerate(title, ctrl.signal);
-      if (ctrl.signal.aborted) return;
-      setReport(res.report);
-      if (res.usedFallback) {
-        setNotice(
-          res.fallbackMessage
-            ? `${res.fallbackMessage} Yerel oturum özeti kullanıldı.`
-            : 'AI yanıt vermedi; yerel oturum özeti kullanıldı.',
-        );
-      }
-    } catch (err) {
-      if (ctrl.signal.aborted || (err instanceof Error && err.name === 'AbortError')) {
-        setNotice('Oturum özeti isteği iptal edildi.');
-      } else {
-        setError(err instanceof Error ? err.message : 'Oturum özeti oluşturulamadı.');
-      }
-    } finally {
-      if (abortRef.current === ctrl) abortRef.current = null;
-      setLoading(false);
-    }
-  }
-
-  function handleCancel() {
-    abortRef.current?.abort();
-  }
+    if (controlledCharter === undefined) setLocalCharter(defaultCharter);
+  }, [controlledCharter, defaultCharter]);
 
   async function handleCopy() {
     if (!report) return;
@@ -138,7 +123,7 @@ export function SessionSummaryCard({
           type="button"
           className="qc-btn qc-btn-sm"
           aria-expanded={open}
-          onClick={() => setOpen((v) => !v)}
+          onClick={() => setOpen(!open)}
         >
           {open ? 'Gizle' : 'Oturum özeti'}
         </button>
@@ -154,6 +139,7 @@ export function SessionSummaryCard({
               id="session-charter-title"
               className="qc-input"
               value={charterTitle}
+              maxLength={FINDING_REVIEW_CHARTER_MAX}
               onChange={(e) => setCharterTitle(e.target.value)}
               placeholder="Ör. Sepet kupon ve ödeme akışı keşif testi"
             />
@@ -163,17 +149,23 @@ export function SessionSummaryCard({
           {/* Beklerken bu satır yerini durum satırına bırakır; İptal orada, durumun sonunda durur */}
           {!loading && (
             <div className="qc-wrap-row">
-              <button
-                ref={startRef}
-                type="button"
-                className="qc-btn qc-btn-sm"
-                onClick={() => {
-                  arm();
-                  void handleRun();
-                }}
-              >
-                <Sparkles size={13} aria-hidden="true" /> Özet oluştur
-              </button>
+              {needsKey && onOpenSettings ? (
+                <button type="button" className="qc-link-btn" onClick={() => onOpenSettings()}>
+                  Ayarlar&apos;dan API anahtarı gir
+                </button>
+              ) : (
+                <button
+                  ref={startRef}
+                  type="button"
+                  className="qc-btn qc-btn-sm"
+                  onClick={() => {
+                    arm();
+                    void run(charterTitle.trim() || defaultCharter || 'Keşif testi oturumu');
+                  }}
+                >
+                  <Sparkles size={13} aria-hidden="true" /> Özet oluştur
+                </button>
+              )}
               {report && (
                 <button type="button" className="qc-btn qc-btn-sm" onClick={() => void handleCopy()}>
                   {copied ? <Check size={13} aria-hidden="true" /> : <Copy size={13} aria-hidden="true" />}{' '}
@@ -191,7 +183,7 @@ export function SessionSummaryCard({
                 description="Maskelenmiş kanıtlardan kapsam, riskler ve kenar durumları çıkarılıyor."
               />
               {/* Canlı bölgenin dışında: durum güncellenirken düğme metni duyurulmaz */}
-              <button ref={cancelRef} type="button" className="qc-btn qc-btn-sm qc-btn-ghost" onClick={handleCancel}>
+              <button ref={cancelRef} type="button" className="qc-btn qc-btn-sm qc-btn-ghost" onClick={cancel}>
                 <X size={13} aria-hidden="true" /> İptal
               </button>
             </div>
@@ -202,6 +194,7 @@ export function SessionSummaryCard({
               {notice}
             </div>
           )}
+          {usage && !loading && <UsageMeta usage={usage} />}
 
           {error && (
             <div className="qc-inline-alert is-danger" role="alert">

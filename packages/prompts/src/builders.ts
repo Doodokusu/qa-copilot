@@ -161,12 +161,19 @@ export function buildBugDraftPrompt(
       url: n.url,
       status: n.status,
       durationMs: n.durationMs,
-      requestHeaders: n.requestHeaders,
-      requestBody: n.requestBody,
-      responseBody: n.responseBody,
+      ...(n.bodyCapture ? {} : {
+        requestHeaders: n.requestHeaders,
+        requestBody: n.requestBody,
+        responseBody: n.responseBody,
+      }),
       errorText: n.errorText,
     })),
-    ...(sanitizedBundle.networkRequests?.length ? { networkRequests: sanitizedBundle.networkRequests } : {}),
+    ...(sanitizedBundle.networkRequests?.length ? {
+      networkRequests: sanitizedBundle.networkRequests.map(({
+        requestHeaders: _requestHeaders, responseHeaders: _responseHeaders, requestBody: _requestBody,
+        responseBody: _responseBody, bodyCapture: _bodyCapture, ...summary
+      }) => summary),
+    } : {}),
     consoleErrors: sanitizedBundle.consoleErrors.map((c) => ({
       id: c.id,
       level: c.level,

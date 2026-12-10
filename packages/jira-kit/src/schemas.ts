@@ -1,6 +1,8 @@
 import { z } from 'zod';
 import {
   FindingCategorySchema,
+  FindingPreconditionsSchema,
+  FindingStepsSchema,
   JiraFieldDefinitionSchema,
   JiraTargetSchema,
   NetworkRequestSchema,
@@ -23,8 +25,8 @@ export const FindingReportSchema = z.object({
   suspectedLayer: SuspectedLayerSchema,
   triageReasoning: z.string().min(1).max(4000),
   environmentSummary: z.string().min(1).max(1000),
-  preconditions: z.array(z.string().max(500)).max(30),
-  stepsToReproduce: z.array(z.string().max(500)).min(1).max(50),
+  preconditions: FindingPreconditionsSchema,
+  stepsToReproduce: FindingStepsSchema,
   expectedResult: z.string().min(1).max(2000),
   actualResult: z.string().min(1).max(2000),
   technicalEvidenceJson: z.string().max(30000).optional(),

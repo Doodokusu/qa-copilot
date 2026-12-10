@@ -37,16 +37,12 @@ import {
   type ExecutionEvidenceResult,
 } from './execution-evidence.js';
 import { stripImageMetadataFromDataUrl } from './image-metadata.js';
+import { JiraHttpError } from './jira-errors.js';
 
-export { JiraIssueTypeNotFoundError };
+export { JiraIssueTypeNotFoundError, JiraHttpError };
 
 export type JiraFetchLike = typeof fetch;
 
-export class JiraHttpError extends Error {
-  constructor(message: string, readonly status: number) {
-    super(`${message} (HTTP ${status}).`);
-  }
-}
 
 export interface JiraClientConfig {
   target: JiraTarget;
@@ -296,6 +292,15 @@ export class JiraRestClient {
     }
   }
 
+  /** Açıklamalı hata: ne oldu + ne yapmalı (Cloud/DC anahtarı, CAPTCHA, yetki, adres ayrı anlatılır). */
+  private httpError(action: string, res: Response, notFoundFix?: string): JiraHttpError {
+    return new JiraHttpError(action, res.status, {
+      target: this.cfg.target,
+      deniedReason: res.headers.get('x-authentication-denied-reason'),
+      ...(notFoundFix ? { notFoundFix } : {}),
+    });
+  }
+
   private jsonHeaders(): Record<string, string> {
     return {
       Authorization: this.authHeader,
@@ -381,7 +386,7 @@ export class JiraRestClient {
       headers: this.jsonHeaders(),
     });
     if (!res.ok) {
-      throw new JiraHttpError('Jira bağlantısı doğrulanamadı', res.status);
+      throw this.httpError('Jira bağlantısı doğrulanamadı', res, 'Ayarlar’daki Jira adresini kontrol et.');
     }
     const data = JiraUserResponseSchema.parse(await res.json());
     const username = (this.cfg.target === 'cloud' ? data.accountId : data.name)?.trim();
@@ -401,7 +406,7 @@ export class JiraRestClient {
           `${this.baseUrl}/rest/api/3/project/search?startAt=${startAt}&maxResults=50&orderBy=key${queryParam}`,
           { method: 'GET', headers: this.jsonHeaders() },
         );
-        if (!res.ok) throw new JiraHttpError('Jira proje listesi alınamadı', res.status);
+        if (!res.ok) throw this.httpError('Jira proje listesi alınamadı', res);
         const json = z.object({
           values: JiraProjectResponseSchema.array(), isLast: z.boolean().optional(),
         }).parse(await res.json());
@@ -415,7 +420,7 @@ export class JiraRestClient {
         method: 'GET',
         headers: this.jsonHeaders(),
       });
-      if (!res.ok) throw new JiraHttpError('Jira proje listesi alınamadı', res.status);
+      if (!res.ok) throw this.httpError('Jira proje listesi alınamadı', res);
       for (const project of JiraProjectResponseSchema.array().parse(await res.json())) {
         if (project.key) out.push({ key: project.key, name: project.name });
       }
@@ -441,7 +446,7 @@ export class JiraRestClient {
     for (let pageNumber = 0; pageNumber < MAX_META_PAGES; pageNumber++) {
       const offset = rows.length;
       const res = pageNumber === 0 && first ? first : await this.fetchMetaPage(path, offset);
-      if (!res.ok) throw new Error(`Jira alan listesi alınamadı (HTTP ${res.status}).`);
+      if (!res.ok) throw this.httpError('Jira alan listesi alınamadı', res);
       const page = JiraMetaPageSchema.parse(await res.json());
       const batch = rowsSchema.parse(page.values ?? page[listKey]);
       const last = page.isLast ?? page.last;
@@ -485,7 +490,7 @@ export class JiraRestClient {
       const legacy = await this.fetchImpl(`${this.baseUrl}/rest/api/2/project/${encodeURIComponent(projectKey)}`, {
         method: 'GET', headers: this.jsonHeaders(),
       });
-      if (!legacy.ok) throw new Error(`Jira kayıt tipleri alınamadı (HTTP ${legacy.status}).`);
+      if (!legacy.ok) throw this.httpError('Jira kayıt tipleri alınamadı', legacy);
       return z.object({ issueTypes: JiraIssueTypeResponseSchema.array() }).parse(await legacy.json()).issueTypes;
     }
     if (first.status === 404) throw new Error(`Jira’da "${projectKey}" projesi bulunamadı (HTTP 404).`);
@@ -501,12 +506,11 @@ export class JiraRestClient {
         `${this.baseUrl}/rest/api/2/issue/createmeta?projectKeys=${encodeURIComponent(projectKey)}&expand=projects.issuetypes.fields`,
         { method: 'GET', headers: this.jsonHeaders() },
       );
-      if (!legacy.ok) throw new Error(`Jira alan listesi alınamadı (HTTP ${legacy.status}).`);
+      if (!legacy.ok) throw this.httpError('Jira alan listesi alınamadı', legacy);
       return parseCreateMetaLegacy8(projectKey, issueTypeName, LegacyCreateMetaSchema.parse(await legacy.json()));
     }
     if (!first.ok) {
-      const target = this.cfg.target === 'cloud' ? 'Cloud v3' : 'Data Center';
-      throw new Error(`Jira alan listesi (${target}) alınamadı (HTTP ${first.status}).`);
+      throw this.httpError('Jira alan listesi alınamadı', first);
     }
     const types = await this.readMetaPages(path, 'issueTypes', JiraIssueTypeResponseSchema.array().max(1000), (type) => type.id, first);
     const availableIssueTypes = Array.from(new Set(types.map((type) => type.name)));
@@ -555,7 +559,7 @@ export class JiraRestClient {
     for (let startAt = 0; startAt < searchLimit && options.length < maxResults; startAt += pageSize) {
       if (isCloud) params.set('startAt', String(startAt));
       const res = await this.fetchImpl(`${endpoint}?${params}`, { method: 'GET', headers: this.jsonHeaders(), signal });
-      if (!res.ok) throw new Error(`Kullanıcı araması başarısız (HTTP ${res.status}).`);
+      if (!res.ok) throw this.httpError('Jira kullanıcı araması yapılamadı', res);
       const raw = JiraUserResponseSchema.array().max(1000).parse(await res.json());
       for (const user of raw) {
         if (user.active === false) continue;
@@ -601,7 +605,7 @@ export class JiraRestClient {
 
     // Tip kimliği kullanılır. Sunucunun hiyerarşi bilgisi yoksa DC'nin standart Epic adı yalnız açık eşleşmede kullanılır.
     const types = await this.fetchImpl(`${this.baseUrl}${this.apiBase}/issuetype`, { headers });
-    if (!types.ok) throw new Error(`Üst kayıt türleri alınamadı (HTTP ${types.status}).`);
+    if (!types.ok) throw this.httpError('Jira üst kayıt türleri alınamadı', types);
     const issueTypes = JiraIssueTypeResponseSchema.array().max(2000).parse(await types.json());
     const level = opts.parentLevel ?? (opts.childIssueTypeId
       ? issueTypes.find((type) => type.id === opts.childIssueTypeId)?.hierarchyLevel
@@ -628,7 +632,7 @@ export class JiraRestClient {
       fields: 'summary',
     });
     const res = await this.fetchImpl(`${this.baseUrl}${this.apiBase}${path}?${params}`, { headers });
-    if (!res.ok) throw new Error(`Üst kayıtlar alınamadı (HTTP ${res.status}).`);
+    if (!res.ok) throw this.httpError('Jira üst kayıtları alınamadı', res);
     const { issues } = JiraSearchResponseSchema.parse(await res.json());
     return uniqueOptions(issues.map((issue) => issueOption(issue.key, issue.fields?.summary)), maxResults);
   }
@@ -648,7 +652,7 @@ export class JiraRestClient {
     const res = await this.fetchImpl(`${this.baseUrl}${this.apiBase}/issue/picker?${params}`, {
       headers: this.jsonHeaders(),
     });
-    if (!res.ok) throw new Error(`Kayıt araması başarısız (HTTP ${res.status}).`);
+    if (!res.ok) throw this.httpError('Jira kayıt araması yapılamadı', res);
     const options = pickerOptions(IssuePickerResponseSchema.parse(await res.json()));
     const prefix = opts.projectKey?.toUpperCase();
     return uniqueOptions(prefix ? options.filter((option) => option.value.startsWith(prefix + '-')) : options, maxResults);
@@ -662,7 +666,7 @@ export class JiraRestClient {
     const path = opts.provider === 'tempo' ? '/rest/tempo-teams/2/team' : '/rest/teams-api/1.0/team';
     const res = await this.fetchImpl(this.baseUrl + path, { headers: this.jsonHeaders() });
     if (res.status === 404) return [];
-    if (!res.ok) throw new Error(`Ekip listesi alınamadı (HTTP ${res.status}).`);
+    if (!res.ok) throw this.httpError('Jira ekip listesi alınamadı', res);
     const teams = JiraTeamListSchema.parse(await res.json()).map((team) => ({
       value: String(team.id).trim(),
       label: (team.title || team.name || String(team.id)).trim(),
@@ -673,7 +677,7 @@ export class JiraRestClient {
   async queryAutoCompleteUrl(autoCompleteUrl: string, query: string): Promise<JiraFieldSearchOption[]> {
     const resolvedUrl = resolveJiraRestUrl(this.baseUrl, autoCompleteUrl, query);
     const res = await this.fetchImpl(resolvedUrl.href, { headers: this.jsonHeaders() });
-    if (!res.ok) throw new Error(`Alan araması başarısız (HTTP ${res.status}).`);
+    if (!res.ok) throw this.httpError('Jira alan araması yapılamadı', res);
 
     const payload: unknown = await res.json();
     const picker = IssuePickerResponseSchema.safeParse(payload);
@@ -721,7 +725,7 @@ export class JiraRestClient {
 
     if (!createRes.ok) {
       let fieldErrors: Record<string, string> | undefined;
-      let errorMessage = `Jira kayıt oluşturma hatası (HTTP ${createRes.status})`;
+      let errorMessage = this.httpError('Jira kaydı oluşturulamadı', createRes).message;
       try {
         const errBody = JiraErrorResponseSchema.parse(await createRes.json());
         const stripCredentials = (message: string) => {

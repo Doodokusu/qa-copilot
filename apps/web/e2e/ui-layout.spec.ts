@@ -66,7 +66,7 @@ test.describe('420px Side Panel düzeni', () => {
       expect((await box(el)).height, await el.innerText()).toBeGreaterThanOrEqual(32);
     }
     await page.getByRole('button', { name: 'Bulgu Kaydı', exact: false }).first().click();
-    await page.getByRole('button', { name: 'Biçim ve tonu değiştir' }).click(); // ton seçimi bu satırın arkasında
+    await page.getByRole('button', { name: /^Biçim ve yazım tonu/ }).click(); // ton seçimi bu katlanır bölümün içinde
     const seg = page.locator('.qc-seg button');
     expect(await seg.count()).toBeGreaterThan(0);
     for (const el of await seg.all()) expect((await box(el)).height).toBeGreaterThanOrEqual(32);
@@ -211,11 +211,11 @@ test.describe('Bulgu kaydı ekranı: hizalama ve ölçek (320–1280px)', () => 
       await expect(page.getByRole('heading', { name: 'Bulgu kaydı' })).toBeVisible();
       await page.getByRole('button', { name: 'Kanıtı göster' }).click();
       await expect(page.getByRole('img', { name: 'Yakalanan ekran görüntüsü' })).toBeVisible();
-      await page.getByRole('button', { name: 'Biçim ve tonu değiştir' }).click();
+      await page.getByRole('button', { name: /^Biçim ve yazım tonu/ }).click();
 
       const problems = await page.evaluate(() => {
         const out: string[] = [];
-        for (const group of document.querySelectorAll('#report-format-panel .qc-seg')) {
+        for (const group of document.querySelectorAll('#format-section-body .qc-seg')) {
           const opts = [...group.querySelectorAll('button')];
           const name = group.getAttribute('aria-label');
           if (new Set(opts.map((b) => Math.round(b.getBoundingClientRect().top))).size > 1) out.push(`${name}: seçenekler aynı satırda değil`);
@@ -226,7 +226,7 @@ test.describe('Bulgu kaydı ekranı: hizalama ve ölçek (320–1280px)', () => 
           if (g.right > card.right + 0.5) out.push(`${name}: karttan taşıyor`);
         }
         // Biçim ve ton satırları her genişlikte aynı düzende: etiket üstte, seçenekler altta, ortak sol kenar
-        const rows = [...document.querySelectorAll('#report-format-panel .qc-report-tools')].map((row) => ({
+        const rows = [...document.querySelectorAll('#format-section-body .qc-report-tools')].map((row) => ({
           label: row.querySelector('.qc-report-tools-label')!.getBoundingClientRect(),
           seg: row.querySelector('.qc-seg')!.getBoundingClientRect(),
         }));
@@ -517,10 +517,35 @@ test.describe('Tasarım hizalama ve sunum bekçisi (Dalga 10: 320px, 420px, 1280
         const out: string[] = [];
         const report = document.querySelector('.qc-report')!.getBoundingClientRect();
         const evidence = document.querySelector('[aria-labelledby="evidence-section-title"]')!.getBoundingClientRect();
-        const format = document.querySelector('[aria-controls="report-format-panel"]')!.getBoundingClientRect();
+        const title = document.getElementById('draft-title')!.getBoundingClientRect();
         if (report.top >= evidence.top) out.push('rapor kartı kanıt bölümünden önce gelmeli');
-        if (format.bottom > window.innerHeight) {
-          out.push(`biçim satırı ilk ekranda değil: bottom=${Math.round(format.bottom)} > ${window.innerHeight}`);
+        if (title.bottom > window.innerHeight) {
+          out.push(`bulgu başlığı ilk ekranda değil: bottom=${Math.round(title.bottom)} > ${window.innerHeight}`);
+        }
+        // Ayrıntı bölümleri (tasarım §2.4): ok ve başlık metni her satırda aynı sol kenarda; kaynak göstergesi
+        // başlık metniyle aynı dikey merkezde
+        const toggles = [...document.querySelectorAll('.qc-disclosure-toggle')];
+        if (toggles.length < 4) out.push(`ayrıntı bölümü sayısı ${toggles.length}`);
+        const lefts = (sel: string) => new Set(toggles.map((t) => Math.round(t.querySelector(sel)!.getBoundingClientRect().left)));
+        if (lefts('.qc-disclosure-chevron').size > 1) out.push('ayrıntı okları aynı sol kenarda değil');
+        if (lefts('.qc-disclosure-label').size > 1) out.push('ayrıntı başlıkları aynı sol kenarda değil');
+        for (const head of document.querySelectorAll('.qc-field-head, .qc-disclosure-head')) {
+          const source = head.querySelector('.qc-source');
+          const label = head.querySelector('label, .qc-disclosure-label');
+          if (!source || !label) continue;
+          const a = source.getBoundingClientRect();
+          // Başlık dar panelde iki satıra inebilir: gösterge ilk satırın ortasına hizalanır
+          const walker = document.createTreeWalker(label, NodeFilter.SHOW_TEXT, (n) =>
+            n.textContent!.trim() ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP,
+          );
+          const text = walker.nextNode()!;
+          const range = document.createRange();
+          range.setStart(text, 0);
+          range.setEnd(text, 1);
+          const b = range.getClientRects()[0]!;
+          if (Math.abs(a.top + a.height / 2 - (b.top + b.height / 2)) > 2) {
+            out.push(`kaynak göstergesi etiketle hizasız: ${label.textContent}`);
+          }
         }
         return out;
       });
@@ -651,8 +676,9 @@ test.describe('Paylaşılacaklar özeti ve mühür (320–1280px)', () => {
     expect(again?.cls).not.toContain('is-new');
     expect(again?.name).toBe('none');
 
-    // reduced-motion: ilk giriş bile hareketsiz
+    // reduced-motion: ilk giriş bile hareketsiz (yenilemede geri gelen bulgu silinir: boş başlangıç)
     await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.evaluate(() => indexedDB.deleteDatabase('qa_copilot_web_findings'));
     await page.goto('/');
     await page.getByRole('button', { name: 'Örnek vakayla dene' }).click();
     await page.getByRole('button', { name: /Kontrol Et/ }).first().click();
@@ -750,8 +776,12 @@ for (const scheme of ['light', 'dark'] as const) {
         const m = await page.evaluate(() => {
           const metas = [...document.querySelectorAll('.qc-field-meta')].map((el) => {
             const r = el.getBoundingClientRect();
-            // Rozet alanın baş satırındadır; kutu baş satırın kardeşidir
-            const field = el.closest('.qc-field-head')!.parentElement!.querySelector('textarea, input')!.getBoundingClientRect();
+            // Rozet alanın baş satırındadır; kutu baş satırın kardeşidir. Katlanan ayrıntıda baş satırın kendisi sınırdır.
+            const head = el.closest('.qc-field-head, .qc-disclosure-head')!;
+            const field = (head.classList.contains('qc-field-head')
+              ? head.parentElement!.querySelector('textarea, input')!
+              : head
+            ).getBoundingClientRect();
             return { left: r.left, right: r.right, fieldLeft: field.left, fieldRight: field.right, scrollOver: el.scrollWidth - el.clientWidth };
           });
           const ta = getComputedStyle(document.querySelector('textarea')!);
@@ -912,6 +942,10 @@ test.describe('Başlık simgesi metne yapışmaz (320px, 1280px)', () => {
  * Güncelleme (6 Aralık 2026, pilot sonrası tarama): kanıttan tahmin edilen önem ve olası kaynak Jira'ya gidiyor ama
  * görünmüyor ve değiştirilemiyordu (P6 ile aynı sınıf). Önem, Bulgu türünün yanına (aynı satır, +0 px); olası kaynak
  * Ön değerlendirme içine tek satır seçim olarak eklendi (+46 px) → ölçüm ~1631 px, çıta ≤ 1640 px. Düğme sayısı değişmedi.
+ * Ön koşul ve adım düzenleyicisi için adım başlığına tek ikincil düğme eklendi (çıta ≤ 6 düğme).
+ * Güncelleme (9 Aralık 2026, kullanıcı geri bildirimi "temel alanlar açık, ayrıntılar başlığa katlansın"): Ön değerlendirme,
+ * doğrulama noktaları, ortam, biçim/ton ve teknik özet katlanan bölüm oldu (tasarım §2.4) → ölçüm ~1501 px, çıta ≤ 1540 px.
+ * Bölüm başlıkları eylem değil ad olduğu için düğme bütçesine girmez.
  */
 test.describe('Adım 3 odaklı düzen: yükseklik ve kontrol sayısı (420×900)', () => {
   test('kanıt bölümü kapalı açılır, sayfa çıtanın altında kalır, gizlilik uyarısı görünür kalır', async ({ page }) => {
@@ -928,13 +962,14 @@ test.describe('Adım 3 odaklı düzen: yükseklik ve kontrol sayısı (420×900)
 
     const m = await page.evaluate(() => {
       const main = document.querySelector('main')!;
+      // Katlanan bölüm başlıkları eylem değil, bölüm adıdır (tasarım §2.4); düğme bütçesine girmez
       const buttons = [...main.querySelectorAll('button')].filter(
-        (b) => (b as HTMLElement).offsetParent !== null && !b.closest('aside, nav'),
+        (b) => (b as HTMLElement).offsetParent !== null && !b.closest('aside, nav') && !b.classList.contains('qc-disclosure-toggle'),
       );
       return { height: document.scrollingElement!.scrollHeight, buttons: buttons.length };
     });
-    expect(m.height, 'Adım 3 sayfa yüksekliği (px)').toBeLessThanOrEqual(1640);
-    expect(m.buttons, 'Adım 3 ana alandaki düğme sayısı').toBeLessThanOrEqual(5);
+    expect(m.height, 'Adım 3 sayfa yüksekliği (px)').toBeLessThanOrEqual(1540);
+    expect(m.buttons, 'Adım 3 ana alandaki düğme sayısı').toBeLessThanOrEqual(6);
   });
 });
 
@@ -1011,7 +1046,7 @@ test.describe('Adım 3: kopyalama biçimi görünümü değiştirmez (320px, 420
       await page.goto('/');
       await page.getByRole('button', { name: 'Örnek vakayla dene' }).click();
       await page.getByRole('navigation', { name: 'Bulgu kaydı adımları' }).getByRole('button', { name: /Bulgu Kaydı/ }).click();
-      await page.getByRole('button', { name: 'Biçim ve tonu değiştir' }).click();
+      await page.getByRole('button', { name: /^Biçim ve yazım tonu/ }).click();
       await expect(page.getByRole('tab')).toHaveCount(0);
       const format = page.getByRole('group', { name: 'Kopyalama biçimi' });
       for (const [name, copy] of [['Düz metin', 'Metin kopyala'], ['JSON', 'JSON kopyala'], ['Markdown', 'Raporu kopyala']] as const) {
@@ -1114,4 +1149,220 @@ test.describe('İlk kullanım: boş ekrandan kopyalanmış rapora tıklama büt�
       expect(clicks, 'boş ekrandan kopyalanmış rapora tıklama').toBeLessThanOrEqual(CLICK_BUDGET);
     });
   }
+});
+
+/**
+ * AI değişiklik vurgusu (Dalga F): AI'nın değiştirdiği alan kutusu bir kez, "an" süresinde (≤ 400 ms) yanıp söner;
+ * bilgiyi rozet ve bildirim taşır. Ollama yanıtı Playwright'ta üretilir, gerçek ağa çıkılmaz.
+ */
+test.describe('AI değişiklik vurgusu: tek sefer, ≤ 400 ms, reduced-motion\'da hiç', () => {
+  const AI_DRAFT = {
+    title: '[WEB] Kupon uygulanınca ödeme adımı 500 hatası veriyor',
+    findingCategory: 'functional',
+    severity: 'high',
+    suspectedLayer: 'backend',
+    triageReasoning: 'Kupon isteği sunucuda hata veriyor.',
+    environmentSummary: 'Chrome 131 · macOS 15',
+    preconditions: [],
+    stepsToReproduce: ['Sepete ürün ekle.', 'Kupon kodunu uygula.'],
+    expectedResult: 'İndirim sepete yansır.',
+    actualResult: 'Sunucu 500 döner, indirim uygulanmaz.',
+    missingInformation: [],
+    evidenceRefs: [],
+    redactionsApplied: 0,
+  };
+
+  async function improveWithAi(page: Page, width: number) {
+    await page.route('http://localhost:11434/**', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ choices: [{ message: { content: JSON.stringify(AI_DRAFT) } }] }),
+      }),
+    );
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto('/');
+    await page.evaluate(() => {
+      const key = 'qa-copilot:ui-prefs:v1';
+      const prefs = JSON.parse(localStorage.getItem(key) ?? '{}');
+      localStorage.setItem(key, JSON.stringify({ ...prefs, llmProvider: 'ollama' }));
+    });
+    await page.reload();
+    await page.getByRole('button', { name: 'Örnek vakayla dene' }).click();
+    await page.getByRole('navigation', { name: 'Bulgu kaydı adımları' }).getByRole('button', { name: /Bulgu Kaydı/ }).click();
+    await page.getByRole('button', { name: 'AI ile geliştir' }).click();
+    await expect(page.getByText(/^AI \d+ alanı güncelledi: .+\.$/)).toBeVisible();
+  }
+
+  const readMarks = (page: Page) =>
+    page.evaluate(() =>
+      [...document.querySelectorAll('.is-ai-changed')].map((el) => {
+        const cs = getComputedStyle(el, '::after');
+        return { name: cs.animationName, dur: parseFloat(cs.animationDuration) * 1000, iter: cs.animationIterationCount };
+      }),
+    );
+
+  for (const width of [320, 1280]) {
+    test(`${width}px: değişen alanlar bir kez vurgulanır, rozet "AI güncelledi" der, yatay taşma yok`, async ({ page }) => {
+      await improveWithAi(page, width);
+      const marks = await readMarks(page);
+      expect(marks.length, 'vurgulanan alan sayısı').toBeGreaterThan(0);
+      for (const m of marks) {
+        expect(m.name).toBe('qc-ai-mark');
+        expect(m.dur, 'an süresi (--dur-moment)').toBeLessThanOrEqual(400);
+        expect(m.dur).toBeGreaterThan(200);
+        expect(m.iter, 'tek sefer').toBe('1');
+      }
+      await expect(page.locator('#draft-title-meta')).toContainText('AI güncelledi');
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      expect(overflow, 'yatay taşma').toBeLessThanOrEqual(0);
+    });
+  }
+
+  test('reduced-motion: vurgu hiç oynamaz, rozet yine söyler', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await improveWithAi(page, 420);
+    const marks = await readMarks(page);
+    expect(marks.length).toBeGreaterThan(0);
+    for (const m of marks) expect(m.name).toBe('none');
+    await expect(page.locator('#draft-title-meta')).toContainText('AI güncelledi');
+  });
+});
+
+/** Adım çizgisi (Dalga F): tamamlanan adımın çizgisi soldan dolar; geri dönülünce çekilir. Yalnızca transform. */
+test('adım çizgisi: ilerleyince soldan dolar, geri dönünce çekilir (≤ 200 ms)', async ({ page }) => {
+  await page.setViewportSize({ width: 420, height: 800 });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Örnek vakayla dene' }).click();
+  const nav = page.getByRole('navigation', { name: 'Bulgu kaydı adımları' });
+  const settle = () =>
+    page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined))));
+  const fills = () =>
+    page.evaluate(() =>
+      [...document.querySelectorAll('.qc-stepper-li')].slice(0, 2).map((li) => {
+        const cs = getComputedStyle(li, '::after');
+        return { transform: cs.transform, origin: cs.transformOrigin, dur: parseFloat(cs.transitionDuration) * 1000 };
+      }),
+    );
+
+  // Paket var, Adım 1'de: "Yakala" henüz tamamlanmadı, çizgiler boş
+  await settle();
+  let [first, second] = await fills();
+  expect(first!.transform, 'Adım 1 çizgisi boş').toBe('matrix(0, 0, 0, 1, 0, 0)');
+  expect(first!.origin.startsWith('0px'), 'soldan dolar').toBe(true);
+  expect(first!.dur).toBeGreaterThan(0);
+  expect(first!.dur).toBeLessThanOrEqual(200);
+
+  await nav.getByRole('button', { name: /Kontrol Et/ }).click();
+  const during = await page.evaluate(() =>
+    document.getAnimations().some((a) => (a.effect as KeyframeEffect | null)?.pseudoElement === '::after' && 'transitionProperty' in a),
+  );
+  expect(during, 'dolgu bir geçişle (anında değil) gelir').toBe(true);
+  await settle();
+  [first, second] = await fills();
+  expect(first!.transform, 'Adım 1 çizgisi dolu').toBe('matrix(1, 0, 0, 1, 0, 0)');
+  expect(second!.transform, 'Adım 2 çizgisi henüz boş').toBe('matrix(0, 0, 0, 1, 0, 0)');
+
+  await nav.getByRole('button', { name: /Yakala/ }).click();
+  await settle();
+  [first] = await fills();
+  expect(first!.transform, 'geri dönünce çekilir').toBe('matrix(0, 0, 0, 1, 0, 0)');
+});
+
+/** Bulgu türü ve Önem seçimleri seçili değeri kesmeden gösterir; başlık alanı yine okunur genişlikte kalır. */
+test.describe('Adım 3 seçimleri kesilmez (600px, 1280px)', () => {
+  for (const width of [600, 1280]) {
+    test(`${width}px: "Fonksiyonel Bulgu" ve "Yüksek" tam görünür, başlık ≥ 240 px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto('/');
+      await page.getByRole('button', { name: 'Örnek vakayla dene' }).click();
+      await page.getByRole('navigation', { name: 'Bulgu kaydı adımları' }).getByRole('button', { name: /Bulgu Kaydı/ }).click();
+      const m = await page.evaluate(() => {
+        // Seçimin doğal genişliği: aynı stilde, genişliği serbest bir kopya (en uzun seçenek + ok + iç boşluk)
+        const natural = (sel: HTMLSelectElement) => {
+          const clone = sel.cloneNode(true) as HTMLSelectElement;
+          clone.style.cssText = 'width:auto;position:absolute;visibility:hidden';
+          sel.parentElement!.appendChild(clone);
+          const w = clone.getBoundingClientRect().width;
+          clone.remove();
+          return w;
+        };
+        const pick = (id: string) => {
+          const el = document.getElementById(id) as HTMLSelectElement;
+          return { width: el.getBoundingClientRect().width, natural: natural(el) };
+        };
+        return {
+          category: pick('draft-category'),
+          severity: pick('draft-severity'),
+          title: document.getElementById('draft-title')!.getBoundingClientRect().width,
+          overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        };
+      });
+      expect(m.category.width, 'Bulgu türü kesilmez').toBeGreaterThanOrEqual(m.category.natural - 1);
+      expect(m.severity.width, 'Önem kesilmez').toBeGreaterThanOrEqual(m.severity.natural - 1);
+      expect(m.title, 'başlık alanı okunur genişlikte').toBeGreaterThanOrEqual(240);
+      expect(m.overflow).toBeLessThanOrEqual(0);
+    });
+  }
+});
+
+/**
+ * v0.4 T4: AI yanıtının sağlayıcı token kullanımı. Ollama rotası Playwright'ta tutulur; gerçek ağa çıkılmaz.
+ * Satır bildirimin altında tek sakin satırdır, dar ekranda yatay taşma yapmaz.
+ */
+test.describe('AI yanıtında token kullanımı satırı', () => {
+  const DRAFT = {
+    title: '[WEB] Kupon uygulanınca 500 hatası',
+    findingCategory: 'functional',
+    severity: 'high',
+    suspectedLayer: 'backend',
+    triageReasoning: 'Kupon isteği sunucuda hata veriyor.',
+    preconditions: [],
+    stepsToReproduce: ['Sepete ürün ekle.', 'Kupon kodunu uygula.'],
+    expectedResult: 'İndirim sepete yansır.',
+    actualResult: 'Sunucu 500 döner, indirim uygulanmaz.',
+    missingInformation: [],
+    evidenceRefs: [],
+  };
+
+  async function improve(page: Page, width: number, usage?: Record<string, unknown>) {
+    await page.route('http://localhost:11434/**', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          choices: [{ finish_reason: 'stop', message: { content: JSON.stringify(DRAFT) } }],
+          ...(usage ? { usage } : {}),
+        }),
+      }),
+    );
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto('/');
+    await page.evaluate(() => {
+      const key = 'qa-copilot:ui-prefs:v1';
+      const prefs = JSON.parse(localStorage.getItem(key) ?? '{}');
+      localStorage.setItem(key, JSON.stringify({ ...prefs, llmProvider: 'ollama' }));
+    });
+    await page.reload();
+    await page.getByRole('button', { name: 'Örnek vakayla dene' }).click();
+    await page.getByRole('navigation', { name: 'Bulgu kaydı adımları' }).getByRole('button', { name: /Bulgu Kaydı/ }).click();
+    await page.getByRole('button', { name: 'AI ile geliştir' }).click();
+  }
+
+  for (const width of [320, 1280]) {
+    test(`${width}px: sağlayıcının saydığı token tek satırda, tahmin ipucunda; yatay taşma yok`, async ({ page }) => {
+      await improve(page, width, { prompt_tokens: 1240, completion_tokens: 310, prompt_tokens_details: { cached_tokens: 900 } });
+      const line = page.getByTestId('llm-usage');
+      await expect(line.locator('span').first()).toHaveText('1.240 giriş (900 önbellekten), 310 çıkış tokenı');
+      await line.getByRole('button', { name: 'Token sayısı hakkında' }).click();
+      await expect(page.getByText(/Yerel tahmin: ~[\d.]+ token/)).toBeVisible();
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+      expect(overflow, 'yatay taşma (px)').toBeLessThanOrEqual(0);
+    });
+  }
+
+  test('sağlayıcı sayı göndermezse "bildirmedi" yazar', async ({ page }) => {
+    await improve(page, 420);
+    await expect(page.getByTestId('llm-usage').locator('span').first()).toHaveText('Sağlayıcı token kullanımını bildirmedi.');
+  });
 });

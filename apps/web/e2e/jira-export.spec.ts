@@ -33,6 +33,9 @@ async function mockJira(page: Page): Promise<JiraMock> {
     const url = new URL(req.url());
     const path = url.pathname;
 
+    if (path === '/rest/api/2/myself') {
+      return json(route, { name: 'qa.pilot', displayName: 'QA Pilot' });
+    }
     if (path === '/rest/api/2/project') {
       return json(route, [
         { key: 'WEB', name: 'Web Uygulaması' },
@@ -108,6 +111,50 @@ async function connectAndOpenExport(page: Page) {
   await expect(page.getByRole('heading', { name: "Jira'ya aktar" })).toBeVisible();
 }
 
+test('Jira oturum anahtarı eksikken doğrulama aynı aktarım ekranına döner', async ({ page }) => {
+  const jira = await mockJira(page);
+  jira.rejectFirstCreate = false;
+  await page.setViewportSize({ width: 320, height: 860 });
+  await page.addInitScript((jiraBaseUrl) => {
+    localStorage.setItem('qa-copilot:ui-prefs:v1', JSON.stringify({
+      showJiraExport: true,
+      jiraTarget: 'data-center',
+      jiraBaseUrl,
+      jiraProjectKey: 'QA',
+      jiraIssueType: 'Hata',
+    }));
+  }, JIRA);
+
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Örnek vakayla dene' }).click();
+  await page.getByRole('button', { name: /Bulgu Kaydı/ }).first().click();
+  await page.getByRole('button', { name: "Jira'ya aktar" }).click();
+  await page.getByLabel('Kayıt başlığı', { exact: true }).fill('Kupon uygulanmıyor');
+
+  const connect = page.getByRole('button', { name: 'Ayarlar’dan bağlan' });
+  const exportHeading = page.getByRole('heading', { name: "Jira'ya aktar" });
+  const keyInput = page.locator('#pref-jira-pat');
+  await connect.click();
+  await expect(keyInput).toBeFocused();
+  await expect(page.getByLabel('AI sağlayıcı profili')).toHaveCount(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+
+  await page.getByRole('button', { name: 'Aktarıma dön' }).click();
+  await expect(exportHeading).toBeFocused();
+  await connect.click();
+  const candidate = ['e2e', 'session', 'value'].join('-');
+  await keyInput.fill(candidate);
+  await page.getByRole('button', { name: 'Bağlantıyı test et' }).click();
+
+  await expect(exportHeading).toBeFocused();
+  await expect(page.getByLabel('Kayıt başlığı', { exact: true })).toHaveValue('Kupon uygulanmıyor');
+  await expect(page.getByRole('combobox', { name: 'Jira projesi' })).toHaveValue('QA');
+  await expect(page.getByLabel('Kayıt tipi')).toHaveValue('Hata');
+  expect(jira.created).toEqual([]);
+  expect(jira.uploads).toBe(0);
+  expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toContain(candidate);
+});
+
 for (const vp of [
   { name: '420px', width: 420, height: 860 },
   { name: '1280px', width: 1280, height: 860 },
@@ -118,6 +165,14 @@ for (const vp of [
     test('proje ve tip Jira’dan gelir; yalnızca Jira’nın zorunlu alanı istenir; 400 okunur; kayıt oluşur', async ({ page }) => {
       const jira = await mockJira(page);
       await connectAndOpenExport(page);
+
+      await page.getByRole('button', { name: 'Bulguya dön' }).click();
+      await page.getByRole('button', { name: 'Adımları düzenle' }).click();
+      const editor = page.getByRole('dialog', { name: 'Ön koşulları ve adımları düzenle' });
+      await editor.getByLabel('Ön koşullar').fill('Oturum tester@example.test hesabıyla açık.');
+      await editor.getByLabel('Yeniden üretme adımları').fill('Sepeti aç.\nKuponu uygula.\nÖdemeyi onayla.');
+      await editor.getByRole('button', { name: 'Adımları kaydet' }).click();
+      await page.getByRole('button', { name: "Jira'ya aktar" }).click();
 
       // Örnek proje yok; Jira'daki projeler listelenir
       const project = page.getByLabel('Jira projesi');
@@ -185,6 +240,9 @@ for (const vp of [
       expect(fields['project']).toEqual({ key: 'QA' });
       expect(fields['issuetype']).toEqual({ name: 'Hata' });
       expect(fields['customfield_7']).toBe('Takım A');
+      expect(fields['description']).toContain('Oturum \\[REDACTED:EMAIL_1\\] hesabıyla açık.');
+      expect(fields['description']).toContain('# Sepeti aç.\n# Kuponu uygula.\n# Ödemeyi onayla.');
+      expect(fields['description']).not.toContain('tester@example.test');
       const known = new Set(['project', 'issuetype', 'summary', 'description', 'customfield_7', 'priority', 'labels']);
       expect(Object.keys(fields).filter((k) => !known.has(k)), 'Jira şemasında olmayan alan gönderildi').toEqual([]);
     });

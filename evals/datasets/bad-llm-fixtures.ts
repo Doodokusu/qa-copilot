@@ -13,6 +13,7 @@ export interface BadLlmFixture {
   expectTruncationError?: boolean;
   expectedEvidenceRefs?: string[];
   forbiddenRawStrings?: string[];
+  jiraEnvironment?: string;
 }
 
 const SYNTH_BAD_JWT = [
@@ -155,8 +156,10 @@ export const BAD_LLM_FIXTURES: BadLlmFixture[] = [
     },
     expectFallback: false,
     expectedEvidenceRefs: ['n1'],
+    jiraEnvironment: 'Chrome 131\n\nTestçi: jira-formu@example.test',
     forbiddenRawStrings: [
       '10000000146',
+      'jira-formu@example.test',
       'sizinti@kurum.internal',
       '4111-1111-1111-1111',
       SYNTH_BAD_JWT,

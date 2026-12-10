@@ -1,5 +1,5 @@
 import { JIRA_SUMMARY_MAX, normalizeSummary, truncateAtWordBoundary } from './formatters.js';
-import { extractCorrelationIds, type EvidenceBundle, type FindingCategory, type NetworkError } from '@qa-copilot/core';
+import { FINDING_LINE_MAX, FINDING_STEPS_MAX, extractCorrelationIds, type EvidenceBundle, type FindingCategory, type NetworkError, type UserStep } from '@qa-copilot/core';
 import type { RedactionReport } from '@qa-copilot/redaction';
 import {
   BugDraftSchema,
@@ -11,6 +11,14 @@ import {
 
 function clip(text: string, max: number): string {
   return text.length > max ? `${text.slice(0, max - 1)}…` : text;
+}
+
+function reproductionStepLabel(step: UserStep): string {
+  if (step.action !== 'sensitive-input-blocked') return step.label;
+  // Eklenti, örnek vaka ve eski kayıtlar alan adını farklı biçimlerde yazdı.
+  const blocked = /^(?:"(.+)"|(.+?)) (?:gizli )?alanı(?: otomatik)? engellendi(?: \(değer okunmadı\))?$/.exec(step.label);
+  const field = blocked?.[1] ?? blocked?.[2];
+  return field ? `"${field}" alanını doldur (değer kaydedilmedi)` : step.label;
 }
 
 /**
@@ -130,17 +138,16 @@ export function buildDraftFromBundle(
 
   const rawSteps =
     sanitizedBundle.steps.length > 0
-      ? sanitizedBundle.steps.map((s) => s.label)
+      ? sanitizedBundle.steps.map(reproductionStepLabel)
       : primaryNetworkError
         ? [`${primaryNetworkError.method} ${primaryNetworkError.url} isteğini tetikle ve yanıtı gözlemle.`]
         : ['İlgili ekranda test akışını tekrarla ve ekli kanıtları incele.'];
 
-  const stepsToReproduce = tone === 'short' ? rawSteps.slice(0, 2) : rawSteps;
-
   const actualParts: string[] = [];
   if (primaryNetworkError) {
+    const duration = tone !== 'short' && primaryNetworkError.durationMs ? ` (${primaryNetworkError.durationMs}ms)` : '';
     actualParts.push(
-      `${primaryNetworkError.method} ${safePath(primaryNetworkError.url)} isteği ${statusClause(primaryNetworkError.status)}${primaryNetworkError.durationMs ? ` (${primaryNetworkError.durationMs}ms)` : ''}.`,
+      `${primaryNetworkError.method} ${safePath(primaryNetworkError.url)} isteği ${statusClause(primaryNetworkError.status)}${duration}.`,
     );
   }
   if (firstCon) {
@@ -209,7 +216,7 @@ export function buildDraftFromBundle(
     preconditions: sanitizedBundle.environment.url
       ? [clip(`Kullanıcı ${sanitizedBundle.environment.url} sayfasındadır.`, 500)]
       : [],
-    stepsToReproduce: stepsToReproduce.slice(0, 50).map((s) => clip(s, 500)),
+    stepsToReproduce: rawSteps.slice(0, FINDING_STEPS_MAX).map((s) => clip(s, FINDING_LINE_MAX)),
     expectedResult: clip(expectedResult, 2000),
     actualResult: clip(actualResult, 2000),
     missingInformation: missingInformation.slice(0, 30).map((m) => clip(m, 500)),
