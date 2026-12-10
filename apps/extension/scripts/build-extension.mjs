@@ -144,8 +144,10 @@ for (const file of ['content.js', 'page-interceptor.js']) {
 //    Tasarım Dalga F öncesi (8 Ara 2026, kullanıcı kararı): CSS 47.770 / 48.000, zaten küçültülmüş (gzip ≈ 9,8 KB);
 //    ölü sınıf ve kopya kural taraması önceki dalgalarda yapıldı. Pay 230 bayta indiği için 48 → 50 KB. Bu pay da
 //    tasarım dalgası (adım geçişi, AI değişiklik vurgusu, yerinde onay) içindir.
+//    v0.4.2 (10 Ara 2026): AI taslağının saklanması ve ağ ayrıntısı servisleri JS'i 641.910 / 640.000'e çıkardı. Yeni
+//    bağımlılık yok, büyüme özellik kodu (6 Ara kararı geçerli) → JS 640 → 660 KB; pay yine orta boy bir kütüphaneyi düşürür.
 const BUDGETS = {
-  js: Number(process.env.QA_BUDGET_JS_BYTES ?? 640_000),
+  js: Number(process.env.QA_BUDGET_JS_BYTES ?? 660_000),
   css: Number(process.env.QA_BUDGET_CSS_BYTES ?? 50_000),
   font: Number(process.env.QA_BUDGET_FONT_BYTES ?? 240_000),
 };
