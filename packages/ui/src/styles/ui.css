@@ -945,7 +945,8 @@ select:focus-visible,
   transition: transform var(--dur-fast) var(--dur-ease);
 }
 
-.qc-btn:hover {
+/* Devre dışı düğme üzerine gelince zeminini korur (gönderilirken metin zeminle karışmasın); :where özgüllüğü (0,2,0) tutar */
+.qc-btn:hover:where(:not(:disabled)) {
   background: var(--bg-subtle);
 }
 
