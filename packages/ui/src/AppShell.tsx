@@ -64,6 +64,7 @@ import { fieldSource, maskedCountOf } from './field-state.js';
 import type { DraftFieldKey } from './draft-changes.js';
 
 import { privacyReviewState, reviewScopeKey } from './review-scope.js';
+import { aiScopeKey } from './ai-scope.js';
 import { NetworkErrorInspector } from './components/EvidenceInspectors.js';
 import { buildTimeline } from './timeline.js';
 import { useAiDraft } from './hooks/useAiDraft.js';
@@ -196,7 +197,8 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
   const [customTriageReasoning, setCustomTriageReasoning] = useState<string | null>(null);
   const [customMissingInfo, setCustomMissingInfo] = useState<string | null>(null);
   const [reproductionEdits, setReproductionEdits] = useState<FindingReproductionEdits>({});
-  const [externalDraft, setExternalDraft] = useState<BugDraft | null>(null);
+  /** AI/BYO-Chat taslağı, üretildiği kanıt kapsamının anahtarıyla birlikte (bkz. `aiScopeKey`). */
+  const [externalDraftEntry, setExternalDraftEntry] = useState<{ draft: BugDraft; scopeKey: string } | null>(null);
   const [redactionCategoryFilter, setRedactionCategoryFilter] = useState<string | null>(null);
   const [showAllTimeline, setShowAllTimeline] = useState(false);
   /** Adım 3 odaklı düzen: kanıt kartı, zaman çizgisi ve oturum özeti tek satırın arkasında, varsayılan kapalı. */
@@ -455,6 +457,25 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
     return redactEvidenceBundle(filteredBundle, { ...redactionOptions, reportPreviouslyMasked: true });
   }, [filteredBundle, redactionOptions]);
 
+  // Dizin yerel taslakla aynı diziye bakar (maskeleme sırayı korur); AI'ya ve BYO-Chat'e kayması olmayan kimlik gider.
+  const primaryNetworkErrorId =
+    primaryNetworkErrorIndex === undefined ? undefined : filteredBundle?.networkErrors[primaryNetworkErrorIndex]?.id;
+
+  // AI taslağı yalnızca üretildiği kapsamda geçerlidir. Anahtar içerikten hesaplanır: adımlar arasında gidip gelmek
+  // ya da bir kanıtı çıkarıp geri koymak taslağı (ve harcanan AI isteğini) boşa çıkarmaz; kapsam farklıyken
+  // eski taslak gösterilmez, kopyalanmaz ve Jira'ya gitmez.
+  const currentAiScopeKey = useMemo(
+    () => aiScopeKey(filteredBundle, { primaryNetworkErrorId, redactionOptions, tone }),
+    [filteredBundle, primaryNetworkErrorId, redactionOptions, tone],
+  );
+  const aiScopeKeyRef = useRef(currentAiScopeKey);
+  aiScopeKeyRef.current = currentAiScopeKey;
+  const externalDraft =
+    externalDraftEntry !== null && externalDraftEntry.scopeKey === currentAiScopeKey ? externalDraftEntry.draft : null;
+  const setExternalDraft = useCallback((next: BugDraft | null) => {
+    setExternalDraftEntry(next ? { draft: next, scopeKey: aiScopeKeyRef.current } : null);
+  }, []);
+
   // Adım 1 hata inceleyicisi asla ham (maskelenmemiş) veri göstermez veya panoya kopyalamaz
   const step1MaskedErrors = useMemo(() => {
     if (!bundle) return { networkErrors: [], consoleErrors: [] };
@@ -562,9 +583,6 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
   const sanitizedImageIdsKey = sanitizedImageFiles.map((f) => f.id).join(',');
   const llmNeedsKey = Boolean(bridge.llm) && aiRequiresKey && !hasLlmKey;
   const aiCanSendScreenshot = sanitizedImageFiles.length > 0 && prefs.llmProvider !== 'ollama' && !llmNeedsKey;
-  // Dizin yerel taslakla aynı diziye bakar (maskeleme sırayı korur); AI'ya ve BYO-Chat'e kayması olmayan kimlik gider.
-  const primaryNetworkErrorId =
-    primaryNetworkErrorIndex === undefined ? undefined : filteredBundle?.networkErrors[primaryNetworkErrorIndex]?.id;
 
   const editedFields = useMemo(() => {
     const edited = new Set<DraftFieldKey>();
@@ -614,7 +632,7 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
   const invalidateExternalDraft = useCallback(() => {
     resetAiState();
     setExternalDraft(null);
-  }, [resetAiState]);
+  }, [resetAiState, setExternalDraft]);
 
   function revertToLocalDraft() {
     invalidateExternalDraft();
@@ -684,11 +702,12 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
   });
 
   // Kanıtın tüm girişleri (seçim, silme, içe aktarma ve görsel gizleme) aynı paket üzerinden geçer.
-  // Sonraki ekranda kopyalama, ZIP veya Jira eylemleri çalışmadan önce önceki kapsamın taslağını kaldır.
+  // Kapsam içerikçe değişince bekleyen AI isteği iptal edilir, bildirim ve BYO-Chat girdisi temizlenir; önceki
+  // kapsamın taslağı `externalDraft` ile zaten gizlenir, kapsam aynen geri gelirse yeniden istek gerekmez.
   useLayoutEffect(() => {
-    invalidateExternalDraft();
+    resetAiState();
     resetByoImport();
-  }, [filteredBundle, primaryNetworkErrorId, redactionOptions, tone, invalidateExternalDraft, resetByoImport]);
+  }, [currentAiScopeKey, resetAiState, resetByoImport]);
 
   function startWithSample() {
     const sampleImg = generateSampleScreenshotDataUrl();

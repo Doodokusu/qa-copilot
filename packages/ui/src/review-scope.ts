@@ -12,7 +12,7 @@ export type PrivacyReviewState = 'pending' | 'done' | 'stale';
 type ScopeBundle = Pick<EvidenceBundle, 'id' | 'files' | 'steps' | 'networkErrors' | 'networkRequests' | 'consoleErrors'>;
 
 /** İki bağımsız 32 bit karma (FNV-1a + djb2): kısa, kararlı ve içerik/kimlik sızdırmayan kapsam parmak izi. */
-function fingerprint(raw: string): string {
+export function fingerprint(raw: string): string {
   let fnv = 0x811c9dc5;
   let djb = 5381;
   for (let i = 0; i < raw.length; i++) {
