@@ -120,10 +120,17 @@ describe('formatConsoleArgs — sitenin console.error argümanları sınırlı b
   });
 
   it('dev nesnede iş sınırlıdır: çıktı kısa kalır, döngüsel referans ve derinlik çökertmez', () => {
+    // Süre değil iş ölçülür (CI makinesinin hızına bağlı kalmasın): 200.000 alandan yalnızca ilk birkaçının değeri okunur
     const big = Object.fromEntries(Array.from({ length: 200_000 }, (_, i) => [`k${i}`, 'v'.repeat(50)]));
-    const started = performance.now();
-    const text = formatConsoleArgs([big], 600);
-    expect(performance.now() - started).toBeLessThan(50);
+    let reads = 0;
+    const counted = new Proxy(big, {
+      getOwnPropertyDescriptor(target, key) {
+        reads += 1;
+        return Reflect.getOwnPropertyDescriptor(target, key);
+      },
+    });
+    const text = formatConsoleArgs([counted], 600);
+    expect(reads).toBeLessThan(100);
     expect(text.length).toBeLessThanOrEqual(600);
     const loop: Record<string, unknown> = { name: 'döngü' };
     loop.self = loop;
