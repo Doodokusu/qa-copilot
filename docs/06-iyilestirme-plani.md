@@ -417,3 +417,8 @@ Kullanıcının yeni sürüm için verdiği maddeler. Sürüm notu: [docs/surum-
 - AI taslağı, modelin gördüğü kanıtın parmak iziyle saklanır. Adımlar arası dönüşte ve kanıt geri konunca korunur (`ca4cf28`), panel yeniden açılınca ve Web yenilenince geri gelir (`9fa42bd`).
 - "Ağ ayrıntılarını kaydet" son seçimi hatırlar. Ayrıntısı olmayan çağrı nedenini söyler ve servis tek tıkla ayrıntı kapsamına eklenir (`5573e61`). Side Panel JS bütçesi 640 → 660 KB (`31df953`).
 - Açık karar: ayrıntılı moddaki seçili çağrıların gövdeleri AI istemine gitmiyor; yalnız adres, durum ve süre gidiyor.
+
+## v0.4.3 kapsamı (10 Aralık 2026)
+
+- Kayıtlı sayfa döngüsü: MAIN world yakalayıcı ile içerik betiği `window.postMessage` yerine `qa-copilot:page-event` özel olayıyla konuşur (detail JSON metni). Tanımadığı iletiyi `console.error` ile bildiren sayfada tek hata sonsuz döngüye dönüşüp sekmeyi kilitliyordu. Yeniden giriş koruması eklendi.
+- Kayıt bitince arka plan oturum işaretini (`__qaCopilotCaptureActive`, oturumun `startedAt` değeri) siler; yakalayıcı sayfa yenilenmeden susar ve sarmalayıcılar doğrudan tarayıcıya geçer. Regresyon testi: `apps/extension/e2e/page-isolation.spec.ts`.
