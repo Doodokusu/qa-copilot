@@ -34,6 +34,14 @@ test('koşum kanıtı sekmesi klavyeyle açılır ve 320–1280px aralığında 
     const panel = await context.newPage();
     await panel.goto(`chrome-extension://${new URL(worker.url()).host}/sidepanel.html`);
     await panel.bringToFront();
+    // Jira Data Center adresi yokken sekmeler hiç çizilmez (tek odak)
+    await expect(panel.getByRole('button', { name: 'Kaydı başlat' })).toBeVisible();
+    await expect(panel.getByRole('tablist', { name: 'Çalışma alanı' })).toHaveCount(0);
+    await panel.evaluate(() => localStorage.setItem(
+      'qa-copilot:ext-prefs:v1',
+      JSON.stringify({ jiraTarget: 'data-center', jiraBaseUrl: 'https://jira.example.test' }),
+    ));
+    await panel.reload();
     const finding = panel.getByRole('tab', { name: 'Bulgu kaydı' });
     const execution = panel.getByRole('tab', { name: 'Koşum kanıtı' });
     await finding.focus();

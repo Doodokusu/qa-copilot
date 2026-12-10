@@ -129,7 +129,14 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
   const workTabsId = useId();
   const [workView, setWorkView] = useState<WorkView>('finding');
   const [executionVisited, setExecutionVisited] = useState(false);
-  const showWorkTabs = bridge.mode === 'extension' && !!bridge.captureExecutionScreenshot && !!bridge.jira?.saveExecutionEvidence && !showSettings;
+  // Koşum kanıtı yalnızca Xray Data Center içindir: Jira DC adresi girilmeden sekmeler hiç görünmez (tek odak).
+  const executionEvidenceAvailable =
+    bridge.mode === 'extension' &&
+    !!bridge.captureExecutionScreenshot &&
+    !!bridge.jira?.saveExecutionEvidence &&
+    prefs.jiraTarget === 'data-center' &&
+    isJiraExportEnabled(prefs);
+  const showWorkTabs = executionEvidenceAvailable && !showSettings;
   const showExecutionView = showWorkTabs && workView === 'execution';
   const [bundle, setBundleUnchecked] = useState<EvidenceBundle | null>(initialBundle);
   const [inlineAlert, setInlineAlert] = useState<InlineAlertState | null>(null);

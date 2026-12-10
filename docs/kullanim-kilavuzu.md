@@ -153,7 +153,7 @@ Jira kullanıyorsan:
 
 ### Xray Test Koşumuna Kanıt Ekleme
 
-Bu akışı eklentide **Jira Data Center** bağlantısıyla kullanabilirsin. Önce yukarıdaki bağlantı adımlarını Jira adresin ve kişisel erişim anahtarınla (PAT) tamamlamalısın.
+Bu akışı eklentide **Jira Data Center** bağlantısıyla kullanabilirsin. Önce yukarıdaki bağlantı adımlarını Jira adresin ve kişisel erişim anahtarınla (PAT) tamamlamalısın. **Bulgu kaydı / Koşum kanıtı** sekmeleri yalnızca Data Center adresi girildiğinde görünür.
 
 1. Yan panelde **Koşum kanıtı** sekmesini aç. **Execution ID** alanına Test Execution kaydının Jira anahtarını, **Senaryo ID** alanına ise o koşumdaki Test kaydının Jira anahtarını gir. İki alan da sayısal Jira kimliğini kabul eder.
 2. Test ettiğin sekme açıkken **Ekran görüntüsü al** düğmesine bas. Panel erişim isterse **Site izni ver** seçeneğini kullan. Bir gönderimde en fazla sekiz görüntü ekleyebilirsin.

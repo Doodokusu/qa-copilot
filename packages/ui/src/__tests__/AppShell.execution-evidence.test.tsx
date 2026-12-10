@@ -4,7 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
 import { AppShell } from '../AppShell.js';
-import { DEFAULT_UI_PREFERENCES, type HostBridge, type JiraHostBridge } from '../host-bridge.js';
+import { DEFAULT_UI_PREFERENCES, type HostBridge, type JiraHostBridge, type UiPreferences } from '../host-bridge.js';
 
 const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
 const editedPng = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jB10AAAAASUVORK5CYII=';
@@ -19,7 +19,7 @@ const captureResult = {
   file: { id: 'shot-1', name: 'shot.png', kind: 'screenshot' as const, mimeType: 'image/png', sizeBytes: 68, dataUrl: `data:image/png;base64,${png}` },
 };
 
-function setup() {
+function setup(prefs: Partial<UiPreferences> = {}) {
   const captureExecutionScreenshot = vi.fn<NonNullable<HostBridge['captureExecutionScreenshot']>>().mockResolvedValue(captureResult);
   const saveExecutionEvidence = vi.fn<NonNullable<JiraHostBridge['saveExecutionEvidence']>>()
     .mockResolvedValue({ executionKey: 'QA-10', scenarioKey: 'QA-20', outcome: 'FAIL' });
@@ -30,7 +30,7 @@ function setup() {
     startSession,
     captureExecutionScreenshot,
     requestSitePermission,
-    loadPreferences: () => ({ ...DEFAULT_UI_PREFERENCES, jiraBaseUrl: 'https://jira.example.test' }),
+    loadPreferences: () => ({ ...DEFAULT_UI_PREFERENCES, jiraBaseUrl: 'https://jira.example.test', ...prefs }),
     copyText: vi.fn(), downloadBinary: vi.fn(), savePreferences: vi.fn(),
     jira: { saveExecutionEvidence, hasSessionPat: vi.fn(), setSessionPat: vi.fn(), clearSessionPat: vi.fn(),
       testConnection: vi.fn(), fetchCreateMeta: vi.fn(), submitIssue: vi.fn(), retryArtifacts: vi.fn() },
@@ -41,6 +41,16 @@ function setup() {
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
+});
+
+it.each([
+  ['Jira adresi yokken', { jiraBaseUrl: '' }],
+  ['yalnızca Jira Cloud bağlıyken', { jiraTarget: 'cloud' as const }],
+])('%s koşum kanıtı sekmeleri görünmez; bulgu akışı tek odak kalır', (_case, prefs) => {
+  setup(prefs);
+  expect(screen.queryByRole('tablist', { name: 'Çalışma alanı' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('tab', { name: 'Koşum kanıtı' })).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Kaydı başlat' })).toBeVisible();
 });
 
 it('sekme değişiminde koşum taslağını korur ve yalnız düzenlenen görüntüyü gönderir', async () => {
