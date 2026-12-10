@@ -6,6 +6,7 @@ import {
   FINDING_CATEGORY_LABELS,
   FINDING_REVIEW_AI_DRAFT_MAX_CHARS,
   FINDING_REVIEW_CHARTER_MAX,
+  resolvePerformanceThresholds,
   type EvidenceBundle,
   type FindingCategory,
   type FindingReproductionEdits,
@@ -44,6 +45,7 @@ import { ByoChatPanel } from './components/ByoChatPanel.js';
 import { DraftReportBody } from './components/DraftReportBody.js';
 import { ReproductionDialog } from './components/ReproductionDialog.js';
 import { CaptureStep } from './components/CaptureStep.js';
+import { isPerformanceSelected } from './components/PerformanceRow.js';
 import { OnboardingView } from './components/OnboardingView.js';
 import { PrivacyReviewStep } from './components/PrivacyReviewStep.js';
 import { AppHeader } from './components/AppHeader.js';
@@ -305,7 +307,17 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
     }
     setCustomSessionCharter(null);
   }, [bundleId]);
-  const currentScopeKey = useMemo(() => (bundle ? reviewScopeKey(bundle, selected) : ''), [bundle, selected]);
+  // Ekip ayarı önce gelir; yoksa kayıt anında kanıtla saklanan eşik (eklenti), o da yoksa varsayılan
+  const teamPerformanceThresholds = teamConfig?.capture.performance ?? bundle?.performance?.thresholds;
+  const performanceThresholds = useMemo(
+    () => resolvePerformanceThresholds(teamPerformanceThresholds),
+    [teamPerformanceThresholds],
+  );
+  const performanceSelected = isPerformanceSelected(selected, bundle?.performance, performanceThresholds);
+  const currentScopeKey = useMemo(
+    () => (bundle ? reviewScopeKey(bundle, selected, performanceSelected) : ''),
+    [bundle, selected, performanceSelected],
+  );
   const privacyReview = privacyReviewState(reviewedKey, currentScopeKey);
   /** Adım değişimi: Adım 2'den ileri çıkmak, o adım için yapılan kontrolü bu kapsamda tamamlar. */
   function goToStep(next: FlowStep) {
@@ -448,10 +460,11 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
     ],
   );
 
+
   // Seçili kanıtlara göre filtrelenmiş paket
   const filteredBundle = useMemo<EvidenceBundle | null>(() => {
     if (!bundle) return null;
-    const { capturedNetworkRequestIds: _captureSelection, ...evidence } = bundle;
+    const { capturedNetworkRequestIds: _captureSelection, performance, ...evidence } = bundle;
     const selectedRequests = new Set(selected.networkRequestIds);
     const explicitFileIds = new Set(selected.explicitFileIds);
     return {
@@ -466,8 +479,11 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
       files: bundle.files.filter((f) =>
         f.kind === 'screenshot' ? selected.screenshot : selected.files && (!f.requiresExplicitSelection || explicitFileIds.has(f.id)),
       ),
+      ...(performance && performanceSelected
+        ? { performance: { ...performance, ...(teamPerformanceThresholds ? { thresholds: teamPerformanceThresholds } : {}) } }
+        : {}),
     };
-  }, [bundle, selected]);
+  }, [bundle, selected, performanceSelected, teamPerformanceThresholds]);
 
   // Canlı yerel hassas veri maskeleme (her değişiklikte sıfır ağ çağrısıyla güncellenir)
   const redactionResult = useMemo(() => {
@@ -925,6 +941,7 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
     Boolean(filteredBundle?.networkRequests?.length),
     selected.steps && Boolean(bundle && bundle.steps.length > 0),
     selected.files && Boolean(bundle),
+    performanceSelected,
   ].filter(Boolean).length;
 
   const activeErrorCount = (bundle?.networkErrors.length ?? 0) + (bundle?.consoleErrors.length ?? 0);
@@ -1120,6 +1137,8 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
                   bundle={bundle}
                   selected={selected}
                   onSelectedChange={setSelected}
+                  performanceThresholds={performanceThresholds}
+                  performanceSelected={performanceSelected}
                   screenshotFiles={screenshotFiles}
                   otherFiles={otherFiles}
                   activeErrorCount={activeErrorCount}

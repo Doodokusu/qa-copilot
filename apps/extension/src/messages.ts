@@ -1,4 +1,4 @@
-import type { ConsoleError, EvidenceBundle, EvidenceFile, FindingReview, NetworkError, NetworkRequest, UserStep } from '@qa-copilot/core';
+import type { ConsoleError, EvidenceBundle, EvidenceFile, FindingReview, NetworkError, NetworkRequest, PageVitalsReport, UserStep } from '@qa-copilot/core';
 import type {
   JiraAttachmentInput,
   JiraIssueLinkInput,
@@ -35,6 +35,7 @@ export type ExtensionRequestMessage =
   | { type: 'PUSH_NETWORK_ERROR'; payload: NetworkError; captureId?: string | undefined }
   | { type: 'PUSH_NETWORK_REQUEST'; payload: Omit<NetworkRequest, 'id' | 'responsePreview'>; captureId?: string | undefined }
   | { type: 'INCREMENT_NOISE'; count: number }
+  | { type: 'PUSH_PAGE_VITALS'; payload: PageVitalsReport }
   | { type: 'JIRA_HAS_PAT'; conn?: JiraConnectionSettings | undefined }
   | { type: 'JIRA_SET_PAT'; pat: string; conn?: JiraConnectionSettings | undefined }
   | { type: 'JIRA_CLEAR_PAT' }
@@ -132,7 +133,7 @@ export type ExtensionBroadcastMessage =
 export const PAGE_BRIDGE_EVENT = 'qa-copilot:page-event';
 
 export interface PageBridgeEvent {
-  kind: 'CONSOLE_ERROR' | 'NETWORK_ERROR' | 'NETWORK_REQUEST' | 'NOISE_FILTERED' | 'NAVIGATE';
+  kind: 'CONSOLE_ERROR' | 'NETWORK_ERROR' | 'NETWORK_REQUEST' | 'NOISE_FILTERED' | 'NAVIGATE' | 'PAGE_VITALS';
   payload: unknown;
   captureId?: string;
 }

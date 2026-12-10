@@ -1,4 +1,6 @@
 import {
+  MAX_PERFORMANCE_ITEMS,
+  buildPerformanceEvidence,
   parseCurl,
   parseHar,
   parseLogcat,
@@ -9,6 +11,8 @@ import {
   type NetworkError,
   type NetworkRequest,
   type NoiseFilterOptions,
+  type PerformanceEvidence,
+  type PerformanceThresholds,
 } from '@qa-copilot/core';
 
 type EvidenceFile = EvidenceBundle['files'][number];
@@ -27,6 +31,8 @@ export interface IngestOptions {
   /** team-config.capture: ignoredDomains / ignoredExtensions */
   noise?: NoiseFilterOptions;
   harLimits?: HarLimits;
+  /** team-config.capture.performance: HAR'daki yavaş isteklerin eşiği. */
+  performanceThresholds?: PerformanceThresholds | undefined;
 }
 
 export interface IngestResult {
@@ -37,6 +43,8 @@ export interface IngestResult {
   noiseFilteredCount: number;
   /** İçe aktarılan kaydın kendi kaynak ortamı (yalnızca HAR); boş paket bu ortamla kurulur. */
   environment?: HarSourceEnvironment;
+  /** HAR'daki eşiği aşan istekler (web panelinde canlı ölçüm yok; yalnızca yavaş istekler). */
+  performance?: PerformanceEvidence;
   /** Kullanıcıya gösterilecek tek satırlık sonuç. */
   notice: string;
   level: 'ok' | 'warn';
@@ -133,12 +141,20 @@ export function ingestEvidenceText(
         har.truncatedErrors > 0 ? `${har.truncatedErrors} hata sınır nedeniyle alınmadı` : '',
         har.skippedEntries > 0 ? `${har.skippedEntries} bozuk girdi atlandı` : '',
       ].filter(Boolean);
+      const performance = buildPerformanceEvidence({
+        pages: [],
+        steps: [],
+        requests: har.requestTimings,
+        thresholds: options.performanceThresholds,
+      });
       const counts = [`${har.errors.length} hata`, `${har.filteredCount} normal istek elendi`, ...extras];
+      if (performance?.slowRequests.length) counts.push(`${performance.slowRequests.length} yavaş istek`);
       if (har.networkRequests.length) counts.splice(1, 0, `${har.networkRequests.length} istek`);
       return {
         ...empty,
         networkErrors: har.errors,
         ...(har.networkRequests.length ? { networkRequests: har.networkRequests } : {}),
+        ...(performance ? { performance } : {}),
         environment: har.sourceEnvironment,
         noiseFilteredCount: har.filteredCount,
         files: [{
@@ -256,5 +272,17 @@ export function mergeIngestResult(base: EvidenceBundle, result: IngestResult): E
     consoleErrors: [...base.consoleErrors, ...result.consoleErrors.map(claim)],
     files: [...base.files, ...result.files.map(claim)],
     noiseFilteredCount: base.noiseFilteredCount + result.noiseFilteredCount,
+    ...(result.performance ? { performance: mergePerformance(base.performance, result.performance) } : {}),
+  };
+}
+
+/** Canlı ölçüm (sayfa, adım beklemesi, eşik) korunur; HAR'ın yavaş istekleri en yavaştan sırayla eklenir. */
+function mergePerformance(base: PerformanceEvidence | undefined, added: PerformanceEvidence): PerformanceEvidence {
+  if (!base) return added;
+  return {
+    ...base,
+    slowRequests: [...base.slowRequests, ...added.slowRequests]
+      .sort((a, b) => b.durationMs - a.durationMs)
+      .slice(0, MAX_PERFORMANCE_ITEMS),
   };
 }

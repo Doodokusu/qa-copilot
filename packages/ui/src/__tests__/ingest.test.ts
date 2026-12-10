@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { NetworkErrorSchema, type EvidenceBundle } from '@qa-copilot/core';
+import { NetworkErrorSchema, countPoorPerformance, performanceThresholdsOf, type EvidenceBundle } from '@qa-copilot/core';
 import { dedupeBundleEvidenceIds, ingestEvidenceText, mergeIngestResult } from '../ingest.js';
 
 const har = (entries: unknown[]) => JSON.stringify({ log: { entries } });
@@ -234,5 +234,44 @@ describe('mergeIngestResult — art arda içe aktarılan kanıtın kimlikleri pa
     expect(deduped.networkErrors[1]!.id).not.toBe(longId);
     expect(deduped.networkErrors[1]!.id.length).toBeLessThanOrEqual(64);
     expect(deduped.networkErrors[1]!.id.endsWith('-2')).toBe(true);
+  });
+});
+
+describe('HAR → performans kanıtı (web paneli; docs/15)', () => {
+  const ok = (url: string, time: number) =>
+    harEntry({ time, request: { method: 'GET', url }, response: { status: 200, content: { text: '{}' } } });
+
+  it('eşiği aşan istekler sorgusuz adresle yavaş istek olur; statik dosya ve hızlı istek girmez', () => {
+    const r = ingestEvidenceText(
+      har([ok('https://a.test/api/odeme?email=ali@example.com', 6100), ok('https://a.test/api/stok', 200), ok('https://a.test/logo.png', 9000)]),
+      't.har',
+      100,
+    );
+    expect(r.performance?.slowRequests.map((s) => [s.url, s.durationMs])).toEqual([['https://a.test/api/odeme', 6100]]);
+    expect(r.notice).toContain('1 yavaş istek');
+  });
+
+  it('ekip eşiği uygulanır ve kanıtla taşınır; eşiği aşan yoksa alan yok', () => {
+    const lenient = ingestEvidenceText(har([ok('https://a.test/api/odeme', 6100)]), 't.har', 100, { performanceThresholds: { slowRequestMs: 10000 } });
+    expect(lenient.performance?.thresholds).toEqual({ slowRequestMs: 10000 });
+    expect(countPoorPerformance(lenient.performance!, performanceThresholdsOf(lenient.performance!))).toBe(0);
+    expect(ingestEvidenceText(har([ok('https://a.test/api/stok', 300)]), 't.har', 100).performance).toBeUndefined();
+    const strict = ingestEvidenceText(har([ok('https://a.test/api/stok', 600)]), 't.har', 100, { performanceThresholds: { slowRequestMs: 500 } });
+    expect(strict.performance?.thresholds).toEqual({ slowRequestMs: 500 });
+  });
+
+  it('birleştirmede canlı ölçüm korunur, HAR yavaş istekleri en yavaştan eklenir', () => {
+    const base = {
+      id: 'b', createdAt: '2026-12-03T10:00:00.000Z', channel: 'web' as const, environment: { platform: 'web' as const },
+      steps: [], networkErrors: [], consoleErrors: [], files: [], noiseFilteredCount: 0,
+      performance: {
+        pages: [{ id: 'page-1', url: 'https://a.test/', capturedAt: '2026-12-03T10:00:00.000Z', lcpMs: 4800 }],
+        slowRequests: [{ id: 'r1', method: 'POST', url: 'https://a.test/x', durationMs: 2000, timestamp: '2026-12-03T10:00:00.000Z' }],
+        stepWaits: [],
+      },
+    };
+    const merged = mergeIngestResult(base, ingestEvidenceText(har([ok('https://a.test/api/odeme', 6100)]), 't.har', 100));
+    expect(merged.performance?.pages).toHaveLength(1);
+    expect(merged.performance?.slowRequests.map((s) => s.durationMs)).toEqual([6100, 2000]);
   });
 });

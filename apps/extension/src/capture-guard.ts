@@ -1,4 +1,8 @@
 import {
+  buildPerformanceEvidence,
+  type PageVitals,
+  type PerformanceThresholds,
+  type RequestTiming,
   effectiveTrackedEndpoints,
   isNoisyNetworkRequest,
   MAX_LIVE_NETWORK_REQUESTS,
@@ -302,7 +306,7 @@ export function planInjection(changeInfo: {
 
 /** Canlı oturum verisinden bulgu paketi üretir (kısayol ve panel yakalamasında aynı yol; oturum verisi kopyalanır). */
 export function buildBundleFromSession(input: {
-  session: Pick<ExtensionSessionData, 'steps' | 'networkErrors' | 'consoleErrors' | 'noiseFilteredCount' | 'untrackedCount'> & {
+  session: Pick<ExtensionSessionData, 'steps' | 'networkErrors' | 'consoleErrors' | 'noiseFilteredCount' | 'untrackedCount' | 'pageVitals' | 'requestTimings'> & {
     tabUrl?: string | undefined;
     networkRequests?: NetworkRequest[];
     selectedNetworkRequestIds?: string[] | undefined;
@@ -319,8 +323,16 @@ export function buildBundleFromSession(input: {
   files: EvidenceBundle['files'];
   now: Date;
   idSuffix: string;
+  /** Ekip eşikleri (capture.performance); yoksa varsayılanlar. */
+  performanceThresholds?: PerformanceThresholds | undefined;
 }): EvidenceBundle {
   const url = input.url ?? input.session.tabUrl;
+  const performance = buildPerformanceEvidence({
+    pages: input.session.pageVitals ?? [],
+    steps: input.session.steps,
+    requests: input.session.requestTimings ?? [],
+    thresholds: input.performanceThresholds,
+  });
   return {
     id: `ext-${input.now.getTime()}-${input.idSuffix}`,
     createdAt: input.now.toISOString(),
@@ -343,6 +355,7 @@ export function buildBundleFromSession(input: {
     files: input.files,
     noiseFilteredCount: input.session.noiseFilteredCount,
     ...(input.session.untrackedCount ? { untrackedCount: input.session.untrackedCount } : {}),
+    ...(performance ? { performance } : {}),
   };
 }
 
@@ -451,6 +464,10 @@ export interface ExtensionSessionData {
   screenshotsCount: number;
   /** Bu oturumda hata veren servisler (izleme listesinin dışında kalanlar dahil); ayarlarda öneri olarak gösterilir. */
   errorHosts?: HostCount[];
+  /** Belge başına sayfa ölçümleri (LCP, CLS, INP; docs/15). */
+  pageVitals?: PageVitals[];
+  /** Son 300 isteğin (hatalar dahil) maskelenmiş süre özeti: canlı liste 50 istekle sınırlı olduğu için ayrı tutulur. */
+  requestTimings?: RequestTiming[];
 }
 
 export const DEFAULT_SESSION_DATA: ExtensionSessionData = {
@@ -461,6 +478,8 @@ export const DEFAULT_SESSION_DATA: ExtensionSessionData = {
   consoleErrors: [],
   noiseFilteredCount: 0,
   screenshotsCount: 0,
+  pageVitals: [],
+  requestTimings: [],
 };
 
 /** Canlı incelemede seçilen çağrı, yeni kayıt geldikçe tamponun dışına itilmez. */

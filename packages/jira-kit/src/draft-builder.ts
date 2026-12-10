@@ -1,5 +1,18 @@
 import { JIRA_SUMMARY_MAX, normalizeSummary, truncateAtWordBoundary } from './formatters.js';
-import { FINDING_LINE_MAX, FINDING_STEPS_MAX, extractCorrelationIds, type EvidenceBundle, type FindingCategory, type NetworkError, type UserStep } from '@qa-copilot/core';
+import {
+  FINDING_LINE_MAX,
+  FINDING_STEPS_MAX,
+  PERFORMANCE_RATING_LABELS,
+  countPoorPerformance,
+  extractCorrelationIds,
+  performanceThresholdsOf,
+  summarizePerformance,
+  type EvidenceBundle,
+  type FindingCategory,
+  type NetworkError,
+  type PerformanceSummaryLine,
+  type UserStep,
+} from '@qa-copilot/core';
 import type { RedactionReport } from '@qa-copilot/redaction';
 import {
   BugDraftSchema,
@@ -11,6 +24,22 @@ import {
 
 function clip(text: string, max: number): string {
   return text.length > max ? `${text.slice(0, max - 1)}…` : text;
+}
+
+/** Pakette seçili performans kanıtının özet satırları (Yakala ekranındakiyle aynı eşik ve sözcükler). */
+export function performanceSummaryOf(bundle: EvidenceBundle): PerformanceSummaryLine[] {
+  if (!bundle.performance) return [];
+  const labels = new Map(bundle.steps.map((s) => [s.id, s.label]));
+  return summarizePerformance(bundle.performance, performanceThresholdsOf(bundle.performance), labels);
+}
+
+/** Rapor ve Jira satırı: "kötü: En yavaş istek: POST /api/odeme 6,1 sn". */
+export function performanceReportLines(bundle: EvidenceBundle): string[] {
+  return performanceSummaryOf(bundle).map((line) => clip(`${PERFORMANCE_RATING_LABELS[line.rating]}: ${line.text}`, 400));
+}
+
+function hasPoorPerformance(bundle: EvidenceBundle): boolean {
+  return bundle.performance ? countPoorPerformance(bundle.performance, performanceThresholdsOf(bundle.performance)) > 0 : false;
 }
 
 function reproductionStepLabel(step: UserStep): string {
@@ -76,6 +105,16 @@ function inferLayerSeverityCategory(bundle: EvidenceBundle, preferredNetworkErro
     };
   }
 
+  if (hasPoorPerformance(bundle)) {
+    const worst = performanceSummaryOf(bundle).find((line) => line.rating === 'poor');
+    return {
+      layer: 'unknown',
+      severity: 'medium',
+      category: isRegressionHint ? 'regression' : 'performance',
+      reasoning: `Kayıt sırasında eşiği aşan yavaşlık ölçüldü${worst ? `: ${worst.text}` : ''}.`,
+    };
+  }
+
   return {
     layer: 'unknown',
     severity: 'medium',
@@ -115,6 +154,7 @@ export function buildDraftFromBundle(
     ...(sanitizedBundle.networkRequests ?? []).map((n) => n.id),
     ...sanitizedBundle.consoleErrors.map((c) => c.id),
     ...sanitizedBundle.files.map((f) => f.id),
+    ...performanceSummaryOf(sanitizedBundle).map((line) => line.id),
   ];
 
   const channelTag = `[${sanitizedBundle.channel.toUpperCase()}]`;
@@ -153,6 +193,11 @@ export function buildDraftFromBundle(
   if (firstCon) {
     actualParts.push(`Log hatası: ${firstCon.message}`);
   }
+  const perfLines = performanceReportLines(sanitizedBundle);
+  if (!primaryNetworkError && !firstCon && hasPoorPerformance(sanitizedBundle)) {
+    const worst = performanceSummaryOf(sanitizedBundle).find((line) => line.rating === 'poor');
+    if (worst) actualParts.push(`Ölçülen yavaşlık: ${worst.text}.`);
+  }
   if (sanitizedBundle.userNote?.trim()) {
     actualParts.push(
       tone === 'technical'
@@ -168,7 +213,9 @@ export function buildDraftFromBundle(
 
   const expectedResult = primaryNetworkError
     ? 'İstek başarılı (2xx) dönmeli veya kullanıcıya kontrollü doğrulama mesajı gösterilmelidir.'
-    : 'İşlem hata/çökme olmadan beklenen sonucu üretmelidir.';
+    : category === 'performance'
+      ? 'İşlem kabul edilebilir sürede tamamlanmalı ve sayfa takılmadan tepki vermelidir.'
+      : 'İşlem hata/çökme olmadan beklenen sonucu üretmelidir.';
 
   const missingInformation: string[] = [];
   if (!sanitizedBundle.userNote?.trim()) {
@@ -223,6 +270,7 @@ export function buildDraftFromBundle(
     evidenceRefs: evidenceRefs.slice(0, 100).map((ref) => clip(ref, 120)),
     redactionsApplied: report.totalRedactions,
     ...(sanitizedBundle.networkRequests?.length ? { networkRequests: sanitizedBundle.networkRequests } : {}),
+    ...(perfLines.length ? { performanceLines: perfLines } : {}),
   };
 
   if (technicalSummary) candidate.technicalEvidenceJson = clip(technicalSummary, 30000);

@@ -84,6 +84,15 @@ describe('validateIncomingMessage — gönderici ve payload doğrulaması', () =
     }
   });
 
+  it('sayfa performans ölçümü yalnızca ham sayısal alanlarla geçer (sayfa metni taşınamaz)', () => {
+    const payload = { pageId: 'page-k1-ab12', url: 'https://a.test/odeme', lcpMs: 4800, shifts: [{ startTime: 10, value: 0.02 }], interactions: [] };
+    const valid = { type: 'PUSH_PAGE_VITALS', payload };
+    expect(validateIncomingMessage(valid, fromPage, RUNTIME).ok).toBe(true);
+    for (const extra of [{ text: 'sayfa metni' }, { lcpMs: -5 }, { pageId: 'baska-kimlik' }]) {
+      expect(validateIncomingMessage({ ...valid, payload: { ...payload, ...extra } }, fromPage, RUNTIME).ok).toBe(false);
+    }
+  });
+
   it('pozitif: side panel tüm mesaj türlerini gönderebilir', () => {
     const conn = { target: 'data-center', baseUrl: 'https://jira.kurum.test' };
     for (const m of [{ type: 'START_SESSION' }, { type: 'STOP_SESSION' }, { type: 'CAPTURE_BUG_NOW' }, { type: 'GET_PENDING_BUNDLE' }, { type: 'CLEAR_PENDING_BUNDLE' }, { type: 'FOCUS_RECORDED_TAB' }, { type: 'JIRA_HAS_PAT' }, { type: 'JIRA_SET_PAT', pat: 'x' }, { type: 'JIRA_LIST_PROJECTS', conn }, { type: 'JIRA_LIST_ISSUE_TYPES', conn, projectKey: 'QA' }]) {

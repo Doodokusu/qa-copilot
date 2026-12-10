@@ -25,6 +25,11 @@ import {
   type EvidenceFile,
   type NetworkError,
   type NetworkRequest,
+  type PageVitals,
+  type RequestTiming,
+  pageVitalsFromReport,
+  pushRequestTiming,
+  upsertPageVitals,
 } from '@qa-copilot/core';
 import { redactEvidenceBundle, type RedactionOptions } from '@qa-copilot/redaction';
 import {
@@ -163,6 +168,27 @@ function maskNetworkEvidence(errors: NetworkError[], requests: NetworkRequest[],
     steps: [], consoleErrors: [], files: [], noiseFilteredCount: 0, networkErrors: errors, networkRequests: requests,
   }, options);
   return { errors: sanitized.networkErrors, requests: sanitized.networkRequests ?? [] };
+}
+
+function maskPageVitals(page: PageVitals, options: RedactionOptions): PageVitals | undefined {
+  const { sanitized } = redactEvidenceBundle({
+    id: 'live-performance', createdAt: '1970-01-01T00:00:00Z', channel: 'web', environment: { platform: 'web' },
+    steps: [], consoleErrors: [], files: [], noiseFilteredCount: 0, networkErrors: [],
+    performance: { pages: [page], slowRequests: [], stepWaits: [] },
+  }, options);
+  return sanitized.performance?.pages[0];
+}
+
+/** Süre halkası için maskelenmiş istek/hatadan yalnızca zamanlama alanları alınır (gövde ve başlık tutulmaz). */
+function requestTimingOf(entry: NetworkRequest | NetworkError): RequestTiming {
+  return {
+    id: entry.id,
+    method: entry.method,
+    url: entry.url,
+    status: entry.status,
+    ...(entry.durationMs !== undefined ? { durationMs: entry.durationMs } : {}),
+    timestamp: entry.timestamp,
+  };
 }
 
 /**
@@ -344,6 +370,13 @@ async function injectCaptureScripts(tabId: number, immediate: boolean, token: st
   await chrome.scripting.executeScript({
     target: { tabId },
     files: ['page-interceptor.js'],
+    world: 'MAIN',
+    injectImmediately: immediate,
+  });
+  // 1b. MAIN world: pasif performans gözlemcisi (LCP, CLS, INP, yükleme aşamaları; docs/15)
+  await chrome.scripting.executeScript({
+    target: { tabId },
+    files: ['perf-observer.js'],
     world: 'MAIN',
     injectImmediately: immediate,
   });
@@ -621,6 +654,7 @@ async function captureBugNowUnlocked(options: { skipNewScreenshot?: boolean | un
     files,
     now: new Date(),
     idSuffix: Math.random().toString(36).slice(2, 6),
+    performanceThresholds: (await getCaptureSettings()).performance,
   });
 
   // Panel kapalı olsa bile kaybolmasın: önce sakla, oturum tamponunu temizle, kaydı kapat (P3), sonra yayınla
@@ -651,7 +685,7 @@ async function captureBugNowUnlocked(options: { skipNewScreenshot?: boolean | un
       recording: false,
       ...(collected.length > 0 ? { screenshotsCount: 0 } : {}),
       ...(saved
-        ? { steps: [], networkErrors: [], consoleErrors: [], networkRequests: [], selectedNetworkRequestIds: [], noiseFilteredCount: 0, untrackedCount: 0, errorHosts: [] }
+        ? { steps: [], networkErrors: [], consoleErrors: [], networkRequests: [], selectedNetworkRequestIds: [], noiseFilteredCount: 0, untrackedCount: 0, errorHosts: [], pageVitals: [], requestTimings: [] }
         : {}),
     };
   });
@@ -913,7 +947,14 @@ chrome.runtime.onMessage.addListener((rawMsg: unknown, sender, sendResponse) => 
             // Kapsam dışı (captureId'siz) hata, ayrıntılı mod kapalıyken olduğu gibi gövdesiyle kalır.
             // Önceki oturumdan geciken yanıt allowsNetworkEvent'teki zaman denetiminde düşer.
             const [safe] = maskNetworkEvidence([payload], [], options ?? {}).errors;
-            if (safe) return { ...withHosts, networkErrors: pushRingItem(s.networkErrors, safe, capture.ringBufferErrors), networkRevision: (s.networkRevision ?? 0) + 1 };
+            if (safe) {
+              return {
+                ...withHosts,
+                networkErrors: pushRingItem(s.networkErrors, safe, capture.ringBufferErrors),
+                requestTimings: pushRequestTiming(s.requestTimings ?? [], requestTimingOf(safe)),
+                networkRevision: (s.networkRevision ?? 0) + 1,
+              };
+            }
           }
           // Gerçek hata ama izleme listesi dışında: "normal kayıt" değil, ayrı sayılır (sessizce kaybolmasın)
           return outcome === 'untracked'
@@ -936,9 +977,21 @@ chrome.runtime.onMessage.addListener((rawMsg: unknown, sender, sendResponse) => 
         await updateSession((s) => {
           if (!allowsNetworkEvent(s, msg.payload, msg.captureId)) return null;
           return safe
-            ? { ...s, networkRequests: keepLiveNetworkRequest(s, safe), networkRevision: (s.networkRevision ?? 0) + 1 }
+            ? {
+                ...s,
+                networkRequests: keepLiveNetworkRequest(s, safe),
+                requestTimings: pushRequestTiming(s.requestTimings ?? [], requestTimingOf(safe)),
+                networkRevision: (s.networkRevision ?? 0) + 1,
+              }
             : { ...s, noiseFilteredCount: s.noiseFilteredCount + 1 };
         });
+        return;
+      }
+      case 'PUSH_PAGE_VITALS': {
+        // Adres ve öğe tanımı diğer kanıtlarla aynı maskelemeden geçer (sorgudaki e-posta, belirteç depoya ham yazılmaz)
+        const safe = maskPageVitals(pageVitalsFromReport(msg.payload, new Date().toISOString()), await storageRedactionOptions());
+        if (!safe) return;
+        await updateSession((s) => (isRecordingSender(s) ? { ...s, pageVitals: upsertPageVitals(s.pageVitals ?? [], safe) } : null));
         return;
       }
       case 'INCREMENT_NOISE': {

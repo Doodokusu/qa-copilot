@@ -1,5 +1,13 @@
 import type { EvidenceBundle } from '@qa-copilot/core';
-import { BugDraftSchema, ModelBugDraftSchema, buildDraftFromBundle, formatEnvironmentSummary, type BugDraft } from '@qa-copilot/jira-kit';
+import {
+  BugDraftSchema,
+  ModelBugDraftSchema,
+  buildDraftFromBundle,
+  formatEnvironmentSummary,
+  performanceReportLines,
+  performanceSummaryOf,
+  type BugDraft,
+} from '@qa-copilot/jira-kit';
 import { SessionReportSchema, type SessionReport } from '@qa-copilot/prompts';
 import {
   redactHeaders,
@@ -227,6 +235,7 @@ export function sanitizeBugDraftOutput(
       ...(sanitizedBundle.networkRequests ?? []).map((n) => n.id),
       ...sanitizedBundle.consoleErrors.map((c) => c.id),
       ...sanitizedBundle.files.map((f) => f.id),
+      ...performanceSummaryOf(sanitizedBundle).map((line) => line.id),
     ].filter((id) => allowedIds === undefined || allowedIds.has(id)),
   );
 
@@ -239,8 +248,12 @@ export function sanitizeBugDraftOutput(
     }
   }
 
+  // Performans satırları olgudur: modelin yazdığı (ya da uydurduğu) yerine maskelenmiş paketten
+  const { performanceLines: _modelPerformance, ...modelDraft } = draft;
+  const perfLines = performanceReportLines(sanitizedBundle);
   const normalized: BugDraft = {
-    ...draft,
+    ...modelDraft,
+    ...(perfLines.length ? { performanceLines: perfLines } : {}),
     evidenceRefs: groundedRefs.slice(0, 100),
     redactionsApplied: redactionReport.totalRedactions,
     // Yakalanan ortam olgudur: modelin kısalttığı/uydurduğu satır yerine maskelenmiş paketten

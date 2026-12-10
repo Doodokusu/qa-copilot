@@ -159,6 +159,7 @@ export function useEvidenceIngest({
         ignoredExtensions: resolvedCapture.ignoredExtensions,
         trackedEndpoints: effectiveTrackedEndpoints(resolvedCapture),
       },
+      performanceThresholds: teamConfig?.capture.performance,
     });
     if (result.files.length === 0) {
       setInlineAlert({ text: result.notice, tone: 'warn' });

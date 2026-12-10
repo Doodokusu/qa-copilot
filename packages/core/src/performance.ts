@@ -109,14 +109,27 @@ export const PerformanceEvidenceSchema = z
     pages: z.array(PageVitalsSchema).max(MAX_PERFORMANCE_PAGES),
     slowRequests: z.array(SlowRequestSchema).max(MAX_PERFORMANCE_ITEMS),
     stepWaits: z.array(StepWaitSchema).max(MAX_PERFORMANCE_ITEMS),
+    /** Ekip eşiği (team-config): Yakala ekranı, rapor, Jira ve AI aynı dereceyi versin diye kanıtla taşınır. */
+    thresholds: PerformanceThresholdsSchema.optional(),
   })
   .strict();
 export type PerformanceEvidence = z.infer<typeof PerformanceEvidenceSchema>;
 
+/** Kanıtın taşıdığı ekip eşiği + varsayılanlar. */
+export function performanceThresholdsOf(perf: PerformanceEvidence): ResolvedPerformanceThresholds {
+  return resolvePerformanceThresholds(perf.thresholds);
+}
+
+export const PERFORMANCE_RATING_LABELS: Record<PerformanceRating, string> = {
+  good: 'iyi',
+  'needs-improvement': 'iyileştirilmeli',
+  poor: 'kötü',
+};
+
 // ── Saf hesaplar ────────────────────────────────────────────────────────────
 
 /** CLS: kullanıcı girdisi dışındaki kaymalar oturum pencerelerine toplanır (boşluk > 1 sn veya pencere > 5 sn yeni pencere); en büyük pencere. */
-export function computeCls(shifts: ReadonlyArray<{ startTime: number; value: number; hadRecentInput?: boolean }>): number {
+export function computeCls(shifts: ReadonlyArray<{ startTime: number; value: number; hadRecentInput?: boolean | undefined }>): number {
   let best = 0;
   let sum = 0;
   let windowStart = -Infinity;
@@ -300,4 +313,77 @@ export function countPoorPerformance(perf: PerformanceEvidence, thresholds: Reso
 
 export function hasPerformanceEvidence(perf: PerformanceEvidence | undefined): perf is PerformanceEvidence {
   return Boolean(perf && (perf.pages.length || perf.slowRequests.length || perf.stepWaits.length));
+}
+
+// ── Sayfadan gelen ham rapor (eklenti: perf-observer → content → arka plan) ──
+
+export const MAX_PAGE_VITALS_ENTRIES = 300;
+
+/** Sayfa betiği ham kaymaları ve etkileşimleri yollar; CLS ve INP arka planda bu saf fonksiyonlarla hesaplanır. */
+export const PageVitalsReportSchema = z
+  .object({
+    pageId: z.string().regex(/^page-[a-z0-9-]{1,40}$/),
+    url: z.string().min(1).max(2048),
+    ttfbMs: ms.optional(),
+    domContentLoadedMs: ms.optional(),
+    loadMs: ms.optional(),
+    lcpMs: ms.optional(),
+    lcpElement: z.string().min(1).max(120).optional(),
+    shifts: z
+      .array(z.object({ startTime: ms, value: z.number().finite().nonnegative().max(100), hadRecentInput: z.literal(true).optional() }).strict())
+      .max(MAX_PAGE_VITALS_ENTRIES),
+    interactions: z
+      .array(z.object({ interactionId: z.number().int().positive(), duration: ms }).strict())
+      .max(MAX_PAGE_VITALS_ENTRIES),
+  })
+  .strict();
+export type PageVitalsReport = z.infer<typeof PageVitalsReportSchema>;
+
+export function pageVitalsFromReport(report: PageVitalsReport, capturedAt: string): PageVitals {
+  const inp = computeInp(report.interactions);
+  return {
+    id: report.pageId,
+    url: report.url,
+    capturedAt,
+    ...(report.ttfbMs !== undefined ? { ttfbMs: report.ttfbMs } : {}),
+    ...(report.domContentLoadedMs !== undefined ? { domContentLoadedMs: report.domContentLoadedMs } : {}),
+    ...(report.loadMs !== undefined ? { loadMs: report.loadMs } : {}),
+    ...(report.lcpMs !== undefined ? { lcpMs: report.lcpMs } : {}),
+    ...(report.lcpElement !== undefined ? { lcpElement: report.lcpElement } : {}),
+    cls: Math.round(computeCls(report.shifts) * 1000) / 1000,
+    ...(inp !== undefined ? { inpMs: inp } : {}),
+  };
+}
+
+/** Aynı belge yeniden raporlarsa yerinde güncellenir; sınır aşılınca en eski belge düşer. */
+export function upsertPageVitals(pages: ReadonlyArray<PageVitals>, page: PageVitals): PageVitals[] {
+  const rest = pages.filter((p) => p.id !== page.id);
+  return [...rest, page].slice(-MAX_PERFORMANCE_PAGES);
+}
+
+/**
+ * Paketin performans alanı: ölçüm yoksa `undefined` (eski paketlerle aynı görünür). İstek süreleri oturumdaki
+ * süre halkasından gelir; canlı istek listesi yalnızca son 50 isteği tuttuğu için oradan hesaplanmaz.
+ */
+export function buildPerformanceEvidence(input: {
+  pages: ReadonlyArray<PageVitals>;
+  steps: ReadonlyArray<{ id: string; timestamp: string; action: string }>;
+  requests: ReadonlyArray<RequestTiming>;
+  /** Ekip eşiği (yoksa varsayılan): kanıtla birlikte saklanır. */
+  thresholds?: PerformanceThresholds | undefined;
+}): PerformanceEvidence | undefined {
+  const resolved = resolvePerformanceThresholds(input.thresholds);
+  const perf: PerformanceEvidence = {
+    pages: input.pages.slice(-MAX_PERFORMANCE_PAGES),
+    slowRequests: pickSlowRequests(input.requests, resolved),
+    stepWaits: computeStepWaits(input.steps, input.requests, resolved),
+    ...(input.thresholds ? { thresholds: input.thresholds } : {}),
+  };
+  return hasPerformanceEvidence(perf) ? perf : undefined;
+}
+
+export const MAX_REQUEST_TIMINGS = 300;
+
+export function pushRequestTiming(timings: ReadonlyArray<RequestTiming>, timing: RequestTiming): RequestTiming[] {
+  return [...timings, timing].slice(-MAX_REQUEST_TIMINGS);
 }

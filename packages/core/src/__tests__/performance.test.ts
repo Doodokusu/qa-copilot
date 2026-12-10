@@ -5,15 +5,21 @@ import {
   FindingReviewSchema,
   PerformanceEvidenceSchema,
   PerformanceThresholdsSchema,
+  PageVitalsReportSchema,
+  buildPerformanceEvidence,
+  performanceThresholdsOf,
   computeCls,
   computeInp,
   computeStepWaits,
   countPoorPerformance,
   formatDurationTr,
+  pageVitalsFromReport,
   pickSlowRequests,
+  pushRequestTiming,
   ratePerformance,
   resolvePerformanceThresholds,
   summarizePerformance,
+  upsertPageVitals,
   type PerformanceEvidence,
 } from '../index.js';
 
@@ -185,5 +191,53 @@ describe('şemalar — geriye uyum ve sınırlar', () => {
     expect(PerformanceEvidenceSchema.safeParse({ pages: [{ ...page, lcpMs: -1 }], slowRequests: [], stepWaits: [] }).success).toBe(false);
     expect(PerformanceEvidenceSchema.safeParse({ pages: Array.from({ length: 11 }, () => page), slowRequests: [], stepWaits: [] }).success).toBe(false);
     expect(PerformanceEvidenceSchema.safeParse({ pages: [{ ...page, lcpElement: 'x'.repeat(121) }], slowRequests: [], stepWaits: [] }).success).toBe(false);
+  });
+});
+
+describe('sayfa raporu → PageVitals ve paket alanı', () => {
+  it('ham kayma ve etkileşimlerden CLS ve INP hesaplanır; aynı belge yerinde güncellenir', () => {
+    const report = PageVitalsReportSchema.parse({
+      pageId: 'page-abc-1',
+      url: 'https://shop.test/odeme',
+      lcpMs: 4800,
+      lcpElement: 'img#hero',
+      shifts: [{ startTime: 100, value: 0.02 }],
+      interactions: [{ interactionId: 3, duration: 180 }],
+    });
+    const page = pageVitalsFromReport(report, at(0));
+    expect(page).toMatchObject({ id: 'page-abc-1', lcpMs: 4800, cls: 0.02, inpMs: 180 });
+    const pages = upsertPageVitals([page], { ...page, lcpMs: 5000 });
+    expect(pages).toHaveLength(1);
+    expect(pages[0]!.lcpMs).toBe(5000);
+  });
+
+  it('sayfa raporu sınırları: kimlik biçimi, girdi sayısı, bilinmeyen alan', () => {
+    const base = { pageId: 'page-x', url: 'https://x.test', shifts: [], interactions: [] };
+    expect(PageVitalsReportSchema.safeParse(base).success).toBe(true);
+    expect(PageVitalsReportSchema.safeParse({ ...base, pageId: '../evil' }).success).toBe(false);
+    expect(PageVitalsReportSchema.safeParse({ ...base, text: 'sayfa metni' }).success).toBe(false);
+    expect(PageVitalsReportSchema.safeParse({ ...base, interactions: Array.from({ length: 301 }, (_, i) => ({ interactionId: i + 1, duration: 10 })) }).success).toBe(false);
+  });
+
+  it('ölçüm yoksa paket alanı yok; süre halkası sınırlıdır', () => {
+    expect(buildPerformanceEvidence({ pages: [], steps: [], requests: [req('a', 0, 100)] })).toBeUndefined();
+    const perf = buildPerformanceEvidence({
+      pages: [],
+      steps: [{ id: 's1', timestamp: at(0), action: 'click' }],
+      requests: [req('a', 100, 4000)],
+    });
+    expect(perf?.slowRequests.map((r) => r.id)).toEqual(['a']);
+    expect(perf?.stepWaits.map((w) => w.waitMs)).toEqual([4100]);
+    expect(perf).not.toHaveProperty('thresholds');
+    // Ekip eşiği hem süzmeye uygulanır hem kanıtla saklanır (rapor ve AI aynı dereceyi verir)
+    const strict = buildPerformanceEvidence({ pages: [], steps: [], requests: [req('b', 0, 700)], thresholds: { slowRequestMs: 500 } });
+    expect(strict?.slowRequests.map((r) => r.id)).toEqual(['b']);
+    expect(strict?.thresholds).toEqual({ slowRequestMs: 500 });
+    expect(PerformanceEvidenceSchema.safeParse(strict).success).toBe(true);
+    expect(performanceThresholdsOf(strict!).requestMs).toEqual({ good: 500, poor: 500 });
+    let ring: ReturnType<typeof pushRequestTiming> = [];
+    for (let i = 0; i < 305; i += 1) ring = pushRequestTiming(ring, req(`r${i}`, i, 10));
+    expect(ring).toHaveLength(300);
+    expect(ring[0]!.id).toBe('r5');
   });
 });

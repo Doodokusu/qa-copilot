@@ -7,6 +7,7 @@ import {
   type EvidenceFile,
   type NetworkError,
   type NetworkRequest,
+  type ResolvedPerformanceThresholds,
 } from '@qa-copilot/core';
 import type { BundleSetter, EvidenceSelection } from '../flow-types.js';
 import { formatEvidenceTime } from '../timeline.js';
@@ -14,6 +15,7 @@ import { NetworkErrorInspector, StepTimelineList } from './EvidenceInspectors.js
 import { ScreenshotEditButton } from './ScreenshotEditButton.js';
 import { NetworkRequestDetails } from './NetworkRequestDetails.js';
 import { MissingNetworkDetails, type NetworkDetailOriginsControl } from './MissingNetworkDetails.js';
+import { PerformanceRow } from './PerformanceRow.js';
 
 /**
  * Checkbox satırının herhangi bir boş yerine veya açıklamasına tıklanınca seçimi tersler;
@@ -29,6 +31,9 @@ export interface CaptureStepProps {
   bundle: EvidenceBundle;
   selected: EvidenceSelection;
   onSelectedChange: Dispatch<SetStateAction<EvidenceSelection>>;
+  /** Performans eşikleri (ekip ayarı + varsayılan) ve etkin seçim (açık tercih yoksa kötü kalem varsa seçili). */
+  performanceThresholds: ResolvedPerformanceThresholds;
+  performanceSelected: boolean;
   screenshotFiles: EvidenceFile[];
   otherFiles: EvidenceFile[];
   activeErrorCount: number;
@@ -72,6 +77,8 @@ export function CaptureStep({
   bundle,
   selected,
   onSelectedChange,
+  performanceThresholds,
+  performanceSelected,
   screenshotFiles,
   otherFiles,
   activeErrorCount,
@@ -417,6 +424,20 @@ export function CaptureStep({
             )}
           </div>
         </div>
+
+        {/* Performans (yalnızca ölçüm varsa; docs/15) */}
+        {bundle.performance && (
+          <PerformanceRow
+            perf={bundle.performance}
+            steps={bundle.steps}
+            thresholds={performanceThresholds}
+            selected={performanceSelected}
+            onSelectedChange={(value) => onSelectedChange((s) => ({ ...s, performance: value }))}
+            expanded={expanded === 'performance'}
+            onExpandedChange={(open) => onExpandedChange(open ? 'performance' : null)}
+            onRowClick={handleSelectableRowClick}
+          />
+        )}
 
         {/* Ortam & ek dosyalar */}
         <div

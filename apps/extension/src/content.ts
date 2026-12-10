@@ -279,6 +279,11 @@ import { createShadowInputTracker } from './shadow-input.js';
       });
     } else if (msg.kind === 'NAVIGATE' && typeof msg.payload === 'string') {
       recordNavigation(msg.payload);
+    } else if (msg.kind === 'PAGE_VITALS' && msg.payload && typeof msg.payload === 'object') {
+      sendToBackground({
+        type: 'PUSH_PAGE_VITALS',
+        payload: msg.payload as Extract<ExtensionRequestMessage, { type: 'PUSH_PAGE_VITALS' }>['payload'],
+      });
     } else if (msg.kind === 'NOISE_FILTERED') {
       sendToBackground({ type: 'INCREMENT_NOISE', count: Number(msg.payload) || 1 });
     }
