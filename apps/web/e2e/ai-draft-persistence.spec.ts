@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './test.js';
 
 /**
  * AI taslağı adımlar arasında gidip gelince korunur (maliyet: aynı kanıt için yeniden AI isteği gerekmez).

@@ -1,7 +1,8 @@
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { chromium, expect, test, type BrowserContext, type Page } from '@playwright/test';
+import { expect, test, type BrowserContext, type Page } from '@playwright/test';
+import { launchExtension, takeExtensionErrors } from './launch.js';
 
 /**
  * Kayıtlı sayfa eklentinin iç trafiğini görmez. Tanımadığı mesajı `console.error` ile bildiren sayfa (yaygın kalıp)
@@ -20,12 +21,6 @@ document.addEventListener('qa-copilot:page-event', () => { window.counts.bridge+
 type Counts = { messages: number; bridge: number };
 const counts = (page: Page) => page.evaluate(() => (window as unknown as { counts: Counts }).counts);
 
-type DeveloperPrivate = {
-  updateProfileConfiguration(config: { inDeveloperMode: boolean }): Promise<void>;
-  updateExtensionConfiguration(config: { extensionId: string; errorCollection: boolean }): Promise<void>;
-  getExtensionInfo(id: string): Promise<{ runtimeErrors: Array<{ message: string; source: string }> }>;
-};
-
 test('kayıtlı sayfa eklentinin trafiğini görmez, sitenin hataları eklentiye yazılmaz, kayıt bitince yakalayıcı susar', async () => {
   test.setTimeout(60_000);
   const temp = mkdtempSync(join(tmpdir(), 'qa-page-isolation-'));
@@ -36,10 +31,8 @@ test('kayıtlı sayfa eklentinin trafiğini görmez, sitenin hataları eklentiye
     const manifestPath = join(extensionPath, 'manifest.json');
     const manifest = JSON.parse(readFileSync(manifestPath, 'utf8')) as Record<string, unknown>;
     writeFileSync(manifestPath, JSON.stringify({ ...manifest, host_permissions: ['http://127.0.0.1/*', 'http://localhost/*'] }));
-    // chrome://extensions > Hatalar listesi yalnızca geliştirici modunda tutulur
-    mkdirSync(join(temp, 'profile', 'Default'), { recursive: true });
-    writeFileSync(join(temp, 'profile', 'Default', 'Preferences'), JSON.stringify({ extensions: { ui: { developer_mode: true } } }));
-    context = await chromium.launchPersistentContext(join(temp, 'profile'), {
+    // launchExtension geliştirici modunu ve hata toplamayı açar; kapanışta Hatalar listesi boş olmalıdır
+    context = await launchExtension(join(temp, 'profile'), {
       channel: 'chromium', headless: true,
       args: ['--disable-extensions-except=' + extensionPath, '--load-extension=' + extensionPath],
     });
@@ -51,18 +44,7 @@ test('kayıtlı sayfa eklentinin trafiğini görmez, sitenin hataları eklentiye
         : route.fulfill({ contentType: 'text/html', body: PAGE });
     });
     const sw = context.serviceWorkers()[0] ?? await context.waitForEvent('serviceworker');
-    const extensionId = new URL(sw.url()).host;
-    const extensionsPage = await context.newPage();
-    await extensionsPage.goto('chrome://extensions');
-    const developer = (page: Page, id: string, collect: boolean) => page.evaluate(async ({ id, collect }) => {
-      const api = (chrome as unknown as { developerPrivate: DeveloperPrivate }).developerPrivate;
-      if (collect) {
-        await api.updateProfileConfiguration({ inDeveloperMode: true });
-        await api.updateExtensionConfiguration({ extensionId: id, errorCollection: true });
-      }
-      return (await api.getExtensionInfo(id)).runtimeErrors.map((error) => `${error.source} ${error.message}`);
-    }, { id, collect });
-    expect(await developer(extensionsPage, extensionId, true)).toEqual([]);
+
     const panel = await context.newPage();
     await panel.goto(`chrome-extension://${new URL(sw.url()).host}/sidepanel.html`);
     const rpc = (type: string) => panel.evaluate((type) => chrome.runtime.sendMessage({ type }), type);
@@ -108,10 +90,10 @@ test('kayıtlı sayfa eklentinin trafiğini görmez, sitenin hataları eklentiye
     expect((await counts(recorded)).messages).toBe(0);
 
     // Sitenin console.error'ları ve yakalanmamış fetch hatası eklentinin hata listesine yazılmaz
-    expect(await developer(extensionsPage, extensionId, false)).toEqual([]);
-    // Ölçümün kendisi çalışıyor: eklentinin gerçek hatası listeye düşer
+    expect(await takeExtensionErrors(context)).toEqual([]);
+    // Ölçümün kendisi çalışıyor: eklentinin gerçek hatası listeye düşer (okunup silinir, kapanış koruması temiz kalır)
     await sw.evaluate(() => console.error('Kontrol: arka plan hatası'));
-    await expect.poll(() => developer(extensionsPage, extensionId, false)).toEqual([expect.stringContaining('Kontrol: arka plan hatası')]);
+    await expect.poll(() => takeExtensionErrors(context!)).toEqual([expect.stringContaining('Kontrol: arka plan hatası')]);
   } finally {
     await context?.close();
     rmSync(temp, { recursive: true, force: true });

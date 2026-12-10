@@ -1,5 +1,5 @@
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './test.js';
 
 /**
  * Düzen (layout) kapıları: piksel karşılaştırması yerine ÖLÇÜM yapar; bu yüzden işletim sistemi/font render farkından

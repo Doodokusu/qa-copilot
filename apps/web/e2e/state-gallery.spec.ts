@@ -1,4 +1,4 @@
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from './test.js';
 
 /**
  * Durum galerisi (SKILL §1 Temel 2, release-verify §4): beş zorunlu durum (boş, dolu, yükleniyor, hata, maskelendi)

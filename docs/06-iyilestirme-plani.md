@@ -422,3 +422,10 @@ Kullanıcının yeni sürüm için verdiği maddeler. Sürüm notu: [docs/surum-
 
 - Kayıtlı sayfa döngüsü: MAIN world yakalayıcı ile içerik betiği `window.postMessage` yerine `qa-copilot:page-event` özel olayıyla konuşur (detail JSON metni). Tanımadığı iletiyi `console.error` ile bildiren sayfada tek hata sonsuz döngüye dönüşüp sekmeyi kilitliyordu. Yeniden giriş koruması eklendi.
 - Kayıt bitince arka plan oturum işaretini (`__qaCopilotCaptureActive`, oturumun `startedAt` değeri) siler; yakalayıcı sayfa yenilenmeden susar ve sarmalayıcılar doğrudan tarayıcıya geçer. Regresyon testi: `apps/extension/e2e/page-isolation.spec.ts`.
+
+## v0.4.4 kapsamı (10 Aralık 2026, yayın bekliyor)
+
+- chrome://extensions "Hatalar" düğmesi sitenin kendi hatalarını gösteriyordu: sayfa yakalayıcısına `//# sourceURL` adı verildi (`615ee8b`).
+- Genel tarama bulguları: sitenin `console.error` argümanları sınırlı biçimlendirilir (getter ve toJSON çalışmaz, dev nesne sayfayı takmaz), hata gövdesi sınırlı okunur, Jira şema kopyalamada pano reddi ve rozet güncellemesi yakalanır. Lint denemesinin bulduğu dört küçük sorun giderildi.
+- Test korumaları: web e2e konsol/yakalanmamış hata, eklenti e2e chrome://extensions Hatalar listesi ve panel konsolu boş değilse düşer.
+- Açık karar: lint kapısı (typescript-eslint, eslint-plugin-react-hooks) güncel sürümlerde BlueOak-1.0.0 lisanslı `minimatch` 11 çektiği için eklenmedi; lisans listesi kararı kullanıcıda.

@@ -3,7 +3,8 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import AxeBuilder from '@axe-core/playwright';
-import { chromium, expect, test, type BrowserContext } from '@playwright/test';
+import { expect, test, type BrowserContext } from '@playwright/test';
+import { launchExtension } from './launch.js';
 
 const requireJiraKit = createRequire(new URL('../../../packages/jira-kit/package.json', import.meta.url));
 const { unzipSync } = requireJiraKit('fflate') as { unzipSync(bytes: Uint8Array): Record<string, Uint8Array> };
@@ -25,7 +26,7 @@ test('canlı ağ ayrıntıları maskelenir ve seçilen çağrı bulguya geçer',
       ...manifest, host_permissions: [origin],
       optional_host_permissions: manifest.optional_host_permissions.filter((entry) => entry !== origin),
     }));
-    context = await chromium.launchPersistentContext(join(temp, 'profile'), {
+    context = await launchExtension(join(temp, 'profile'), {
       channel: 'chromium', headless: true, acceptDownloads: true,
       args: ['--disable-extensions-except=' + extensionPath, '--load-extension=' + extensionPath],
     });

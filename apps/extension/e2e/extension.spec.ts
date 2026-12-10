@@ -3,6 +3,7 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { chromium, expect, test } from '@playwright/test';
+import { launchExtension } from './launch.js';
 import AxeBuilder from '@axe-core/playwright';
 
 /** Giriş geçişleri bitmeden axe ölçerse ara opaklıktaki renkleri kontrast sanır; sonsuz animasyonlar beklenmez. */
@@ -25,7 +26,7 @@ test('Chrome MV3 eklentisi yüklenir, Service Worker canlı kayıt başlatır/du
   expect(fs.existsSync(path.join(distPath, 'manifest.json')), 'apps/extension/dist derlenmiş olmalıdır').toBe(true);
 
   const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'qa-copilot-mv3-'));
-  const context = await chromium.launchPersistentContext(userDataDir, {
+  const context = await launchExtension(userDataDir, {
     channel: 'chromium',
     headless: true,
     args: [
@@ -298,7 +299,7 @@ test('Chrome MV3 eklentisi yüklenir, Service Worker canlı kayıt başlatır/du
 
 test('kayıtlı sekme kapanınca panel bilgilendirilir ve yakalama başka sekmenin ekran görüntüsünü/adresini ALMAZ', async () => {
   const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'qa-copilot-mv3-tab-'));
-  const context = await chromium.launchPersistentContext(userDataDir, {
+  const context = await launchExtension(userDataDir, {
     channel: 'chromium',
     headless: true,
     args: [`--disable-extensions-except=${distPath}`, `--load-extension=${distPath}`],
@@ -346,7 +347,7 @@ test('kayıtlı sekme kapanınca panel bilgilendirilir ve yakalama başka sekmen
 
 test('başka sekmeye geçince kayıtlı sekme "arka planda" görünür, "Sekmeye dön" onu öne getirir ve araç çubuğu rozeti kaydı yansıtır', async () => {
   const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'qa-copilot-mv3-ctx-'));
-  const context = await chromium.launchPersistentContext(userDataDir, {
+  const context = await launchExtension(userDataDir, {
     channel: 'chromium',
     headless: true,
     args: [`--disable-extensions-except=${distPath}`, `--load-extension=${distPath}`],
@@ -389,7 +390,7 @@ test('başka sekmeye geçince kayıtlı sekme "arka planda" görünür, "Sekmeye
 
 test('canlı kayıtta birden fazla ekran görüntüsü kayıt ekranından çıkmadan toplanır, yenilemede korunur ve Adım 1-3 galeriye taşınır', async () => {
   const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'qa-copilot-mv3-multi-'));
-  const context = await chromium.launchPersistentContext(userDataDir, {
+  const context = await launchExtension(userDataDir, {
     channel: 'chromium',
     headless: true,
     args: [`--disable-extensions-except=${distPath}`, `--load-extension=${distPath}`],
@@ -480,7 +481,7 @@ test('canlı kayıtta birden fazla ekran görüntüsü kayıt ekranından çıkm
 
 test('tek çekim eski sekmeye bağlanmaz ve yeni kayıt kapalı oturumun sekme bilgisini temizler', async () => {
   const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'qa-copilot-mv3-single-'));
-  const context = await chromium.launchPersistentContext(userDataDir, {
+  const context = await launchExtension(userDataDir, {
     channel: 'chromium',
     headless: true,
     args: [`--disable-extensions-except=${distPath}`, `--load-extension=${distPath}`],
@@ -523,7 +524,7 @@ test('tek çekim eski sekmeye bağlanmaz ve yeni kayıt kapalı oturumun sekme b
 });
 
 test('panel yeniden açıldığında maskelenmiş taslak, adım ve kanıt seçimi geri gelir', async () => {
-  const context = await chromium.launchPersistentContext('', {
+  const context = await launchExtension('', {
     channel: 'chromium',
     headless: true,
     args: [`--disable-extensions-except=${distPath}`, `--load-extension=${distPath}`],
@@ -595,7 +596,7 @@ test('panel yeniden açıldığında maskelenmiş taslak, adım ve kanıt seçim
 });
 
 test('ana ağ hatası dar panelde klavyeyle seçilir ve rapora geri yüklenir', async () => {
-  const context = await chromium.launchPersistentContext('', {
+  const context = await launchExtension('', {
     channel: 'chromium',
     headless: true,
     args: [`--disable-extensions-except=${distPath}`, `--load-extension=${distPath}`],
@@ -832,7 +833,7 @@ test('gerçek Chromium: yakalanmamış hata ve Promise reddi yığın izini taş
 
 test('gerçek eklenti: izleme listesi açıkken liste dışı hata "normal kayıt" sayılmaz, canlı panelde ayrı görünür ve 320px\'te taşmaz', async () => {
   const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'qa-copilot-mv3-'));
-  const context = await chromium.launchPersistentContext(userDataDir, {
+  const context = await launchExtension(userDataDir, {
     channel: 'chromium',
     headless: true,
     args: [`--disable-extensions-except=${distPath}`, `--load-extension=${distPath}`],
@@ -941,7 +942,7 @@ test('gerçek eklenti: oturum LLM anahtarı chrome.storage.session ile panel aç
   const endpointB = `http://127.0.0.1:${port}/path-b/v1`;
 
   const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'qa-copilot-llm-ext-'));
-  const context = await chromium.launchPersistentContext(userDataDir, {
+  const context = await launchExtension(userDataDir, {
     channel: 'chromium',
     headless: true,
     args: [`--disable-extensions-except=${distPath}`, `--load-extension=${distPath}`],
@@ -1069,7 +1070,7 @@ test('gerçek eklenti: panel yeniden açılınca AI taslağı yeni istek olmadan
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', () => resolve()));
   const addr = server.address();
   const port = typeof addr === 'object' && addr ? addr.port : 0;
-  const context = await chromium.launchPersistentContext('', {
+  const context = await launchExtension('', {
     channel: 'chromium',
     headless: true,
     args: [`--disable-extensions-except=${distPath}`, `--load-extension=${distPath}`],

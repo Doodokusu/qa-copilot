@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './test.js';
 
 /**
  * Yardımcı sınıflar (qc-m-0, qc-mt-0, qc-text-*, …) satır içi stilin yerini aldı. Satır içi stil her bileşen

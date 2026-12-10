@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './test.js';
 
 /**
  * Tasarım tokenlarında adı geçen fontlar GERÇEKTEN yüklenmeli (self-host, uzak istek yok).
