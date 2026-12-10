@@ -160,7 +160,7 @@ describe('summarizePerformance — rapor ve AI için aynı satırlar', () => {
       ['perf-2', 'poor'],
       ['perf-3', 'poor'],
     ]);
-    expect(lines[0]!.text).toBe('"Ödemeyi tamamla düğmesine tıklandı" adımından sonra 6,3 sn bekleme (2 istek)');
+    expect(lines[0]!.text).toBe('Ödemeyi tamamla düğmesine tıklandı; ardından 6,3 sn bekleme (2 istek)');
     expect(lines[1]!.text).toBe('En yavaş istek: POST https://shop.test/api/odeme 6,1 sn');
     expect(lines[2]!.text).toBe('Sayfa https://shop.test/odeme: LCP 4,8 sn, CLS 0,02, INP 180 ms');
     expect(countPoorPerformance(perf, DEFAULT_PERFORMANCE_THRESHOLDS)).toBe(3);

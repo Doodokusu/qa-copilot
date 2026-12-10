@@ -1,6 +1,6 @@
 # 15 — Performans kanıtı (tasarım)
 
-**Durum:** Tasarım onay bekliyor; çekirdek sözleşme ve saf hesaplar yazıldı (`packages/core/src/performance.ts`, 19 test) · 10 Aralık 2026
+**Durum:** Uygulandı (v0.4.4 kapsamı, yayın bekliyor) · 10 Aralık 2026. Commit'ler: `46b7895` (sözleşme), `16beaa0` (ölçüm, maskeleme, Yakala satırı, rapor/Jira, HAR), `5604e9a` (istem 1.4.0 ve eval).
 **Sorun:** "Sayfa yavaş", "butona basınca bekletiyor" bulguları bugün testçinin sözüne dayanıyor. Geliştirici "bende hızlı" der, bulgu kapanır. Eklenti zaten istek sürelerini topluyor ama bunları performans kanıtı olarak sunmuyor.
 **Hedef:** Kayıt sırasında ölçülen sayıları, kimin baktığından bağımsız okunabilir bir kanıta çevirmek: *ne yavaştı, ne kadar, hangi adımda*.
 
@@ -78,7 +78,7 @@ Saf fonksiyonlar (`packages/core/src/performance.ts`, tarayıcı ve Node'da çal
 
 ## 6. AI'a giden özet
 
-* Yalnızca `selected.performance` açıksa. Kanıt bloğu içinde `performance` listesi, en fazla 5 satır, kimlikli (`perf-1`…). Örnek: `"Ödemeyi tamamla adımından sonra 6,3 sn bekleme; en yavaş istek POST /api/odeme 6,1 sn (kötü)"`.
+* Yalnızca `selected.performance` açıksa. Kanıt bloğu içinde `performance` listesi, en fazla 5 satır, kimlikli (`perf-1`…). Örnek: `"Ödemeyi tamamla" öğesine tıklandı; ardından 6,3 sn bekleme (2 istek)` (derece ayrı alan: `rating: poor`).
 * `PROMPT_VERSION` 1.3.0 → 1.4.0. Seçim yokken istem metni birebir aynı (test).
 * Eval: yavaş ödeme fikstürü; beklenen `category: performance` ve `evidenceRefs` içinde `perf-*`.
 * Tahmini etki: ≈ 60–120 token (özet satırları), ölçüm sonrası rapora yazılır.
@@ -95,12 +95,15 @@ Saf fonksiyonlar (`packages/core/src/performance.ts`, tarayıcı ve Node'da çal
 * Ölçüm testçinin makinesi ve ağıyla yapılır; laboratuvar ölçümü değildir. Raporda "bu oturumda ölçüldü" ibaresi.
 * Başka alan adındaki kaynakların ayrıntılı zamanlaması (`Timing-Allow-Origin` yoksa) eksik olabilir; istek süresi yine ölçülür.
 * SPA içi sayfa geçişlerinde LCP yeniden ölçülmez (tarayıcı kısıtı); CLS ve INP sürer.
+* Gözlemci en fazla saniyede bir yayın yapar; kayıt durdurulmadan önceki son ~1 sn içinde gelen ölçüm pakete girmeyebilir.
+* Chrome tek renkli ya da çok düşük içerikli görselleri LCP adayı saymaz; bu durumda LCP öğesi en büyük metin bloğu olur (gerçek eklenti e2e'sinde görüldü).
+* Adım etiketi çoğu zaman kendi tırnağını taşıdığı için özet satırı `<adım>; ardından 3,5 sn bekleme (1 istek)` biçimindedir.
 
 ## 9. Bütçe
 
-* Enjekte betik: yeni `perf-observer.js` için ≤ 6 KB hedef (30 KB sınırı).
-* Panel JS: ≈ +3–4 KB (660 KB bütçede 642 KB).
-* CSS: kalan pay 151 bayt; Performans grubu ≈ +300–500 bayt ister. CSS bütçesi gerekçesiyle **50 → 52 KB** artırılır (6 Aralık kararı: dramatik bir sebep yoksa bütçe engel olmasın).
+* Enjekte betik: `perf-observer.js` **1,96 KB** (30 KB sınırı; çekirdek ve zod içine alınmadı).
+* Panel JS: 653.180 / 660.000 bayt.
+* CSS: **değişmedi** (49.849 / 50.000). Performans satırı mevcut adım izi ve rozet sınıflarını kullanır; bütçe artışı gerekmedi.
 
 ## 10. Test planı
 

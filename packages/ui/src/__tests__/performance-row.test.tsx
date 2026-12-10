@@ -49,7 +49,7 @@ describe('PerformanceRow — Yakala adımındaki kanıt satırı', () => {
 
     rerender(<PerformanceRow {...props} perf={slow} selected onSelectedChange={vi.fn()} expanded onExpandedChange={onExpandedChange} />);
     const list = screen.getByRole('list', { name: 'Performans ölçümleri' });
-    expect(list).toHaveTextContent('"Ödemeyi tamamla düğmesine tıklandı" adımından sonra 6,3 sn bekleme (2 istek)');
+    expect(list).toHaveTextContent('Ödemeyi tamamla düğmesine tıklandı; ardından 6,3 sn bekleme (2 istek)');
     expect(list).toHaveTextContent('LCP 4,8 sn, CLS 0,02, INP 180 ms');
     const badges = screen.getAllByText('kötü');
     expect(badges).toHaveLength(3);

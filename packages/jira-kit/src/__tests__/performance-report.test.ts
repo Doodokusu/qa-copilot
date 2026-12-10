@@ -39,7 +39,7 @@ describe('performans: rapor ve Jira bölümü (docs/15)', () => {
     expect(draft.expectedResult).toMatch(/kabul edilebilir sürede/);
     expect(draft.evidenceRefs).toEqual(expect.arrayContaining(['perf-1', 'perf-2', 'perf-3']));
     expect(draft.performanceLines).toEqual([
-      'kötü: "Ödemeyi tamamla düğmesine tıklandı" adımından sonra 6,3 sn bekleme (2 istek)',
+      'kötü: Ödemeyi tamamla düğmesine tıklandı; ardından 6,3 sn bekleme (2 istek)',
       'kötü: En yavaş istek: POST https://shop.test/api/odeme 6,1 sn',
       'kötü: Sayfa https://shop.test/odeme: LCP 4,8 sn, CLS 0,02, INP 180 ms',
     ]);

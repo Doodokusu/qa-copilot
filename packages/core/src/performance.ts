@@ -279,7 +279,8 @@ export function summarizePerformance(
   const wait = perf.stepWaits[0];
   if (wait) {
     const label = stepLabels.get(wait.stepId);
-    const subject = label ? `"${label}" adımından sonra` : 'Bir adımdan sonra';
+    // Etiket çoğu zaman kendi tırnağını taşır ("Öde" öğesine tıklandı): yeniden tırnağa alınmaz
+    const subject = label ? `${label}; ardından` : 'Bir adımdan sonra';
     lines.push({
       kind: 'step-wait',
       rating: ratePerformance('requestMs', wait.waitMs, thresholds),
