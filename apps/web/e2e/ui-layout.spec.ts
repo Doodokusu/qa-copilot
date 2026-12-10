@@ -1349,15 +1349,47 @@ test.describe('AI yanıtında token kullanımı satırı', () => {
     await page.getByRole('button', { name: 'AI ile geliştir' }).click();
   }
 
-  for (const width of [320, 1280]) {
+  for (const width of [320, 420, 1280]) {
     test(`${width}px: sağlayıcının saydığı token tek satırda, tahmin ipucunda; yatay taşma yok`, async ({ page }) => {
       await improve(page, width, { prompt_tokens: 1240, completion_tokens: 310, prompt_tokens_details: { cached_tokens: 900 } });
       const line = page.getByTestId('llm-usage');
       await expect(line.locator('span').first()).toHaveText('1.240 giriş (900 önbellekten), 310 çıkış tokenı');
       await line.getByRole('button', { name: 'Token sayısı hakkında' }).click();
-      await expect(page.getByText(/Yerel tahmin: ~[\d.]+ token/)).toBeVisible();
+      const tip = page.getByRole('tooltip');
+      await expect(tip).toHaveText(/Yerel tahmin: ~[\d.]+ token/);
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
       expect(overflow, 'yatay taşma (px)').toBeLessThanOrEqual(0);
+      // Balon ekranın içinde ve hiçbir kart tarafından kırpılmıyor: dört köşesinde de en üstteki öğe balonun kendisi
+      const fit = await tip.evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        const inset = 6; // 8px köşe yuvarlaklığının içinde kalır
+        const corners: Array<[number, number]> = [
+          [r.left + inset, r.top + inset],
+          [r.right - inset, r.top + inset],
+          [r.left + inset, r.bottom - inset],
+          [r.right - inset, r.bottom - inset],
+        ];
+        return {
+          left: r.left,
+          right: r.right,
+          top: r.top,
+          bottom: r.bottom,
+          vw: window.innerWidth,
+          vh: window.innerHeight,
+          covered: corners.filter(([x, y]) => {
+            const hit = document.elementFromPoint(x, y);
+            return !hit || !el.contains(hit);
+          }).length,
+        };
+      });
+      expect(fit.left, 'balon sol kenar').toBeGreaterThanOrEqual(0);
+      expect(fit.right, 'balon sağ kenar').toBeLessThanOrEqual(fit.vw);
+      expect(fit.top, 'balon üst kenar').toBeGreaterThanOrEqual(0);
+      expect(fit.bottom, 'balon alt kenar').toBeLessThanOrEqual(fit.vh);
+      expect(fit.covered, 'kırpılan ya da örtülen köşe sayısı').toBe(0);
+      // Escape kapatır, odak düğmede kalır
+      await page.keyboard.press('Escape');
+      await expect(tip).toHaveCount(0);
     });
   }
 
