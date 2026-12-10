@@ -407,3 +407,13 @@ B2 ve B3, "tek anahtar, yalnızca bellek" ilkesinden bilinçli bir ödün verir.
 ## v0.4.1 kapsamı (9 Aralık 2026, planlandı)
 
 Dört alanlı denetimden (akış/metin, eklenti yakalama, AI/Jira, maskeleme/depolama) ve canlı Web paneli gezintisinden çıkan bulgular önceliklendirildi. v0.4.1'e 24 küçük madde alındı: 8 gizlilik (G1 depoda maskesiz iki alan, G2 sessiz kayıt kaybı başta), 7 akış, 9 yakalama/Jira/AI. Ayrıntı, sıra ve v0.4.2'ye bırakılanlar: [docs/13 — v0.4.1 analizi ve planı](13-v0.4.1-analiz-ve-plan.md).
+
+## v0.4.2 kapsamı (10 Aralık 2026, kod tamam, yayın bekliyor)
+
+Kullanıcının yeni sürüm için verdiği maddeler. Sürüm notu: [docs/surum-notlari/v0.4.2.md](surum-notlari/v0.4.2.md).
+
+- `?` ipucu balonu üst katmanda açılır ve ekranın 8 px içinde kalır (`583e5ed`).
+- Devre dışı düğme hover'da rengini korur; Jira gönderimi sırasında yazı okunur (`943be86`).
+- AI taslağı, modelin gördüğü kanıtın parmak iziyle saklanır. Adımlar arası dönüşte ve kanıt geri konunca korunur (`ca4cf28`), panel yeniden açılınca ve Web yenilenince geri gelir (`9fa42bd`).
+- "Ağ ayrıntılarını kaydet" son seçimi hatırlar. Ayrıntısı olmayan çağrı nedenini söyler ve servis tek tıkla ayrıntı kapsamına eklenir (`5573e61`). Side Panel JS bütçesi 640 → 660 KB (`31df953`).
+- Açık karar: ayrıntılı moddaki seçili çağrıların gövdeleri AI istemine gitmiyor; yalnız adres, durum ve süre gidiyor.
