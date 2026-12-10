@@ -10,9 +10,11 @@
 import {
   CAPTURED_BODY_LIMIT_CHARS,
   absoluteUrl,
+  formatConsoleArgs,
   inspectResponseBodyForErrors,
   isAbortError,
   pickCorrelationHeaders,
+  readResponsePrefix,
   readXhrBody,
   responseHasGraphQlErrors,
   serializeRequestBody,
@@ -21,7 +23,7 @@ import {
   stackFromError,
 } from './interceptor-utils.js';
 import { networkRequestAddress, type NetworkRequest } from '@qa-copilot/core';
-import type { PageBridgeEvent } from './messages.js';
+import { PAGE_BRIDGE_EVENT, type PageBridgeEvent } from './messages.js';
 import {
   UNAVAILABLE_BODY, captureBodyText, captureRequestBody, captureXhrResponse, collectNetworkDetails, collectNetworkHeaders,
   isInCaptureScope, readNetworkText, setNetworkHeader, type NetworkCaptureScope, type NetworkDetails,
@@ -34,16 +36,31 @@ import {
 
   const SENSITIVE_HEADER_RE = /^(?:authorization|proxy-authorization|cookie|set-cookie|x-api-key|x-auth-token|x-csrf-token)$/i;
   const MAX_BODY_CHARS = CAPTURED_BODY_LIMIT_CHARS;
+  const GRAPHQL_INSPECT_BYTES = 512_000;
 
   function nowTime(): string {
     return new Date().toISOString();
   }
 
+  // Sayfa genel nesneleri sonradan değiştirse de köprü kurulduğu andaki asıl sürümleri kullanır
+  const BridgeEvent = CustomEvent;
+  const dispatch = EventTarget.prototype.dispatchEvent;
+  const stringify = JSON.stringify;
+  /** Kayıt açıkken arka planın yazdığı oturum işareti; kayıt bitince false olur ve yakalayıcı susar. */
+  const active = () => Boolean(win.__qaCopilotCaptureActive);
+  let posting = false;
+
   function postToContent(kind: PageBridgeEvent['kind'], payload: unknown, captureId?: string) {
+    // Olay yayınlanırken oluşan hata yeniden yakalanmaz: döngü kurulamaz
+    if (posting || !active()) return;
+    posting = true;
     try {
-      window.postMessage({ source: 'qa-copilot-page', kind, payload, ...(captureId ? { captureId } : {}) }, '*');
+      const event: PageBridgeEvent = { kind, payload, ...(captureId ? { captureId } : {}) };
+      dispatch.call(document, new BridgeEvent(PAGE_BRIDGE_EVENT, { detail: stringify(event) }));
     } catch {
       // Kısıtlı iframe/sayfa ortamında sessizce yoksay
+    } finally {
+      posting = false;
     }
   }
 
@@ -111,20 +128,7 @@ import {
     return Object.keys(out).length > 0 ? out : undefined;
   }
 
-  function formatArgs(args: unknown[]): string {
-    return args
-      .map((a) => {
-        if (a instanceof Error) return a.message;
-        if (typeof a === 'string') return a;
-        try {
-          return JSON.stringify(a);
-        } catch {
-          return String(a);
-        }
-      })
-      .join(' ')
-      .slice(0, 600);
-  }
+  const formatArgs = (args: unknown[]) => formatConsoleArgs(args, 600);
 
   // 0. SPA gezintisi: history.pushState/replaceState MAIN world'de sarmalanır (ISOLATED world göremez)
   for (const method of ['pushState', 'replaceState'] as const) {
@@ -139,6 +143,7 @@ import {
   // 1. console.error yakalama
   const origConsoleError = console.error.bind(console);
   console.error = (...args: unknown[]) => {
+    if (!active() || posting) return origConsoleError(...args);
     postToContent('CONSOLE_ERROR', {
       id: `con-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       timestamp: nowTime(),
@@ -178,6 +183,7 @@ import {
   // 3. fetch sarmalayıcı
   const origFetch = window.fetch.bind(window);
   window.fetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+    if (!active()) return origFetch(input, init);
     const started = performance.now();
     const timestamp = nowTime();
     const url = absoluteUrl(
@@ -224,10 +230,14 @@ import {
           let responseBody: string | undefined;
           if (cloned) {
             try {
-              const rawText = await cloned.text();
-              const inspected = inspectResponseBodyForErrors(rawText, isHttpError, MAX_BODY_CHARS);
-              isError = inspected.isError;
-              responseBody = inspected.responseBody;
+              // Kopya sınırlı okunur: dev bir hata sayfası sayfa belleğinde ikinci kez tutulmaz. Kesilen GraphQL
+              // yanıtı ayrıştırılamaz, hata sayılmaz (inspectResponseBodyForErrors da 512 KB üstünü incelemez).
+              const prefix = await readResponsePrefix(cloned, isHttpError ? MAX_BODY_CHARS * 4 : GRAPHQL_INSPECT_BYTES);
+              if (isHttpError || !prefix.truncated) {
+                const inspected = inspectResponseBodyForErrors(prefix.text, isHttpError, MAX_BODY_CHARS);
+                isError = inspected.isError;
+                responseBody = inspected.responseBody;
+              }
             } catch {
               // Gövde okunamazsa yalnızca durum koduyla devam et
             }
@@ -332,7 +342,7 @@ import {
 
   XMLHttpRequest.prototype.send = function (body?: Document | XMLHttpRequestBodyInit | null) {
     const meta = xhrRequests.get(this);
-    if (!meta || meta.cleanup) return origSend.call(this, body);
+    if (!meta || meta.cleanup || !active()) return origSend.call(this, body);
     const started = performance.now();
     const timestamp = nowTime();
     const scope = networkScope();

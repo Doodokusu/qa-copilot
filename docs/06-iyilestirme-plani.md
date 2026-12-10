@@ -407,3 +407,27 @@ B2 ve B3, "tek anahtar, yalnızca bellek" ilkesinden bilinçli bir ödün verir.
 ## v0.4.1 kapsamı (9 Aralık 2026, planlandı)
 
 Dört alanlı denetimden (akış/metin, eklenti yakalama, AI/Jira, maskeleme/depolama) ve canlı Web paneli gezintisinden çıkan bulgular önceliklendirildi. v0.4.1'e 24 küçük madde alındı: 8 gizlilik (G1 depoda maskesiz iki alan, G2 sessiz kayıt kaybı başta), 7 akış, 9 yakalama/Jira/AI. Ayrıntı, sıra ve v0.4.2'ye bırakılanlar: [docs/13 — v0.4.1 analizi ve planı](13-v0.4.1-analiz-ve-plan.md).
+
+## v0.4.2 kapsamı (10 Aralık 2026, kod tamam, yayın bekliyor)
+
+Kullanıcının yeni sürüm için verdiği maddeler. Sürüm notu: [docs/surum-notlari/v0.4.2.md](surum-notlari/v0.4.2.md).
+
+- `?` ipucu balonu üst katmanda açılır ve ekranın 8 px içinde kalır (`583e5ed`).
+- Devre dışı düğme hover'da rengini korur; Jira gönderimi sırasında yazı okunur (`943be86`).
+- AI taslağı, modelin gördüğü kanıtın parmak iziyle saklanır. Adımlar arası dönüşte ve kanıt geri konunca korunur (`ca4cf28`), panel yeniden açılınca ve Web yenilenince geri gelir (`9fa42bd`).
+- "Ağ ayrıntılarını kaydet" son seçimi hatırlar. Ayrıntısı olmayan çağrı nedenini söyler ve servis tek tıkla ayrıntı kapsamına eklenir (`5573e61`). Side Panel JS bütçesi 640 → 660 KB (`31df953`).
+- Açık karar: ayrıntılı moddaki seçili çağrıların gövdeleri AI istemine gitmiyor; yalnız adres, durum ve süre gidiyor.
+
+## v0.4.3 kapsamı (10 Aralık 2026)
+
+- Kayıtlı sayfa döngüsü: MAIN world yakalayıcı ile içerik betiği `window.postMessage` yerine `qa-copilot:page-event` özel olayıyla konuşur (detail JSON metni). Tanımadığı iletiyi `console.error` ile bildiren sayfada tek hata sonsuz döngüye dönüşüp sekmeyi kilitliyordu. Yeniden giriş koruması eklendi.
+- Kayıt bitince arka plan oturum işaretini (`__qaCopilotCaptureActive`, oturumun `startedAt` değeri) siler; yakalayıcı sayfa yenilenmeden susar ve sarmalayıcılar doğrudan tarayıcıya geçer. Regresyon testi: `apps/extension/e2e/page-isolation.spec.ts`.
+
+## v0.4.4 kapsamı (10 Aralık 2026)
+
+- chrome://extensions "Hatalar" düğmesi sitenin kendi hatalarını gösteriyordu: sayfa yakalayıcısına `//# sourceURL` adı verildi (`615ee8b`).
+- Genel tarama bulguları: sitenin `console.error` argümanları sınırlı biçimlendirilir (getter ve toJSON çalışmaz, dev nesne sayfayı takmaz), hata gövdesi sınırlı okunur, Jira şema kopyalamada pano reddi ve rozet güncellemesi yakalanır. Lint denemesinin bulduğu dört küçük sorun giderildi.
+- Test korumaları: web e2e konsol/yakalanmamış hata, eklenti e2e chrome://extensions Hatalar listesi ve panel konsolu boş değilse düşer.
+- Jira ayarı sadeleşti: "Bulgu ekranında Jira aktarımını göster" anahtarı kalktı; Ayarlar'da Jira bağlantısı kartı her zaman görünür, adres girilince aktarım açılır (`6974c2a`). Adresi olmayan, yalnızca Wiki kopyalayan kullanıcı artık adres girmeli (sürüm notuna yazılacak).
+- Performans kanıtı (docs/15): kayıt sırasında yavaş istek, adım beklemesi ve sayfa ölçümü (LCP, CLS, INP); Yakala'da Performans satırı, rapor/Jira bölümü, hata yokken "Performans" türü önerisi, ekip eşiği (`capture.performance`), web panelinde HAR'dan yavaş istekler. AI istemi 1.4.0: yalnızca seçiliyse en fazla 5 dereceli satır (`46b7895`, `16beaa0`, `5604e9a`).
+- Karar (10 Aralık 2026, kullanıcı): lint kapısı eklenmez. typescript-eslint ve eslint-plugin-react-hooks güncel sürümlerde BlueOak-1.0.0 lisanslı `minimatch` 11 çekiyor; lisans listesi genişletilmedi. Yakalanmayan Promise ve konsol hataları e2e korumalarıyla (`apps/web/e2e/test.ts`, `apps/extension/e2e/launch.ts`) yakalanır.

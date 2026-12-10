@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './test.js';
 import AxeBuilder from '@axe-core/playwright';
 
 /**
@@ -165,7 +165,8 @@ for (const vp of [
       await tcknSwitch.click(); // Tekrar aç
 
       // Jira aktarımını aç -> Teste dön -> Adım 3'te Jira geçişi görünmeli
-      await page.getByRole('switch', { name: 'Bulgu ekranında Jira aktarımını göster' }).click();
+      await page.getByRole('button', { name: "Jira'yı bağla" }).click();
+      await page.locator('#pref-jira-url').fill('https://jira.example.test');
       await assertNoHorizontalOverflow(page);
       await assertWcagAA(page, `${vp.name} / Ayarlar Jira Açık (Light)`);
 

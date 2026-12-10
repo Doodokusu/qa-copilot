@@ -1,4 +1,4 @@
-import type { ConsoleError, EvidenceBundle, EvidenceFile, FindingReview, NetworkError, NetworkRequest, UserStep } from '@qa-copilot/core';
+import type { ConsoleError, EvidenceBundle, EvidenceFile, FindingReview, NetworkError, NetworkRequest, PageVitalsReport, UserStep } from '@qa-copilot/core';
 import type {
   ExecutionEvidenceInput,
   JiraAttachmentInput,
@@ -37,6 +37,7 @@ export type ExtensionRequestMessage =
   | { type: 'PUSH_NETWORK_ERROR'; payload: NetworkError; captureId?: string | undefined }
   | { type: 'PUSH_NETWORK_REQUEST'; payload: Omit<NetworkRequest, 'id' | 'responsePreview'>; captureId?: string | undefined }
   | { type: 'INCREMENT_NOISE'; count: number }
+  | { type: 'PUSH_PAGE_VITALS'; payload: PageVitalsReport }
   | { type: 'JIRA_HAS_PAT'; conn?: JiraConnectionSettings | undefined }
   | { type: 'JIRA_SET_PAT'; pat: string; conn?: JiraConnectionSettings | undefined }
   | { type: 'JIRA_CLEAR_PAT' }
@@ -127,9 +128,15 @@ export type ExtensionBroadcastMessage =
   | { type: 'BUG_CAPTURED'; payload: EvidenceBundle }
   | { type: 'SCREENSHOT_CAPTURED'; payload: EvidenceFile; target: 'session' | 'bundle' };
 
+/**
+ * MAIN world yakalayıcı ile içerik betiği arasındaki olay adı. `window.postMessage` kullanılmaz: o kanal sayfanın
+ * kendi `message` dinleyicilerine de ulaşır ve tanımadığı iletiyi hata olarak basan sayfayı döngüye sokar.
+ * Olayın `detail` alanı JSON metnidir (dünyalar arası nesne aktarımına güvenilmez).
+ */
+export const PAGE_BRIDGE_EVENT = 'qa-copilot:page-event';
+
 export interface PageBridgeEvent {
-  source: 'qa-copilot-page';
-  kind: 'CONSOLE_ERROR' | 'NETWORK_ERROR' | 'NETWORK_REQUEST' | 'NOISE_FILTERED' | 'NAVIGATE';
+  kind: 'CONSOLE_ERROR' | 'NETWORK_ERROR' | 'NETWORK_REQUEST' | 'NOISE_FILTERED' | 'NAVIGATE' | 'PAGE_VITALS';
   payload: unknown;
   captureId?: string;
 }

@@ -976,7 +976,8 @@ select:focus-visible,
   transition: transform var(--dur-fast) var(--dur-ease);
 }
 
-.qc-btn:hover {
+/* Devre dışı düğme üzerine gelince zeminini korur (gönderilirken metin zeminle karışmasın); :where özgüllüğü (0,2,0) tutar */
+.qc-btn:hover:where(:not(:disabled)) {
   background: var(--bg-subtle);
 }
 
@@ -1762,11 +1763,12 @@ select:focus-visible,
   line-height: 1;
 }
 
+/* Üst katmanda (popover) açılır; konumu HelpTip ölçer, ekranın 8px içinde kalır */
 .qc-helptip-popover {
-  position: absolute;
-  top: calc(100% + var(--space-1));
-  left: 0;
-  width: min(260px, calc(100vw - 40px));
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  width: min(260px, calc(100vw - 16px));
   padding: var(--space-2) var(--space-3);
   border-radius: var(--radius-md);
   border: 1px solid var(--border-strong);
@@ -1779,11 +1781,6 @@ select:focus-visible,
   z-index: var(--z-tooltip);
   text-transform: none;
   letter-spacing: normal;
-}
-
-.qc-helptip-popover.is-align-end {
-  left: auto;
-  right: 0;
 }
 
 .qc-aside-sub {

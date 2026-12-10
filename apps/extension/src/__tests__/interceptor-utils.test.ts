@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   absoluteUrl,
+  formatConsoleArgs,
   inspectResponseBodyForErrors,
+  readResponsePrefix,
   isAbortError,
   readXhrBody,
   serializeRequestBody,
@@ -100,5 +102,70 @@ describe('stackFromArgs', () => {
     expect(stackFromArgs(['mesaj', err], 2000)).toContain('Error: boom');
     expect(stackFromArgs(['yalnız metin'], 2000)).toBeUndefined();
     expect(stackFromArgs([err], 10)?.length).toBeLessThanOrEqual(10);
+  });
+});
+
+describe('formatConsoleArgs — sitenin console.error argümanları sınırlı biçimde metne çevrilir', () => {
+  it('metin, sayı, hata ve düz nesne eskisi gibi okunur', () => {
+    expect(formatConsoleArgs(['Ödeme', 42, new Error('Stok yok'), { stage: 'checkout', status: 503 }], 600))
+      .toBe('Ödeme 42 Stok yok {"stage":"checkout","status":503}');
+    expect(formatConsoleArgs([[1, 'a', null, { ok: true }]], 600)).toBe('[1,"a",null,{"ok":true}]');
+  });
+
+  it('getter ve toJSON çalıştırılmaz: sitenin beklemediği yan etki oluşmaz', () => {
+    let calls = 0;
+    const state = { id: 7, get heavy() { calls += 1; return 'x'; }, toJSON() { calls += 1; return 'gizli'; } };
+    expect(formatConsoleArgs([state], 600)).toBe('{"id":7}');
+    expect(calls).toBe(0);
+  });
+
+  it('dev nesnede iş sınırlıdır: çıktı kısa kalır, döngüsel referans ve derinlik çökertmez', () => {
+    // Süre değil iş ölçülür (CI makinesinin hızına bağlı kalmasın): 200.000 alandan yalnızca ilk birkaçının değeri okunur
+    const big = Object.fromEntries(Array.from({ length: 200_000 }, (_, i) => [`k${i}`, 'v'.repeat(50)]));
+    let reads = 0;
+    const counted = new Proxy(big, {
+      getOwnPropertyDescriptor(target, key) {
+        reads += 1;
+        return Reflect.getOwnPropertyDescriptor(target, key);
+      },
+    });
+    const text = formatConsoleArgs([counted], 600);
+    expect(reads).toBeLessThan(100);
+    expect(text.length).toBeLessThanOrEqual(600);
+    const loop: Record<string, unknown> = { name: 'döngü' };
+    loop.self = loop;
+    expect(formatConsoleArgs([loop], 600)).toBe('{"name":"döngü","self":"[Circular]"}');
+    expect(formatConsoleArgs([{ a: { b: { c: { d: { e: 1 } } } } }], 600)).toBe('{"a":{"b":{"c":{"d":"[…]"}}}}');
+    expect(formatConsoleArgs(['x'.repeat(5000)], 600)).toHaveLength(600);
+  });
+
+  it('BigInt, Date ve tanımsız değer hata vermez', () => {
+    expect(formatConsoleArgs([10n, new Date('2026-12-10T00:00:00.000Z'), undefined], 600))
+      .toBe('10 "2026-12-10T00:00:00.000Z" undefined');
+  });
+});
+
+describe('readResponsePrefix — hata gövdesi sınırlı okunur', () => {
+  it('küçük gövde tam okunur', async () => {
+    expect(await readResponsePrefix(new Response('{"problem":"stok yok"}'), 1000)).toEqual({ text: '{"problem":"stok yok"}', truncated: false });
+  });
+
+  it('sınırı aşan gövdede okuma durur ve kesildiği bildirilir', async () => {
+    let pulled = 0;
+    const stream = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        pulled += 1;
+        controller.enqueue(new TextEncoder().encode('a'.repeat(1024)));
+        if (pulled > 10_000) controller.close();
+      },
+    });
+    const result = await readResponsePrefix(new Response(stream), 4096);
+    expect(result.truncated).toBe(true);
+    expect(result.text.length).toBeLessThanOrEqual(4096);
+    expect(pulled).toBeLessThan(20);
+  });
+
+  it('gövdesi olmayan yanıt boş döner', async () => {
+    expect(await readResponsePrefix(new Response(null, { status: 500 }), 100)).toEqual({ text: '', truncated: false });
   });
 });

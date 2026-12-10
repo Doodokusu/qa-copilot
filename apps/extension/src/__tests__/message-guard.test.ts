@@ -1,4 +1,10 @@
-import { FINDING_LINE_MAX, FINDING_PRECONDITIONS_MAX, FINDING_REVIEW_MISSING_INFO_MAX, FINDING_STEPS_MAX } from '@qa-copilot/core';
+import {
+  FINDING_LINE_MAX,
+  FINDING_PRECONDITIONS_MAX,
+  FINDING_REVIEW_AI_DRAFT_MAX_CHARS,
+  FINDING_REVIEW_MISSING_INFO_MAX,
+  FINDING_STEPS_MAX,
+} from '@qa-copilot/core';
 import { describe, expect, it } from 'vitest';
 import { rejectionResponse, validateIncomingMessage } from '../message-guard.js';
 
@@ -33,6 +39,27 @@ describe('validateIncomingMessage — gönderici ve payload doğrulaması', () =
     expect(validateIncomingMessage({ ...message, payload: { ...payload, stepsToReproduce: [...payload.stepsToReproduce, line] } }, fromPanel, RUNTIME).ok).toBe(false);
   });
 
+  it('saklanan AI taslağının kendi bütçesi var: uzun taslak bulgu düzenlemelerinin kaydını reddettirmez', () => {
+    const review = {
+      bundleId: 'ext-1',
+      step: 3,
+      selected: { screenshot: true, errors: true, steps: true, files: true },
+      title: null,
+      category: null,
+      expected: null,
+      actual: null,
+      missingInformation: 'm'.repeat(FINDING_REVIEW_MISSING_INFO_MAX),
+    };
+    const draftOf = (chars: number) => ({ title: 'Kupon', technicalEvidenceJson: 'x'.repeat(chars) });
+    const message = (aiDraft: unknown) => ({ type: 'SAVE_FINDING_REVIEW', payload: { ...review, aiDraft } });
+    const big = { scopeKey: 'a'.repeat(16), draft: draftOf(FINDING_REVIEW_AI_DRAFT_MAX_CHARS - 100) };
+    expect(JSON.stringify(message(big).payload).length).toBeGreaterThan(100_000);
+    expect(validateIncomingMessage(message(big), fromPanel, RUNTIME).ok).toBe(true);
+    const tooBig = { ...big, draft: draftOf(FINDING_REVIEW_AI_DRAFT_MAX_CHARS + 1) };
+    expect(validateIncomingMessage(message(tooBig), fromPanel, RUNTIME).ok).toBe(false);
+    expect(validateIncomingMessage(message({ ...big, scopeKey: 'x' }), fromPanel, RUNTIME).ok).toBe(false);
+  });
+
   it('pozitif: content script geçerli PUSH_* olaylarını gönderebilir', () => {
     expect(validateIncomingMessage({ type: 'PUSH_USER_STEP', payload: step }, fromPage, RUNTIME).ok).toBe(true);
     expect(validateIncomingMessage({ type: 'PUSH_NETWORK_ERROR', payload: netErr }, fromPage, RUNTIME).ok).toBe(true);
@@ -53,6 +80,15 @@ describe('validateIncomingMessage — gönderici ve payload doğrulaması', () =
     const valid = { type: 'PUSH_NETWORK_REQUEST', payload };
     expect(validateIncomingMessage(valid, fromPage, RUNTIME).ok).toBe(true);
     for (const extra of [{ id: 'sayfadan-gelen-kimlik' }, { responsePreview: '{"example":"body"}' }, { status: 500 }]) {
+      expect(validateIncomingMessage({ ...valid, payload: { ...payload, ...extra } }, fromPage, RUNTIME).ok).toBe(false);
+    }
+  });
+
+  it('sayfa performans ölçümü yalnızca ham sayısal alanlarla geçer (sayfa metni taşınamaz)', () => {
+    const payload = { pageId: 'page-k1-ab12', url: 'https://a.test/odeme', lcpMs: 4800, shifts: [{ startTime: 10, value: 0.02 }], interactions: [] };
+    const valid = { type: 'PUSH_PAGE_VITALS', payload };
+    expect(validateIncomingMessage(valid, fromPage, RUNTIME).ok).toBe(true);
+    for (const extra of [{ text: 'sayfa metni' }, { lcpMs: -5 }, { pageId: 'baska-kimlik' }]) {
       expect(validateIncomingMessage({ ...valid, payload: { ...payload, ...extra } }, fromPage, RUNTIME).ok).toBe(false);
     }
   });

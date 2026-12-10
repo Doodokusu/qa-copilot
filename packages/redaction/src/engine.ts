@@ -916,6 +916,25 @@ export function redactEvidenceBundle(
         };
       }),
     } : {}),
+    // Performans kanıtı (docs/15): adresler ve LCP öğe tanımı diğer kanıtlarla aynı maskelemeden geçer
+    ...(bundle.performance ? {
+      performance: {
+        pages: bundle.performance.pages.map((page, idx) => {
+          const loc = `performance.pages[${idx}]`;
+          return {
+            ...page,
+            url: redactTextInternal(redactUrlQueryInternal(page.url, vault, `${loc}.url`), vault, options, `${loc}.url`),
+            ...(page.lcpElement ? { lcpElement: redactTextInternal(page.lcpElement, vault, options, `${loc}.lcpElement`) } : {}),
+            ...(page.inpTarget ? { inpTarget: redactTextInternal(page.inpTarget, vault, options, `${loc}.inpTarget`) } : {}),
+          };
+        }),
+        slowRequests: bundle.performance.slowRequests.map((request, idx) => {
+          const loc = `performance.slowRequests[${idx}].url`;
+          return { ...request, url: redactTextInternal(redactUrlQueryInternal(request.url, vault, loc), vault, options, loc) };
+        }),
+        stepWaits: bundle.performance.stepWaits.map((wait) => ({ ...wait })),
+      },
+    } : {}),
     consoleErrors: bundle.consoleErrors.map((ce, idx) => {
       const loc = `consoleErrors[${idx}]`;
       const next = {

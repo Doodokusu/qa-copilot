@@ -175,6 +175,26 @@ describe('buildBundleFromSession — oturumdan bulgu paketi', () => {
   };
   const base = { session, browser: 'Chrome', files: [], now: new Date('2026-12-03T18:00:00.000Z'), idSuffix: 'abc' };
 
+  it('performans: süre halkası ve sayfa ölçümünden paket alanı kurulur; ekip eşiği uygulanır, ölçüm yoksa alan yok', () => {
+    expect(buildBundleFromSession(base)).not.toHaveProperty('performance');
+    const timed = {
+      ...session,
+      steps: [{ id: 's1', timestamp: '2026-12-03T18:00:00.000Z', action: 'click' as const, label: 'Öde' }],
+      requestTimings: [{ id: 'r1', method: 'POST', url: 'https://a.test/odeme', status: 200, durationMs: 900, timestamp: '2026-12-03T18:00:00.200Z' }],
+      pageVitals: [{ id: 'page-1', url: 'https://a.test/', capturedAt: '2026-12-03T18:00:00.000Z', lcpMs: 4800 }],
+    };
+    const withDefaults = buildBundleFromSession({ ...base, session: timed });
+    // 900 ms istek 1 sn eşiğinin altında kalır; ama adımdan 200 ms sonra başladığı için bekleme 1,1 sn olur
+    expect(withDefaults.performance).toEqual({
+      pages: timed.pageVitals,
+      slowRequests: [],
+      stepWaits: [{ stepId: 's1', waitMs: 1100, requestCount: 1, slowestRequestId: 'r1' }],
+    });
+    const strict = buildBundleFromSession({ ...base, session: timed, performanceThresholds: { slowRequestMs: 500 } });
+    expect(strict.performance?.slowRequests.map((r) => r.id)).toEqual(['r1']);
+    expect(strict.performance?.stepWaits).toEqual([{ stepId: 's1', waitMs: 1100, requestCount: 1, slowestRequestId: 'r1' }]);
+  });
+
   it('pozitif: oturum verisini kopyalar; güncel sekme URL’i oturumunkine tercih edilir', () => {
     const b = buildBundleFromSession({ ...base, url: 'https://new.test/', viewport: '420×780' });
     expect(b.environment.url).toBe('https://new.test/');

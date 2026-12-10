@@ -12,6 +12,21 @@ describe('ayrıntılı ağ yakalaması', () => {
     expect(isInCaptureScope('https://api.example.test/orders-other', tracked)).toBe(false);
   });
 
+  it('listeden eklenen servis kökeni kapsama girer; benzer ama farklı köken girmez', () => {
+    const scope = {
+      id: 'capture', origin: 'https://shop.example.test', trackedEndpoints: ['shop.example.test/api'],
+      detailOrigins: ['https://api.example.test'],
+    };
+    expect(isInCaptureScope('https://api.example.test/orders?id=1', scope)).toBe(true);
+    // Alt alan, farklı port ve şema ayrı kökendir: otomatik genişlemez
+    expect(isInCaptureScope('https://cdn.api.example.test/orders', scope)).toBe(false);
+    expect(isInCaptureScope('https://api.example.test:8443/orders', scope)).toBe(false);
+    expect(isInCaptureScope('http://api.example.test/orders', scope)).toBe(false);
+    // İzleme listesi hâlâ geçerli
+    expect(isInCaptureScope('https://shop.example.test/api/cart', scope)).toBe(true);
+    expect(isInCaptureScope('https://shop.example.test/static/app.js', scope)).toBe(false);
+  });
+
   it('JSON gövdesini ve başlık sırlarını maskeler, sipariş numarasını korur', () => {
     const result = collectNetworkDetails(
       { authorization: ['Bearer', 'sample', 'secret'].join(' '), 'x-request-id': 'req-test-42' },

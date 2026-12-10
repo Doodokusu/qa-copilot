@@ -10,7 +10,7 @@ Bu rehber, **QA Exploratory Co-Pilot** aracını günlük manuel ve keşifsel te
 
 | Kullanım Senaryosu | Hangisini Açmalısın? | Nasıl Başlatılır? |
 | :--- | :--- | :--- |
-| **Web uygulaması testi — Hazır `.zip` (Node gerekmez)** | **Chrome / Edge Side Panel Eklentisi** | 1. [GitHub Releases](https://github.com/muhomerucar/qa-copilot/releases/latest) sayfasından `qa-copilot-extension-v0.4.1.zip` dosyasını indir ve kalıcı bir klasöre aç<br>2. Chrome/Edge'de `chrome://extensions` (Edge: `edge://extensions`) → **Geliştirici Modu**'nu aç<br>3. **Paketlenmemiş öğe yükle** → açılan `qa-copilot-extension` klasörünü seç<br>4. Araç çubuğundaki yapboz simgesinden **QA Co-Pilot**'u sabitleyip yan paneli aç *(Windows/macOS farkları ve güncelleme için: [Pilot Katılımcı Rehberi](pilot-rehberi.md))* |
+| **Web uygulaması testi — Hazır `.zip` (Node gerekmez)** | **Chrome / Edge Side Panel Eklentisi** | 1. [GitHub Releases](https://github.com/muhomerucar/qa-copilot/releases/latest) sayfasından `qa-copilot-extension-v0.4.4.zip` dosyasını indir ve kalıcı bir klasöre aç<br>2. Chrome/Edge'de `chrome://extensions` (Edge: `edge://extensions`) → **Geliştirici Modu**'nu aç<br>3. **Paketlenmemiş öğe yükle** → açılan `qa-copilot-extension` klasörünü seç<br>4. Araç çubuğundaki yapboz simgesinden **QA Co-Pilot**'u sabitleyip yan paneli aç *(Windows/macOS farkları ve güncelleme için: [Pilot Katılımcı Rehberi](pilot-rehberi.md))* |
 | **Web uygulaması testi — Kaynaktan derleme** | **Chrome / Edge Side Panel Eklentisi** | `pnpm build:ext` → `chrome://extensions` → **Paketlenmemiş öğe yükle** → `apps/extension/dist` klasörünü seç |
 | **Mobil / API testi veya kurulumsuz kullanım** (ekran görüntüsü, HAR, cURL, Logcat, iOS crash) | **Web paneli** | [Web panelini aç](https://muhomerucar.github.io/qa-copilot/). Yerel çalıştırmak için `pnpm dev:web` komutuyla başlatıp `http://localhost:4173` adresini aç. |
 
@@ -49,9 +49,11 @@ Her bulgu aynı 3 sakin adımdan geçer: **`1. Yakala → 2. Kontrol Et → 3. B
 
 ##### Canlı ağ ayrıntıları
 
-Kaydı başlatmadan önce **Ağ ayrıntılarını kaydet** kutusunu işaretleyip kaydı başlat. Kayıt sürerken **Ağ isteklerini incele** ile başarılı ve hatalı çağrıları aynı listede aç. Bir satırı seçtiğinde durum, süre ve tarayıcının erişime açtığı maskelenmiş istek ve yanıt başlıkları ile gövdeleri görünür.
+Kaydı başlatmadan önce **Ağ ayrıntılarını kaydet** kutusunu işaretleyip kaydı başlat. Kutu ilk açılışta kapalıdır; bir kez işaretlersen sonraki kayıtlarda da işaretli gelir. Kayıt sürerken **Ağ isteklerini incele** ile başarılı ve hatalı çağrıları aynı listede aç. Bir satırı seçtiğinde durum, süre ve tarayıcının erişime açtığı maskelenmiş istek ve yanıt başlıkları ile gövdeleri görünür.
 
 Başarılı bir çağrıda **Pakete ekle** kutusunu işaretlersen çağrı, kayıt bitince Adım 1'e seçili gelir. Seçimi burada değiştirebilirsin. Ayrıntılı yakalama kaydın başladığı sitenin çağrılarına veya Ayarlar'da etkinleştirdiğin servislere uygulanır. Panel JSON, düz metin ve form gövdelerini 8 KiB'a kadar gösterir. Boş, erişilemeyen ve sınırı aşan gövdelerin durumu satırda görünür.
+
+Ayrıntısı kaydedilmeyen bir çağrının satırı nedenini söyler. Çağrı başka bir servise gidiyorsa (ör. sayfa `www.site.com`, API `api.site.com`) satırdaki **Bu servisin ayrıntılarını kaydet** bağlantısına tıkla. Kayıt sürüyorsa o servisin yeni çağrıları hemen ayrıntılı kaydedilir; önceden kaydedilmiş çağrı ayrıntı kazanmaz. Kayıt bittikten sonra eklersen ayrıntılar sonraki kayıtta gelir. Bağlantı **Ağ ayrıntılarını kaydet** tercihini de açar. Eklediğin servisleri **Ayarlar > Ayrıntısı kaydedilen servisler** listesinden kaldırabilirsin.
 
 #### B) Mobil, API veya Dosya ile Kanıt Ekleme (Web Paneli & Eklenti)
 Eklenti başlatmadan da doğrudan kanıt toplayabilirsin:
@@ -70,6 +72,7 @@ Eklenti başlatmadan da doğrudan kanıt toplayabilirsin:
   * Satıra tıklayarak maskelenmiş başlık/gövdeyi inceleyebilir, kopyala simgesiyle tek tıkla **maskelenmiş** metni kopyalayabilirsin.
   * Birden çok ağ hatası varsa ilgili satırın ayrıntısında **Ana hata olarak seç** düğmesini kullan. Yerel taslağın otomatik başlığı, gerçekleşen sonucu ve teknik özeti bu olayı kullanır. **AI ile geliştir** ve BYO-Chat'te **İstem kopyala** da bu olayı kanıt sınırı dolsa bile isteme koyar ve taslağın ona göre kurulmasını ister. Düğmeye yeniden basınca otomatik seçime dönersin.
 * **Kullanıcı adımları → İncele:** Konuyla ilgisiz bir adımı satır sonundaki çöp simgesiyle tek tek çıkarabilirsin.
+* **Performans → İncele:** Eklentiyle kayıt yaptıysan bu satır kayıt sırasında ölçülen süreleri gösterir: bir adımdan sonra en uzun bekleme, en yavaş istek ve sayfanın açılış ölçümleri (LCP, CLS, INP). Her satırda **iyi / iyileştirilmeli / kötü** derecesi vardır. "Kötü" bir sonuç varsa satır pakete işaretli gelir; yoksa işaretsiz gelir. Ölçüm senin makinende ve ağında yapılır, laboratuvar ölçümü değildir. Adım beklemesi, adımdan sonraki 1 sn içinde başlayan isteklerin en geç bitenine kadar geçen süredir; kesin neden değil, tahmindir. Web panelinde HAR dosyası eklersen yalnızca yavaş istekler gösterilir. Seçili performans kanıtı rapora ve Jira'ya **Performans** bölümü olarak girer; **AI ile geliştir** de en fazla 5 satırlık özeti görür. Ağ ya da konsol hatası yokken "kötü" sonuç varsa yerel taslak bulgu türünü **Performans** önerir.
 * Canlı kayıtta veya HAR dosyasında bulunan başarılı çağrıları **Ağ istekleri → İncele** bölümünden tek tek seç. Maskelenmiş adres, metot, durum kodu, saat ve süre bulguya eklenir. İçe aktarılan HAR’da uygun kısa JSON yanıtı varsa maskelenmiş kesiti çağrıyla birlikte eklenir. HAR dosyasını da paylaşmak için **Ortam & ek dosyalar** altındaki dosya kutusunu işaretle.
 * **Kısa notun:** Gözlemlediğin hatayı tek cümleyle yazman (ör. *"KAMPANYA50 kuponu uygulanınca 500 dönüyor"*) taslak kalitesini ciddi ölçüde artırır.
 
@@ -133,7 +136,7 @@ Varsayılan mod **Yerel taslak (çevrimdışı)** olup sıfır ağ çağrısıyl
 ## 4. Opsiyonel Jira Aktarımı (Data Center & Cloud)
 
 Jira kullanıyorsan:
-1. **`Ayarlar`** → **Bulgu ekranında Jira aktarımını göster** anahtarını aç.
+1. **`Ayarlar`** → **Jira bağlantısı** kartında **Jira'yı bağla**'ya bas. Jira adresini girdiğinde Bulgu ekranında **Jira'ya aktar** kendiliğinden görünür; ayrı bir anahtar yoktur. Jira'yı bırakmak için aynı kartta **Jira bağlantısını kaldır**.
 2. **Jira ortamı** seç:
    * **Jira Data Center:** Jira adresi + oturumluk **Kişisel Erişim Anahtarı (PAT)**.
    * **Jira Cloud:** Jira adresi + **Jira Cloud E-posta (zorunlu)** + oturumluk **API Token**.
@@ -165,6 +168,7 @@ Bu akışı eklentide **Jira Data Center** bağlantısıyla kullanabilirsin. Ön
 * `Ayarlar` altından **Örnek ayar dosyasını indir** ile ekip şablonunu alıp proje/maskeleme/gürültü filtresi kurallarınızı düzenleyebilir, ekip arkadaşlarınızla **Ekip ayarını içe aktar (.json)** üzerinden paylaşabilirsin.
 * **Hatalı isteği cURL olarak kopyala ve izleme kimliği:** Adım 1'de bir ağ hatasını açınca **cURL olarak kopyala** ile isteği terminalde yeniden üretilebilir (bash) komuta çevirebilirsin. Komut yalnızca maskelenmiş veriden kurulur: `[REDACTED:…]` yer tutucularını gerçek değerle değiştirmen gerekir, komutun üstündeki `# Not` satırı bunu hatırlatır. Yanıtta `x-request-id`, `x-correlation-id`, `traceparent` gibi izleme başlıkları varsa **İzleme kimliği** olarak gösterilir, kopyalanan metne ve raporun teknik kanıtına girer; geliştirici bu kimlikle backend logunda tek aramayla isteği bulur. **Sınır:** farklı bir alan adındaki (çapraz kaynaklı) servisin yanıt başlığını tarayıcı, sunucu `Access-Control-Expose-Headers` ile açıkça izin vermedikçe sayfaya göstermez; bu durumda kimlik yakalanamaz (aynı kaynaktaki isteklerde sorun yoktur). Yalnızca bu sekiz izleme başlığı okunur; çerez ve diğer yanıt başlıkları hiç okunmaz.
 * **Takip edilen servisler (isteğe bağlı):** Varsayılan olarak tüm servislerin hataları izlenir. Yalnızca belirli servislerle ilgileniyorsan `Ayarlar` altındaki **Yalnızca seçtiğim servisleri izle** anahtarını aç; alan adı (`api.kurum.com`), alan adı/yol (`gateway.kurum.com/v1/odeme`) ya da yalnızca yol (`/graphql`) ekle. Anahtar açık ve liste doluyken listede olmayan servislerin hataları (4xx/5xx dahil) bulguya girmez; bunlar sessizce kaybolmaz: canlı kayıtta **N servis izleniyor · M hata izleme dışında kaldı** satırı, Adım 1'de de **M hata izleme listesi dışında kaldı** notu görünür (başarılı statik dosya gibi gerçekten gürültü olanlar ayrıca "normal kayıt elendi" diye sayılır). Kayıt sırasında hata veren servisler aynı bölümde listelenir; **İzle** ile tek tıkla eklersin. Anahtarı kapatınca liste silinmez, yalnızca uygulanmaz. Ayar `team-config.json` içindeki `capture.trackedEndpoints` ve `capture.trackedEndpointsEnabled` alanlarına yazılır.
+* **Performans eşikleri (isteğe bağlı):** `capture.performance` alanıyla ekip eşiklerini değiştirebilirsin: `slowRequestMs` (varsayılan 3000; bunun üstündeki istek ve bekleme "kötü"), `lcpMs`, `cls`, `inpMs` (her biri `{ "good": …, "poor": … }`). Varsayılanlar Google'ın Web Vitals eşikleridir. Arayüzde ayrı ayar yoktur.
 * **Güvenlik kuralı:** PAT veya API anahtarı içeren bir ayar dosyası şema doğrulaması tarafından otomatik reddedilir; gizli anahtarlar asla ekip dosyasına konmaz.
 
 ---

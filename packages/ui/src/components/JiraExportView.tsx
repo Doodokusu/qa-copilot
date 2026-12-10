@@ -136,7 +136,8 @@ export function JiraExportView({
   transferStore,
   onSubmissionRecorded,
 }: JiraExportViewProps) {
-  const teamProfiles = projects ?? [];
+  // Her çizimde yeni dizi kurulursa aşağıdaki useMemo'lar her seferinde yeniden hesaplanır
+  const teamProfiles = useMemo(() => projects ?? [], [projects]);
   const [transfers] = useState(() => transferStore ?? createJiraTransferStore());
   const conn = useMemo(
     () => ({

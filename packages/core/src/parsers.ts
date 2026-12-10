@@ -2,6 +2,7 @@ import { filterNetworkRequests, hasGraphQlErrors, isNetworkFailure, isNoisyNetwo
 import { describeBrowserEnvironment } from './browser-env.js';
 import { MAX_NETWORK_RESPONSE_PREVIEW_CHARS, networkRequestAddress } from './network-request.js';
 import { NetworkRequestSchema, type ConsoleError, type NetworkError, type NetworkRequest } from './schemas.js';
+import { MAX_REQUEST_TIMINGS, type RequestTiming } from './performance.js';
 
 /** ANSI-C ($'...') kaçış dizisini çözer; i, ters eğik çizginin indeksidir. Çözülen metin ve yeni indeksi döner. */
 function decodeAnsiCEscape(src: string, i: number): { text: string; next: number } {
@@ -402,6 +403,8 @@ export interface HarParseResult {
   truncatedErrors: number;
   /** Bozuk (null, url'siz) olduğu için atlanan girdi sayısı. */
   skippedEntries: number;
+  /** Gürültü olmayan isteklerin süreleri (performans kanıtı için; adres sorgusuz, gövde yok). */
+  requestTimings: RequestTiming[];
 }
 
 /**
@@ -489,7 +492,22 @@ export function parseHar(
   const truncatedErrors = Math.max(0, kept.length - maxErrors);
   const errors = truncatedErrors > 0 ? kept.slice(kept.length - maxErrors) : kept;
   const sourceEnvironment = harSourceEnvironment(parsed.log ?? {}, valid.map(({ entry }) => entry), networkRequests.length === 0);
-  return { errors, networkRequests, sourceEnvironment, filteredCount: filteredCount - networkRequests.length, truncatedErrors, skippedEntries };
+  const requestTimings = collectHarRequestTimings(normalized, options);
+  return { errors, networkRequests, sourceEnvironment, filteredCount: filteredCount - networkRequests.length, truncatedErrors, skippedEntries, requestTimings };
+}
+
+/** Süresi olan, gürültü sayılmayan isteklerin son MAX_REQUEST_TIMINGS kadarı (statik dosya/izleme hariç). */
+function collectHarRequestTimings(entries: NetworkError[], options: NoiseFilterOptions): RequestTiming[] {
+  const filter = { ...options, keepSuccessfulRequests: true };
+  const timings: RequestTiming[] = [];
+  for (const entry of entries) {
+    if (entry.durationMs === undefined) continue;
+    if (isNoisyNetworkRequest({ url: entry.url, status: entry.status }, filter)) continue;
+    const url = networkRequestAddress(entry.url);
+    if (!url) continue;
+    timings.push({ id: entry.id, method: entry.method, url, status: entry.status, durationMs: entry.durationMs, timestamp: entry.timestamp });
+  }
+  return timings.slice(-MAX_REQUEST_TIMINGS);
 }
 
 function collectHarNetworkRequests(

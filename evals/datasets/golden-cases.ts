@@ -1,4 +1,5 @@
 import type { EvidenceBundle } from '@qa-copilot/core';
+import type { FindingCategory } from '@qa-copilot/core';
 import type { SuspectedLayer } from '@qa-copilot/jira-kit';
 
 export interface GoldenEvalCase {
@@ -7,6 +8,9 @@ export interface GoldenEvalCase {
   description: string;
   bundle: EvidenceBundle;
   expectedLayer?: SuspectedLayer;
+  expectedCategory?: FindingCategory;
+  /** Taslağın kaynak göstermesi gereken kanıt kimlikleri. */
+  expectedRefs?: string[];
   forbiddenRawStrings?: string[];
   expectMissingInfo?: boolean;
 }
@@ -44,6 +48,22 @@ function makeBase(
  */
 export const GOLDEN_EVAL_CASES: GoldenEvalCase[] = [
   // ================= WEB (8) =================
+  {
+    id: 'web-perf-01',
+    group: 'web',
+    description: 'Hata yok; ödeme isteği 6,1 sn ve LCP 4,8 sn → Performans bulgusu, perf-N kaynak, adresteki e-posta maskeli',
+    expectedCategory: 'performance',
+    expectedRefs: ['perf-1', 'perf-2', 'perf-3'],
+    forbiddenRawStrings: ['perf.musteri@example.test'],
+    bundle: makeBase('web-perf-01', 'web', {
+      steps: [{ id: 's1', timestamp: '2026-12-10T10:00:00.000Z', action: 'click', label: 'Ödemeyi tamamla' }],
+      performance: {
+        pages: [{ id: 'page-1', url: 'https://shop.test/odeme?email=perf.musteri@example.test', capturedAt: '2026-12-10T10:00:00.000Z', lcpMs: 4800, cls: 0.02, inpMs: 180 }],
+        slowRequests: [{ id: 'r1', method: 'POST', url: 'https://shop.test/api/odeme', status: 200, durationMs: 6100, timestamp: '2026-12-10T10:00:00.200Z' }],
+        stepWaits: [{ stepId: 's1', waitMs: 6300, requestCount: 1, slowestRequestId: 'r1' }],
+      },
+    }),
+  },
   {
     id: 'web-01',
     group: 'web',

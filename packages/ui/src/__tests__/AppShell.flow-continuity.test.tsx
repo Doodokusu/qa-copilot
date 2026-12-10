@@ -47,7 +47,7 @@ function setup(prefs: Partial<UiPreferences> = {}) {
     copyText: vi.fn().mockResolvedValue(true),
     downloadBinary: vi.fn(),
     loadPreferences: () => ({
-      ...DEFAULT_UI_PREFERENCES, showJiraExport: true, jiraBaseUrl: 'https://jira.test', llmProvider: 'ollama', ...prefs,
+      ...DEFAULT_UI_PREFERENCES, jiraBaseUrl: 'https://jira.test', llmProvider: 'ollama', ...prefs,
     }),
     savePreferences: vi.fn(),
     llm: {

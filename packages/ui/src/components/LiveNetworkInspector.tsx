@@ -2,9 +2,12 @@ import { useEffect, useRef, useState } from 'react';
 import type { LiveNetworkSnapshot } from '@qa-copilot/core';
 import type { HostBridge, LiveSessionSnapshot } from '../host-bridge.js';
 import { formatEvidenceTime } from '../timeline.js';
+import { MissingNetworkDetails, type NetworkDetailOriginsControl } from './MissingNetworkDetails.js';
 import { NetworkRequestDetails } from './NetworkRequestDetails.js';
 
-export function LiveNetworkInspector({ bridge, session }: { bridge: HostBridge; session: LiveSessionSnapshot }) {
+export function LiveNetworkInspector({ bridge, session, detailOrigins }: {
+  bridge: HostBridge; session: LiveSessionSnapshot; detailOrigins?: NetworkDetailOriginsControl | undefined;
+}) {
   const [open, setOpen] = useState(false);
   const [snapshot, setSnapshot] = useState<LiveNetworkSnapshot | null>(null);
   const [expandedId, setExpandedId] = useState<string | null>(null);
@@ -107,7 +110,7 @@ export function LiveNetworkInspector({ bridge, session }: { bridge: HostBridge; 
                           </div>
                           {errorText && <div className="qc-row-meta">{errorText}</div>}
                           {entry.bodyCapture || isError ? <NetworkRequestDetails entry={entry} /> : (
-                            <span className="qc-row-meta">Bu çağrının ayrıntıları kaydedilmedi.</span>
+                            <MissingNetworkDetails url={entry.url} live={session.networkDetails === true} control={detailOrigins} />
                           )}
                           {!isError && bridge.setLiveNetworkRequestIncluded && (
                             <label className="qc-request-option">

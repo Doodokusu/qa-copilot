@@ -4,9 +4,11 @@ import {
   FINDING_LINE_MAX,
   FINDING_PRECONDITIONS_MAX,
   FINDING_STEPS_MAX,
+  FINDING_REVIEW_AI_DRAFT_MAX_CHARS,
   FindingReviewSchema,
   NetworkErrorSchema,
   NetworkRequestSchema,
+  PageVitalsReportSchema,
   UserStepSchema,
 } from '@qa-copilot/core';
 import {
@@ -39,7 +41,7 @@ const MAX_REPRODUCTION_PAYLOAD_CHARS = JSON.stringify({ preconditions: [], steps
 const MAX_NOISE_INCREMENT = 1000;
 
 /** Sayfa bağlamının (content script) gönderebileceği tek mesaj türleri. */
-const CONTENT_SCRIPT_TYPES = new Set(['PUSH_USER_STEP', 'PUSH_CONSOLE_ERROR', 'PUSH_NETWORK_ERROR', 'PUSH_NETWORK_REQUEST', 'INCREMENT_NOISE']);
+const CONTENT_SCRIPT_TYPES = new Set(['PUSH_USER_STEP', 'PUSH_CONSOLE_ERROR', 'PUSH_NETWORK_ERROR', 'PUSH_NETWORK_REQUEST', 'PUSH_PAGE_VITALS', 'INCREMENT_NOISE']);
 const CapturedNetworkRequestSchema = NetworkRequestSchema.omit({ id: true, responsePreview: true }).strict();
 const BasicNetworkRequestSchema = CapturedNetworkRequestSchema.omit({
   requestHeaders: true, responseHeaders: true, requestBody: true, responseBody: true, bodyCapture: true,
@@ -58,6 +60,7 @@ type DedicatedType =
   | 'PUSH_NETWORK_ERROR'
   | 'PUSH_NETWORK_REQUEST'
   | 'INCREMENT_NOISE'
+  | 'PUSH_PAGE_VITALS'
   | 'REMOVE_SESSION_SCREENSHOT'
   | 'SAVE_PENDING_BUNDLE'
   | 'SAVE_FINDING_REVIEW'
@@ -165,6 +168,11 @@ export function validateIncomingMessage(raw: unknown, sender: SenderLike, runtim
         ? { ok: true, msg: { type: msg.type, payload: parsed.data, ...(scope.data ? { captureId: scope.data } : {}) } }
         : { ok: false, reason: 'Geçersiz ağ isteği.' };
     }
+    case 'PUSH_PAGE_VITALS': {
+      if (tooLarge(msg.payload)) return { ok: false, reason: 'Payload çok büyük.' };
+      const parsed = PageVitalsReportSchema.safeParse(msg.payload);
+      return parsed.success ? { ok: true, msg: { type: msg.type, payload: parsed.data } } : { ok: false, reason: 'Geçersiz performans ölçümü.' };
+    }
     case 'INCREMENT_NOISE': {
       const n = typeof msg.count === 'number' && Number.isFinite(msg.count) ? Math.trunc(msg.count) : 1;
       return { ok: true, msg: { type: 'INCREMENT_NOISE', count: Math.min(MAX_NOISE_INCREMENT, Math.max(1, n)) } };
@@ -185,8 +193,13 @@ export function validateIncomingMessage(raw: unknown, sender: SenderLike, runtim
     case 'SAVE_FINDING_REVIEW': {
       const payload = msg.payload;
       if (payload && typeof payload === 'object' && !Array.isArray(payload)) {
-        const { preconditions, stepsToReproduce, ...review } = payload as Record<string, unknown>;
-        if (tooLarge(review) || tooLarge({ preconditions, stepsToReproduce }, MAX_REPRODUCTION_PAYLOAD_CHARS)) {
+        // AI taslağının kendi bütçesi var (şema da sınırlar): uzun taslak diğer düzenlemelerin bütçesini yemez
+        const { preconditions, stepsToReproduce, aiDraft, ...review } = payload as Record<string, unknown>;
+        if (
+          tooLarge(review) ||
+          tooLarge({ preconditions, stepsToReproduce }, MAX_REPRODUCTION_PAYLOAD_CHARS) ||
+          tooLarge(aiDraft ?? null, FINDING_REVIEW_AI_DRAFT_MAX_CHARS + 200)
+        ) {
           return { ok: false, reason: 'Bulgu taslağı çok büyük.' };
         }
       }

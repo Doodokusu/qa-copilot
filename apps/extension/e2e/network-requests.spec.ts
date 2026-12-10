@@ -2,7 +2,8 @@ import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:f
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import AxeBuilder from '@axe-core/playwright';
-import { chromium, expect, test, type BrowserContext, type Page } from '@playwright/test';
+import { expect, test, type BrowserContext, type Page } from '@playwright/test';
+import { launchExtension } from './launch.js';
 
 test('gerçek eklenti: hatasız çağrılar tek tek seçilir ve önceki sekme kanıtı kayda karışmaz', async ({}, testInfo) => {
   // İki tema ve üç genişlikteki erişilebilirlik taramaları yoğun CI koşusunda uzayabilir.
@@ -22,7 +23,7 @@ test('gerçek eklenti: hatasız çağrılar tek tek seçilir ve önceki sekme ka
       optional_host_permissions: manifest.optional_host_permissions.filter((entry) => entry !== testPermission),
     }));
 
-    context = await chromium.launchPersistentContext(join(directory, 'profile'), {
+    context = await launchExtension(join(directory, 'profile'), {
       channel: 'chromium',
       headless: true,
       args: ['--disable-extensions-except=' + extensionPath, '--load-extension=' + extensionPath],

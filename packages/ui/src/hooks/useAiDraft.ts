@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { EvidenceBundle } from '@qa-copilot/core';
 import type { RedactionOptions } from '@qa-copilot/redaction';
 import type { BugDraft, DraftTone } from '@qa-copilot/jira-kit';
@@ -21,7 +21,7 @@ export interface UseAiDraftArgs {
   aiCanSendScreenshot: boolean;
   /** Görsel kümesi değişince verilen rıza taşınmasın diye efekt anahtarı. */
   sanitizedImageIdsKey: string;
-  setExternalDraft: Dispatch<SetStateAction<BugDraft | null>>;
+  setExternalDraft: (draft: BugDraft | null) => void;
   notify: (message: string) => void;
   /** Hedef anahtarı köprüde geçersizse/eksikse UI hazır durumunu senkronlar. */
   onKeyRequired?: (() => void) | undefined;

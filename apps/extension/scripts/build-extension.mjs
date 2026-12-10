@@ -109,11 +109,37 @@ await build({
   },
 });
 
+// 4a. MAIN World performans gözlemcisi (perf-observer.js — tek dosya IIFE, docs/15). Pasif; sayfayı sarmalamaz.
+await build({
+  configFile: false,
+  ...shared,
+  root: rootDir,
+  publicDir: false,
+  build: {
+    target,
+    outDir,
+    emptyOutDir: false,
+    lib: {
+      entry: path.resolve(rootDir, 'src/perf-observer.ts'),
+      name: 'QaCopilotPerfObserver',
+      formats: ['iife'],
+      fileName: () => 'perf-observer.js',
+    },
+  },
+});
+
+// 4b. Sayfa yakalayıcısı sitenin console.error ve fetch çağrılarını sarmalar; yığının tepesinde bu dosya durduğu için
+//     Chrome sitenin KENDİ hatalarını eklentiye yazıyordu (chrome://extensions > Hatalar). Betik adı eklenti adresi
+//     olmaktan çıkar; DevTools yığınlarında bu adla görünür. Eklentinin kendi hataları (arka plan, panel) etkilenmez.
+import fs from 'node:fs';
+const PAGE_INTERCEPTOR_SOURCE_URL = '//# sourceURL=qa-copilot-page-interceptor.js';
+fs.appendFileSync(path.join(outDir, 'page-interceptor.js'), `\n${PAGE_INTERCEPTOR_SOURCE_URL}\n`);
+fs.appendFileSync(path.join(outDir, 'perf-observer.js'), '\n//# sourceURL=qa-copilot-perf-observer.js\n');
+
 // 5. Bekçi: content.js ve page-interceptor.js her sekmeye enjekte edilir; yanlışlıkla zod gibi
 //    büyük bağımlılıklar içeri girerse (ör. @qa-copilot/core import'u) build başarısız olur.
-import fs from 'node:fs';
 const INJECTED_SIZE_LIMIT_BYTES = 30_000;
-for (const file of ['content.js', 'page-interceptor.js']) {
+for (const file of ['content.js', 'page-interceptor.js', 'perf-observer.js']) {
   const size = fs.statSync(path.join(outDir, file)).size;
   if (size > INJECTED_SIZE_LIMIT_BYTES) {
     throw new Error(
@@ -142,8 +168,10 @@ for (const file of ['content.js', 'page-interceptor.js']) {
 //    Tasarım Dalga F öncesi (8 Ara 2026, kullanıcı kararı): CSS 47.770 / 48.000, zaten küçültülmüş (gzip ≈ 9,8 KB);
 //    ölü sınıf ve kopya kural taraması önceki dalgalarda yapıldı. Pay 230 bayta indiği için 48 → 50 KB. Bu pay da
 //    tasarım dalgası (adım geçişi, AI değişiklik vurgusu, yerinde onay) içindir.
+//    v0.4.2 (10 Ara 2026): AI taslağının saklanması ve ağ ayrıntısı servisleri JS'i 641.910 / 640.000'e çıkardı. Yeni
+//    bağımlılık yok, büyüme özellik kodu (6 Ara kararı geçerli) → JS 640 → 660 KB; pay yine orta boy bir kütüphaneyi düşürür.
 const BUDGETS = {
-  js: Number(process.env.QA_BUDGET_JS_BYTES ?? 640_000),
+  js: Number(process.env.QA_BUDGET_JS_BYTES ?? 660_000),
   css: Number(process.env.QA_BUDGET_CSS_BYTES ?? 50_000),
   font: Number(process.env.QA_BUDGET_FONT_BYTES ?? 240_000),
 };

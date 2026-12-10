@@ -109,3 +109,101 @@ export function stackFromError(error: unknown, maxChars: number): string | undef
     return undefined;
   }
 }
+
+const FORMAT_MAX_DEPTH = 3;
+const FORMAT_MAX_ITEMS = 20;
+
+/**
+ * Sitenin console.error argümanlarını sınırlı biçimde metne çevirir. `JSON.stringify` kullanılmaz: dev bir nesnede
+ * sayfayı takar, getter ve toJSON çalıştırır. Burada yalnız kendi veri alanları okunur; derinlik, öğe sayısı ve
+ * uzunluk sınırlıdır.
+ */
+export function formatConsoleArgs(args: unknown[], maxChars: number): string {
+  let out = '';
+  const push = (text: string) => { out += text.slice(0, Math.max(0, maxChars - out.length)); };
+  const full = () => out.length >= maxChars;
+  const seen = new WeakSet<object>();
+
+  const walk = (value: unknown, depth: number): void => {
+    if (full()) return;
+    if (typeof value === 'string') return push(depth === 0 ? value : JSON.stringify(value.slice(0, maxChars)));
+    if (typeof value === 'number' || typeof value === 'boolean' || typeof value === 'bigint') return push(String(value));
+    if (value === null) return push('null');
+    if (typeof value !== 'object') return push(depth === 0 ? String(value === undefined ? 'undefined' : typeof value) : 'null');
+    if (value instanceof Error) {
+      let message = '';
+      try { message = String(value.message); } catch { /* erişilemeyen mesaj */ }
+      return push(depth === 0 ? message : JSON.stringify(message.slice(0, maxChars)));
+    }
+    if (value instanceof Date) {
+      const time = value.getTime();
+      return push(Number.isNaN(time) ? 'null' : `"${new Date(time).toISOString()}"`);
+    }
+    if (seen.has(value)) return push('"[Circular]"');
+    if (depth > FORMAT_MAX_DEPTH) return push('"[…]"');
+    seen.add(value);
+    if (Array.isArray(value)) {
+      push('[');
+      for (let i = 0; i < value.length && i < FORMAT_MAX_ITEMS && !full(); i += 1) {
+        if (i > 0) push(',');
+        const item = Object.getOwnPropertyDescriptor(value, i);
+        walk(item && 'value' in item ? item.value : null, depth + 1);
+      }
+      return push(']');
+    }
+    push('{');
+    let count = 0;
+    for (const key in value) {
+      if (count >= FORMAT_MAX_ITEMS || full()) break;
+      const field = Object.getOwnPropertyDescriptor(value, key);
+      // Getter (erişimci) ve kalıtılan alan okunmaz; fonksiyon ve tanımsız değer JSON'daki gibi atlanır
+      if (!field || !('value' in field) || field.value === undefined || typeof field.value === 'function' || typeof field.value === 'symbol') continue;
+      if (count > 0) push(',');
+      push(`${JSON.stringify(key)}:`);
+      walk(field.value, depth + 1);
+      count += 1;
+    }
+    push('}');
+  };
+
+  for (const arg of args) {
+    if (full()) break;
+    if (out) push(' ');
+    try {
+      walk(arg, 0);
+    } catch {
+      push('[okunamadı]');
+    }
+  }
+  return out;
+}
+
+/**
+ * Yanıt gövdesinin başını okur ve sınırı aşınca durur. Asıl yanıt sayfaya dokunulmadan döner; kopya en fazla
+ * `maxBytes` kadar ve `timeoutMs` süresince okunur (açık kalan akış sonsuza dek beklenmez).
+ */
+export async function readResponsePrefix(response: Response, maxBytes: number, timeoutMs = 5000): Promise<{ text: string; truncated: boolean }> {
+  const reader = response.body?.getReader();
+  if (!reader) return { text: '', truncated: false };
+  const decoder = new TextDecoder();
+  let text = '';
+  let bytes = 0;
+  let expired = false;
+  const timer = setTimeout(() => { expired = true; void reader.cancel().catch(() => undefined); }, timeoutMs);
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done || expired) return { text: text + decoder.decode(), truncated: expired };
+      const room = maxBytes - bytes;
+      bytes += value.byteLength;
+      if (value.byteLength > room) {
+        text += decoder.decode(value.subarray(0, Math.max(0, room)));
+        return { text: text.slice(0, maxBytes), truncated: true };
+      }
+      text += decoder.decode(value, { stream: true });
+    }
+  } finally {
+    clearTimeout(timer);
+    void reader.cancel().catch(() => undefined);
+  }
+}

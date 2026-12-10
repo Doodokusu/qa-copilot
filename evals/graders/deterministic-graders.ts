@@ -3,6 +3,7 @@ import type { EvidenceBundle } from '@qa-copilot/core';
 import {
   BugDraftSchema,
   JiraSubmissionPayloadSchema,
+  performanceSummaryOf,
   type BugDraft,
   type JiraSubmissionPayload,
 } from '@qa-copilot/jira-kit';
@@ -150,6 +151,7 @@ export function gradeEvidenceGrounding(bundle: EvidenceBundle, draft: BugDraft):
     ...(bundle.networkRequests ?? []).map((n) => n.id),
     ...bundle.consoleErrors.map((c) => c.id),
     ...bundle.files.map((f) => f.id),
+    ...performanceSummaryOf(bundle).map((line) => line.id),
   ]);
 
   for (const ref of draft.evidenceRefs) {

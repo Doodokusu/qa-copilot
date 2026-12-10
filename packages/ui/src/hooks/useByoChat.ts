@@ -1,4 +1,4 @@
-import { useCallback, useState, type Dispatch, type SetStateAction } from 'react';
+import { useCallback, useState } from 'react';
 import type { EvidenceBundle } from '@qa-copilot/core';
 import { redactEvidenceBundle, type RedactionOptions } from '@qa-copilot/redaction';
 import { formatEnvironmentSummary, type BugDraft, type DraftTone } from '@qa-copilot/jira-kit';
@@ -12,7 +12,7 @@ export interface UseByoChatArgs {
   primaryNetworkErrorId?: string | undefined;
   tone: DraftTone;
   redactionOptions: RedactionOptions;
-  setExternalDraft: Dispatch<SetStateAction<BugDraft | null>>;
+  setExternalDraft: (draft: BugDraft | null) => void;
   notify: (message: string) => void;
 }
 

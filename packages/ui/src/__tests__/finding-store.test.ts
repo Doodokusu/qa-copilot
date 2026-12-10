@@ -125,3 +125,67 @@ describe('createBundleStore.saveReview — maskeleme ve şema sınırı', () => 
     expect(kv.data.has('latest_finding_review_v1')).toBe(false);
   });
 });
+
+describe('createBundleStore.saveReview — saklanan AI taslağı', () => {
+  const SCOPE = '0123456789abcdef';
+  const aiDraft = (over: Record<string, unknown> = {}) => ({
+    scopeKey: SCOPE,
+    draft: {
+      title: 'Kupon uygulanınca 500',
+      findingCategory: 'functional',
+      severity: 'high',
+      suspectedLayer: 'backend',
+      triageReasoning: 'Kupon isteği 500 döndü.',
+      environmentSummary: 'Chrome 131',
+      preconditions: [],
+      stepsToReproduce: ['Kuponu uygula.'],
+      expectedResult: 'İndirim uygulanır.',
+      actualResult: 'Sunucu 500 döner.',
+      missingInformation: [],
+      evidenceRefs: ['net-1'],
+      redactionsApplied: 0,
+      ...over,
+    },
+  });
+
+  it('pozitif: AI taslağının metin alanları maskelenerek yazılır ve kapsam anahtarıyla geri gelir', async () => {
+    const { kv, store, saved } = await storeWith({
+      ...base,
+      aiDraft: aiDraft({
+        actualResult: `Hata ${EMAIL} için oluştu.`,
+        stepsToReproduce: [`TCKN ${TCKN} ile giriş yap.`],
+        missingInformation: [`IBAN ${IBAN} doğrulanmalı`],
+      }),
+    });
+    expect(saved).toBe(true);
+    const persisted = JSON.stringify([...kv.data.values()]);
+    expect(persisted).not.toContain(TCKN);
+    expect(persisted).not.toContain(EMAIL);
+    expect(persisted).not.toContain(IBAN);
+    const restored = (await store.loadPending())?.review?.aiDraft;
+    expect(restored?.scopeKey).toBe(SCOPE);
+    expect(restored?.draft.actualResult).toBe('Hata [REDACTED:EMAIL_1] için oluştu.');
+  });
+
+  it('negatif: AI taslağındaki sipariş numarası maskelenmez', async () => {
+    const { store } = await storeWith({ ...base, aiDraft: aiDraft({ actualResult: `Sipariş ${ORDER} için 500 döndü.` }) });
+    expect((await store.loadPending())?.review?.aiDraft?.draft.actualResult).toBe(`Sipariş ${ORDER} için 500 döndü.`);
+  });
+
+  it('sözleşmeye uymayan AI taslağı saklanmaz, bulgunun diğer düzenlemeleri yine saklanır', async () => {
+    const { store, saved } = await storeWith({ ...base, title: 'Elle yazılan başlık', aiDraft: aiDraft({ severity: 'bilinmiyor' }) });
+    expect(saved).toBe(true);
+    const review = (await store.loadPending())?.review;
+    expect(review?.title).toBe('Elle yazılan başlık');
+    expect(review?.aiDraft).toBeUndefined();
+  });
+
+  it('testçinin seçtiği ağ çağrıları AI taslağıyla saklanmaz (paketten gelir)', async () => {
+    const { store } = await storeWith({ ...base, aiDraft: aiDraft({ networkRequests: [] }) });
+    expect((await store.loadPending())?.review?.aiDraft?.draft).not.toHaveProperty('networkRequests');
+  });
+
+  it('şema: kapsam anahtarı 16 haneli onaltılık değilse kayıt reddedilir', () => {
+    expect(FindingReviewSchema.safeParse({ ...base, aiDraft: { ...aiDraft(), scopeKey: '<img>' } }).success).toBe(false);
+  });
+});

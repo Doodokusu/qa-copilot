@@ -26,6 +26,16 @@
   <br><sub>Bulgu kaydı, masaüstü web panelinde. Açık ve koyu tema sistem ayarına uyar.</sub>
 </p>
 
+## Durum
+
+<p>
+  <a href="https://github.com/muhomerucar/qa-copilot/actions/workflows/ci.yml"><img src="https://github.com/muhomerucar/qa-copilot/actions/workflows/ci.yml/badge.svg" alt="CI durumu"></a>
+  <a href="https://github.com/muhomerucar/qa-copilot/releases/latest"><img src="https://img.shields.io/github/v/release/muhomerucar/qa-copilot?label=s%C3%BCr%C3%BCm&color=007c85" alt="Son sürüm"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/lisans-MIT-007c85" alt="Lisans: MIT"></a>
+</p>
+
+Pilot öncesi aşamada. Her değişiklik otomatik testlerden, erişilebilirlik ve gizlilik kapılarından geçer; eklenti, testlerde Chromium'a yüklenip uçtan uca sınanır. Henüz canlı ortamda denenmeyenler gerçek bir Jira sunucusu ve Google Gemini dışındaki bulut AI sağlayıcılarıdır; tam liste [Bilinen sınırlar](docs/gelistirici-rehberi.md#bilinen-sınırlar) bölümünde, sürüm değişiklikleri [sürüm notlarında](docs/surum-notlari/).
+
 ## Kurulum yapmadan dene
 
 Web demosunda **Örnek vakayla dene** düğmesini seç. Tüm veriler kendi tarayıcında işlenir ve dışarı çıkmaz.
@@ -46,7 +56,7 @@ Web demosunda **Örnek vakayla dene** düğmesini seç. Tüm veriler kendi taray
 <summary>Her adımda neler var?</summary>
 <br>
 
-1. **Yakala.** Eklentide `Alt+Shift+B` (macOS'ta `⌥⇧B`) ile ekran görüntüsü alabilirsin. Web paneline ekran görüntüsü, HAR, cURL, Android Logcat veya iOS crash dosyası bırakabilir ya da panodaki içeriği (`⌘V` / `Ctrl+V`) yapıştırabilirsin. Ağ hatası olmasa da **Ağ istekleri → İncele** bölümünden başarılı istekleri tek tek bulguya ekleyebilirsin.
+1. **Yakala.** Eklentide `Alt+Shift+B` (macOS'ta `⌥⇧B`) ile ekran görüntüsü alabilirsin. Web paneline ekran görüntüsü, HAR, cURL, Android Logcat veya iOS crash dosyası bırakabilir ya da panodaki içeriği (`⌘V` / `Ctrl+V`) yapıştırabilirsin. Ağ hatası olmasa da **Ağ istekleri → İncele** bölümünden başarılı istekleri tek tek bulguya ekleyebilirsin. Kayıt sırasında yavaş istekler, bir adımdan sonraki bekleme ve sayfanın açılış ölçümleri (LCP, CLS, INP) **Performans** satırında iyi, iyileştirilmeli ya da kötü olarak görünür.
 2. **Kontrol Et.** TCKN, IBAN, kart numarası, e-posta ve erişim anahtarları otomatik maskelenir. Hangi verinin hangi etiketle değiştiğini tek listede görürsün.
 3. **Bulgu Kaydı.** Başlığı ve adımları düzenler, **Raporu kopyala** ile panoya alır ya da maskelenmiş `.zip` paketini indirirsin. Göndermeden önce neyin gideceği tek kartta yazar.
 
@@ -91,7 +101,7 @@ Ekran görüntüsünün yanındaki **Gizle veya vurgula** düğmesi düzenleyici
 
 ## Jira kullanıyorsan
 
-Bulgu kaydını Jira Data Center veya Jira Cloud'a doğrudan gönderebilirsin. Aktarım varsayılan olarak kapalıdır ve **Ayarlar**'dan açılır. Erişim anahtarın (PAT ya da API token) yalnızca o tarayıcı oturumunun belleğinde durur, diske yazılmaz.
+Bulgu kaydını Jira Data Center veya Jira Cloud'a doğrudan gönderebilirsin. **Ayarlar**'daki **Jira'yı bağla** ile Jira adresini girdiğinde aktarım açılır; adres yoksa Jira aktarımı görünmez. Erişim anahtarın (PAT ya da API token) yalnızca o tarayıcı oturumunun belleğinde durur, diske yazılmaz.
 
 <details>
 <summary>Jira aktarımında neler var?</summary>
@@ -104,6 +114,12 @@ Bulgu kaydını Jira Data Center veya Jira Cloud'a doğrudan gönderebilirsin. A
 * **Ağ geçidi gerekebilir.** Eklenti Jira'ya doğrudan bağlanır; tarayıcı web panelinin erişimini engellerse bir ağ geçidi kullanırsın. Kurulum için [kullanım kılavuzuna bak](docs/kullanim-kilavuzu.md#4-opsiyonel-jira-aktarımı-data-center--cloud).
 
 </details>
+
+### Xray test koşumuna kanıt ekle
+
+Eklentideki **Koşum kanıtı** sekmesinden Jira Data Center’daki mevcut bir Xray test koşumuna ekran görüntüsü ekleyebilir ve sonucunu güncelleyebilirsin.
+
+Bağlantı, görsel düzenleme ve kayıt adımları için [kullanım kılavuzuna bak](docs/kullanim-kilavuzu.md#xray-test-koşumuna-kanıt-ekleme).
 
 ## Eklentiyi kur
 
@@ -118,22 +134,6 @@ Eklenti Chrome ve Edge'de yan panel olarak çalışır. Kurumsal bilgisayarlarda
 3. Araç çubuğundan QA Co-Pilot'u sabitle, aç ve **Örnek vakayla dene**.
 
 </details>
-
-### Xray test koşumuna kanıt ekle
-
-Eklentideki **Koşum kanıtı** sekmesinden Jira Data Center’daki mevcut bir Xray test koşumuna ekran görüntüsü ekleyebilir ve sonucunu güncelleyebilirsin.
-
-Bağlantı, görsel düzenleme ve kayıt adımları için [kullanım kılavuzuna bak](docs/kullanim-kilavuzu.md#xray-test-koşumuna-kanıt-ekleme).
-
-## Durum
-
-<p>
-  <a href="https://github.com/muhomerucar/qa-copilot/actions/workflows/ci.yml"><img src="https://github.com/muhomerucar/qa-copilot/actions/workflows/ci.yml/badge.svg" alt="CI durumu"></a>
-  <a href="https://github.com/muhomerucar/qa-copilot/releases/latest"><img src="https://img.shields.io/github/v/release/muhomerucar/qa-copilot?label=s%C3%BCr%C3%BCm&color=007c85" alt="Son sürüm"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/lisans-MIT-007c85" alt="Lisans: MIT"></a>
-</p>
-
-Pilot öncesi aşamada. Her değişiklik otomatik testlerden, erişilebilirlik ve gizlilik kapılarından geçer. Henüz canlı ortamda denenmeyenler gerçek bir Jira sunucusu ve Google Gemini dışındaki bulut AI sağlayıcılarıdır; tam liste [Bilinen sınırlar](docs/gelistirici-rehberi.md#bilinen-sınırlar) bölümünde.
 
 ## Geliştirmek ve lisans
 

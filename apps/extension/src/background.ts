@@ -9,6 +9,7 @@ import { createSerialUpdater } from './session-updater.js';
 import {
   EnvironmentInfoSchema,
   MAX_BUNDLE_SCREENSHOTS,
+  NetworkDetailOriginsSchema,
   RedactionCustomRuleSchema,
   bumpHostCount,
   collectBrowserEnvironment,
@@ -24,6 +25,11 @@ import {
   type EvidenceFile,
   type NetworkError,
   type NetworkRequest,
+  type PageVitals,
+  type RequestTiming,
+  pageVitalsFromReport,
+  pushRequestTiming,
+  upsertPageVitals,
 } from '@qa-copilot/core';
 import { redactEvidenceBundle, type RedactionOptions } from '@qa-copilot/redaction';
 import {
@@ -49,6 +55,7 @@ import { createExtensionLlmHandler, isExtensionLlmMessage } from './llm-handler.
 import {
   DEFAULT_SESSION_DATA,
   CAPTURE_SETTINGS_KEY,
+  NETWORK_DETAIL_ORIGINS_KEY,
   applyRecordedTabState,
   badgeFor,
   buildBundleFromSession,
@@ -90,6 +97,7 @@ let cachedRedactionOptions: RedactionOptions | null = null;
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area === 'local' && changes[CAPTURE_SETTINGS_KEY]) cachedCaptureSettings = null;
   if (area === 'local' && changes[STORAGE_REDACTION_RULES_KEY]) cachedRedactionOptions = null;
+  if (area === 'local' && changes[NETWORK_DETAIL_ORIGINS_KEY]) void applyNetworkDetailOrigins();
 });
 async function getCaptureSettings(): Promise<CaptureSettings> {
   if (cachedCaptureSettings) return cachedCaptureSettings;
@@ -112,11 +120,12 @@ const BADGE_COLOR_ERROR: [number, number, number, number] = [180, 35, 42, 255];
 function applyBadge(data: ExtensionSessionData): void {
   const badge = badgeFor(data);
   try {
-    void chrome.action.setBadgeText({ text: badge.text });
+    // Söz reddi try'a düşmez: her çağrı kendi hatasını yutar (aksi halde eklentinin Hatalar listesine düşer)
+    chrome.action.setBadgeText({ text: badge.text }).catch(() => undefined);
     if (badge.tone !== 'none') {
-      void chrome.action.setBadgeBackgroundColor({
+      chrome.action.setBadgeBackgroundColor({
         color: badge.tone === 'error' ? BADGE_COLOR_ERROR : BADGE_COLOR_LIVE,
-      });
+      }).catch(() => undefined);
     }
   } catch {
     // rozet en iyi çabadır; yakalamayı asla engellemez
@@ -160,6 +169,27 @@ function maskNetworkEvidence(errors: NetworkError[], requests: NetworkRequest[],
     steps: [], consoleErrors: [], files: [], noiseFilteredCount: 0, networkErrors: errors, networkRequests: requests,
   }, options);
   return { errors: sanitized.networkErrors, requests: sanitized.networkRequests ?? [] };
+}
+
+function maskPageVitals(page: PageVitals, options: RedactionOptions): PageVitals | undefined {
+  const { sanitized } = redactEvidenceBundle({
+    id: 'live-performance', createdAt: '1970-01-01T00:00:00Z', channel: 'web', environment: { platform: 'web' },
+    steps: [], consoleErrors: [], files: [], noiseFilteredCount: 0, networkErrors: [],
+    performance: { pages: [page], slowRequests: [], stepWaits: [] },
+  }, options);
+  return sanitized.performance?.pages[0];
+}
+
+/** Süre halkası için maskelenmiş istek/hatadan yalnızca zamanlama alanları alınır (gövde ve başlık tutulmaz). */
+function requestTimingOf(entry: NetworkRequest | NetworkError): RequestTiming {
+  return {
+    id: entry.id,
+    method: entry.method,
+    url: entry.url,
+    status: entry.status,
+    ...(entry.durationMs !== undefined ? { durationMs: entry.durationMs } : {}),
+    timestamp: entry.timestamp,
+  };
 }
 
 /**
@@ -267,6 +297,7 @@ function toSnapshot(data: ExtensionSessionData): LiveSessionSnapshot {
   if (data.captureLimited) snap.captureLimited = data.captureLimited;
   if (data.screenshotIssue) snap.screenshotIssue = data.screenshotIssue;
   if (data.tabContext) snap.tabContext = data.tabContext;
+  if (data.networkCapture) snap.networkDetails = true;
   return snap;
 }
 
@@ -292,16 +323,61 @@ async function configureNetworkCapture(tabId: number, scope: NetworkCaptureScope
   });
 }
 
-function endNetworkDetails(session: ExtensionSessionData): Promise<void> {
-  if (!session.networkCapture || session.tabId === undefined) return Promise.resolve();
-  return configureNetworkCapture(session.tabId, null, session.networkCapture.id).catch(() => undefined);
+async function readNetworkDetailOrigins(): Promise<string[]> {
+  const stored = await chrome.storage.local.get(NETWORK_DETAIL_ORIGINS_KEY);
+  const parsed = NetworkDetailOriginsSchema.safeParse(stored[NETWORK_DETAIL_ORIGINS_KEY]);
+  return parsed.success ? parsed.data : [];
 }
 
-async function injectCaptureScripts(tabId: number, immediate: boolean): Promise<void> {
+/**
+ * Panel ayrıntı servislerine köken ekleyip çıkarınca ayrıntılı kayıt sürüyorsa kapsam hemen güncellenir: sayfa
+ * yakalayıcısı ve arka plan doğrulaması aynı listeyi kullanır. Ayrıntılar kapalı oturumu açmaz.
+ */
+async function applyNetworkDetailOrigins(): Promise<void> {
+  const detailOrigins = await readNetworkDetailOrigins();
+  await updateSession(async (s) => {
+    if (!s.recording || !s.networkCapture) return null;
+    const networkCapture = { ...s.networkCapture, detailOrigins };
+    if (s.tabId !== undefined) await configureNetworkCapture(s.tabId, networkCapture).catch(() => undefined);
+    return { ...s, networkCapture };
+  });
+}
+
+/**
+ * Kayıt bitince sayfadaki yakalayıcı susar (sayfa yenilenene kadar yerinde kalır ama hiçbir şey yayınlamaz) ve
+ * ayrıntılı ağ kapsamı kalkar. Yalnızca bu oturumun işareti silinir: aynı sekmede yeni kayıt başladıysa dokunulmaz.
+ */
+function endPageCapture(session: ExtensionSessionData): Promise<void> {
+  if (session.tabId === undefined || !session.startedAt) return Promise.resolve();
+  return chrome.scripting.executeScript({
+    target: { tabId: session.tabId }, world: 'MAIN', injectImmediately: true,
+    func: (token: string, scopeId: string | null) => {
+      const page = window as unknown as { __qaCopilotCaptureActive?: unknown; __qaCopilotNetworkScope?: NetworkCaptureScope | null };
+      if (page.__qaCopilotCaptureActive === token) page.__qaCopilotCaptureActive = false;
+      if (scopeId !== null && page.__qaCopilotNetworkScope?.id === scopeId) page.__qaCopilotNetworkScope = null;
+    },
+    args: [session.startedAt, session.networkCapture?.id ?? null],
+  }).then(() => undefined, () => undefined);
+}
+
+async function injectCaptureScripts(tabId: number, immediate: boolean, token: string): Promise<void> {
+  // 0. Oturum işareti: sayfa yakalayıcısı yalnızca bu işaret varken yayın yapar (bkz. endPageCapture)
+  await chrome.scripting.executeScript({
+    target: { tabId }, world: 'MAIN', injectImmediately: immediate,
+    func: (value: string) => { (window as unknown as { __qaCopilotCaptureActive?: unknown }).__qaCopilotCaptureActive = value; },
+    args: [token],
+  });
   // 1. MAIN world: console.error & başarısız fetch/XHR yakalayıcı (debugger bandı çıkarmaz)
   await chrome.scripting.executeScript({
     target: { tabId },
     files: ['page-interceptor.js'],
+    world: 'MAIN',
+    injectImmediately: immediate,
+  });
+  // 1b. MAIN world: pasif performans gözlemcisi (LCP, CLS, INP, yükleme aşamaları; docs/15)
+  await chrome.scripting.executeScript({
+    target: { tabId },
+    files: ['perf-observer.js'],
     world: 'MAIN',
     injectImmediately: immediate,
   });
@@ -356,7 +432,7 @@ async function injectAndReport(
         return null;
       });
       if (!stillCurrent(current)) return;
-      await injectCaptureScripts(tabId, immediate);
+      await injectCaptureScripts(tabId, immediate, startedAt ?? '');
       injected = true;
     } catch {
       // neden aşağıda sınıflanır
@@ -385,11 +461,12 @@ async function startSession(networkDetails = false): Promise<LiveSessionSnapshot
   const address = networkDetails && tab?.url ? networkRequestAddress(tab.url) : undefined;
   const networkCapture = address ? {
     id: crypto.randomUUID(), origin: new URL(address).origin, trackedEndpoints: effectiveTrackedEndpoints(await getCaptureSettings()),
+    detailOrigins: await readNetworkDetailOrigins(),
   } : undefined;
   // Önce kayıt durumu yazılır, SONRA script enjekte edilir: aksi halde sayfanın ilk olayları
   // recording=false görüp düşerdi.
   const next = await updateSession(async (previous) => {
-    await endNetworkDetails(previous);
+    await endPageCapture(previous);
     await preserveUnsavedSession(previous);
     await sessionShotsStore.clear().catch(() => undefined);
     return {
@@ -408,7 +485,7 @@ async function startSession(networkDetails = false): Promise<LiveSessionSnapshot
 async function stopSession(): Promise<LiveSessionSnapshot> {
   // Görsel sayısı oturumda tutulur (ekle/sil/temizle günceller); tüm kareleri IndexedDB'den okumaya gerek yok
   const stopped = await updateSession((current) => (current.recording ? { ...current, recording: false } : null));
-  await endNetworkDetails(stopped);
+  await endPageCapture(stopped);
   return toSnapshot(stopped);
 }
 
@@ -535,7 +612,7 @@ async function captureBugNowUnlocked(options: { skipNewScreenshot?: boolean | un
   // "Kaydı durdur" yolu: paketlenecek bir şey yoksa (ör. önceki çağrı zaten paketledi) yeni paket kurulmaz
   if (options.skipNewScreenshot && !hasSessionData) {
     await updateSession((s) => (s.recording && s.startedAt === previous.startedAt ? { ...s, recording: false } : null));
-    await endNetworkDetails(previous);
+    await endPageCapture(previous);
     return null;
   }
   // Tek çekimde eski oturumun sekmesi kullanılmaz. Saklanmamış kanıt varsa kendi sekmesine bağlı kalır.
@@ -591,6 +668,7 @@ async function captureBugNowUnlocked(options: { skipNewScreenshot?: boolean | un
     files,
     now: new Date(),
     idSuffix: Math.random().toString(36).slice(2, 6),
+    performanceThresholds: (await getCaptureSettings()).performance,
   });
 
   // Panel kapalı olsa bile kaybolmasın: önce sakla, oturum tamponunu temizle, kaydı kapat (P3), sonra yayınla
@@ -621,11 +699,11 @@ async function captureBugNowUnlocked(options: { skipNewScreenshot?: boolean | un
       recording: false,
       ...(collected.length > 0 ? { screenshotsCount: 0 } : {}),
       ...(saved
-        ? { steps: [], networkErrors: [], consoleErrors: [], networkRequests: [], selectedNetworkRequestIds: [], noiseFilteredCount: 0, untrackedCount: 0, errorHosts: [] }
+        ? { steps: [], networkErrors: [], consoleErrors: [], networkRequests: [], selectedNetworkRequestIds: [], noiseFilteredCount: 0, untrackedCount: 0, errorHosts: [], pageVitals: [], requestTimings: [] }
         : {}),
     };
   });
-  await endNetworkDetails(previous);
+  await endPageCapture(previous);
 
   broadcast({ type: 'BUG_CAPTURED', payload: bundle });
   return bundle;
@@ -888,7 +966,14 @@ chrome.runtime.onMessage.addListener((rawMsg: unknown, sender, sendResponse) => 
             // Kapsam dışı (captureId'siz) hata, ayrıntılı mod kapalıyken olduğu gibi gövdesiyle kalır.
             // Önceki oturumdan geciken yanıt allowsNetworkEvent'teki zaman denetiminde düşer.
             const [safe] = maskNetworkEvidence([payload], [], options ?? {}).errors;
-            if (safe) return { ...withHosts, networkErrors: pushRingItem(s.networkErrors, safe, capture.ringBufferErrors), networkRevision: (s.networkRevision ?? 0) + 1 };
+            if (safe) {
+              return {
+                ...withHosts,
+                networkErrors: pushRingItem(s.networkErrors, safe, capture.ringBufferErrors),
+                requestTimings: pushRequestTiming(s.requestTimings ?? [], requestTimingOf(safe)),
+                networkRevision: (s.networkRevision ?? 0) + 1,
+              };
+            }
           }
           // Gerçek hata ama izleme listesi dışında: "normal kayıt" değil, ayrı sayılır (sessizce kaybolmasın)
           return outcome === 'untracked'
@@ -911,9 +996,21 @@ chrome.runtime.onMessage.addListener((rawMsg: unknown, sender, sendResponse) => 
         await updateSession((s) => {
           if (!allowsNetworkEvent(s, msg.payload, msg.captureId)) return null;
           return safe
-            ? { ...s, networkRequests: keepLiveNetworkRequest(s, safe), networkRevision: (s.networkRevision ?? 0) + 1 }
+            ? {
+                ...s,
+                networkRequests: keepLiveNetworkRequest(s, safe),
+                requestTimings: pushRequestTiming(s.requestTimings ?? [], requestTimingOf(safe)),
+                networkRevision: (s.networkRevision ?? 0) + 1,
+              }
             : { ...s, noiseFilteredCount: s.noiseFilteredCount + 1 };
         });
+        return;
+      }
+      case 'PUSH_PAGE_VITALS': {
+        // Adres ve öğe tanımı diğer kanıtlarla aynı maskelemeden geçer (sorgudaki e-posta, belirteç depoya ham yazılmaz)
+        const safe = maskPageVitals(pageVitalsFromReport(msg.payload, new Date().toISOString()), await storageRedactionOptions());
+        if (!safe) return;
+        await updateSession((s) => (isRecordingSender(s) ? { ...s, pageVitals: upsertPageVitals(s.pageVitals ?? [], safe) } : null));
         return;
       }
       case 'INCREMENT_NOISE': {

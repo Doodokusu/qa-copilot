@@ -132,6 +132,11 @@ export function formatStandardMarkdown(draft: BugDraft): string {
     lines.push('', '### Ağ istekleri', ...requests.map((request) => `- ${escapeMarkdownInline(request)}`));
   }
 
+  const performance = nonEmpty(draft.performanceLines ?? []);
+  if (performance.length > 0) {
+    lines.push('', `### ${JIRA_SECTION_TITLES.performance}`, ...performance.map((line) => `- ${escapeMarkdownInline(line)}`));
+  }
+
   if (draft.technicalEvidenceJson) {
     lines.push('');
     lines.push('### Maskelenmiş Teknik Kanıt Özeti');
@@ -265,6 +270,7 @@ interface JiraDescriptionModel {
   actual: string;
   checks: string[];
   networkRequests: string[];
+  performance: string[];
   technicalJson?: string;
   environment: Array<[string, string]>;
   triage: Array<[string, string]>;
@@ -299,6 +305,7 @@ function buildJiraDescriptionModel(draft: BugDraft): JiraDescriptionModel {
     actual: draft.actualResult.trim(),
     checks: nonEmpty(draft.missingInformation),
     networkRequests: networkRequestLines(draft),
+    performance: nonEmpty(draft.performanceLines ?? []),
     ...(technical ? { technicalJson: technical } : {}),
     environment,
     triage,
@@ -314,6 +321,7 @@ export const JIRA_SECTION_TITLES = {
   actual: 'Gerçekleşen sonuç',
   checks: 'Doğrulanması önerilen noktalar',
   networkRequests: 'Ağ istekleri',
+  performance: 'Performans (bu oturumda, bu makinede ölçüldü)',
   technical: 'Teknik kanıt (kişisel veriler gizlendi)',
   environment: 'Ortam',
   triage: 'Ön değerlendirme',
@@ -352,6 +360,10 @@ export function formatJiraWikiMarkup(draft: BugDraft): string {
 
   if (m.networkRequests.length > 0) {
     lines.push(`h3. ${t.networkRequests}`, ...m.networkRequests.map((request) => `* ${escapeWikiInline(request)}`), '');
+  }
+
+  if (m.performance.length > 0) {
+    lines.push(`h3. ${t.performance}`, ...m.performance.map((line) => `* ${escapeWikiInline(line)}`), '');
   }
 
   if (m.technicalJson) {
@@ -403,6 +415,10 @@ export function formatJiraCloudMarkdown(draft: BugDraft): string {
 
   if (m.networkRequests.length > 0) {
     lines.push(`### ${t.networkRequests}`, ...m.networkRequests.map((request) => `- ${escapeMarkdownInline(request)}`), '');
+  }
+
+  if (m.performance.length > 0) {
+    lines.push(`### ${t.performance}`, ...m.performance.map((line) => `- ${escapeMarkdownInline(line)}`), '');
   }
 
   if (m.technicalJson) {
@@ -588,6 +604,12 @@ export function formatJiraCloudAdf(draft: FindingReport): AdfDocument {
   if (requestItems.length > 0) {
     content.push(adfHeading(3, t.networkRequests));
     content.push({ type: 'bulletList', content: requestItems });
+  }
+
+  const performanceItems = adfListItems(m.performance);
+  if (performanceItems.length > 0) {
+    content.push(adfHeading(3, t.performance));
+    content.push({ type: 'bulletList', content: performanceItems });
   }
 
   if (m.technicalJson) {

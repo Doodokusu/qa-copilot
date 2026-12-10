@@ -21,6 +21,9 @@ export interface OnboardingViewProps {
   onCaptureBug: LivePanelProps['onCapture'];
   onStopLive: LivePanelProps['onStop'];
   onStartLive: (networkDetails?: boolean) => void;
+  /** "Ağ ayrıntılarını kaydet" seçimi; tercihlerde saklanır, sonraki kayıtta da aynı gelir. */
+  networkDetails: boolean;
+  onNetworkDetailsChange: (next: boolean) => void;
   networkInspector?: ReactNode;
   isDragOver: boolean;
   onDragOverChange: (value: boolean) => void;
@@ -44,6 +47,8 @@ export function OnboardingView({
   onCaptureBug,
   onStopLive,
   onStartLive,
+  networkDetails,
+  onNetworkDetailsChange,
   networkInspector,
   isDragOver,
   onDragOverChange,
@@ -56,7 +61,6 @@ export function OnboardingView({
   const recording = isExtension && liveSession.recording;
   // Kayıt bu düğmeyle başladıysa canlı nokta bir kez "yanar"; panel kayıt sürerken yeniden açılırsa oynamaz
   const [startedHere, setStartedHere] = useState(false);
-  const [networkDetails, setNetworkDetails] = useState(false);
 
   return (
     <section className="qc-onboarding" aria-labelledby="start-heading">
@@ -98,7 +102,6 @@ export function OnboardingView({
                 onClick={() => {
                   setStartedHere(true);
                   onStartLive(networkDetails);
-                  setNetworkDetails(false);
                 }}
               >
                 <span className="qc-rec-mark" aria-hidden="true" />
@@ -110,7 +113,7 @@ export function OnboardingView({
               {networkInspector && (
                 <label className="qc-check-chip">
                   <input type="checkbox" className="qc-checkbox qc-mt-0" checked={networkDetails}
-                    onChange={(event) => setNetworkDetails(event.currentTarget.checked)} />
+                    onChange={(event) => onNetworkDetailsChange(event.currentTarget.checked)} />
                   <span>Ağ ayrıntılarını kaydet</span>
                 </label>
               )}

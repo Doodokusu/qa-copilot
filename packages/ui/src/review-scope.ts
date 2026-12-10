@@ -9,10 +9,10 @@ import type { EvidenceSelection } from './flow-types.js';
  */
 export type PrivacyReviewState = 'pending' | 'done' | 'stale';
 
-type ScopeBundle = Pick<EvidenceBundle, 'id' | 'files' | 'steps' | 'networkErrors' | 'networkRequests' | 'consoleErrors'>;
+type ScopeBundle = Pick<EvidenceBundle, 'id' | 'files' | 'steps' | 'networkErrors' | 'networkRequests' | 'consoleErrors' | 'performance'>;
 
 /** İki bağımsız 32 bit karma (FNV-1a + djb2): kısa, kararlı ve içerik/kimlik sızdırmayan kapsam parmak izi. */
-function fingerprint(raw: string): string {
+export function fingerprint(raw: string): string {
   let fnv = 0x811c9dc5;
   let djb = 5381;
   for (let i = 0; i < raw.length; i++) {
@@ -27,7 +27,7 @@ function fingerprint(raw: string): string {
  * Kontrolün hangi kapsam için yapıldığını tanımlar: paket kimliği, kategori seçimi, dosya kümesi ve
  * adım/ağ/konsol olay sayıları. Bunlardan biri değişirse eski kontrol geçerli sayılmaz.
  */
-export function reviewScopeKey(bundle: ScopeBundle, selected: EvidenceSelection): string {
+export function reviewScopeKey(bundle: ScopeBundle, selected: EvidenceSelection, performanceSelected = false): string {
   const ids = new Set(selected.networkRequestIds);
   const requests = bundle.networkRequests?.filter((request) => ids.has(request.id)).map((request) => request.id);
   const explicitFileIds = new Set(selected.explicitFileIds);
@@ -45,6 +45,9 @@ export function reviewScopeKey(bundle: ScopeBundle, selected: EvidenceSelection)
       bundle.consoleErrors.length,
       ...(requests?.length ? [JSON.stringify(requests.sort())] : []),
       ...(explicitFiles.length ? [JSON.stringify(explicitFiles.map((file) => file.id).sort())] : []),
+      // Performans yalnızca pakette varsa anahtara girer: ölçümsüz paketlerin anahtarı değişmez
+      // Etkin seçim (açık tercih ya da kötü kalem varsa kendiliğinden) anahtara girer; aynı içerik aynı anahtarı verir
+      ...(bundle.performance ? [`perf:${performanceSelected ? 1 : 0}`] : []),
     ].join('|'),
   );
 }

@@ -32,6 +32,8 @@ export const FindingReportSchema = z.object({
   technicalEvidenceJson: z.string().max(30000).optional(),
   /** Testçinin seçimiyle eklenen maskelenmiş çağrılar. Model tarafından üretilmez. */
   networkRequests: z.array(NetworkRequestSchema).optional(),
+  /** Seçilen performans kanıtının dereceli özet satırları (perf-N). Model üretmez; paketten deterministik kurulur. */
+  performanceLines: z.array(z.string().max(400)).max(5).optional(),
   missingInformation: z.array(z.string().max(500)).max(30),
   evidenceRefs: z.array(z.string().max(120)).max(100),
   redactionsApplied: z.number().int().nonnegative(),
@@ -41,7 +43,7 @@ export type FindingReport = z.infer<typeof FindingReportSchema>;
 /** Geriye dönük uyumluluk için alias */
 export const BugDraftSchema = FindingReportSchema;
 export type BugDraft = FindingReport;
-export const ModelBugDraftSchema = BugDraftSchema.omit({ networkRequests: true });
+export const ModelBugDraftSchema = BugDraftSchema.omit({ networkRequests: true, performanceLines: true });
 export type ModelBugDraft = z.infer<typeof ModelBugDraftSchema>;
 
 export const JiraCreateMetaSnapshotSchema = z.object({

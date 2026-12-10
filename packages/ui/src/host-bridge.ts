@@ -69,6 +69,8 @@ export interface LiveSessionSnapshot {
   /** Bu oturumda en çok hata veren servisler (Ayarlar'da "izle" önerisi olarak gösterilir). */
   errorHosts?: HostCount[];
   startedAt?: string;
+  /** Bu kayıtta ağ ayrıntıları (başlık ve gövde) kaydediliyor. */
+  networkDetails?: boolean;
 }
 
 export interface CaptureScreenshotResult {
@@ -264,6 +266,10 @@ export interface HostBridge {
   stopSession?(): Promise<LiveSessionSnapshot>;
   getLiveNetwork?(startedAt: string): Promise<LiveNetworkSnapshot | null>;
   setLiveNetworkRequestIncluded?(startedAt: string, id: string, included: boolean): Promise<boolean>;
+  /** Ayrıntısı (başlık ve gövde) kaydedilecek ek servis kökenleri; izleme listesinden ayrıdır. */
+  getNetworkDetailOrigins?(): Promise<string[]>;
+  /** Listeyi yazar (en fazla `MAX_NETWORK_DETAIL_ORIGINS`); kayıt sürüyorsa yeni çağrılara hemen uygulanır. */
+  setNetworkDetailOrigins?(origins: string[]): Promise<string[]>;
   /** Kayıtlı sekmeden tek kare ekran görüntüsü çeker; addToSession=true ise oturum tamponuna ekler. */
   captureScreenshot?(options?: { addToSession?: boolean }): Promise<CaptureScreenshotResult>;
   /** Aktif sekmeden, bulgu kaydından bağımsız bir kanıt görüntüsü çeker. */
@@ -316,7 +322,6 @@ export type ReportSectionId = (typeof REPORT_SECTION_IDS)[number];
 
 export interface UiPreferences {
   theme: 'light' | 'dark';
-  showJiraExport: boolean;
   outputFormat: 'wiki-markup' | 'markdown';
   jiraTarget: JiraTarget;
   jiraBaseUrl: string;
@@ -338,12 +343,12 @@ export interface UiPreferences {
   enableJwt: boolean;
   /** Açık bırakılan ayrıntı bölümleri; varsayılan hepsi kapalı. */
   openReportSections: ReportSectionId[];
+  /** "Ağ ayrıntılarını kaydet": testçinin son seçimi hatırlanır; ilk açılışta kapalı (açık onay). */
+  recordNetworkDetails: boolean;
 }
 
 export const DEFAULT_UI_PREFERENCES: UiPreferences = {
   theme: 'light',
-  // Alınan karar (docs/06 §4.9): Ekip Jira konfigürasyonu içe aktarılmadıkça Jira aktarımı varsayılan kapalıdır.
-  showJiraExport: false,
   outputFormat: 'wiki-markup',
   jiraTarget: 'data-center',
   jiraBaseUrl: '',
@@ -361,6 +366,7 @@ export const DEFAULT_UI_PREFERENCES: UiPreferences = {
   enableCreditCard: true,
   enableJwt: true,
   openReportSections: [],
+  recordNetworkDetails: false,
 };
 
 /** Sistem tema tercihini algılar (Node/SSR/test ortamında deterministik olarak 'light' döner). */
@@ -423,6 +429,14 @@ function isValidTimeoutSec(v: number): boolean {
  * Alan bazında çalışır; geçersiz bir alan yalnızca kendi değerini kaybeder, diğerleri korunur.
  * İlk açılışta (raw null/undefined) tema tercihi işletim sisteminin prefers-color-scheme ayarını izler.
  */
+/**
+ * Jira aktarımı ayrı bir "göster" ayarıyla değil, Jira adresiyle açılır (v0.4.4): adres yoksa Bulgu ekranında
+ * Jira satırı çıkmaz, Ayarlar'da Jira kartı tek satır "Jira'yı bağla" olarak durur. Varsayılan adres boş = kapalı.
+ */
+export function isJiraExportEnabled(prefs: Pick<UiPreferences, 'jiraBaseUrl'>): boolean {
+  return prefs.jiraBaseUrl.trim().length > 0;
+}
+
 export function sanitizePreferences(raw: unknown): UiPreferences {
   const out: Record<string, unknown> = {
     ...DEFAULT_UI_PREFERENCES,

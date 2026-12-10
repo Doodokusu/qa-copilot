@@ -3,6 +3,7 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { chromium, expect, test } from '@playwright/test';
+import { launchExtension } from './launch.js';
 import AxeBuilder from '@axe-core/playwright';
 
 /** Giriş geçişleri bitmeden axe ölçerse ara opaklıktaki renkleri kontrast sanır; sonsuz animasyonlar beklenmez. */
@@ -112,7 +113,7 @@ test('Chrome MV3 eklentisi yüklenir, Service Worker canlı kayıt başlatır/du
   expect(fs.existsSync(path.join(distPath, 'manifest.json')), 'apps/extension/dist derlenmiş olmalıdır').toBe(true);
 
   const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'qa-copilot-mv3-'));
-  const context = await chromium.launchPersistentContext(userDataDir, {
+  const context = await launchExtension(userDataDir, {
     channel: 'chromium',
     headless: true,
     args: [
@@ -385,7 +386,7 @@ test('Chrome MV3 eklentisi yüklenir, Service Worker canlı kayıt başlatır/du
 
 test('kayıtlı sekme kapanınca panel bilgilendirilir ve yakalama başka sekmenin ekran görüntüsünü/adresini ALMAZ', async () => {
   const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'qa-copilot-mv3-tab-'));
-  const context = await chromium.launchPersistentContext(userDataDir, {
+  const context = await launchExtension(userDataDir, {
     channel: 'chromium',
     headless: true,
     args: [`--disable-extensions-except=${distPath}`, `--load-extension=${distPath}`],
@@ -433,7 +434,7 @@ test('kayıtlı sekme kapanınca panel bilgilendirilir ve yakalama başka sekmen
 
 test('başka sekmeye geçince kayıtlı sekme "arka planda" görünür, "Sekmeye dön" onu öne getirir ve araç çubuğu rozeti kaydı yansıtır', async () => {
   const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'qa-copilot-mv3-ctx-'));
-  const context = await chromium.launchPersistentContext(userDataDir, {
+  const context = await launchExtension(userDataDir, {
     channel: 'chromium',
     headless: true,
     args: [`--disable-extensions-except=${distPath}`, `--load-extension=${distPath}`],
@@ -476,7 +477,7 @@ test('başka sekmeye geçince kayıtlı sekme "arka planda" görünür, "Sekmeye
 
 test('canlı kayıtta birden fazla ekran görüntüsü kayıt ekranından çıkmadan toplanır, yenilemede korunur ve Adım 1-3 galeriye taşınır', async () => {
   const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'qa-copilot-mv3-multi-'));
-  const context = await chromium.launchPersistentContext(userDataDir, {
+  const context = await launchExtension(userDataDir, {
     channel: 'chromium',
     headless: true,
     args: [`--disable-extensions-except=${distPath}`, `--load-extension=${distPath}`],
@@ -567,7 +568,7 @@ test('canlı kayıtta birden fazla ekran görüntüsü kayıt ekranından çıkm
 
 test('tek çekim eski sekmeye bağlanmaz ve yeni kayıt kapalı oturumun sekme bilgisini temizler', async () => {
   const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'qa-copilot-mv3-single-'));
-  const context = await chromium.launchPersistentContext(userDataDir, {
+  const context = await launchExtension(userDataDir, {
     channel: 'chromium',
     headless: true,
     args: [`--disable-extensions-except=${distPath}`, `--load-extension=${distPath}`],
@@ -610,7 +611,7 @@ test('tek çekim eski sekmeye bağlanmaz ve yeni kayıt kapalı oturumun sekme b
 });
 
 test('panel yeniden açıldığında maskelenmiş taslak, adım ve kanıt seçimi geri gelir', async () => {
-  const context = await chromium.launchPersistentContext('', {
+  const context = await launchExtension('', {
     channel: 'chromium',
     headless: true,
     args: [`--disable-extensions-except=${distPath}`, `--load-extension=${distPath}`],
@@ -682,7 +683,7 @@ test('panel yeniden açıldığında maskelenmiş taslak, adım ve kanıt seçim
 });
 
 test('ana ağ hatası dar panelde klavyeyle seçilir ve rapora geri yüklenir', async () => {
-  const context = await chromium.launchPersistentContext('', {
+  const context = await launchExtension('', {
     channel: 'chromium',
     headless: true,
     args: [`--disable-extensions-except=${distPath}`, `--load-extension=${distPath}`],
@@ -842,6 +843,8 @@ test('gerçek Chromium: hatalı istekte izleme kimliği yakalanır; çapraz kayn
       };
     });
     await page.addScriptTag({ path: path.join(distPath, 'content.js') });
+    // Arka planın kayıt başında yazdığı oturum işareti (yoksa yakalayıcı susar)
+    await page.evaluate(() => { (window as unknown as { __qaCopilotCaptureActive: string }).__qaCopilotCaptureActive = 'test'; });
     await page.addScriptTag({ path: path.join(distPath, 'page-interceptor.js') });
 
     const fireFetch = (url: string) => page.evaluate((u) => fetch(u).then(() => undefined, () => undefined), url);
@@ -887,12 +890,14 @@ test('gerçek Chromium: yakalanmamış hata ve Promise reddi yığın izini taş
   const browser = await chromium.launch({ channel: 'chromium', headless: true });
   try {
     const page = await browser.newPage();
+    await page.evaluate(() => { (window as unknown as { __qaCopilotCaptureActive: string }).__qaCopilotCaptureActive = 'test'; });
     await page.addScriptTag({ path: path.join(distPath, 'page-interceptor.js') });
     const events = await page.evaluate(() => new Promise<Array<{ message: string; stack?: string }>>((resolve) => {
       const received: Array<{ message: string; stack?: string }> = [];
-      window.addEventListener('message', (event) => {
-        if (event.data?.source !== 'qa-copilot-page' || event.data.kind !== 'CONSOLE_ERROR') return;
-        received.push(event.data.payload);
+      document.addEventListener('qa-copilot:page-event', (event) => {
+        const data = JSON.parse((event as CustomEvent<string>).detail) as { kind: string; payload: { message: string; stack?: string } };
+        if (data.kind !== 'CONSOLE_ERROR') return;
+        received.push(data.payload);
         if (received.length === 3) resolve(received);
       });
       const error = new Error('Sipariş ekranı açılamadı');
@@ -915,7 +920,7 @@ test('gerçek Chromium: yakalanmamış hata ve Promise reddi yığın izini taş
 
 test('gerçek eklenti: izleme listesi açıkken liste dışı hata "normal kayıt" sayılmaz, canlı panelde ayrı görünür ve 320px\'te taşmaz', async () => {
   const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'qa-copilot-mv3-'));
-  const context = await chromium.launchPersistentContext(userDataDir, {
+  const context = await launchExtension(userDataDir, {
     channel: 'chromium',
     headless: true,
     args: [`--disable-extensions-except=${distPath}`, `--load-extension=${distPath}`],
@@ -1024,7 +1029,7 @@ test('gerçek eklenti: oturum LLM anahtarı chrome.storage.session ile panel aç
   const endpointB = `http://127.0.0.1:${port}/path-b/v1`;
 
   const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'qa-copilot-llm-ext-'));
-  const context = await chromium.launchPersistentContext(userDataDir, {
+  const context = await launchExtension(userDataDir, {
     channel: 'chromium',
     headless: true,
     args: [`--disable-extensions-except=${distPath}`, `--load-extension=${distPath}`],
@@ -1109,6 +1114,103 @@ test('gerçek eklenti: oturum LLM anahtarı chrome.storage.session ile panel aç
     await panel2.getByRole('button', { name: 'Bağlantıyı test et' }).click();
     await expect(panel2.getByRole('group', { name: 'AI bağlantı testi' }).getByRole('alert')).toBeVisible();
     expect(pathBHits).toHaveLength(0);
+  } finally {
+    await context.close();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+});
+
+test('gerçek eklenti: panel yeniden açılınca AI taslağı yeni istek olmadan geri gelir, kanıt değişince gösterilmez', async () => {
+  const AI_TITLE = '[WEB] AI: Kupon uygulanınca 500 hatası';
+  const draft = {
+    title: AI_TITLE,
+    findingCategory: 'functional',
+    severity: 'high',
+    suspectedLayer: 'backend',
+    triageReasoning: 'Kupon isteği sunucuda hata veriyor.',
+    preconditions: [],
+    stepsToReproduce: ['Sepete ürün ekle.', 'Kupon kodunu uygula.'],
+    expectedResult: 'İndirim sepete yansır.',
+    actualResult: 'Hata tester@example.test için oluştu.',
+    missingInformation: [],
+    evidenceRefs: [],
+  };
+  let calls = 0;
+  const server = http.createServer((req, res) => {
+    const cors = {
+      'Access-Control-Allow-Origin': '*',
+      'Access-Control-Allow-Headers': 'Authorization, Content-Type',
+      'Access-Control-Allow-Methods': 'POST, OPTIONS',
+    };
+    if (req.method === 'OPTIONS') {
+      res.writeHead(204, cors);
+      res.end();
+      return;
+    }
+    req.resume();
+    req.on('end', () => {
+      calls += 1;
+      res.writeHead(200, { ...cors, 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ choices: [{ finish_reason: 'stop', message: { content: JSON.stringify(draft) } }] }));
+    });
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', () => resolve()));
+  const addr = server.address();
+  const port = typeof addr === 'object' && addr ? addr.port : 0;
+  const context = await launchExtension('', {
+    channel: 'chromium',
+    headless: true,
+    args: [`--disable-extensions-except=${distPath}`, `--load-extension=${distPath}`],
+  });
+  try {
+    await context.addInitScript(() => {
+      if (typeof chrome === 'undefined' || !chrome.permissions) return;
+      try {
+        Object.defineProperty(chrome.permissions, 'contains', { configurable: true, value: async () => true });
+        Object.defineProperty(chrome.permissions, 'request', { configurable: true, value: async () => true });
+      } catch {
+        // salt okunursa yoksay
+      }
+    });
+    const worker = context.serviceWorkers()[0] ?? await context.waitForEvent('serviceworker');
+    const url = `chrome-extension://${new URL(worker.url()).host}/sidepanel.html`;
+    const panel = await context.newPage();
+    await panel.setViewportSize({ width: 420, height: 900 });
+    await panel.goto(url);
+    await panel.getByRole('button', { name: 'Ayarlar' }).click();
+    await panel.locator('#pref-llm-provider').selectOption('ollama');
+    await panel.locator('#pref-llm-endpoint').fill(`http://127.0.0.1:${port}/v1`);
+    await panel.getByRole('button', { name: /Teste dön|Geri/ }).first().click();
+    await panel.getByRole('button', { name: 'Örnek vakayla dene' }).click();
+    const nav = (page: typeof panel) => page.getByRole('navigation', { name: 'Bulgu kaydı adımları' });
+    await nav(panel).getByRole('button', { name: /Bulgu Kaydı/ }).click();
+    await panel.getByRole('button', { name: 'AI ile geliştir' }).click();
+    await expect(panel.getByLabel('Bulgu başlığı', { exact: true })).toHaveValue(AI_TITLE);
+    expect(calls).toBe(1);
+    await panel.waitForTimeout(300); // bulgu kaydı arka plana yazılır
+    await panel.close();
+
+    const reopened = await context.newPage();
+    await reopened.setViewportSize({ width: 420, height: 900 });
+    await reopened.goto(url);
+    await expect(reopened.getByRole('heading', { name: 'Bulgu kaydı', exact: true })).toBeVisible();
+    await expect(reopened.getByLabel('Bulgu başlığı', { exact: true })).toHaveValue(AI_TITLE);
+    await expect(reopened.getByRole('button', { name: 'Yerel taslağa dön' })).toBeVisible();
+    // Saklanan taslak maskelenir
+    await expect(reopened.getByLabel('Gerçekleşen', { exact: true })).toHaveValue('Hata [REDACTED:EMAIL_1] için oluştu.');
+    expect(calls, 'AI isteği sayısı').toBe(1);
+
+    // Kanıt kapsamı değişince eski taslak görünmez; aynı kapsam geri gelince döner
+    await nav(reopened).getByRole('button', { name: /Yakala/ }).click();
+    const steps = reopened.getByRole('checkbox', { name: 'Kullanıcı adımları' });
+    await steps.uncheck();
+    await nav(reopened).getByRole('button', { name: /Bulgu Kaydı/ }).click();
+    await expect(reopened.getByLabel('Bulgu başlığı', { exact: true })).not.toHaveValue(AI_TITLE);
+    await nav(reopened).getByRole('button', { name: /Yakala/ }).click();
+    await steps.check();
+    await nav(reopened).getByRole('button', { name: /Bulgu Kaydı/ }).click();
+    await expect(reopened.getByLabel('Bulgu başlığı', { exact: true })).toHaveValue(AI_TITLE);
+    expect(calls, 'AI isteği sayısı').toBe(1);
   } finally {
     await context.close();
     await new Promise<void>((resolve) => server.close(() => resolve()));

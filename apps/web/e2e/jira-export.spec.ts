@@ -1,4 +1,4 @@
-import { expect, test, type Page, type Route } from '@playwright/test';
+import { expect, test, type Page, type Route } from './test.js';
 import AxeBuilder from '@axe-core/playwright';
 
 /**
@@ -101,7 +101,7 @@ async function connectAndOpenExport(page: Page) {
   await page.goto('/');
   await page.getByRole('button', { name: 'Örnek vakayla dene' }).click();
   await page.getByRole('button', { name: 'Ayarlar' }).click();
-  await page.getByRole('switch', { name: 'Bulgu ekranında Jira aktarımını göster' }).click();
+  await page.getByRole('button', { name: "Jira'yı bağla" }).click();
   await page.locator('#pref-jira-url').fill(JIRA);
   await page.locator('#pref-jira-pat').fill(['e2e', 'session', 'pat'].join('-'));
   await page.getByRole('button', { name: 'Kaydet', exact: true }).click();
@@ -117,7 +117,6 @@ test('Jira oturum anahtarı eksikken doğrulama aynı aktarım ekranına döner'
   await page.setViewportSize({ width: 320, height: 860 });
   await page.addInitScript((jiraBaseUrl) => {
     localStorage.setItem('qa-copilot:ui-prefs:v1', JSON.stringify({
-      showJiraExport: true,
       jiraTarget: 'data-center',
       jiraBaseUrl,
       jiraProjectKey: 'QA',

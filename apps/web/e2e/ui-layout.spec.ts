@@ -1,5 +1,5 @@
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './test.js';
 
 /**
  * Düzen (layout) kapıları: piksel karşılaştırması yerine ÖLÇÜM yapar; bu yüzden işletim sistemi/font render farkından
@@ -10,7 +10,8 @@ async function openJiraExport(page: Page) {
   await page.goto('/');
   await page.getByRole('button', { name: 'Örnek vakayla dene' }).click();
   await page.getByRole('button', { name: 'Ayarlar' }).click();
-  await page.getByRole('switch', { name: 'Bulgu ekranında Jira aktarımını göster' }).click();
+  await page.getByRole('button', { name: "Jira'yı bağla" }).click();
+  await page.locator('#pref-jira-url').fill('https://jira.example.test');
   await page.getByRole('button', { name: /Teste dön/i }).click();
   await page.getByRole('button', { name: /Bulgu Kaydı/ }).first().click(); // Jira geçişi Adım 3'tedir
   await page.getByRole('button', { name: /Jira'ya aktar/i }).click();
@@ -347,7 +348,8 @@ test.describe('Tüm ekranlar: taşma ve düğme etiketi taraması (320–1280px)
       await sweep('adım 3');
       await page.getByRole('button', { name: 'Ayarlar' }).click();
       await sweep('ayarlar');
-      await page.getByRole('switch', { name: 'Bulgu ekranında Jira aktarımını göster' }).click();
+      await page.getByRole('button', { name: "Jira'yı bağla" }).click();
+      await page.locator('#pref-jira-url').fill('https://jira.example.test');
       await sweep('ayarlar (Jira açık)');
       await page.getByRole('button', { name: /Teste dön/i }).click();
       await page.getByRole('button', { name: /Jira'ya aktar/i }).click();
@@ -397,6 +399,69 @@ test.describe('Tüm ekranlar: taşma ve düğme etiketi taraması (320–1280px)
     });
   }
 
+  /*
+   * Gönderilirken "Jira kaydı oluştur" devre dışı kalır ve imleç hâlâ üzerindedir. Genel `.qc-btn:hover`
+   * zemini açık griye çeviriyordu: beyaz yazı 1,14:1 (açık), koyu temada 1:1 ile kayboluyordu.
+   */
+  for (const scheme of ['light', 'dark'] as const) {
+    test(`${scheme}: devre dışı Jira footer düğmeleri üzerine gelince zeminini korur, metin okunur kalır`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.setViewportSize({ width: 420, height: 900 });
+      await page.route('https://jira.example.test/**', (route) => route.fulfill({
+        status: route.request().method() === 'OPTIONS' ? 204 : 200,
+        headers: {
+          'Access-Control-Allow-Origin': '*',
+          'Access-Control-Allow-Headers': 'Authorization, Content-Type, Accept, X-Atlassian-Token',
+        },
+        ...(route.request().method() === 'OPTIONS' ? {} : { json: [] }),
+      }));
+      await page.goto('/');
+      await page.getByRole('button', { name: 'Örnek vakayla dene' }).click();
+      await page.getByRole('button', { name: 'Ayarlar' }).click();
+      await page.getByRole('button', { name: "Jira'yı bağla" }).click();
+      await page.locator('#pref-jira-url').fill('https://jira.example.test');
+      await page.locator('#pref-jira-pat').fill(['test', 'session', 'jira', 'token'].join('-'));
+      await page.getByRole('button', { name: 'Kaydet', exact: true }).click();
+      await page.getByRole('button', { name: /Teste dön/i }).click();
+      await page.getByRole('button', { name: /Bulgu Kaydı/ }).first().click();
+      await page.getByRole('button', { name: /Jira'ya aktar/i }).click();
+
+      const buttons = page.locator('.qc-footer .qc-btn');
+      await expect(buttons.filter({ hasText: 'Jira kaydı oluştur' })).toBeVisible();
+      // Gönderim anındaki durum: düğmeler `disabled` (JiraExportView `disabled={submitting}`)
+      await buttons.evaluateAll((els) => els.forEach((el) => ((el as HTMLButtonElement).disabled = true)));
+      const colors = (el: Element) => {
+        const cs = getComputedStyle(el);
+        return { bg: cs.backgroundColor, fg: cs.color };
+      };
+      for (const btn of await buttons.all()) {
+        await page.mouse.move(0, 0);
+        const rest = await btn.evaluate(colors);
+        await btn.hover({ force: true });
+        await expect.poll(() => btn.evaluate(colors), 'devre dışı düğmenin zemini üzerine gelince değişmez').toEqual(rest);
+        const ratio = await btn.evaluate((el) => {
+          const rgb = (c: string) => (c.match(/[\d.]+/g) ?? []).slice(0, 4).map(Number);
+          const lum = ([r, g, b]: number[]) =>
+            [r!, g!, b!]
+              .map((v) => v / 255)
+              .map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4))
+              .reduce((acc, v, i) => acc + v * [0.2126, 0.7152, 0.0722][i]!, 0);
+          // Saydam zeminde (ghost) arkadaki alt çubuk rengi esas alınır
+          let node: Element | null = el;
+          let bg = rgb(getComputedStyle(el).backgroundColor);
+          while (node && (bg[3] ?? 1) === 0) {
+            node = node.parentElement;
+            if (node) bg = rgb(getComputedStyle(node).backgroundColor);
+          }
+          const a = lum(rgb(getComputedStyle(el).color));
+          const b = lum(bg);
+          return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+        });
+        expect(ratio, `${scheme}: devre dışı düğmede metin/zemin kontrastı`).toBeGreaterThanOrEqual(4.5);
+      }
+    });
+  }
+
   for (const width of [320, 360, 400, 420, 480]) {
     test(`${width}px: PAT bağlı Jira footer tek satırda kalır ve yatay taşma üretmez`, async ({ page }) => {
       await page.setViewportSize({ width, height: 900 });
@@ -411,7 +476,7 @@ test.describe('Tüm ekranlar: taşma ve düğme etiketi taraması (320–1280px)
       await page.goto('/');
       await page.getByRole('button', { name: 'Örnek vakayla dene' }).click();
       await page.getByRole('button', { name: 'Ayarlar' }).click();
-      await page.getByRole('switch', { name: 'Bulgu ekranında Jira aktarımını göster' }).click();
+      await page.getByRole('button', { name: "Jira'yı bağla" }).click();
       await page.locator('#pref-jira-url').fill('https://jira.example.test');
       const syntheticPat = ['test', 'session', 'jira', 'token'].join('-');
       await page.locator('#pref-jira-pat').fill(syntheticPat);
@@ -1349,15 +1414,47 @@ test.describe('AI yanıtında token kullanımı satırı', () => {
     await page.getByRole('button', { name: 'AI ile geliştir' }).click();
   }
 
-  for (const width of [320, 1280]) {
+  for (const width of [320, 420, 1280]) {
     test(`${width}px: sağlayıcının saydığı token tek satırda, tahmin ipucunda; yatay taşma yok`, async ({ page }) => {
       await improve(page, width, { prompt_tokens: 1240, completion_tokens: 310, prompt_tokens_details: { cached_tokens: 900 } });
       const line = page.getByTestId('llm-usage');
       await expect(line.locator('span').first()).toHaveText('1.240 giriş (900 önbellekten), 310 çıkış tokenı');
       await line.getByRole('button', { name: 'Token sayısı hakkında' }).click();
-      await expect(page.getByText(/Yerel tahmin: ~[\d.]+ token/)).toBeVisible();
+      const tip = page.getByRole('tooltip');
+      await expect(tip).toHaveText(/Yerel tahmin: ~[\d.]+ token/);
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
       expect(overflow, 'yatay taşma (px)').toBeLessThanOrEqual(0);
+      // Balon ekranın içinde ve hiçbir kart tarafından kırpılmıyor: dört köşesinde de en üstteki öğe balonun kendisi
+      const fit = await tip.evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        const inset = 6; // 8px köşe yuvarlaklığının içinde kalır
+        const corners: Array<[number, number]> = [
+          [r.left + inset, r.top + inset],
+          [r.right - inset, r.top + inset],
+          [r.left + inset, r.bottom - inset],
+          [r.right - inset, r.bottom - inset],
+        ];
+        return {
+          left: r.left,
+          right: r.right,
+          top: r.top,
+          bottom: r.bottom,
+          vw: window.innerWidth,
+          vh: window.innerHeight,
+          covered: corners.filter(([x, y]) => {
+            const hit = document.elementFromPoint(x, y);
+            return !hit || !el.contains(hit);
+          }).length,
+        };
+      });
+      expect(fit.left, 'balon sol kenar').toBeGreaterThanOrEqual(0);
+      expect(fit.right, 'balon sağ kenar').toBeLessThanOrEqual(fit.vw);
+      expect(fit.top, 'balon üst kenar').toBeGreaterThanOrEqual(0);
+      expect(fit.bottom, 'balon alt kenar').toBeLessThanOrEqual(fit.vh);
+      expect(fit.covered, 'kırpılan ya da örtülen köşe sayısı').toBe(0);
+      // Escape kapatır, odak düğmede kalır
+      await page.keyboard.press('Escape');
+      await expect(tip).toHaveCount(0);
     });
   }
 

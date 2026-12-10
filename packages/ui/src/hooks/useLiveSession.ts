@@ -116,7 +116,7 @@ export function useLiveSession({
         }
       },
     );
-  }, [bundle, bridge]);
+  }, [bundle, bridge, setInlineAlert]);
 
   useEffect(() => {
     if (!review || !bridge.saveFindingReview) return;

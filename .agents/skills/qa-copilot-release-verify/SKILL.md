@@ -28,7 +28,7 @@ Değişikliğin kapsamına göre aşağıdaki kapıları sırayla çalıştır v
 | 3 | `pnpm eval` | Altın vakalar + kötü-LLM fikstürleri (`.zip`, Jira DC/Cloud, oturum özeti dahil) | Prompt/LLM/redaction/jira değişince zorunlu |
 | 4 | `pnpm build` | Web, Gateway (`dist/server.mjs`), Extension MV3 + Side Panel bundle bütçesi | **E2E'den önce mutlaka çalıştır!** |
 | 5 | `pnpm --filter @qa-copilot/gateway smoke` | Derlenmiş Gateway ESM paketinin `/health` başlatma testi | Gateway/jira-kit değişince zorunlu (loopback port) |
-| 6 | `pnpm test:e2e` | Web (420px/1280px, Light/Dark, WCAG AA, layout ölçümü, font) + Extension MV3 | UI/extension değişince zorunlu (loopback port) |
+| 6 | `pnpm test:e2e` | Web (420px/1280px, Light/Dark, WCAG AA, layout ölçümü, font) + Extension MV3. Hata korumaları: web testleri `e2e/test.ts` ile uygulama konsol hatasında ve yakalanmamış hatada düşer; eklenti testleri `e2e/launch.ts` (`launchExtension`) ile chrome://extensions Hatalar listesi veya panel konsolu boş değilse düşer | UI/extension değişince zorunlu (loopback port) |
 | 7 | `pnpm license:check` | 100% izin verici OSS lisans beyaz listesi (0 ihlal) | Yeni bağımlılıkta zorunlu (`AGENTS.md §1`) |
 | 8 | `pnpm secrets:check` | `gitleaks` ile 0 sır/PAT sızıntısı | Her teslimatta zorunlu |
 
