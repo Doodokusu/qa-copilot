@@ -109,11 +109,17 @@ await build({
   },
 });
 
+// 4b. Sayfa yakalayıcısı sitenin console.error ve fetch çağrılarını sarmalar; yığının tepesinde bu dosya durduğu için
+//     Chrome sitenin KENDİ hatalarını eklentiye yazıyordu (chrome://extensions > Hatalar). Betik adı eklenti adresi
+//     olmaktan çıkar; DevTools yığınlarında bu adla görünür. Eklentinin kendi hataları (arka plan, panel) etkilenmez.
+import fs from 'node:fs';
+const PAGE_INTERCEPTOR_SOURCE_URL = '//# sourceURL=qa-copilot-page-interceptor.js';
+fs.appendFileSync(path.join(outDir, 'page-interceptor.js'), `\n${PAGE_INTERCEPTOR_SOURCE_URL}\n`);
+
 console.log('✅ Chrome/Edge MV3 eklenti paketi hazır:', outDir);
 
 // 5. Bekçi: content.js ve page-interceptor.js her sekmeye enjekte edilir; yanlışlıkla zod gibi
 //    büyük bağımlılıklar içeri girerse (ör. @qa-copilot/core import'u) build başarısız olur.
-import fs from 'node:fs';
 const INJECTED_SIZE_LIMIT_BYTES = 30_000;
 for (const file of ['content.js', 'page-interceptor.js']) {
   const size = fs.statSync(path.join(outDir, file)).size;
