@@ -8,12 +8,15 @@ export interface NetworkCaptureScope {
   id: string;
   origin: string;
   trackedEndpoints: string[];
+  /** Testçinin listeden eklediği servis kökenleri; kayıt sürerken de güncellenir. */
+  detailOrigins?: string[] | undefined;
 }
 
 export function isInCaptureScope(url: string, scope: NetworkCaptureScope): boolean {
   try {
     const address = new URL(url);
     if (address.protocol !== 'https:' && address.protocol !== 'http:') return false;
+    if (scope.detailOrigins?.includes(address.origin)) return true;
     return scope.trackedEndpoints.length ? matchesTrackedEndpoint(url, scope.trackedEndpoints) : address.origin === scope.origin;
   } catch {
     return false;

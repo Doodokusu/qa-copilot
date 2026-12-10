@@ -573,5 +573,8 @@ export function toChromeOriginPattern(targetUrl: string): string | null {
 /** Takım yakalama ayarlarının (doğrulanmış CaptureSettings) saklandığı chrome.storage.local anahtarı. */
 export const CAPTURE_SETTINGS_KEY = 'qa_copilot_capture_settings_v1';
 
+/** Ayrıntısı kaydedilecek ek servis kökenleri (`NetworkDetailOriginsSchema`): panel yazar, arka plan okur. */
+export const NETWORK_DETAIL_ORIGINS_KEY = 'qa_copilot_network_detail_origins_v1';
+
 export const MAX_RING_STEPS = 50;
 export const MAX_RING_ERRORS = 30;

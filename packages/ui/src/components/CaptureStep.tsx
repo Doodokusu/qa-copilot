@@ -13,6 +13,7 @@ import { formatEvidenceTime } from '../timeline.js';
 import { NetworkErrorInspector, StepTimelineList } from './EvidenceInspectors.js';
 import { ScreenshotEditButton } from './ScreenshotEditButton.js';
 import { NetworkRequestDetails } from './NetworkRequestDetails.js';
+import { MissingNetworkDetails, type NetworkDetailOriginsControl } from './MissingNetworkDetails.js';
 
 /**
  * Checkbox satırının herhangi bir boş yerine veya açıklamasına tıklanınca seçimi tersler;
@@ -36,6 +37,8 @@ export interface CaptureStepProps {
   maskedRequests: NetworkRequest[];
   selectedRequestCount: number;
   onNetworkRequestToggle: (id: string, checked: boolean) => void;
+  /** Ayrıntısı olmayan çağrıda "Bu servisin ayrıntılarını kaydet" (eklenti). */
+  detailOrigins?: NetworkDetailOriginsControl | undefined;
   onExplicitFileToggle: (id: string, checked: boolean) => void;
   splitNetworkDetails: boolean;
   primaryNetworkErrorIndex: number | undefined;
@@ -76,6 +79,7 @@ export function CaptureStep({
   maskedRequests,
   selectedRequestCount,
   onNetworkRequestToggle,
+  detailOrigins,
   onExplicitFileToggle,
   splitNetworkDetails,
   primaryNetworkErrorIndex,
@@ -329,11 +333,13 @@ export function CaptureStep({
                           </span>
                         </span>
                       </label>
-                      {request.bodyCapture && (
+                      {request.bodyCapture ? (
                         <details>
                           <summary>İstek ayrıntıları</summary>
                           <NetworkRequestDetails entry={request} />
                         </details>
+                      ) : (
+                        <MissingNetworkDetails url={request.url} live={false} control={detailOrigins} />
                       )}
                       {request.responsePreview && (
                         <details>

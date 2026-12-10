@@ -58,6 +58,9 @@ test('canlı ağ ayrıntıları maskelenir ve seçilen çağrı bulguya geçer',
       if (new URL(route.request().url()).pathname === '/graphql') {
         return route.fulfill({ headers: cors, json: { data: null, errors: [{ message: 'Kupon servisi çöktü' }] } });
       }
+      if (new URL(route.request().url()).pathname === '/api/partner') {
+        return route.fulfill({ headers: cors, json: { partner: 'kargo hazır', email: 'testci@example.test' } });
+      }
       return route.fulfill({ status: 503, headers: cors, json: { problem: 'Dış servis yanıt vermiyor' } });
     });
 
@@ -164,6 +167,37 @@ test('canlı ağ ayrıntıları maskelenir ve seçilen çağrı bulguya geçer',
     expect(JSON.stringify(persisted)).not.toContain(syntheticKey);
     expect(JSON.stringify(persisted)).not.toMatch(/testci@example\.test|test-form-(?:parolasi|gidis-sirri|donus-sirri)|TEAM-TEST-42|api\/stale/);
     await expect(panel.getByText('Kayıt açık', { exact: true })).toBeVisible();
+
+    // Kapsam dışı servis listeden tek tıkla eklenir; kayıt sürerken yeni çağrıları hemen ayrıntılı kaydedilir.
+    await recorded.evaluate(() => fetch('http://localhost/api/partner').then((res) => res.text()));
+    const partner = list.getByRole('button', { name: /GET http:\/\/localhost\/api\/partner.*HTTP 200/ });
+    await partner.click();
+    const partnerItem = list.getByRole('listitem').filter({ hasText: 'localhost/api/partner' });
+    await expect(partnerItem).toContainText('Bu servis kayıt kapsamı dışında.');
+    for (const theme of ['light', 'dark']) {
+      await panel.evaluate((theme) => document.documentElement.setAttribute('data-theme', theme), theme);
+      await panel.setViewportSize({ width: 320, height: 900 });
+      expect(await panel.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+      const axe = await new AxeBuilder({ page: panel }).include('#live-network-list').withTags(['wcag2a', 'wcag2aa']).analyze();
+      expect(axe.violations).toEqual([]);
+      await partnerItem.scrollIntoViewIfNeeded();
+      await panel.screenshot({ path: testInfo.outputPath(`ag-ayrinti-ipucu-320-${theme}.png`) });
+    }
+    await panel.evaluate(() => document.documentElement.setAttribute('data-theme', 'light'));
+    await panel.setViewportSize({ width: 420, height: 900 });
+    await partnerItem.getByRole('button', { name: 'Bu servisin ayrıntılarını kaydet' }).click();
+    await expect(partnerItem.getByRole('status')).toHaveText('Bu servisin yeni çağrıları ayrıntılı kaydedilir.');
+    await expect.poll(() => recorded.evaluate(() =>
+      (window as Window & { __qaCopilotNetworkScope?: { detailOrigins?: string[] } }).__qaCopilotNetworkScope?.detailOrigins))
+      .toEqual(['http://localhost']);
+    await recorded.evaluate(() => fetch('http://localhost/api/partner').then((res) => res.text()));
+    await expect(partner).toHaveCount(2);
+    await partner.first().click();
+    await expect(list.getByLabel('Yanıt gövdesi')).toContainText('kargo hazır');
+    await expect(list).not.toContainText('testci@example.test');
+    // "Ağ ayrıntılarını kaydet" seçimi hatırlanır: sonraki kayıt da ayrıntılı başlar
+    expect(await panel.evaluate(() => JSON.parse(localStorage.getItem('qa-copilot:ext-prefs:v1') ?? '{}').recordNetworkDetails))
+      .toBe(true);
 
     await panel.reload();
     await panel.getByRole('button', { name: 'Ağ isteklerini incele' }).click();

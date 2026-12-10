@@ -49,9 +49,11 @@ Her bulgu aynı 3 sakin adımdan geçer: **`1. Yakala → 2. Kontrol Et → 3. B
 
 ##### Canlı ağ ayrıntıları
 
-Kaydı başlatmadan önce **Ağ ayrıntılarını kaydet** kutusunu işaretleyip kaydı başlat. Kayıt sürerken **Ağ isteklerini incele** ile başarılı ve hatalı çağrıları aynı listede aç. Bir satırı seçtiğinde durum, süre ve tarayıcının erişime açtığı maskelenmiş istek ve yanıt başlıkları ile gövdeleri görünür.
+Kaydı başlatmadan önce **Ağ ayrıntılarını kaydet** kutusunu işaretleyip kaydı başlat. Kutu ilk açılışta kapalıdır; bir kez işaretlersen sonraki kayıtlarda da işaretli gelir. Kayıt sürerken **Ağ isteklerini incele** ile başarılı ve hatalı çağrıları aynı listede aç. Bir satırı seçtiğinde durum, süre ve tarayıcının erişime açtığı maskelenmiş istek ve yanıt başlıkları ile gövdeleri görünür.
 
 Başarılı bir çağrıda **Pakete ekle** kutusunu işaretlersen çağrı, kayıt bitince Adım 1'e seçili gelir. Seçimi burada değiştirebilirsin. Ayrıntılı yakalama kaydın başladığı sitenin çağrılarına veya Ayarlar'da etkinleştirdiğin servislere uygulanır. Panel JSON, düz metin ve form gövdelerini 8 KiB'a kadar gösterir. Boş, erişilemeyen ve sınırı aşan gövdelerin durumu satırda görünür.
+
+Ayrıntısı kaydedilmeyen bir çağrının satırı nedenini söyler. Çağrı başka bir servise gidiyorsa (ör. sayfa `www.site.com`, API `api.site.com`) satırdaki **Bu servisin ayrıntılarını kaydet** bağlantısına tıkla. Kayıt sürüyorsa o servisin yeni çağrıları hemen ayrıntılı kaydedilir; önceden kaydedilmiş çağrı ayrıntı kazanmaz. Kayıt bittikten sonra eklersen ayrıntılar sonraki kayıtta gelir. Bağlantı **Ağ ayrıntılarını kaydet** tercihini de açar. Eklediğin servisleri **Ayarlar > Ayrıntısı kaydedilen servisler** listesinden kaldırabilirsin.
 
 #### B) Mobil, API veya Dosya ile Kanıt Ekleme (Web Paneli & Eklenti)
 Eklenti başlatmadan da doğrudan kanıt toplayabilirsin:

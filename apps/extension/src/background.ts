@@ -9,6 +9,7 @@ import { createSerialUpdater } from './session-updater.js';
 import {
   EnvironmentInfoSchema,
   MAX_BUNDLE_SCREENSHOTS,
+  NetworkDetailOriginsSchema,
   RedactionCustomRuleSchema,
   bumpHostCount,
   collectBrowserEnvironment,
@@ -48,6 +49,7 @@ import { createExtensionLlmHandler, isExtensionLlmMessage } from './llm-handler.
 import {
   DEFAULT_SESSION_DATA,
   CAPTURE_SETTINGS_KEY,
+  NETWORK_DETAIL_ORIGINS_KEY,
   applyRecordedTabState,
   badgeFor,
   buildBundleFromSession,
@@ -89,6 +91,7 @@ let cachedRedactionOptions: RedactionOptions | null = null;
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area === 'local' && changes[CAPTURE_SETTINGS_KEY]) cachedCaptureSettings = null;
   if (area === 'local' && changes[STORAGE_REDACTION_RULES_KEY]) cachedRedactionOptions = null;
+  if (area === 'local' && changes[NETWORK_DETAIL_ORIGINS_KEY]) void applyNetworkDetailOrigins();
 });
 async function getCaptureSettings(): Promise<CaptureSettings> {
   if (cachedCaptureSettings) return cachedCaptureSettings;
@@ -266,6 +269,7 @@ function toSnapshot(data: ExtensionSessionData): LiveSessionSnapshot {
   if (data.captureLimited) snap.captureLimited = data.captureLimited;
   if (data.screenshotIssue) snap.screenshotIssue = data.screenshotIssue;
   if (data.tabContext) snap.tabContext = data.tabContext;
+  if (data.networkCapture) snap.networkDetails = true;
   return snap;
 }
 
@@ -288,6 +292,26 @@ async function configureNetworkCapture(tabId: number, scope: NetworkCaptureScope
       if (onlyIf === null || page.__qaCopilotNetworkScope?.id === onlyIf) page.__qaCopilotNetworkScope = next;
     },
     args: [scope, closingId ?? null],
+  });
+}
+
+async function readNetworkDetailOrigins(): Promise<string[]> {
+  const stored = await chrome.storage.local.get(NETWORK_DETAIL_ORIGINS_KEY);
+  const parsed = NetworkDetailOriginsSchema.safeParse(stored[NETWORK_DETAIL_ORIGINS_KEY]);
+  return parsed.success ? parsed.data : [];
+}
+
+/**
+ * Panel ayrıntı servislerine köken ekleyip çıkarınca ayrıntılı kayıt sürüyorsa kapsam hemen güncellenir: sayfa
+ * yakalayıcısı ve arka plan doğrulaması aynı listeyi kullanır. Ayrıntılar kapalı oturumu açmaz.
+ */
+async function applyNetworkDetailOrigins(): Promise<void> {
+  const detailOrigins = await readNetworkDetailOrigins();
+  await updateSession(async (s) => {
+    if (!s.recording || !s.networkCapture) return null;
+    const networkCapture = { ...s.networkCapture, detailOrigins };
+    if (s.tabId !== undefined) await configureNetworkCapture(s.tabId, networkCapture).catch(() => undefined);
+    return { ...s, networkCapture };
   });
 }
 
@@ -384,6 +408,7 @@ async function startSession(networkDetails = false): Promise<LiveSessionSnapshot
   const address = networkDetails && tab?.url ? networkRequestAddress(tab.url) : undefined;
   const networkCapture = address ? {
     id: crypto.randomUUID(), origin: new URL(address).origin, trackedEndpoints: effectiveTrackedEndpoints(await getCaptureSettings()),
+    detailOrigins: await readNetworkDetailOrigins(),
   } : undefined;
   // Önce kayıt durumu yazılır, SONRA script enjekte edilir: aksi halde sayfanın ilk olayları
   // recording=false görüp düşerdi.

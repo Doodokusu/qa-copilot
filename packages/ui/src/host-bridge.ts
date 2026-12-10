@@ -67,6 +67,8 @@ export interface LiveSessionSnapshot {
   /** Bu oturumda en çok hata veren servisler (Ayarlar'da "izle" önerisi olarak gösterilir). */
   errorHosts?: HostCount[];
   startedAt?: string;
+  /** Bu kayıtta ağ ayrıntıları (başlık ve gövde) kaydediliyor. */
+  networkDetails?: boolean;
 }
 
 export interface CaptureScreenshotResult {
@@ -261,6 +263,10 @@ export interface HostBridge {
   stopSession?(): Promise<LiveSessionSnapshot>;
   getLiveNetwork?(startedAt: string): Promise<LiveNetworkSnapshot | null>;
   setLiveNetworkRequestIncluded?(startedAt: string, id: string, included: boolean): Promise<boolean>;
+  /** Ayrıntısı (başlık ve gövde) kaydedilecek ek servis kökenleri; izleme listesinden ayrıdır. */
+  getNetworkDetailOrigins?(): Promise<string[]>;
+  /** Listeyi yazar (en fazla `MAX_NETWORK_DETAIL_ORIGINS`); kayıt sürüyorsa yeni çağrılara hemen uygulanır. */
+  setNetworkDetailOrigins?(origins: string[]): Promise<string[]>;
   /** Kayıtlı sekmeden tek kare ekran görüntüsü çeker; addToSession=true ise oturum tamponuna ekler. */
   captureScreenshot?(options?: { addToSession?: boolean }): Promise<CaptureScreenshotResult>;
   /** Canlı oturumda biriktirilmiş ekran görüntülerini IndexedDB'den yükler. */
@@ -333,6 +339,8 @@ export interface UiPreferences {
   enableJwt: boolean;
   /** Açık bırakılan ayrıntı bölümleri; varsayılan hepsi kapalı. */
   openReportSections: ReportSectionId[];
+  /** "Ağ ayrıntılarını kaydet": testçinin son seçimi hatırlanır; ilk açılışta kapalı (açık onay). */
+  recordNetworkDetails: boolean;
 }
 
 export const DEFAULT_UI_PREFERENCES: UiPreferences = {
@@ -356,6 +364,7 @@ export const DEFAULT_UI_PREFERENCES: UiPreferences = {
   enableCreditCard: true,
   enableJwt: true,
   openReportSections: [],
+  recordNetworkDetails: false,
 };
 
 /** Sistem tema tercihini algılar (Node/SSR/test ortamında deterministik olarak 'light' döner). */

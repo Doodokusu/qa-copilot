@@ -22,6 +22,8 @@ function props(over: Partial<OnboardingViewProps> = {}): OnboardingViewProps {
     onCaptureBug: vi.fn(),
     onStopLive: vi.fn(),
     onStartLive: vi.fn(),
+    networkDetails: false,
+    onNetworkDetailsChange: vi.fn(),
     isDragOver: false,
     onDragOverChange: vi.fn(),
     onFilesDropped: vi.fn(),
@@ -63,5 +65,27 @@ describe('Kaydı başlat düğmesi (eklenti ilk açılış)', () => {
   it('web yüzeyinde kayıt düğmesi yoktur', () => {
     render(<OnboardingView {...props({ isExtension: false })} />);
     expect(screen.queryByRole('button', { name: 'Kaydı başlat' })).toBeNull();
+  });
+});
+
+describe('Ağ ayrıntılarını kaydet (son seçim hatırlanır)', () => {
+  const inspector = <div>canlı ağ</div>;
+
+  it('kutu tercihten gelir; işaretlemek tercihi değiştirir, kayıt başlatmak seçimi sıfırlamaz', async () => {
+    const user = userEvent.setup();
+    const p = props({ networkInspector: inspector, networkDetails: true });
+    render(<OnboardingView {...p} />);
+    const box = screen.getByRole('checkbox', { name: 'Ağ ayrıntılarını kaydet' });
+    expect(box).toBeChecked();
+    await user.click(screen.getByRole('button', { name: 'Kaydı başlat' }));
+    expect(p.onStartLive).toHaveBeenCalledWith(true);
+    expect(p.onNetworkDetailsChange).not.toHaveBeenCalled();
+    await user.click(box);
+    expect(p.onNetworkDetailsChange).toHaveBeenCalledWith(false);
+  });
+
+  it('ilk açılışta (tercih yok) kapalı gelir: başlık ve gövde kaydı açık onay ister', () => {
+    render(<OnboardingView {...props({ networkInspector: inspector })} />);
+    expect(screen.getByRole('checkbox', { name: 'Ağ ayrıntılarını kaydet' })).not.toBeChecked();
   });
 });
