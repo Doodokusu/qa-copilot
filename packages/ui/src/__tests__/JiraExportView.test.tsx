@@ -106,7 +106,7 @@ function setup(
   const draft = buildDraftFromBundle(sanitized, report);
   const props = {
     bridge,
-    prefs: { ...DEFAULT_UI_PREFERENCES, showJiraExport: true, jiraBaseUrl: 'https://jira.test', ...prefs },
+    prefs: { ...DEFAULT_UI_PREFERENCES, jiraBaseUrl: 'https://jira.test', ...prefs },
     sanitizedBundle: sanitized,
     redactionReport: report,
     draft,
@@ -470,7 +470,7 @@ describe('JiraExportView — zorunluluğu yalnızca Jira belirler', () => {
     render(
       <JiraExportView
         bridge={bridge}
-        prefs={{ ...DEFAULT_UI_PREFERENCES, showJiraExport: true, jiraBaseUrl: 'https://jira.test', jiraProjectKey: 'QA' }}
+        prefs={{ ...DEFAULT_UI_PREFERENCES, jiraBaseUrl: 'https://jira.test', jiraProjectKey: 'QA' }}
         sanitizedBundle={sanitized}
         redactionReport={report}
         draft={draft}
@@ -503,7 +503,7 @@ describe('JiraExportView — kayıt başlığı Jira ekranında düzenlenir', ()
     return (
       <JiraExportView
         bridge={props.bridge}
-        prefs={{ ...DEFAULT_UI_PREFERENCES, showJiraExport: true, jiraBaseUrl: 'https://jira.test' }}
+        prefs={{ ...DEFAULT_UI_PREFERENCES, jiraBaseUrl: 'https://jira.test' }}
         sanitizedBundle={sanitized}
         redactionReport={report}
         draft={draft}

@@ -33,7 +33,7 @@ import {
   ResilientLlmClient,
   endpointCarriesCredential,
 } from '@qa-copilot/llm-adapters';
-import type { HostBridge, LlmConnectionTarget, ReportSectionId, UiPreferences } from './host-bridge.js';
+import { isJiraExportEnabled, type HostBridge, type LlmConnectionTarget, type ReportSectionId, type UiPreferences } from './host-bridge.js';
 import { llmPrefsFromTeamConfig } from './llm-prefs.js';
 import { isMacPlatform } from './platform.js';
 import { createSampleEvidenceBundle, generateSampleScreenshotDataUrl } from './sample-data.js';
@@ -825,7 +825,7 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
   function handleDownloadZip() {
     if (!redactionResult || !draft) return;
     const zipBytes = createEvidenceZip(redactionResult.sanitized, draft, redactionResult.report, {
-      includeJiraArtifacts: prefs.showJiraExport,
+      includeJiraArtifacts: isJiraExportEnabled(prefs),
       redactionOptions,
     });
     bridge.downloadBinary(`qa-evidence-${Date.now()}.zip`, zipBytes, 'application/zip');
@@ -840,7 +840,7 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
     return {
       version: '1.1.0',
       teamName: 'QA ekibi',
-      ...(prefs.showJiraExport && prefs.jiraBaseUrl.trim() && prefs.jiraProjectKey.trim()
+      ...(isJiraExportEnabled(prefs) && prefs.jiraProjectKey.trim()
         ? {
             jira: {
               enabled: true,
@@ -904,9 +904,9 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
     bridge.saveTeamConfig?.(cfg);
     setPrefs((prev) => ({
       ...prev,
-      showJiraExport: cfg.jira ? cfg.jira.enabled : false,
       jiraTarget: cfg.jira?.target ?? prev.jiraTarget,
-      jiraBaseUrl: cfg.jira?.baseUrl ?? prev.jiraBaseUrl,
+      // Ekip Jira'yı kapattıysa adres silinir: aktarım adresle açıldığı için bu, Jira'yı gizler
+      jiraBaseUrl: cfg.jira ? (cfg.jira.enabled ? cfg.jira.baseUrl : '') : prev.jiraBaseUrl,
       jiraGatewayUrl: cfg.jira ? cfg.jira.gatewayUrl ?? '' : prev.jiraGatewayUrl,
       jiraProjectKey: cfg.jira?.defaultProjectKey ?? prev.jiraProjectKey,
       jiraIssueType: cfg.jira?.defaultIssueType ?? prev.jiraIssueType,
@@ -1504,7 +1504,7 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
                   </section>
 
                   {/* İsteğe Bağlı Jira Aktarım Geçişi (Jira kullanmayanlar burada süreci bitirir) */}
-                  {prefs.showJiraExport && (
+                  {isJiraExportEnabled(prefs) && (
                     <div className="qc-card qc-card-pad qc-handoff-row">
                       <div>
                         <div className="qc-row-title">Jira&apos;ya aktar (isteğe bağlı)</div>

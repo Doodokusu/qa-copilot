@@ -153,7 +153,7 @@ describe('AppShell — 3 adımlı uçtan uca akış ve güvenlik sözleşmesi', 
     expect(screen.queryByRole('button', { name: 'Kopyalandı' })).toBeNull();
   });
 
-  it('Ayarlar’dan Jira aktarımı açılınca Adım 3’te Jira’ya Aktar geçişi belirir', async () => {
+  it('Ayarlar’da Jira adresi girilince Adım 3’te Jira’ya Aktar geçişi belirir (ayrı anahtar yok)', async () => {
     const { bridge } = makeWebBridge();
     render(<AppShell bridge={bridge} />);
     await userEvent.click(screen.getByRole('button', { name: 'Örnek vakayla dene' }));
@@ -162,7 +162,8 @@ describe('AppShell — 3 adımlı uçtan uca akış ve güvenlik sözleşmesi', 
     expect(screen.queryByRole('button', { name: /Jira'ya aktar/ })).toBeNull();
 
     await userEvent.click(screen.getByRole('button', { name: 'Ayarlar' }));
-    await userEvent.click(screen.getByRole('switch', { name: 'Bulgu ekranında Jira aktarımını göster' }));
+    await userEvent.click(screen.getByRole('button', { name: "Jira'yı bağla" }));
+    await userEvent.type(screen.getByLabelText('Jira adresi'), 'https://jira.example.test');
     await userEvent.click(screen.getByRole('button', { name: /Teste dön/ }));
 
     expect(screen.getByRole('button', { name: /Jira'ya aktar/ })).toBeInTheDocument();

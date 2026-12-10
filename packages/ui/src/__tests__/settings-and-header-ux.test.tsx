@@ -36,7 +36,7 @@ describe('Faz 2 — SettingsView otomatik kaydet+test, bağlı kullanıcı rozet
     render(
       <SettingsView
         bridge={bridge}
-        prefs={{ ...DEFAULT_UI_PREFERENCES, showJiraExport: true, jiraBaseUrl: 'https://jira.example.com' }}
+        prefs={{ ...DEFAULT_UI_PREFERENCES, jiraBaseUrl: 'https://jira.example.com' }}
         onChangePrefs={vi.fn()}
         onBack={vi.fn()}
         onNotify={vi.fn()}
@@ -90,7 +90,7 @@ describe('Faz 2 — SettingsView otomatik kaydet+test, bağlı kullanıcı rozet
     render(
       <SettingsView
         bridge={bridge}
-        prefs={{ ...DEFAULT_UI_PREFERENCES, llmProvider: 'openai', showJiraExport: false }}
+        prefs={{ ...DEFAULT_UI_PREFERENCES, llmProvider: 'openai' }}
         onChangePrefs={vi.fn()}
         onBack={vi.fn()}
         onNotify={vi.fn()}
@@ -131,7 +131,7 @@ describe('Faz 2 — SettingsView otomatik kaydet+test, bağlı kullanıcı rozet
     render(
       <SettingsView
         bridge={bridge}
-        prefs={{ ...DEFAULT_UI_PREFERENCES, showJiraExport: true }}
+        prefs={{ ...DEFAULT_UI_PREFERENCES, jiraBaseUrl: 'https://jira.example.test' }}
         onChangePrefs={vi.fn()}
         onBack={vi.fn()}
         onNotify={vi.fn()}

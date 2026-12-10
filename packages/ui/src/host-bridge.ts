@@ -317,7 +317,6 @@ export type ReportSectionId = (typeof REPORT_SECTION_IDS)[number];
 
 export interface UiPreferences {
   theme: 'light' | 'dark';
-  showJiraExport: boolean;
   outputFormat: 'wiki-markup' | 'markdown';
   jiraTarget: JiraTarget;
   jiraBaseUrl: string;
@@ -345,8 +344,6 @@ export interface UiPreferences {
 
 export const DEFAULT_UI_PREFERENCES: UiPreferences = {
   theme: 'light',
-  // Alınan karar (docs/06 §4.9): Ekip Jira konfigürasyonu içe aktarılmadıkça Jira aktarımı varsayılan kapalıdır.
-  showJiraExport: false,
   outputFormat: 'wiki-markup',
   jiraTarget: 'data-center',
   jiraBaseUrl: '',
@@ -427,6 +424,14 @@ function isValidTimeoutSec(v: number): boolean {
  * Alan bazında çalışır; geçersiz bir alan yalnızca kendi değerini kaybeder, diğerleri korunur.
  * İlk açılışta (raw null/undefined) tema tercihi işletim sisteminin prefers-color-scheme ayarını izler.
  */
+/**
+ * Jira aktarımı ayrı bir "göster" ayarıyla değil, Jira adresiyle açılır (v0.4.4): adres yoksa Bulgu ekranında
+ * Jira satırı çıkmaz, Ayarlar'da Jira kartı tek satır "Jira'yı bağla" olarak durur. Varsayılan adres boş = kapalı.
+ */
+export function isJiraExportEnabled(prefs: Pick<UiPreferences, 'jiraBaseUrl'>): boolean {
+  return prefs.jiraBaseUrl.trim().length > 0;
+}
+
 export function sanitizePreferences(raw: unknown): UiPreferences {
   const out: Record<string, unknown> = {
     ...DEFAULT_UI_PREFERENCES,

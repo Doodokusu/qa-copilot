@@ -86,7 +86,7 @@ Proje canlı pilot testine (önce **staging / test ortamında**) hazırdır. Pil
 2. **Gerçek web sitesinde kayıt & sekme akışı:** Bir staging sayfasında *"Kaydı başlat"* → isteğe bağlı site iznini onayla → birkaç tıklama/hatalı istek üret → `⌥⇧B` / `Alt+Shift+B` ile birden fazla ekran görüntüsü biriktir → başka sekmeye geçip *"Sekmeye dön"* ve araç çubuğu rozetini doğrula → *"Bulguyu incele"* ile tüm kareleri pakete taşı.
 3. **Gizlilik & görsel düzenleme:** Adım 1'de maskelenmiş ağ/konsol inceleyicisini ve Adım 2 kategori özetini kontrol et; `BlurModal` içinde *Gizle* ve *Vurgula* araçlarını dene.
 4. **Canlı LLM (isteğe bağlı):** Önce yerel `Ollama` (sıfır veri çıkışı) ya da `Ayarlar`dan oturum API anahtarı girerek seçili bulut sağlayıcıyla Adım 3'te **`AI ile geliştir`** ve **`Oturum özeti`** akışlarını test et; ekran görüntüsünün varsayılan olarak gitmediğini ve rıza kutusunun istek sonrası sıfırlandığını doğrula.
-5. **Jira aktarımı (isteğe bağlı):** Önce bir sandbox/test Jira projesinde `Ayarlar → Bulgu ekranında Jira aktarımını göster` anahtarını açıp oturum PAT'i ile *"Bağlantıyı test et"* → projeyi listeden seç → tek bir deneme kaydı aç.
+5. **Jira aktarımı (isteğe bağlı):** Önce bir sandbox/test Jira projesinde `Ayarlar → Jira bağlantısı → Jira'yı bağla` ile adresi girip oturum PAT'i ile *"Bağlantıyı test et"* → projeyi listeden seç → tek bir deneme kaydı aç.
 
 ---
 
@@ -123,7 +123,7 @@ qa-copilot/
    * **Konum ile tamamlanma ayrıdır:** Adım 2'yi görmeden doğrudan Bulgu Kaydı'na atlarsan *Kontrol Et* "tamamlandı" sayılmaz; stepper (ekran okuyucu notu dahil), paket özeti ve rapor başındaki uyarı bunu söyler. Kontrolden sonra kapsam (kategori, dosya, olay sayısı) değişirse "yeniden kontrol gerekli" olur; durum kayıtla birlikte saklanır ve geri yüklenir.
    * **Paylaşılacaklar özeti:** Kopyala / `.zip` / Jira öncesi gerçekten gidecek olan listelenir: ekran görüntüsü (kaç alan gizlendi; gizlenmediyse bunu açıkça söyler), hatalar, adımlar, ek dosyalar, **maskelenmiş sayfa adresi** (taslağa her zaman girer) ve gizlilik kontrolü durumu. Tek **Değiştir** ile Adım 1'e dönülür. Sayılar gönderilecek maskelenmiş paketten gelir.
    * **Güvenli silme ve klavye:** **Yeni kayıt**, paketi, saklanan bulguyu ve taslağı geri alınamaz sildiği için önce onay ister (odak güvenli seçenek **Vazgeç**'te; `Esc` vazgeçer). Adım değişince klavye odağı yeni adımın başlığına taşınır.
-   * Jira aktarımı **varsayılan olarak kapalıdır** (sade arayüz); `Ayarlar → Bulgu ekranında Jira aktarımını göster` anahtarıyla açılır.
+   * Jira aktarımı **varsayılan olarak kapalıdır** (sade arayüz); ayrı bir anahtar yoktur, Jira adresi girilince (elle ya da ekip ayarıyla) açılır (`isJiraExportEnabled`).
 
 2. **Opsiyonel Dinamik Kurumsal Jira Motoru (`packages/jira-kit` + `apps/gateway`):**
    * **Proje ve kayıt tipi Jira'dan gelir:** Proje listesi kullanıcının Jira'sından aranabilir olarak gelir (örnek/sabit proje yok), kayıt tipi projenin gerçek tiplerinden seçilir (varsayılan *Bug*, yoksa *Hata*); son seçim hatırlanır.

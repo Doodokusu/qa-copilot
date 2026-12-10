@@ -135,7 +135,7 @@ Varsayılan mod **Yerel taslak (çevrimdışı)** olup sıfır ağ çağrısıyl
 ## 4. Opsiyonel Jira Aktarımı (Data Center & Cloud)
 
 Jira kullanıyorsan:
-1. **`Ayarlar`** → **Bulgu ekranında Jira aktarımını göster** anahtarını aç.
+1. **`Ayarlar`** → **Jira bağlantısı** kartında **Jira'yı bağla**'ya bas. Jira adresini girdiğinde Bulgu ekranında **Jira'ya aktar** kendiliğinden görünür; ayrı bir anahtar yoktur. Jira'yı bırakmak için aynı kartta **Jira bağlantısını kaldır**.
 2. **Jira ortamı** seç:
    * **Jira Data Center:** Jira adresi + oturumluk **Kişisel Erişim Anahtarı (PAT)**.
    * **Jira Cloud:** Jira adresi + **Jira Cloud E-posta (zorunlu)** + oturumluk **API Token**.

@@ -40,7 +40,7 @@ describe('SettingsView — Switch ve Checkbox ayrımı (AGENTS.md §4 kural 4)',
   it('anında değişen tüm tercihler role=switch; ayarlarda hiç checkbox yok', () => {
     setup();
     const switches = screen.getAllByRole('switch');
-    expect(switches.length).toBeGreaterThanOrEqual(6); // 2 tercih + 4 maske
+    expect(switches.length).toBeGreaterThanOrEqual(5); // tema + 4 maske (Jira için anahtar yok, adresle açılır)
     expect(screen.queryAllByRole('checkbox')).toHaveLength(0);
     for (const s of switches) expect(s).toHaveAccessibleName();
   });
@@ -63,13 +63,31 @@ describe('SettingsView — Switch ve Checkbox ayrımı (AGENTS.md §4 kural 4)',
 });
 
 describe('SettingsView — Jira bölümü', () => {
-  it('Jira aktarımı kapalıyken bağlantı bölümü hiç render edilmez', () => {
-    setup({ showJiraExport: false });
-    expect(screen.queryByText(/Jira Bağlantısı/)).toBeNull();
+  it('adres yokken Jira kartı tek satırdır; "Jira\'yı bağla" alanları açar ve adrese odaklanır', async () => {
+    setup({});
+    expect(screen.getByRole('heading', { name: 'Jira bağlantısı' })).toBeInTheDocument();
+    expect(screen.queryByLabelText('Jira adresi')).toBeNull();
+    expect(screen.queryByRole('switch', { name: /Jira/ })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: "Jira'yı bağla" }));
+    expect(screen.getByLabelText('Jira adresi')).toHaveFocus();
+    await userEvent.click(screen.getByRole('button', { name: 'Vazgeç' }));
+    expect(screen.queryByLabelText('Jira adresi')).toBeNull();
+  });
+
+  it('"Jira bağlantısını kaldır" adresi ve bağlantı bilgilerini siler, oturum anahtarını temizler', async () => {
+    const { jira, onChangePrefs } = setup(
+      { jiraBaseUrl: 'https://jira.example.test', jiraEmail: 'qa@kurum.test', jiraProjectKey: 'PAY', jiraIssueType: 'Bug' },
+      true,
+    );
+    await userEvent.click(await screen.findByRole('button', { name: 'Jira bağlantısını kaldır' }));
+    await waitFor(() => expect(jira.clearSessionPat).toHaveBeenCalled());
+    expect(onChangePrefs).toHaveBeenLastCalledWith(
+      expect.objectContaining({ jiraBaseUrl: '', jiraEmail: '', jiraProjectKey: '', jiraIssueType: '', jiraGatewayUrl: '' }),
+    );
   });
 
   it('Cloud seçilince çıktı biçimi markdown olur; Data Center seçilince wiki-markup', async () => {
-    const { onChangePrefs } = setup({ showJiraExport: true });
+    const { onChangePrefs } = setup({ jiraBaseUrl: 'https://jira.example.test' });
     await userEvent.selectOptions(screen.getByLabelText('Jira ortamı'), 'cloud');
     expect(onChangePrefs).toHaveBeenCalledWith(
       expect.objectContaining({ jiraTarget: 'cloud', outputFormat: 'markdown' }),
@@ -77,15 +95,15 @@ describe('SettingsView — Jira bölümü', () => {
   });
 
   it('E-posta alanı yalnızca Cloud için görünür ve zorunlu işaretlidir', () => {
-    setup({ showJiraExport: true, jiraTarget: 'cloud' });
+    setup({ jiraBaseUrl: 'https://jira.example.test', jiraTarget: 'cloud' });
     expect(screen.getByLabelText(/Jira Cloud E-posta/)).toHaveAttribute('aria-required', 'true');
     cleanup();
-    setup({ showJiraExport: true, jiraTarget: 'data-center' });
+    setup({ jiraBaseUrl: 'https://jira.example.test', jiraTarget: 'data-center' });
     expect(screen.queryByLabelText(/Jira Cloud E-posta/)).toBeNull();
   });
 
   it('PAT yalnızca köprüye gider; tercihlere (kalıcı) asla yazılmaz ve alan temizlenir', async () => {
-    const { jira, onChangePrefs, onNotify } = setup({ showJiraExport: true });
+    const { jira, onChangePrefs, onNotify } = setup({ jiraBaseUrl: 'https://jira.example.test' });
     const secret = ['pat', 'value', '123'].join('-');
     const input = screen.getByLabelText(/Kişisel Erişim Anahtarı/);
     expect(input).toHaveAttribute('type', 'password');
@@ -98,13 +116,13 @@ describe('SettingsView — Jira bölümü', () => {
   });
 
   it('Kaydet düğmesi boş PAT ile devre dışıdır', () => {
-    setup({ showJiraExport: true });
+    setup({ jiraBaseUrl: 'https://jira.example.test' });
     expect(screen.getByRole('button', { name: 'Kaydet' })).toBeDisabled();
   });
 
   it('Cloud ve e-posta boşken bağlantı testi ağa gitmeden net bir hata verir', async () => {
     const { jira, onNotify } = setup(
-      { showJiraExport: true, jiraTarget: 'cloud', jiraEmail: '' },
+      { jiraBaseUrl: 'https://jira.example.test', jiraTarget: 'cloud', jiraEmail: '' },
       true,
     );
     await userEvent.click(await screen.findByRole('button', { name: 'Bağlantıyı test et' }));
@@ -115,7 +133,7 @@ describe('SettingsView — Jira bölümü', () => {
   });
 
   it('başarılı bağlantı testi kullanıcı adını düğmenin altında gösterir (bildirim tekrarı yok)', async () => {
-    const { onNotify } = setup({ showJiraExport: true, jiraBaseUrl: 'https://jira.example.test' }, true);
+    const { onNotify } = setup({ jiraBaseUrl: 'https://jira.example.test' }, true);
     await userEvent.click(await screen.findByRole('button', { name: 'Bağlantıyı test et' }));
     expect(await screen.findByText('Bağlandı: Test Kullanıcı')).toBeInTheDocument();
     expect(onNotify).not.toHaveBeenCalled();
@@ -124,7 +142,7 @@ describe('SettingsView — Jira bölümü', () => {
 
 describe('SettingsView — ara sunucu (gateway) adresi sade ve gizli', () => {
   it('başlıkta "isteğe bağlı" yok; webde alan kapalı bir "Gelişmiş bağlantı ayarı" altında, yer tutucusuz', async () => {
-    const { onChangePrefs } = setup({ showJiraExport: true });
+    const { onChangePrefs } = setup({ jiraBaseUrl: 'https://jira.example.test' });
     expect(screen.getByRole('heading', { name: 'Jira bağlantısı' })).toBeInTheDocument();
     expect(screen.queryByText(/gateway/i)).toBeNull();
     expect(screen.queryByLabelText('Ara sunucu adresi')).toBeNull();
@@ -146,7 +164,7 @@ describe('SettingsView — ara sunucu (gateway) adresi sade ve gizli', () => {
     render(
       <SettingsView
         bridge={extBridge}
-        prefs={{ ...DEFAULT_UI_PREFERENCES, showJiraExport: true }}
+        prefs={{ ...DEFAULT_UI_PREFERENCES, jiraBaseUrl: 'https://jira.example.test' }}
         onChangePrefs={vi.fn()}
         onBack={vi.fn()}
         onNotify={vi.fn()}
@@ -164,7 +182,7 @@ describe('SettingsView — ara sunucu (gateway) adresi sade ve gizli', () => {
     render(
       <SettingsView
         bridge={extBridge}
-        prefs={{ ...DEFAULT_UI_PREFERENCES, showJiraExport: true, jiraGatewayUrl: 'https://jira-gw.kurum.test' }}
+        prefs={{ ...DEFAULT_UI_PREFERENCES, jiraBaseUrl: 'https://jira.example.test', jiraGatewayUrl: 'https://jira-gw.kurum.test' }}
         onChangePrefs={vi.fn()}
         onBack={vi.fn()}
         onNotify={vi.fn()}
@@ -563,7 +581,7 @@ describe('SettingsView — bağlantı testi sonucu (Jira ve AI aynı satır)', (
   }
 
   it('Jira: test sürerken gösterge; başarı düğmenin yanında kalıcı ve "güvenli" görünümde', async () => {
-    const { jira } = setup({ showJiraExport: true, jiraBaseUrl: 'https://jira.example.test' }, true);
+    const { jira } = setup({ jiraBaseUrl: 'https://jira.example.test' }, true);
     const d = deferred<{ displayName: string }>();
     jira.testConnection.mockReturnValueOnce(d.promise);
     await userEvent.click(await screen.findByRole('button', { name: 'Bağlantıyı test et' }));
@@ -579,7 +597,7 @@ describe('SettingsView — bağlantı testi sonucu (Jira ve AI aynı satır)', (
   });
 
   it('Jira: hata düğmenin hemen altında uyarı olarak görünür; ayar değişince eski sonuç silinir', async () => {
-    const { jira, rerender, ...props } = setup({ showJiraExport: true, jiraBaseUrl: 'https://jira.example.test' }, true);
+    const { jira, rerender, ...props } = setup({ jiraBaseUrl: 'https://jira.example.test' }, true);
     jira.testConnection.mockRejectedValueOnce(new Error('Jira 401 döndü: anahtar geçersiz.'));
     await userEvent.click(await screen.findByRole('button', { name: 'Bağlantıyı test et' }));
     const group = screen.getByRole('group', { name: 'Jira bağlantı testi' });
@@ -590,7 +608,7 @@ describe('SettingsView — bağlantı testi sonucu (Jira ve AI aynı satır)', (
   });
 
   it('Jira: Cloud e-posta eksikse uyarı aynı satırda (sayfanın tepesinde değil)', async () => {
-    const { jira } = setup({ showJiraExport: true, jiraTarget: 'cloud', jiraEmail: '' }, true);
+    const { jira } = setup({ jiraBaseUrl: 'https://jira.example.test', jiraTarget: 'cloud', jiraEmail: '' }, true);
     await userEvent.click(await screen.findByRole('button', { name: 'Bağlantıyı test et' }));
     expect(jira.testConnection).not.toHaveBeenCalled();
     const group = screen.getByRole('group', { name: 'Jira bağlantı testi' });
@@ -598,7 +616,7 @@ describe('SettingsView — bağlantı testi sonucu (Jira ve AI aynı satır)', (
   });
 
   it('Jira: eski adresin geç gelen başarısı yeni adresin sonucunu ezmez', async () => {
-    const { jira, rerender, ...props } = setup({ showJiraExport: true, jiraBaseUrl: 'https://jira-a.example.test' }, true);
+    const { jira, rerender, ...props } = setup({ jiraBaseUrl: 'https://jira-a.example.test' }, true);
     const d = deferred<{ displayName: string }>();
     jira.testConnection.mockReturnValueOnce(d.promise).mockResolvedValueOnce({ displayName: 'B hesabı' });
     const group = within(await screen.findByRole('group', { name: 'Jira bağlantı testi' }));
@@ -615,7 +633,7 @@ describe('SettingsView — bağlantı testi sonucu (Jira ve AI aynı satır)', (
   });
 
   it('Jira: aktif PAT değiştirilince önceki başarı temizlenir', async () => {
-    setup({ showJiraExport: true, jiraBaseUrl: 'https://jira.example.test' }, true);
+    setup({ jiraBaseUrl: 'https://jira.example.test' }, true);
     const group = within(await screen.findByRole('group', { name: 'Jira bağlantı testi' }));
     await userEvent.click(group.getByRole('button', { name: 'Bağlantıyı test et' }));
     expect(await group.findByRole('status')).toHaveTextContent('Bağlandı: Test Kullanıcı');

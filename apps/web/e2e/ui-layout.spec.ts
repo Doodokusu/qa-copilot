@@ -10,7 +10,8 @@ async function openJiraExport(page: Page) {
   await page.goto('/');
   await page.getByRole('button', { name: 'Örnek vakayla dene' }).click();
   await page.getByRole('button', { name: 'Ayarlar' }).click();
-  await page.getByRole('switch', { name: 'Bulgu ekranında Jira aktarımını göster' }).click();
+  await page.getByRole('button', { name: "Jira'yı bağla" }).click();
+  await page.locator('#pref-jira-url').fill('https://jira.example.test');
   await page.getByRole('button', { name: /Teste dön/i }).click();
   await page.getByRole('button', { name: /Bulgu Kaydı/ }).first().click(); // Jira geçişi Adım 3'tedir
   await page.getByRole('button', { name: /Jira'ya aktar/i }).click();
@@ -347,7 +348,8 @@ test.describe('Tüm ekranlar: taşma ve düğme etiketi taraması (320–1280px)
       await sweep('adım 3');
       await page.getByRole('button', { name: 'Ayarlar' }).click();
       await sweep('ayarlar');
-      await page.getByRole('switch', { name: 'Bulgu ekranında Jira aktarımını göster' }).click();
+      await page.getByRole('button', { name: "Jira'yı bağla" }).click();
+      await page.locator('#pref-jira-url').fill('https://jira.example.test');
       await sweep('ayarlar (Jira açık)');
       await page.getByRole('button', { name: /Teste dön/i }).click();
       await page.getByRole('button', { name: /Jira'ya aktar/i }).click();
@@ -416,7 +418,7 @@ test.describe('Tüm ekranlar: taşma ve düğme etiketi taraması (320–1280px)
       await page.goto('/');
       await page.getByRole('button', { name: 'Örnek vakayla dene' }).click();
       await page.getByRole('button', { name: 'Ayarlar' }).click();
-      await page.getByRole('switch', { name: 'Bulgu ekranında Jira aktarımını göster' }).click();
+      await page.getByRole('button', { name: "Jira'yı bağla" }).click();
       await page.locator('#pref-jira-url').fill('https://jira.example.test');
       await page.locator('#pref-jira-pat').fill(['test', 'session', 'jira', 'token'].join('-'));
       await page.getByRole('button', { name: 'Kaydet', exact: true }).click();
@@ -474,7 +476,7 @@ test.describe('Tüm ekranlar: taşma ve düğme etiketi taraması (320–1280px)
       await page.goto('/');
       await page.getByRole('button', { name: 'Örnek vakayla dene' }).click();
       await page.getByRole('button', { name: 'Ayarlar' }).click();
-      await page.getByRole('switch', { name: 'Bulgu ekranında Jira aktarımını göster' }).click();
+      await page.getByRole('button', { name: "Jira'yı bağla" }).click();
       await page.locator('#pref-jira-url').fill('https://jira.example.test');
       const syntheticPat = ['test', 'session', 'jira', 'token'].join('-');
       await page.locator('#pref-jira-pat').fill(syntheticPat);

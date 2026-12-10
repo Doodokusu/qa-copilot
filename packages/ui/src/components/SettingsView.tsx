@@ -3,7 +3,7 @@ import { ArrowLeft, CircleHelp, Download, Upload, X } from 'lucide-react';
 import { TeamConfigSchema, type HostCount, type TeamConfig } from '@qa-copilot/core';
 import type { JiraUserIdentity } from '@qa-copilot/jira-kit';
 import { LLM_KEY_REQUIRED_CODE, PROVIDER_PRESETS, type LlmProviderId } from '@qa-copilot/llm-adapters';
-import type { HostBridge, LlmConnectionTarget, UiPreferences } from '../host-bridge.js';
+import { isJiraExportEnabled, type HostBridge, type LlmConnectionTarget, type UiPreferences } from '../host-bridge.js';
 import { switchLlmProvider } from '../llm-prefs.js';
 import { captureShortcutAriaLabel, captureShortcutLabel } from '../platform.js';
 import { CONN_IDLE, ConnTestResult, type ConnTestState } from './ConnTestResult.js';
@@ -130,6 +130,9 @@ export function SettingsView({
   const configFileInputRef = useRef<HTMLInputElement | null>(null);
   const connectingAi = connection?.target === 'ai';
   const connectingJira = connection?.target === 'jira';
+  const [jiraFormOpen, setJiraFormOpen] = useState(false);
+  const jiraEnabled = isJiraExportEnabled(prefs);
+  const jiraShown = jiraEnabled || jiraFormOpen || connectingJira;
   const aiRequiresKey = PROVIDER_PRESETS[prefs.llmProvider].requiresApiKey;
 
   let connectionField: string | undefined;
@@ -161,7 +164,7 @@ export function SettingsView({
   useLayoutEffect(() => {
     setJiraTest(CONN_IDLE);
     return () => { jiraTestRun.current += 1; };
-  }, [bridge.jira, prefs.showJiraExport, prefs.jiraTarget, prefs.jiraBaseUrl, prefs.jiraGatewayUrl, prefs.jiraEmail]);
+  }, [bridge.jira, prefs.jiraTarget, prefs.jiraBaseUrl, prefs.jiraGatewayUrl, prefs.jiraEmail]);
 
   useEffect(() => {
     bridge.jira?.hasSessionPat().then(setHasPat).catch(() => setHasPat(false));
@@ -252,6 +255,21 @@ export function SettingsView({
     } catch (err) {
       setSettingsError(err instanceof Error ? err.message : 'Erişim anahtarı kaydedilemedi.');
     }
+  }
+
+  /** Jira'yı bırakır: adres ve bağlantı bilgileri silinir, oturum anahtarı temizlenir; Bulgu ekranındaki Jira satırı kalkar. */
+  async function handleRemoveJira() {
+    setSettingsError(null);
+    if (bridge.jira && hasPat) {
+      await bridge.jira.clearSessionPat();
+      setHasPat(false);
+    }
+    resetJiraTest();
+    setPatInput('');
+    setJiraFormOpen(false);
+    onJiraUserChange?.(null);
+    onChangePrefs({ ...prefs, jiraBaseUrl: '', jiraGatewayUrl: '', jiraEmail: '', jiraProjectKey: '', jiraIssueType: '' });
+    onNotify('Jira bağlantısı kaldırıldı');
   }
 
   async function handleClearPat() {
@@ -371,23 +389,6 @@ export function SettingsView({
             aria-checked={prefs.theme === 'dark'}
             className="qc-switch"
             onClick={() => onChangePrefs({ ...prefs, theme: prefs.theme === 'dark' ? 'light' : 'dark' })}
-          />
-        </div>
-
-        <div className="qc-list-row" style={{ alignItems: 'center' }}>
-          <div className="qc-row-main">
-            <div className="qc-row-title">Bulgu ekranında Jira aktarımını göster</div>
-            <div className="qc-row-meta">
-              Kapalıyken yalnızca genel bulgu raporu ve .zip görünür; açtığında Jira&apos;ya aktarabilirsin.
-            </div>
-          </div>
-          <button
-            type="button"
-            role="switch"
-            aria-label="Bulgu ekranında Jira aktarımını göster"
-            aria-checked={prefs.showJiraExport}
-            className="qc-switch"
-            onClick={() => onChangePrefs({ ...prefs, showJiraExport: !prefs.showJiraExport })}
           />
         </div>
       </div>
@@ -710,7 +711,21 @@ export function SettingsView({
       {aiSettings}
 
       {/* Opsiyonel Jira Bağlantısı (Oturumluk PAT — asla ekip ayar dosyasına yazılmaz) */}
-      {!connectingAi && prefs.showJiraExport && (
+      {/* Jira kartı her zaman görünür; ayrı bir "göster" anahtarı yoktur. Adres girilince Bulgu ekranında aktarım çıkar. */}
+      {!connectingAi && !jiraShown && (
+        <div className="qc-card">
+          <div className="qc-list-row" style={{ alignItems: 'center' }}>
+            <div className="qc-row-main">
+              <h2 className="qc-row-title qc-m-0">Jira bağlantısı</h2>
+              <div className="qc-row-meta">İsteğe bağlı. Bulguyu Jira&apos;ya aktarmak için bağla.</div>
+            </div>
+            <button type="button" className="qc-btn qc-btn-sm" onClick={() => setJiraFormOpen(true)}>
+              Jira&apos;yı bağla
+            </button>
+          </div>
+        </div>
+      )}
+      {!connectingAi && jiraShown && (
         <div className="qc-card qc-card-pad qc-stack" style={{ gap: 12 }}>
           <div className="qc-report-tools">
             <h2 className="qc-section-kicker qc-m-0">
@@ -750,7 +765,7 @@ export function SettingsView({
               </label>
               <input
                 id="pref-jira-url"
-                autoFocus={connectionField === 'pref-jira-url'}
+                autoFocus={connectionField === 'pref-jira-url' || (jiraFormOpen && !jiraEnabled)}
                 className="qc-input qc-mono"
                 placeholder="https://jira.example.test"
                 value={prefs.jiraBaseUrl}
@@ -866,6 +881,20 @@ export function SettingsView({
                     Yalnızca ekibin verdiyse doldur; bilmiyorsan boş bırak.
                   </div>
                 </div>
+              )}
+            </div>
+          )}
+
+          {!connectingJira && (
+            <div>
+              {jiraEnabled ? (
+                <button type="button" className="qc-link-btn" onClick={() => void handleRemoveJira()}>
+                  Jira bağlantısını kaldır
+                </button>
+              ) : (
+                <button type="button" className="qc-link-btn" onClick={() => setJiraFormOpen(false)}>
+                  Vazgeç
+                </button>
               )}
             </div>
           )}
