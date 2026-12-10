@@ -428,4 +428,4 @@ Kullanıcının yeni sürüm için verdiği maddeler. Sürüm notu: [docs/surum-
 - chrome://extensions "Hatalar" düğmesi sitenin kendi hatalarını gösteriyordu: sayfa yakalayıcısına `//# sourceURL` adı verildi (`615ee8b`).
 - Genel tarama bulguları: sitenin `console.error` argümanları sınırlı biçimlendirilir (getter ve toJSON çalışmaz, dev nesne sayfayı takmaz), hata gövdesi sınırlı okunur, Jira şema kopyalamada pano reddi ve rozet güncellemesi yakalanır. Lint denemesinin bulduğu dört küçük sorun giderildi.
 - Test korumaları: web e2e konsol/yakalanmamış hata, eklenti e2e chrome://extensions Hatalar listesi ve panel konsolu boş değilse düşer.
-- Açık karar: lint kapısı (typescript-eslint, eslint-plugin-react-hooks) güncel sürümlerde BlueOak-1.0.0 lisanslı `minimatch` 11 çektiği için eklenmedi; lisans listesi kararı kullanıcıda.
+- Karar (10 Aralık 2026, kullanıcı): lint kapısı eklenmez. typescript-eslint ve eslint-plugin-react-hooks güncel sürümlerde BlueOak-1.0.0 lisanslı `minimatch` 11 çekiyor; lisans listesi genişletilmedi. Yakalanmayan Promise ve konsol hataları e2e korumalarıyla (`apps/web/e2e/test.ts`, `apps/extension/e2e/launch.ts`) yakalanır.
