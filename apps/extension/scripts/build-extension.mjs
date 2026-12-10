@@ -34,7 +34,7 @@ const shared = { esbuild: { legalComments: 'eof' } };
 const target = `chrome${minChrome}`;
 
 // 1. Side Panel React UI + public/manifest.json
-await build({
+const sidePanelBuild = await build({
   configFile: false,
   ...shared,
   root: rootDir,
@@ -109,8 +109,6 @@ await build({
   },
 });
 
-console.log('✅ Chrome/Edge MV3 eklenti paketi hazır:', outDir);
-
 // 5. Bekçi: content.js ve page-interceptor.js her sekmeye enjekte edilir; yanlışlıkla zod gibi
 //    büyük bağımlılıklar içeri girerse (ör. @qa-copilot/core import'u) build başarısız olur.
 import fs from 'node:fs';
@@ -155,7 +153,17 @@ const sumBy = (re) =>
     .readdirSync(assetsDir)
     .filter((f) => re.test(f))
     .reduce((n, f) => n + fs.statSync(path.join(assetsDir, f)).size, 0);
-const measured = { js: sumBy(/^sidepanel-.*\.js$/), css: sumBy(/\.css$/), font: sumBy(/\.woff2$/) };
+// Giriş dosyasını ve açılışta çekilen tüm statik JS parçalarını bir kez say.
+const outputs = (Array.isArray(sidePanelBuild) ? sidePanelBuild : [sidePanelBuild]).flatMap(({ output }) => output);
+const chunks = new Map(outputs.filter((output) => output.type === 'chunk').map((chunk) => [chunk.fileName, chunk]));
+const startupFiles = new Set([...chunks.values()].filter((chunk) => chunk.isEntry).map((chunk) => chunk.fileName));
+for (const file of startupFiles) {
+  for (const imported of chunks.get(file).imports) {
+    if (chunks.has(imported)) startupFiles.add(imported);
+  }
+}
+const startupJs = [...startupFiles].reduce((size, file) => size + fs.statSync(path.join(outDir, file)).size, 0);
+const measured = { js: startupJs, css: sumBy(/\.css$/), font: sumBy(/\.woff2$/) };
 const over = Object.entries(BUDGETS).filter(([k, limit]) => measured[k] > limit);
 console.log(
   `Bundle bütçesi: JS ${measured.js}/${BUDGETS.js}, CSS ${measured.css}/${BUDGETS.css}, font ${measured.font}/${BUDGETS.font} bayt`,
@@ -165,3 +173,4 @@ if (over.length > 0) {
     `Side Panel bundle bütçesi aşıldı: ${over.map(([k]) => `${k} ${measured[k]} > ${BUDGETS[k]}`).join(', ')}`,
   );
 }
+console.log('✅ Chrome/Edge MV3 eklenti paketi hazır:', outDir);

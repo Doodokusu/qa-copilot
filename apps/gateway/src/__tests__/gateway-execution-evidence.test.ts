@@ -28,7 +28,7 @@ it('koşum kanıtı yalnız izinli Jira adresine gider ve kanıt günlüğe alı
   expect(await result.json()).toEqual({ executionKey: 'QA-10', scenarioKey: 'QA-20', outcome: 'FAIL' });
   expect(fetchImpl.mock.calls[1]?.[0]).toBe('https://jira.corp/rest/raven/1.0/api/testrun/40');
   expect(JSON.parse(fetchImpl.mock.calls[1]![1]!.body as string).evidences.add[0].filename)
-    .toBe('qa-copilot-evidence 2026-12-08 (1).png');
+    .toBe('qa-copilot-evidence 2026-12-08 (1) 12345678-1234-1234-1234-123456789012.png');
   expect(onAudit).toHaveBeenCalledWith(expect.objectContaining({ action: 'jira.execution-evidence', status: 'ok' }));
   expect(JSON.stringify(onAudit.mock.calls)).not.toMatch(/test-pat|iVBORw0KGgo/);
 });

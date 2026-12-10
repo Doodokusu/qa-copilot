@@ -70,23 +70,42 @@ describe('Xray koşum kanıtı', () => {
     ] });
     const { evidences } = JSON.parse(fetchImpl.mock.calls[1]![1]!.body as string);
     expect(evidences.add.map(({ filename }: { filename: string }) => filename)).toEqual([
-      'qa-copilot-evidence 2026-12-08 (2).png',
-      'qa-copilot-evidence 2026-12-08 (3).png',
-      'qa-copilot-evidence 2026-12-09 (1).png',
+      'qa-copilot-evidence 2026-12-08 (2) 12345678-1234-1234-1234-123456789012.png',
+      'qa-copilot-evidence 2026-12-08 (3) 12345678-1234-1234-1234-123456789013.png',
+      'qa-copilot-evidence 2026-12-09 (1) 12345678-1234-1234-1234-123456789014.png',
     ]);
   });
 
-  it('tarihli adla eklenen görüntüyü yeniden denemede ikinci kez yüklemez', async () => {
-    const filename = 'qa-copilot-evidence 2026-12-08 (1).png';
-    const dated = { ...input, screenshots: [{ ...shot, capturedOn: '2026-12-08' }] };
+  it('önceki ayırdığı sıra numarasını başka bir görsel alınca kanıtı yine yükler', async () => {
+    const dated = { ...input, outcome: 'keep' as const, screenshots: [{ ...shot, capturedOn: '2026-12-08' }] };
     const fetchImpl = vi.fn<typeof fetch>()
       .mockResolvedValueOnce(Response.json({ ...run, id: 411 }))
-      .mockRejectedValueOnce(new Error('timeout'))
-      .mockResolvedValueOnce(Response.json({ ...run, id: 411, status: 'PASS', evidences: [{ fileName: filename }] }));
-    await expect(client(fetchImpl).saveExecutionEvidence(dated)).rejects.toThrow('doğrulanamadı');
+      .mockResolvedValueOnce(new Response(null, { status: 500 }))
+      .mockResolvedValueOnce(Response.json({ ...run, id: 411, evidences: [
+        { fileName: 'qa-copilot-evidence 2026-12-08 (1).png' },
+        { fileName: 'qa-copilot-evidence 2026-12-08 (2) 12345678-1234-1234-1234-123456789013.png' },
+      ] }))
+      .mockResolvedValueOnce(new Response(null, { status: 200 }));
+    const jira = client(fetchImpl);
+    await expect(jira.saveExecutionEvidence(dated)).rejects.toThrow('HTTP 500');
+    await jira.saveExecutionEvidence(dated);
+    expect(fetchImpl).toHaveBeenCalledTimes(4);
+    expect(JSON.parse(fetchImpl.mock.calls[3]![1]!.body as string).evidences.add).toEqual([
+      { filename: 'qa-copilot-evidence 2026-12-08 (3) 12345678-1234-1234-1234-123456789012.png', contentType: 'image/png', data: png },
+    ]);
+  });
+
+  it('Jira’da UUID zaten varsa yeni süreçte yalnız eksik sonucu yazar', async () => {
+    const filename = 'qa-copilot-evidence 2026-12-08 (4) 12345678-1234-1234-1234-123456789012.png';
+    const dated = { ...input, screenshots: [{ ...shot, capturedOn: '2026-12-08' }] };
+    const fetchImpl = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(Response.json({ ...run, id: 412, evidences: [{ fileName: filename }] }))
+      .mockResolvedValueOnce(new Response(null, { status: 200 }))
+      .mockResolvedValueOnce(Response.json({ ...run, id: 412, status: 'PASS', evidences: [{ fileName: filename }] }));
     await expect(client(fetchImpl).saveExecutionEvidence(dated)).resolves.toMatchObject({ outcome: 'PASS' });
+    expect(JSON.parse(fetchImpl.mock.calls[1]![1]!.body as string)).toEqual({ status: 'PASS' });
+    await client(fetchImpl).saveExecutionEvidence(dated);
     expect(fetchImpl).toHaveBeenCalledTimes(3);
-    expect(JSON.parse(fetchImpl.mock.calls[1]![1]!.body as string).evidences.add[0].filename).toBe(filename);
   });
 
   it('girdi olarak Jira anahtarı ve PNG bekler', () => {

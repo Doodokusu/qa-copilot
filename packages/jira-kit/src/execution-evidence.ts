@@ -7,7 +7,9 @@ export const ExecutionIssueIdSchema = z.string().trim().max(255).toUpperCase().p
 );
 
 const MAX_BASE64_CHARS = 20 * 1024 * 1024;
-const ExecutionEvidenceFilenameSchema = z.string().regex(/^qa-evidence-[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}\.png$/);
+const EVIDENCE_UUID_PATTERN = '[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}';
+const ExecutionEvidenceFilenameSchema = z.string().regex(new RegExp(String.raw`^qa-evidence-${EVIDENCE_UUID_PATTERN}\.png$`));
+const datedEvidenceName = new RegExp(String.raw`^(qa-copilot-evidence \d{4}-\d{2}-\d{2} \([1-9]\d*\))(?: (${EVIDENCE_UUID_PATTERN}))?\.png$`);
 export const ExecutionOutcomeSchema = z.enum(['keep', 'PASS', 'FAIL']);
 export type ExecutionOutcome = z.infer<typeof ExecutionOutcomeSchema>;
 
@@ -38,7 +40,6 @@ export type ExecutionEvidenceResult = z.infer<typeof ExecutionEvidenceResultSche
 export class ExecutionEvidenceError extends Error {}
 
 const pendingWrites = new Map<string, Promise<void>>();
-const assignedNames = new Map<string, Map<string, string>>();
 
 /** Aynı süreçte bir koşumun kanıtları okunup yazılırken sıra numaraları paylaşılır. */
 export async function writeExecutionEvidenceInOrder<T>(key: string, write: () => Promise<T>): Promise<T> {
@@ -52,32 +53,34 @@ export async function writeExecutionEvidenceInOrder<T>(key: string, write: () =>
   }
 }
 
-/** Taslaktaki benzersiz kimlik, aynı görüntünün yeniden gönderiminde Jira adını bulur. */
-export function assignExecutionEvidenceNames(
-  key: string,
+/** Xray'deki UUID yeniden denemeyi, tarih ve sıra numarası ise okunabilir adı belirler. */
+export function nameNewExecutionEvidence(
   screenshots: ExecutionEvidenceInput['screenshots'],
-  existing: ReadonlySet<string>,
+  existingNames: readonly string[],
 ) {
-  const assigned = assignedNames.get(key) ?? new Map<string, string>();
-  assignedNames.delete(key);
-  assignedNames.set(key, assigned);
-  if (assignedNames.size > 128) assignedNames.delete(assignedNames.keys().next().value!);
+  const uploadedFilenames = new Set(existingNames);
+  const usedNumbers = new Set<string>();
+  for (const filename of existingNames) {
+    const match = datedEvidenceName.exec(filename);
+    if (!match) continue;
+    const [, numberedName, uuid] = match;
+    usedNumbers.add(numberedName!);
+    if (uuid) uploadedFilenames.add(`qa-evidence-${uuid}.png`);
+  }
 
-  const used = new Set([...existing, ...assigned.values()]);
-  return screenshots.map(({ filename, capturedOn, data }) => {
-    if (!capturedOn) return { filename, data };
-    const previous = assigned.get(filename);
-    if (previous) return { filename: previous, data };
+  return screenshots.flatMap(({ filename, capturedOn, data }) => {
+    if (uploadedFilenames.has(filename)) return [];
+    if (!capturedOn) return [{ filename, data }];
 
+    const uuid = filename.slice('qa-evidence-'.length, -'.png'.length);
+    const prefix = `qa-copilot-evidence ${capturedOn}`;
     let number = 1;
-    let name = `qa-copilot-evidence ${capturedOn} (${number}).png`;
-    while (used.has(name)) {
+    let numberedName = `${prefix} (${number})`;
+    while (usedNumbers.has(numberedName)) {
       number++;
-      name = `qa-copilot-evidence ${capturedOn} (${number}).png`;
+      numberedName = `${prefix} (${number})`;
     }
-    used.add(name);
-    assigned.set(filename, name);
-    if (assigned.size > 128) assigned.delete(assigned.keys().next().value!);
-    return { filename: name, data };
+    usedNumbers.add(numberedName);
+    return [{ filename: `${numberedName} ${uuid}.png`, data }];
   });
 }

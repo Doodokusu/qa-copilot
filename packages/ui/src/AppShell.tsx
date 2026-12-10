@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type SetStateAction } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type SetStateAction } from 'react';
 import { ArrowRight } from 'lucide-react';
 import {
   DEFAULT_CAPTURE_SETTINGS,
@@ -53,7 +53,6 @@ import { type CopyFormat, type EvidenceSelection, type FlowStep } from './flow-t
 import { GuideModal } from './components/GuideModal.js';
 import { EvidenceCard } from './components/EvidenceCard.js';
 
-import { JiraExportView } from './components/JiraExportView.js';
 import { createJiraTransferStore } from './components/jira-transfers.js';
 import { SessionSummaryCardView } from './components/SessionSummaryCard.js';
 import { SettingsView, type ConnectionSettingsTarget } from './components/SettingsView.js';
@@ -78,6 +77,9 @@ import { newEvidenceId } from './ingest.js';
 import { LiveNetworkInspector } from './components/LiveNetworkInspector.js';
 
 const NO_AI_CHANGES: ReadonlySet<DraftFieldKey> = new Set();
+const JiraExportView = lazy(async () => ({
+  default: (await import('./components/JiraExportView.js')).JiraExportView,
+}));
 
 export interface AppShellProps {
   bridge: HostBridge;
@@ -1039,33 +1041,35 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
             observedHosts={liveSession.errorHosts}
           />
         ) : showJiraExportView && redactionResult && draft ? (
-          <JiraExportView
-            bridge={bridge}
-            prefs={prefs}
-            sanitizedBundle={redactionResult.sanitized}
-            redactionReport={redactionResult.report}
-            redactionOptions={redactionOptions}
-            draft={draft}
-            projects={teamConfig?.jira?.projects}
-            jiraUser={jiraUser}
-            transferStore={jiraTransfers}
-            titleInput={customTitle ?? draft.title}
-            titleEdited={customTitle !== null}
-            titleFromAi={externalDraft !== null}
-            titleMaskedCount={customTitle === null ? 0 : maskedCountOf(customTitle, redactionOptions)}
-            onTitleChange={setCustomTitle}
-            onTitleReset={() => setCustomTitle(null)}
-            onRememberJiraTarget={(jiraProjectKey, jiraIssueType) =>
-              setPrefs((prev) => ({ ...prev, jiraProjectKey, jiraIssueType }))
-            }
-            onBack={() => {
-              focusPageHeading.current = true;
-              setShowJiraExportView(false);
-            }}
-            onStartNew={() => setConfirmNewRecord(true)}
-            onOpenSettings={() => setSettingsEntry('jira')}
-            onNotify={notify}
-          />
+          <Suspense fallback={<p role="status">Jira aktarımı yükleniyor…</p>}>
+            <JiraExportView
+              bridge={bridge}
+              prefs={prefs}
+              sanitizedBundle={redactionResult.sanitized}
+              redactionReport={redactionResult.report}
+              redactionOptions={redactionOptions}
+              draft={draft}
+              projects={teamConfig?.jira?.projects}
+              jiraUser={jiraUser}
+              transferStore={jiraTransfers}
+              titleInput={customTitle ?? draft.title}
+              titleEdited={customTitle !== null}
+              titleFromAi={externalDraft !== null}
+              titleMaskedCount={customTitle === null ? 0 : maskedCountOf(customTitle, redactionOptions)}
+              onTitleChange={setCustomTitle}
+              onTitleReset={() => setCustomTitle(null)}
+              onRememberJiraTarget={(jiraProjectKey, jiraIssueType) =>
+                setPrefs((prev) => ({ ...prev, jiraProjectKey, jiraIssueType }))
+              }
+              onBack={() => {
+                focusPageHeading.current = true;
+                setShowJiraExportView(false);
+              }}
+              onStartNew={() => setConfirmNewRecord(true)}
+              onOpenSettings={() => setSettingsEntry('jira')}
+              onNotify={notify}
+            />
+          </Suspense>
         ) : !bundle ? (
           /* İLK AÇILIŞ (420px tek kolon / 1280px iki kolon) */
           <OnboardingView

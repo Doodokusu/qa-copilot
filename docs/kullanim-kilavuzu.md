@@ -156,7 +156,7 @@ Bu akışı eklentide **Jira Data Center** bağlantısıyla kullanabilirsin. Ön
 2. Test ettiğin sekme açıkken **Ekran görüntüsü al** düğmesine bas. Panel erişim isterse **Site izni ver** seçeneğini kullan. Bir gönderimde en fazla sekiz görüntü ekleyebilirsin.
 3. Göndermeden önce **Gizle veya vurgula** ile hassas alanları kapatabilir veya ilgili bölgeyi işaretleyebilirsin. Bir eki çıkarmak için **Görüntüyü kaldır** düğmesine bas.
 4. **Koşum sonucu** alanında **Pass** veya **Fail** seç. Yalnızca görsel eklemek için **Mevcut sonucu koru** seçeneğini kullan. **Koşuma kaydet** düğmesine bas.
-5. Xray’de ilgili koşumu aç ve **Execution Evidence** bölümünü kontrol et. Görüntüler `qa-copilot-evidence YYYY-MM-DD (n).png` biçiminde adlandırılır.
+5. Xray’de ilgili koşumu aç ve **Execution Evidence** bölümünü kontrol et. Görüntüler `qa-copilot-evidence YYYY-MM-DD (n) <görüntü-kimliği>.png` biçiminde adlandırılır.
 
 ---
 

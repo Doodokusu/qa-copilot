@@ -31,7 +31,7 @@ import { normalizeJiraBaseUrl, resolveJiraRestUrl } from './jira-url.js';
 import {
   ExecutionEvidenceError,
   ExecutionEvidenceInputSchema,
-  assignExecutionEvidenceNames,
+  nameNewExecutionEvidence,
   writeExecutionEvidenceInOrder,
   type ExecutionEvidenceInput,
   type ExecutionEvidenceResult,
@@ -345,10 +345,8 @@ export class JiraRestClient {
       throw new ExecutionEvidenceError(missingRun);
     }
 
-    // Yazma yanıtı kaybolduysa aynı adla eklenen görüntüler tekrar gönderilmez.
-    const existing = new Set(run.data.evidences?.map(({ fileName }) => fileName));
-    const filenames = assignExecutionEvidenceNames(JSON.stringify([this.baseUrl, run.data.id]), screenshots, existing);
-    const add = filenames.filter(({ filename }) => !existing.has(filename)).map(({ filename, data }) => ({
+    const existingNames = run.data.evidences?.map(({ fileName }) => fileName) ?? [];
+    const add = nameNewExecutionEvidence(screenshots, existingNames).map(({ filename, data }) => ({
       filename,
       contentType: 'image/png',
       data: stripImageMetadataFromDataUrl(`data:image/png;base64,${data}`).slice('data:image/png;base64,'.length),

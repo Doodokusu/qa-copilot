@@ -10,7 +10,7 @@ import { ScreenshotEditorModal } from './ScreenshotEditorModal.js';
 const PNG_PREFIX = 'data:image/png;base64,';
 const evidenceDate = new Intl.DateTimeFormat('sv-SE', { year: 'numeric', month: '2-digit', day: '2-digit' });
 
-type ExecutionScreenshot = EvidenceFile & { capturedOn: string };
+type ExecutionScreenshot = EvidenceFile & { capturedOn: string; unconfirmedRuns?: string[] };
 
 interface ExecutionEvidenceViewProps {
   bridge: HostBridge;
@@ -29,6 +29,7 @@ export function ExecutionEvidenceView({ bridge, prefs, notify }: ExecutionEviden
   const [permissionNeeded, setPermissionNeeded] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
+  const [runsToCheck, setRunsToCheck] = useState<string[]>([]);
   const editing = screenshots.find((shot) => shot.id === editingId);
   const hasScreenshots = screenshots.length > 0;
   const validExecution = ExecutionIssueIdSchema.safeParse(executionId).success;
@@ -91,11 +92,19 @@ export function ExecutionEvidenceView({ bridge, prefs, notify }: ExecutionEviden
     try {
       const result = await jira.saveExecutionEvidence(conn, payload.data);
       const status = result.outcome === 'keep' ? '' : ` Sonuç ${result.outcome === 'PASS' ? 'Pass' : 'Fail'} olarak kaydedildi.`;
-      setSuccess(`${result.executionKey} / ${result.scenarioKey} koşumuna ${screenshots.length} görüntü eklendi.${status}`);
+      const screenshotCount = payload.data.screenshots.length;
+      setSuccess(`${result.executionKey} / ${result.scenarioKey} koşumunda ${screenshotCount} görüntü kayıtlı.${status}`);
       setScreenshots([]);
       setOutcome('keep');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Koşum kaydedilemedi. Tekrar dene.');
+      // Bağlantı koptuğunda istek Jira'da tamamlanmış olabilir.
+      const { executionId: attemptedExecutionId, scenarioId: attemptedScenarioId } = payload.data;
+      const run = `${attemptedExecutionId} / ${attemptedScenarioId}`;
+      const attempted = new Set(payload.data.screenshots.map(({ filename }) => filename));
+      setScreenshots((current) => current.map((shot) => attempted.has(shot.name)
+        ? { ...shot, unconfirmedRuns: [...new Set([...(shot.unconfirmedRuns ?? []), run])] }
+        : shot));
     } finally {
       setBusy(null);
     }
@@ -149,6 +158,11 @@ export function ExecutionEvidenceView({ bridge, prefs, notify }: ExecutionEviden
       )}
       {!connectionReady && <p className="qc-row-meta qc-m-0">Ayarlar bölümünde Jira Data Center bağlantısını kur.</p>}
       {error && <p className="qc-field-error qc-m-0" role="alert">{error}</p>}
+      {runsToCheck.length > 0 && (
+        <p className="qc-row-meta qc-m-0" role="status">
+          Önceki görüntü yüklenmiş olabilir. Jira’da {runsToCheck.join(', ')} koşumunu kontrol et.
+        </p>
+      )}
       <div className="qc-wrap-row">
         <button
           type="button" className={`qc-btn${hasScreenshots ? '' : ' qc-btn-primary'}`}
@@ -176,8 +190,12 @@ export function ExecutionEvidenceView({ bridge, prefs, notify }: ExecutionEviden
           file={{ ...editing, dataUrl: editing.dataUrl }}
           onSave={(updated) => {
             const filename = `qa-evidence-${crypto.randomUUID()}.png`;
+            const { unconfirmedRuns, capturedOn } = editing;
+            if (unconfirmedRuns?.length) {
+              setRunsToCheck((current) => [...new Set([...current, ...unconfirmedRuns])]);
+            }
             setScreenshots((current) => current.map((shot) => shot.id === updated.id
-              ? { ...updated, name: filename, capturedOn: shot.capturedOn }
+              ? { ...updated, name: filename, capturedOn, unconfirmedRuns: [] }
               : shot));
           }}
           onClose={() => setEditingId(null)}

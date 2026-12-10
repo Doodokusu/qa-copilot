@@ -59,6 +59,7 @@ it('sekme değişiminde koşum taslağını korur ve yalnız düzenlenen görün
   await user.click(await screen.findByRole('button', { name: 'Gizle veya vurgula' }));
   await user.click(screen.getByRole('button', { name: 'Gizlemeyi uygula' }));
   expect(screen.getByText('1 alan gizlendi', { exact: true })).toBeVisible();
+  expect(screen.queryByText(/önceki görüntü/i)).not.toBeInTheDocument();
   await user.click(finding);
   expect(screen.getByRole('button', { name: 'Kaydı başlat' })).toBeVisible();
   await user.click(execution);
@@ -72,7 +73,7 @@ it('sekme değişiminde koşum taslağını korur ve yalnız düzenlenen görün
       data: editedPng,
     }],
   }));
-  expect(await screen.findByText('QA-10 / QA-20 koşumuna 1 görüntü eklendi. Sonuç Fail olarak kaydedildi.')).toBeVisible();
+  expect(await screen.findByText('QA-10 / QA-20 koşumunda 1 görüntü kayıtlı. Sonuç Fail olarak kaydedildi.')).toBeVisible();
   expect(startSession).not.toHaveBeenCalled();
   expect(captureExecutionScreenshot).toHaveBeenCalledOnce();
 });
@@ -111,4 +112,31 @@ it('izin ve gönderim hatasından sonra taslakla yeniden dener', async () => {
   expect(screen.getByRole('img', { name: 'Yakalanan ekran görüntüsü' })).toBeVisible();
   await user.click(submit);
   expect(saveExecutionEvidence.mock.calls[1]).toEqual(saveExecutionEvidence.mock.calls[0]);
+});
+
+it('belirsiz yükleme sonrası düzenleyince önceki koşumu gösterir ve yeni sürümü ayrı gönderir', async () => {
+  const { saveExecutionEvidence } = setup();
+  saveExecutionEvidence.mockRejectedValueOnce(new Error('Kaydın sonucu doğrulanamadı.'));
+  const user = userEvent.setup();
+  await user.click(screen.getByRole('tab', { name: 'Koşum kanıtı' }));
+  const execution = screen.getByLabelText('Execution ID');
+  await user.type(execution, 'QA-10');
+  await user.type(screen.getByLabelText('Senaryo ID'), 'QA-20');
+  await user.click(screen.getByRole('button', { name: 'Ekran görüntüsü al' }));
+  const submit = screen.getByRole('button', { name: 'Koşuma kaydet' });
+  await user.click(submit);
+  expect(await screen.findByRole('alert')).toHaveTextContent('Kaydın sonucu doğrulanamadı.');
+  await user.clear(execution);
+  await user.type(execution, 'QA-11');
+  await user.click(screen.getByRole('button', { name: 'Gizle veya vurgula' }));
+  await user.click(screen.getByRole('button', { name: 'Gizlemeyi uygula' }));
+  const warning = await screen.findByText(/önceki görüntü yüklenmiş olabilir/i);
+  expect(warning).toHaveTextContent('QA-10 / QA-20');
+  await user.click(submit);
+  await waitFor(() => expect(saveExecutionEvidence).toHaveBeenCalledTimes(2));
+  const original = saveExecutionEvidence.mock.calls[0]![1].screenshots[0]!;
+  const edited = saveExecutionEvidence.mock.calls[1]![1].screenshots[0]!;
+  expect(edited.filename).not.toBe(original.filename);
+  expect(edited.data).toBe(editedPng);
+  expect(warning).toBeVisible();
 });
