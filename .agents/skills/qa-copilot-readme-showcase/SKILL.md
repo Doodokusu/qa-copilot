@@ -34,7 +34,7 @@ Sırası değişmez. İlk ekranda bunlardan başka öğe yoktur.
 | 4 | Tek baskın eylem | Bir `<b>` bağlantı (`Web demosunu aç`). En fazla 2 sakin ikincil bağlantı aynı satırda, `&nbsp;` boşluklarla ayrılır. |
 | 5 | Hero sahnesi | Tek temiz ürün görseli, `<picture>` ile açık/koyu (§3.1), `width` ≤ 880. Altında bir satırlık `<sub>` altyazı olabilir. |
 
-* **Rozet enflasyonu yok.** Açılış sahnesinde rozet yer almaz. Rozet gerekiyorsa en fazla 3 tanedir (CI, son sürüm, lisans) ve §2.3'teki "Durum" bölümünde durur. Renk nötr ya da `007c85`; birden çok anlam rengi yan yana dizilmez.
+* **Rozet enflasyonu yok.** Açılış sahnesinde rozet yer almaz. Rozet gerekiyorsa en fazla 3 tanedir (CI, son sürüm, lisans) ve §2.3'teki "Durum" bölümünde, açılış sahnesinin hemen altında durur. Renk nötr ya da `007c85`; birden çok anlam rengi yan yana dizilmez.
 * Açılış sahnesinde kurulum adımı, kod bloğu, uyarı kutusu ya da özellik listesi yer almaz.
 
 ### 2.2 Bölüm ritmi
@@ -49,18 +49,18 @@ Her bölüm aynı ölçüdedir: **1 ana fikir → 1 görsel sahne → en fazla 2
 
 ### 2.3 Önerilen iskelet
 
-En fazla 8 adet `##` başlığı. Sıra keynote akışını izler: vaat → nasıl → neden → kanıt → kurulum → durum.
+En fazla 8 adet `##` başlığı. Sıra keynote akışını izler: vaat → durum → nasıl → neden → kanıt → kurulum. **Durum ilk `##` bölümüdür** (kullanıcı kararı, 10 Aralık 2026): okur ürünün hangi aşamada olduğunu ve neyin henüz denenmediğini kurulumdan önce görür.
 
 | # | Bölüm | Sahne | Not |
 | :--- | :--- | :--- | :--- |
 | 0 | Açılış sahnesi | Hero | §2.1 |
-| 1 | Kurulum yapmadan dene | — | 1–2 cümle, demo bağlantısı ve **Örnek vakayla dene** düğmesinin adı. |
-| 2 | Nasıl çalışır? | Akış görseli ya da 3 sütunlu bento | Adım adları: **Yakala → Kontrol Et → Bulgu Kaydı** (`qa-copilot-tr-copy` §1). |
-| 3 | Neden QA Co-Pilot? | 2×2 bento | Gizlilik, araç bağımsızlığı, isteğe bağlı AI, açık kaynak. |
-| 4 | Odak sahnesi | Bulgu kaydı, `<picture>` açık/koyu | Ürünün en olgun ekranı. |
-| 5 | Jira kullanıyorsan | Küçük görsel ya da yok | 2–3 cümle; kurulum `<details>` ya da kılavuz bağlantısı. Jira aktarımı akışın isteğe bağlı devamıdır (`AGENTS.md` §4.5). |
-| 6 | Eklentiyi kur | — | Kısa özet + `<details>` içinde adımlar. |
-| 7 | Durum | — | Sakin, erişilebilir (§6.3). Rozetler buradadır. |
+| 1 | Durum | — | Sakin, erişilebilir (§6.3). Rozetler buradadır. Sürüm notlarına bağlantı. |
+| 2 | Kurulum yapmadan dene | — | 1–2 cümle, demo bağlantısı ve **Örnek vakayla dene** düğmesinin adı. |
+| 3 | Nasıl çalışır? | Akış görseli ya da 3 sütunlu bento | Adım adları: **Yakala → Kontrol Et → Bulgu Kaydı** (`qa-copilot-tr-copy` §1). |
+| 4 | Neden QA Co-Pilot? | 2×2 bento | Gizlilik, araç bağımsızlığı, isteğe bağlı AI, açık kaynak. |
+| 5 | Odak sahnesi | Bulgu kaydı, `<picture>` açık/koyu | Ürünün en olgun ekranı. |
+| 6 | Jira kullanıyorsan | Küçük görsel ya da yok | 2–3 cümle; kurulum `<details>` ya da kılavuz bağlantısı. Jira aktarımı akışın isteğe bağlı devamıdır (`AGENTS.md` §4.5). |
+| 7 | Eklentiyi kur | — | Kısa özet + `<details>` içinde adımlar. |
 | 8 | Geliştirmek istersen + Lisans | — | Komutlar `<details>` içinde. MIT tek cümle. |
 
 ### 2.4 Ana anlatıma girmeyenler

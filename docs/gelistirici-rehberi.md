@@ -169,6 +169,7 @@ Bunlar kod ve CI düzeyinde test edildi; aşağıdakiler **canlı ortamda henüz
 * Gerçek Chrome'da dış web sitelerinde sayfa yüklenirken enjeksiyon zamanlaması, isteğe bağlı izin penceresi, arka plan `tabs.get.active` davranışı ve `⌥⇧B` / `Alt+Shift+B` ile panel açma (headless e2e bunları eklenti sayfalarıyla doğrular).
 * Görsel içi piksel metni için otomatik OCR yoktur; ekran görüntüsü varsayılan olarak gönderilmez, gönderilmek istendiğinde koruma kullanıcının rızasına ve `BlurModal` *Gizle* aracına dayanır.
 * `pnpm eval` gerçek bir modelin davranışını (PII geri yazma, injection'a uyma) ölçmez.
+* Performans kanıtı yalnızca yerel test sayfasında (gerçek eklenti, headless Chromium) ölçüldü; gerçek sitelerde ve yavaş ağlarda değerleri henüz insan gözüyle karşılaştırılmadı. Adım beklemesi tahmindir; kayıt durdurulmadan önceki son ~1 sn'lik ölçüm düşebilir ([15-performans-kaniti.md](15-performans-kaniti.md) §8).
 * Gateway kimlik doğrulaması yoktur; DNS rebinding korunmaz.
 
 Ayrıntılar ve diğer sınırlar için [06-iyilestirme-plani.md](06-iyilestirme-plani.md) dosyasına bakın.
