@@ -124,8 +124,14 @@ export type ExtensionBroadcastMessage =
   | { type: 'BUG_CAPTURED'; payload: EvidenceBundle }
   | { type: 'SCREENSHOT_CAPTURED'; payload: EvidenceFile; target: 'session' | 'bundle' };
 
+/**
+ * MAIN world yakalayıcı ile içerik betiği arasındaki olay adı. `window.postMessage` kullanılmaz: o kanal sayfanın
+ * kendi `message` dinleyicilerine de ulaşır ve tanımadığı iletiyi hata olarak basan sayfayı döngüye sokar.
+ * Olayın `detail` alanı JSON metnidir (dünyalar arası nesne aktarımına güvenilmez).
+ */
+export const PAGE_BRIDGE_EVENT = 'qa-copilot:page-event';
+
 export interface PageBridgeEvent {
-  source: 'qa-copilot-page';
   kind: 'CONSOLE_ERROR' | 'NETWORK_ERROR' | 'NETWORK_REQUEST' | 'NOISE_FILTERED' | 'NAVIGATE';
   payload: unknown;
   captureId?: string;

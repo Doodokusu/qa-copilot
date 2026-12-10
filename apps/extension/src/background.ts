@@ -315,12 +315,30 @@ async function applyNetworkDetailOrigins(): Promise<void> {
   });
 }
 
-function endNetworkDetails(session: ExtensionSessionData): Promise<void> {
-  if (!session.networkCapture || session.tabId === undefined) return Promise.resolve();
-  return configureNetworkCapture(session.tabId, null, session.networkCapture.id).catch(() => undefined);
+/**
+ * Kayıt bitince sayfadaki yakalayıcı susar (sayfa yenilenene kadar yerinde kalır ama hiçbir şey yayınlamaz) ve
+ * ayrıntılı ağ kapsamı kalkar. Yalnızca bu oturumun işareti silinir: aynı sekmede yeni kayıt başladıysa dokunulmaz.
+ */
+function endPageCapture(session: ExtensionSessionData): Promise<void> {
+  if (session.tabId === undefined || !session.startedAt) return Promise.resolve();
+  return chrome.scripting.executeScript({
+    target: { tabId: session.tabId }, world: 'MAIN', injectImmediately: true,
+    func: (token: string, scopeId: string | null) => {
+      const page = window as unknown as { __qaCopilotCaptureActive?: unknown; __qaCopilotNetworkScope?: NetworkCaptureScope | null };
+      if (page.__qaCopilotCaptureActive === token) page.__qaCopilotCaptureActive = false;
+      if (scopeId !== null && page.__qaCopilotNetworkScope?.id === scopeId) page.__qaCopilotNetworkScope = null;
+    },
+    args: [session.startedAt, session.networkCapture?.id ?? null],
+  }).then(() => undefined, () => undefined);
 }
 
-async function injectCaptureScripts(tabId: number, immediate: boolean): Promise<void> {
+async function injectCaptureScripts(tabId: number, immediate: boolean, token: string): Promise<void> {
+  // 0. Oturum işareti: sayfa yakalayıcısı yalnızca bu işaret varken yayın yapar (bkz. endPageCapture)
+  await chrome.scripting.executeScript({
+    target: { tabId }, world: 'MAIN', injectImmediately: immediate,
+    func: (value: string) => { (window as unknown as { __qaCopilotCaptureActive?: unknown }).__qaCopilotCaptureActive = value; },
+    args: [token],
+  });
   // 1. MAIN world: console.error & başarısız fetch/XHR yakalayıcı (debugger bandı çıkarmaz)
   await chrome.scripting.executeScript({
     target: { tabId },
@@ -379,7 +397,7 @@ async function injectAndReport(
         return null;
       });
       if (!stillCurrent(current)) return;
-      await injectCaptureScripts(tabId, immediate);
+      await injectCaptureScripts(tabId, immediate, startedAt ?? '');
       injected = true;
     } catch {
       // neden aşağıda sınıflanır
@@ -413,7 +431,7 @@ async function startSession(networkDetails = false): Promise<LiveSessionSnapshot
   // Önce kayıt durumu yazılır, SONRA script enjekte edilir: aksi halde sayfanın ilk olayları
   // recording=false görüp düşerdi.
   const next = await updateSession(async (previous) => {
-    await endNetworkDetails(previous);
+    await endPageCapture(previous);
     await preserveUnsavedSession(previous);
     await sessionShotsStore.clear().catch(() => undefined);
     return {
@@ -432,7 +450,7 @@ async function startSession(networkDetails = false): Promise<LiveSessionSnapshot
 async function stopSession(): Promise<LiveSessionSnapshot> {
   // Görsel sayısı oturumda tutulur (ekle/sil/temizle günceller); tüm kareleri IndexedDB'den okumaya gerek yok
   const stopped = await updateSession((current) => (current.recording ? { ...current, recording: false } : null));
-  await endNetworkDetails(stopped);
+  await endPageCapture(stopped);
   return toSnapshot(stopped);
 }
 
@@ -546,7 +564,7 @@ async function captureBugNowUnlocked(options: { skipNewScreenshot?: boolean | un
   // "Kaydı durdur" yolu: paketlenecek bir şey yoksa (ör. önceki çağrı zaten paketledi) yeni paket kurulmaz
   if (options.skipNewScreenshot && !hasSessionData) {
     await updateSession((s) => (s.recording && s.startedAt === previous.startedAt ? { ...s, recording: false } : null));
-    await endNetworkDetails(previous);
+    await endPageCapture(previous);
     return null;
   }
   // Tek çekimde eski oturumun sekmesi kullanılmaz. Saklanmamış kanıt varsa kendi sekmesine bağlı kalır.
@@ -636,7 +654,7 @@ async function captureBugNowUnlocked(options: { skipNewScreenshot?: boolean | un
         : {}),
     };
   });
-  await endNetworkDetails(previous);
+  await endPageCapture(previous);
 
   broadcast({ type: 'BUG_CAPTURED', payload: bundle });
   return bundle;

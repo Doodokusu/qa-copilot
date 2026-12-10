@@ -755,6 +755,8 @@ test('gerçek Chromium: hatalı istekte izleme kimliği yakalanır; çapraz kayn
       };
     });
     await page.addScriptTag({ path: path.join(distPath, 'content.js') });
+    // Arka planın kayıt başında yazdığı oturum işareti (yoksa yakalayıcı susar)
+    await page.evaluate(() => { (window as unknown as { __qaCopilotCaptureActive: string }).__qaCopilotCaptureActive = 'test'; });
     await page.addScriptTag({ path: path.join(distPath, 'page-interceptor.js') });
 
     const fireFetch = (url: string) => page.evaluate((u) => fetch(u).then(() => undefined, () => undefined), url);
@@ -800,12 +802,14 @@ test('gerçek Chromium: yakalanmamış hata ve Promise reddi yığın izini taş
   const browser = await chromium.launch({ channel: 'chromium', headless: true });
   try {
     const page = await browser.newPage();
+    await page.evaluate(() => { (window as unknown as { __qaCopilotCaptureActive: string }).__qaCopilotCaptureActive = 'test'; });
     await page.addScriptTag({ path: path.join(distPath, 'page-interceptor.js') });
     const events = await page.evaluate(() => new Promise<Array<{ message: string; stack?: string }>>((resolve) => {
       const received: Array<{ message: string; stack?: string }> = [];
-      window.addEventListener('message', (event) => {
-        if (event.data?.source !== 'qa-copilot-page' || event.data.kind !== 'CONSOLE_ERROR') return;
-        received.push(event.data.payload);
+      document.addEventListener('qa-copilot:page-event', (event) => {
+        const data = JSON.parse((event as CustomEvent<string>).detail) as { kind: string; payload: { message: string; stack?: string } };
+        if (data.kind !== 'CONSOLE_ERROR') return;
+        received.push(data.payload);
         if (received.length === 3) resolve(received);
       });
       const error = new Error('Sipariş ekranı açılamadı');

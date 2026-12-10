@@ -21,7 +21,7 @@ import {
   stackFromError,
 } from './interceptor-utils.js';
 import { networkRequestAddress, type NetworkRequest } from '@qa-copilot/core';
-import type { PageBridgeEvent } from './messages.js';
+import { PAGE_BRIDGE_EVENT, type PageBridgeEvent } from './messages.js';
 import {
   UNAVAILABLE_BODY, captureBodyText, captureRequestBody, captureXhrResponse, collectNetworkDetails, collectNetworkHeaders,
   isInCaptureScope, readNetworkText, setNetworkHeader, type NetworkCaptureScope, type NetworkDetails,
@@ -39,11 +39,25 @@ import {
     return new Date().toISOString();
   }
 
+  // Sayfa genel nesneleri sonradan değiştirse de köprü kurulduğu andaki asıl sürümleri kullanır
+  const BridgeEvent = CustomEvent;
+  const dispatch = EventTarget.prototype.dispatchEvent;
+  const stringify = JSON.stringify;
+  /** Kayıt açıkken arka planın yazdığı oturum işareti; kayıt bitince false olur ve yakalayıcı susar. */
+  const active = () => Boolean(win.__qaCopilotCaptureActive);
+  let posting = false;
+
   function postToContent(kind: PageBridgeEvent['kind'], payload: unknown, captureId?: string) {
+    // Olay yayınlanırken oluşan hata yeniden yakalanmaz: döngü kurulamaz
+    if (posting || !active()) return;
+    posting = true;
     try {
-      window.postMessage({ source: 'qa-copilot-page', kind, payload, ...(captureId ? { captureId } : {}) }, '*');
+      const event: PageBridgeEvent = { kind, payload, ...(captureId ? { captureId } : {}) };
+      dispatch.call(document, new BridgeEvent(PAGE_BRIDGE_EVENT, { detail: stringify(event) }));
     } catch {
       // Kısıtlı iframe/sayfa ortamında sessizce yoksay
+    } finally {
+      posting = false;
     }
   }
 
@@ -139,6 +153,7 @@ import {
   // 1. console.error yakalama
   const origConsoleError = console.error.bind(console);
   console.error = (...args: unknown[]) => {
+    if (!active() || posting) return origConsoleError(...args);
     postToContent('CONSOLE_ERROR', {
       id: `con-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       timestamp: nowTime(),
@@ -178,6 +193,7 @@ import {
   // 3. fetch sarmalayıcı
   const origFetch = window.fetch.bind(window);
   window.fetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+    if (!active()) return origFetch(input, init);
     const started = performance.now();
     const timestamp = nowTime();
     const url = absoluteUrl(
@@ -332,7 +348,7 @@ import {
 
   XMLHttpRequest.prototype.send = function (body?: Document | XMLHttpRequestBodyInit | null) {
     const meta = xhrRequests.get(this);
-    if (!meta || meta.cleanup) return origSend.call(this, body);
+    if (!meta || meta.cleanup || !active()) return origSend.call(this, body);
     const started = performance.now();
     const timestamp = nowTime();
     const scope = networkScope();

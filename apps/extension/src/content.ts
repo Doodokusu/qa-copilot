@@ -7,7 +7,7 @@ import {
   isToggleInput,
   type ClickTargetInfo,
 } from './capture-guard.js';
-import type { ExtensionRequestMessage, PageBridgeEvent } from './messages.js';
+import { PAGE_BRIDGE_EVENT, type ExtensionRequestMessage, type PageBridgeEvent } from './messages.js';
 import { createShadowInputTracker } from './shadow-input.js';
 
 /**
@@ -249,9 +249,16 @@ import { createShadowInputTracker } from './shadow-input.js';
   window.addEventListener('hashchange', () => recordNavigation(window.location.href));
 
   // 4. page-interceptor (MAIN world) köprüsü
-  window.addEventListener('message', (ev) => {
-    if (ev.source !== window || !ev.data || ev.data.source !== 'qa-copilot-page') return;
-    const msg = ev.data as PageBridgeEvent;
+  document.addEventListener(PAGE_BRIDGE_EVENT, (ev) => {
+    const detail = (ev as CustomEvent<unknown>).detail;
+    if (typeof detail !== 'string') return;
+    let msg: PageBridgeEvent;
+    try {
+      msg = JSON.parse(detail) as PageBridgeEvent;
+    } catch {
+      return;
+    }
+    if (!msg || typeof msg !== 'object') return;
 
     if (msg.kind === 'CONSOLE_ERROR' && msg.payload && typeof msg.payload === 'object') {
       sendToBackground({
