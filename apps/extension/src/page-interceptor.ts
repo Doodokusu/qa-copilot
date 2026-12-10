@@ -10,9 +10,11 @@
 import {
   CAPTURED_BODY_LIMIT_CHARS,
   absoluteUrl,
+  formatConsoleArgs,
   inspectResponseBodyForErrors,
   isAbortError,
   pickCorrelationHeaders,
+  readResponsePrefix,
   readXhrBody,
   responseHasGraphQlErrors,
   serializeRequestBody,
@@ -34,6 +36,7 @@ import {
 
   const SENSITIVE_HEADER_RE = /^(?:authorization|proxy-authorization|cookie|set-cookie|x-api-key|x-auth-token|x-csrf-token)$/i;
   const MAX_BODY_CHARS = CAPTURED_BODY_LIMIT_CHARS;
+  const GRAPHQL_INSPECT_BYTES = 512_000;
 
   function nowTime(): string {
     return new Date().toISOString();
@@ -125,20 +128,7 @@ import {
     return Object.keys(out).length > 0 ? out : undefined;
   }
 
-  function formatArgs(args: unknown[]): string {
-    return args
-      .map((a) => {
-        if (a instanceof Error) return a.message;
-        if (typeof a === 'string') return a;
-        try {
-          return JSON.stringify(a);
-        } catch {
-          return String(a);
-        }
-      })
-      .join(' ')
-      .slice(0, 600);
-  }
+  const formatArgs = (args: unknown[]) => formatConsoleArgs(args, 600);
 
   // 0. SPA gezintisi: history.pushState/replaceState MAIN world'de sarmalanır (ISOLATED world göremez)
   for (const method of ['pushState', 'replaceState'] as const) {
@@ -240,10 +230,14 @@ import {
           let responseBody: string | undefined;
           if (cloned) {
             try {
-              const rawText = await cloned.text();
-              const inspected = inspectResponseBodyForErrors(rawText, isHttpError, MAX_BODY_CHARS);
-              isError = inspected.isError;
-              responseBody = inspected.responseBody;
+              // Kopya sınırlı okunur: dev bir hata sayfası sayfa belleğinde ikinci kez tutulmaz. Kesilen GraphQL
+              // yanıtı ayrıştırılamaz, hata sayılmaz (inspectResponseBodyForErrors da 512 KB üstünü incelemez).
+              const prefix = await readResponsePrefix(cloned, isHttpError ? MAX_BODY_CHARS * 4 : GRAPHQL_INSPECT_BYTES);
+              if (isHttpError || !prefix.truncated) {
+                const inspected = inspectResponseBodyForErrors(prefix.text, isHttpError, MAX_BODY_CHARS);
+                isError = inspected.isError;
+                responseBody = inspected.responseBody;
+              }
             } catch {
               // Gövde okunamazsa yalnızca durum koduyla devam et
             }

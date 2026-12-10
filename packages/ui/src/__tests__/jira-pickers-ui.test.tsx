@@ -156,6 +156,28 @@ describe('DynamicFieldInput — Faz 1 combobox, Bana ata, pin ve kopya düğmesi
 
     await userEvent.click(screen.getByRole('button', { name: 'Şema bilgisini kopyala' }));
     expect(writeText).toHaveBeenCalledWith('customfield_plugin (com.vendor:fancy-field)');
+    expect(await screen.findByRole('button', { name: 'Kopyalandı' })).toBeInTheDocument();
+  });
+
+  it('pano reddederse yakalanmamış hata oluşmaz, düğme "Kopyalanamadı" der', async () => {
+    const unhandled = vi.fn();
+    process.on('unhandledRejection', unhandled);
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText: vi.fn(async () => { throw new DOMException('Document is not focused.', 'NotAllowedError'); }) },
+      configurable: true,
+    });
+    render(
+      <DynamicFieldInput
+        field={makeField({ id: 'customfield_plugin', label: 'Özel Alan', type: 'unsupported', jiraSchema: { type: 'any', custom: 'x' } })}
+        value={undefined}
+        onChange={vi.fn()}
+      />,
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Şema bilgisini kopyala' }));
+    expect(await screen.findByRole('button', { name: 'Kopyalanamadı' })).toBeInTheDocument();
+    await new Promise((done) => setTimeout(done, 0));
+    process.off('unhandledRejection', unhandled);
+    expect(unhandled).not.toHaveBeenCalled();
   });
 });
 

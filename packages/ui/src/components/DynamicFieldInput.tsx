@@ -371,7 +371,7 @@ export function DynamicFieldInput({
   const inputId = `jira-field-${field.id}`;
   const errId = `${inputId}-err`;
   const hasErr = Boolean(error);
-  const [copiedSchema, setCopiedSchema] = useState(false);
+  const [copiedSchema, setCopiedSchema] = useState<'idle' | 'copied' | 'failed'>('idle');
 
   function renderControl() {
     switch (field.type) {
@@ -688,13 +688,15 @@ export function DynamicFieldInput({
                 className="qc-link-btn"
                 onClick={() => {
                   const text = `${field.id} (${schemaHint})`;
-                  void navigator.clipboard?.writeText?.(text).then(() => {
-                    setCopiedSchema(true);
-                    window.setTimeout(() => setCopiedSchema(false), 1800);
+                  // Panel odakta değilken pano reddeder: hata yakalanır ve düğmede söylenir
+                  const write = navigator.clipboard?.writeText?.(text) ?? Promise.reject(new Error('Pano yok'));
+                  void write.then(() => 'copied' as const, () => 'failed' as const).then((result) => {
+                    setCopiedSchema(result);
+                    window.setTimeout(() => setCopiedSchema('idle'), 1800);
                   });
                 }}
               >
-                {copiedSchema ? 'Kopyalandı' : 'Şema bilgisini kopyala'}
+                {copiedSchema === 'copied' ? 'Kopyalandı' : copiedSchema === 'failed' ? 'Kopyalanamadı' : 'Şema bilgisini kopyala'}
               </button>
             </div>
           </div>

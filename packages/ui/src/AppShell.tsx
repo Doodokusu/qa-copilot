@@ -260,7 +260,7 @@ export function AppShell({ bridge, initialBundle = null, splitNetworkDetails = f
       setHasLlmKey(false);
       return;
     }
-    bridge.llm
+    void bridge.llm
       .hasSessionApiKey(llmTarget)
       .catch(() => false)
       .then((found) => {

@@ -114,11 +114,12 @@ const BADGE_COLOR_ERROR: [number, number, number, number] = [180, 35, 42, 255];
 function applyBadge(data: ExtensionSessionData): void {
   const badge = badgeFor(data);
   try {
-    void chrome.action.setBadgeText({ text: badge.text });
+    // Söz reddi try'a düşmez: her çağrı kendi hatasını yutar (aksi halde eklentinin Hatalar listesine düşer)
+    chrome.action.setBadgeText({ text: badge.text }).catch(() => undefined);
     if (badge.tone !== 'none') {
-      void chrome.action.setBadgeBackgroundColor({
+      chrome.action.setBadgeBackgroundColor({
         color: badge.tone === 'error' ? BADGE_COLOR_ERROR : BADGE_COLOR_LIVE,
-      });
+      }).catch(() => undefined);
     }
   } catch {
     // rozet en iyi çabadır; yakalamayı asla engellemez
